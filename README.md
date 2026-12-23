@@ -1,4 +1,4 @@
-**MaxPlanner v10.16.5** is a self-contained, 44-module JavaScript/TypeScript automation script built for the `rs2b0t` browser bot client on 2004-era `rs2b2t` (rev 289) private servers. Rather than acting as a single-skill grinder, it audits an account's bank, inventory, stats, and quest log, then orchestrates long-horizon progression, resource supply, and multi-account coordination.
+**MaxPlanner** is a self-contained, 44-module JavaScript/TypeScript automation script built for the `rs2b0t` browser bot client on 2004-era `rs2b2t` (rev 289) private servers. Rather than acting as a single-skill grinder, it audits an account's bank, inventory, stats, and quest log, then orchestrates long-horizon progression, resource supply, and multi-account coordination.
 
 ## Core Capabilities
 
