@@ -55,7 +55,7 @@ import { nativeQuestMethods } from "./activities/quests/nativeQuests.js";
 import { listNativeQuestIds } from "./quests/registry.js";
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
-const MAXPLANNER_VERSION = "10.38.21";
+const MAXPLANNER_VERSION = "10.39.1";
 
 export class MaxPlanner extends LoopingBot {
   status = "starting";

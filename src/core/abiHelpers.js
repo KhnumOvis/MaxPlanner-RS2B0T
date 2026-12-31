@@ -490,6 +490,9 @@ export function rethrowStop(err) {
     throw err;
 }
 
+// Between the two screens of a trade no window is open, and a tab in the background can take many seconds to show the second one.
+export var TRADE_SCREEN_GAP_MS = 12000;
+
 // Waits for a client call without letting it run past timeoutMs. The call itself cannot be cancelled, so `done` tells the
 // caller whether it is still running and flips to true whenever it does end.
 export async function settleWithin(promise, timeoutMs) {
