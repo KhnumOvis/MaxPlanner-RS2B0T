@@ -1126,6 +1126,567 @@ var itemName = (id) => ITEM_NAMES[id] ?? `item ${id}`;
 var vendorOrderPhrase = (qty, id) => `buying ${qty} ${itemName(id).toLowerCase()}`;
 
 // ============================================================================
+// Module: src/data/shops.js
+// ============================================================================
+// src/data/shops.js: The one shop list: where each shop is, who may go in, what it sells and for how much
+
+// Goods. The price is what one piece costs with a full shelf. `stock` (a full shelf) and `restock` (game ticks until one more
+// piece is there) are only given where the server data was checked; without them the shelf is not known, which is not the same
+// as empty. A `tile` in the last argument is another place to stand for that item.
+var item = (id, name, price, extra = {}) => ({ id, name, price, stackable: false, ...extra });
+var stack = (id, name, price, extra = {}) => ({ id, name, price, stackable: true, ...extra });
+// Few on the shelf and expensive: the Quartermaster alone goes there (`qmOnly`).
+var slow = (id, name, price, stock, restock, extra = {}) => ({ id, name, price, stackable: false, qmOnly: true, stock, restock, ...extra });
+// Sold there, but nobody has checked the price: only for bots that fetch their own tools, not in SHOP_OPTIONS.
+var unpriced = (id, name) => ({ id, name, price: null });
+
+// `area`: the side of White Wolf Mountain, or Karamja. `needs`: what it takes to be let in ({ skill, quest, qp }); left out: open
+// to everyone. `visit`: how to get to the keeper and to the goods (stairs, door, talk) where a plain "Trade" does not do.
+// Shops that sell the same thing: which comes first here only matters if both are exactly as far away.
+// tests/r36-shop-list.mjs checks every entry.
+var SHOPS = {
+  candleMaker: {
+    npc: "Candle maker", tile: new Tile(2800, 3439, 0), area: "west",
+    goods: [
+      item(36, "Candle", 3)
+    ]
+  },
+  jatix: {
+    npc: "Jatix", tile: new Tile(2899, 3427, 0), area: "east",
+    goods: [
+      item(221, "Eye of newt", 4),
+      item(229, "Vial", 2),
+      item(233, "Pestle and mortar", 4)
+    ]
+  },
+  harry: {
+    npc: "Harry", tile: new Tile(2834, 3445, 0), area: "west",
+    goods: [
+      item(301, "Lobster pot", 25),
+      item(303, "Small fishing net", 5),
+      item(305, "Big fishing net", 20),
+      item(307, "Fishing rod", 6),
+      item(311, "Harpoon", 8),
+      unpriced(313, "Fishing bait")
+    ]
+  },
+  roachey: {
+    npc: "Roachey", tile: new Tile(2596, 3400, 0), area: "west",
+    needs: { skill: { skill: "fishing", level: 68 } },
+    goods: [
+      stack(314, "Feather", 3),
+      unpriced(313, "Fishing bait")
+    ]
+  },
+  gerrant: {
+    npc: "Gerrant", tile: new Tile(3013, 3225, 0), area: "east",
+    goods: [
+      item(301, "Lobster pot", 25),
+      item(303, "Small fishing net", 5),
+      item(307, "Fishing rod", 6),
+      item(309, "Fly fishing rod", 8),
+      item(311, "Harpoon", 8),
+      stack(314, "Feather", 3),
+      item(327, "Raw sardine", 11),
+      unpriced(313, "Fishing bait")
+    ]
+  },
+  rufus: {
+    npc: "Rufus", tile: new Tile(3507, 3497, 0), area: "east",
+    needs: { quest: "priest in peril" },
+    goods: [
+      item(383, "Raw shark", 400)
+    ]
+  },
+  thessalia: {
+    npc: "Thessalia", tile: new Tile(3205, 3416, 0), area: "east",
+    goods: [
+      item(426, "Priest gown", 5),
+      item(428, "Priest gown", 5),
+      item(950, "Silk", 32),
+      item(1005, "White apron", 3),
+      item(1013, "Pink skirt", 3),
+      item(1059, "Leather gloves", 7, { tile: new Tile(3204, 3417, 0) })
+    ]
+  },
+  jiminua: {
+    npc: "Jiminua", tile: new Tile(2767, 3122, 0), area: "karamja",
+    goods: [
+      item(36, "Candle", 4),
+      item(229, "Vial", 3),
+      item(233, "Pestle and mortar", 6),
+      item(1059, "Leather gloves", 10)
+    ]
+  },
+  magicStoreOwner: {
+    npc: "Magic Store owner", tile: new Tile(2595, 3087, 1), area: "west",
+    needs: { skill: { skill: "magic", level: 66 } },
+    goods: [
+      stack(554, "Fire rune", 6),
+      stack(555, "Water rune", 6),
+      stack(556, "Air rune", 6),
+      stack(557, "Earth rune", 6),
+      stack(560, "Death rune", 30),
+      stack(563, "Law rune", 48),
+      stack(566, "Soul rune", 1300)
+    ]
+  },
+  aubury: {
+    npc: "Aubury", tile: new Tile(3253, 3402, 0), area: "east",
+    goods: [
+      stack(554, "Fire rune", 6),
+      stack(555, "Water rune", 6),
+      stack(556, "Air rune", 6),
+      stack(557, "Earth rune", 6),
+      stack(558, "Mind rune", 5),
+      stack(560, "Death rune", 30),
+      stack(562, "Chaos rune", 20)
+    ]
+  },
+  betty: {
+    npc: "Betty", tile: new Tile(3012, 3259, 0), area: "east",
+    goods: [
+      item(221, "Eye of newt", 4),
+      stack(554, "Fire rune", 6),
+      stack(555, "Water rune", 6),
+      stack(556, "Air rune", 6),
+      stack(557, "Earth rune", 6),
+      stack(558, "Mind rune", 5),
+      stack(560, "Death rune", 30),
+      stack(562, "Chaos rune", 20)
+    ]
+  },
+  arhein: {
+    npc: "Arhein", tile: new Tile(2803, 3430, 0), area: "west",
+    goods: [
+      item(590, "Tinderbox", 2),
+      item(954, "Rope", 23),
+      item(1265, "Bronze pickaxe", 20),
+      item(1755, "Chisel", 2),
+      item(1887, "Cake tin", 13),
+      item(1925, "Bucket", 3),
+      item(1931, "Pot", 2),
+      item(2347, "Hammer", 2)
+    ]
+  },
+  aemad: {
+    npc: "Aemad", tile: new Tile(2613, 3294, 0), area: "west",
+    goods: [
+      item(227, "Vial of water", 3),
+      item(590, "Tinderbox", 2),
+      stack(882, "Bronze arrow", 2),
+      item(954, "Rope", 23),
+      item(1265, "Bronze pickaxe", 20),
+      item(1349, "Iron axe", 72),
+      item(1759, "Ball of wool", 3)
+    ]
+  },
+  heckelFunch: {
+    npc: "Heckel Funch", tile: new Tile(2491, 3488, 1), area: "west",
+    goods: [
+      item(946, "Knife", 6, { tile: new Tile(2493, 3488, 1) }),
+      item(1927, "Bucket of milk", 8),
+      item(1973, "Chocolate bar", 12),
+      item(1975, "Chocolate dust", 3, { tile: new Tile(2493, 3488, 1) }),
+      item(2015, "Vodka", 6, { tile: new Tile(2493, 3488, 1) }),
+      item(2114, "Pineapple", 3, { tile: new Tile(2493, 3488, 1) }),
+      item(2126, "Dwellberries", 6)
+    ]
+  },
+  silkTrader: {
+    npc: "Silk trader", tile: new Tile(3300, 3205, 0), area: "east",
+    visit: { buyViaDialog: true, dialogOptions: [/3\s*(?:gp|coins)/i, /2\s*(?:gp|coins)/i, /yes|buy|deal|okay/i] },
+    goods: [
+      item(950, "Silk", 3)
+    ]
+  },
+  ned: {
+    npc: "Ned", tile: new Tile(3098, 3257, 0), area: "east",
+    visit: { buyViaDialog: true, doorTile: new Tile(3097, 3258, 0), dialogOptions: [/yes,?\s*i would like some rope/i, /okay,?\s*please sell me some rope/i, /sell me some rope/i, /like some rope/i] },
+    goods: [
+      item(954, "Rope", 15)
+    ]
+  },
+  armourSalesman: {
+    npc: "Armour salesman", tile: new Tile(2667, 3436, 0), area: "west",
+    needs: { skill: { skill: "ranged", level: 40 } },
+    goods: [
+      item(1097, "Studded chaps", 870),
+      item(1133, "Studded body", 980),
+      slow(1169, "Coif", 200, 10, 50)
+    ]
+  },
+  hickton: {
+    npc: "Hickton", tile: new Tile(2822, 3442, 0), area: "west",
+    goods: [
+      item(837, "Crossbow", 100),
+      item(841, "Shortbow", 60),
+      stack(877, "Bolts", 6),
+      stack(882, "Bronze arrow", 2),
+      stack(884, "Iron arrow", 4),
+      item(1097, "Studded chaps", 870),
+      item(1133, "Studded body", 980)
+    ]
+  },
+  scavvo: {
+    npc: "Scavvo", tile: new Tile(3191, 3352, 1), area: "east",
+    needs: { qp: 32 },
+    visit: { stairs: { up: 1722, down: 1723, stand: new Tile(3189, 3356, 0) } },
+    goods: [
+      slow(1079, "Rune platelegs", 64000, 1, 11500),
+      slow(1093, "Rune plateskirt", 64000, 1, 12000),
+      slow(1113, "Rune chainbody", 50000, 1, 15000),
+      slow(1169, "Coif", 200, 2, 1000),
+      slow(1303, "Rune longsword", 32000, 1, 14000)
+    ]
+  },
+  zenesha: {
+    npc: "Zenesha", tile: new Tile(2653, 3293, 0), area: "west",
+    goods: [
+      item(1115, "Iron platebody", 650),
+      item(1117, "Bronze platebody", 185),
+      item(1119, "Steel platebody", 2300),
+      item(1121, "Mithril platebody", 6000),
+      item(1125, "Black platebody", 4400)
+    ]
+  },
+  horvik: {
+    npc: "Horvik", tile: new Tile(3229, 3438, 0), area: "east",
+    goods: [
+      item(1067, "Iron platelegs", 325),
+      item(1101, "Iron chainbody", 250),
+      item(1103, "Bronze chainbody", 75),
+      item(1105, "Steel chainbody", 875),
+      item(1115, "Iron platebody", 650),
+      item(1117, "Bronze platebody", 185),
+      item(1119, "Steel platebody", 2300),
+      item(1121, "Mithril platebody", 6000),
+      item(1125, "Black platebody", 4400)
+    ]
+  },
+  louieLegs: {
+    npc: "Louie Legs", tile: new Tile(3315, 3175, 0), area: "east",
+    goods: [
+      item(1067, "Iron platelegs", 325),
+      item(1069, "Steel platelegs", 1150),
+      item(1071, "Mithril platelegs", 3000),
+      item(1073, "Adamant platelegs", 7400),
+      item(1075, "Bronze platelegs", 95),
+      item(1077, "Black platelegs", 2200)
+    ]
+  },
+  wayne: {
+    npc: "Wayne", tile: new Tile(2970, 3312, 0), area: "east",
+    goods: [
+      item(1101, "Iron chainbody", 250),
+      item(1103, "Bronze chainbody", 75),
+      item(1105, "Steel chainbody", 875),
+      item(1107, "Black chainbody", 1650),
+      item(1109, "Mithril chainbody", 2250),
+      item(1111, "Adamant chainbody", 5500)
+    ]
+  },
+  oziach: {
+    npc: "Oziach", tile: new Tile(3069, 3517, 0), area: "east",
+    needs: { quest: "dragon slayer" },
+    visit: { openViaTalkOptions: [/can i buy a rune plate/i] },
+    goods: [
+      slow(1127, "Rune platebody", 84500, 2, 500)
+    ]
+  },
+  peksa: {
+    npc: "Peksa", tile: new Tile(3076, 3428, 0), area: "east",
+    goods: [
+      item(1139, "Bronze med helm", 24),
+      item(1153, "Iron full helm", 180),
+      item(1155, "Bronze full helm", 55),
+      item(1157, "Steel full helm", 640),
+      item(1159, "Mithril full helm", 1650),
+      item(1161, "Adamant full helm", 4050)
+    ]
+  },
+  cassie: {
+    npc: "Cassie", tile: new Tile(2974, 3383, 0), area: "east",
+    goods: [
+      item(1173, "Bronze sq shield", 50),
+      item(1175, "Iron sq shield", 170),
+      item(1189, "Bronze kiteshield", 80)
+    ]
+  },
+  varrockSwords: {
+    npc: "Shop keeper", tile: new Tile(3204, 3397, 0), area: "east",
+    goods: [
+      item(1205, "Bronze dagger", 14)
+    ]
+  },
+  nurmof: {
+    npc: "Nurmof", tile: new Tile(2998, 9844, 0), area: "east",
+    goods: [
+      item(1265, "Bronze pickaxe", 5),
+      item(1267, "Iron pickaxe", 140),
+      item(1269, "Steel pickaxe", 500),
+      item(1271, "Adamant pickaxe", 3200),
+      item(1273, "Mithril pickaxe", 1300),
+      item(1275, "Rune pickaxe", 32000)
+    ]
+  },
+  zeke: {
+    npc: "Zeke", tile: new Tile(3289, 3189, 0), area: "east",
+    goods: [
+      item(1321, "Bronze scimitar", 40),
+      item(1323, "Iron scimitar", 130),
+      item(1325, "Steel scimitar", 460),
+      item(1329, "Mithril scimitar", 1200)
+    ]
+  },
+  bob: {
+    npc: "Bob", tile: new Tile(3232, 3203, 0), area: "east",
+    goods: [
+      item(1349, "Iron axe", 60),
+      item(1351, "Bronze axe", 20),
+      item(1353, "Steel axe", 200)
+    ]
+  },
+  gulluck: {
+    npc: "Gulluck", tile: new Tile(2468, 3487, 2), area: "west",
+    goods: [
+      item(841, "Shortbow", 60),
+      item(1353, "Steel axe", 220),
+      item(1363, "Iron battleaxe", 190),
+      item(1365, "Steel battleaxe", 670),
+      item(1369, "Mithril battleaxe", 1750),
+      unpriced(1349, "Iron axe")
+    ]
+  },
+  lowe: {
+    npc: "Lowe", tile: new Tile(3232, 3423, 0), area: "east",
+    goods: [
+      item(837, "Crossbow", 100),
+      item(841, "Shortbow", 60),
+      stack(877, "Bolts", 6),
+      stack(884, "Iron arrow", 4)
+    ]
+  },
+  zaff: {
+    npc: "Zaff", tile: new Tile(3203, 3433, 0), area: "east",
+    goods: [
+      slow(1387, "Staff of fire", 1500, 2, 1000)
+    ]
+  },
+  rommik: {
+    npc: "Rommik", tile: new Tile(2946, 3205, 0), area: "east",
+    goods: [
+      item(1592, "Ring mould", 8),
+      item(1595, "Amulet mould", 8),
+      item(1597, "Necklace mould", 8),
+      item(1733, "Needle", 2),
+      stack(1734, "Thread", 2),
+      item(1755, "Chisel", 2),
+      item(2976, "Sickle mould", 13)
+    ]
+  },
+  dommik: {
+    npc: "Dommik", tile: new Tile(3322, 3194, 0), area: "east",
+    goods: [
+      item(1592, "Ring mould", 8),
+      item(1595, "Amulet mould", 8),
+      item(1597, "Necklace mould", 8),
+      item(1733, "Needle", 2),
+      stack(1734, "Thread", 2),
+      item(1755, "Chisel", 2),
+      item(2976, "Sickle mould", 13)
+    ]
+  },
+  gemMerchant: {
+    npc: "Gem merchant", tile: new Tile(2669, 3303, 0), area: "west",
+    goods: [
+      item(1603, "Ruby", 1500)
+    ]
+  },
+  barmaid: {
+    npc: "Barmaid", tile: new Tile(2956, 3371, 0), area: "east",
+    visit: { buyViaDialog: true },
+    goods: [
+      item(1905, "Asgarnian ale", 3, { dialogOptions: [/asgarnian ale/i] }),
+      item(1907, "Wizard's mind bomb", 3, { dialogOptions: [/mind bomb/i] })
+    ]
+  },
+  tostig: {
+    npc: "Tostig", tile: new Tile(2907, 3538, 0), area: "east",
+    goods: [
+      item(1905, "Asgarnian ale", 3),
+      item(1907, "Wizard's mind bomb", 3)
+    ]
+  },
+  varrockBar: {
+    npc: "Bartender", tile: new Tile(3225, 3399, 0), area: "east",
+    visit: { buyViaDialog: true, dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i] },
+    goods: [
+      item(1917, "Beer", 2)
+    ]
+  },
+  varrockEastBar: {
+    npc: "Bartender", tile: new Tile(3268, 3394, 0), area: "east",
+    visit: { buyViaDialog: true, dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i] },
+    goods: [
+      item(1917, "Beer", 2)
+    ]
+  },
+  jollyBoarBar: {
+    npc: "Bartender", tile: new Tile(3278, 3488, 0), area: "east",
+    visit: { buyViaDialog: true, dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i] },
+    goods: [
+      item(1917, "Beer", 2)
+    ]
+  },
+  portSarimBar: {
+    npc: "Bartender", tile: new Tile(3046, 3257, 0), area: "east",
+    visit: { buyViaDialog: true, dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i] },
+    goods: [
+      item(1917, "Beer", 2)
+    ]
+  },
+  ardougneBar: {
+    npc: "Bartender", tile: new Tile(2574, 3320, 0), area: "west",
+    visit: { buyViaDialog: true, dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i] },
+    goods: [
+      item(1917, "Beer", 2)
+    ]
+  },
+  frenita: {
+    npc: "Frenita", tile: new Tile(2566, 3098, 0), area: "west",
+    goods: [
+      item(1931, "Pot", 2),
+      item(1933, "Pot of flour", 10),
+      item(1973, "Chocolate bar", 12),
+      item(2313, "Pie dish", 4)
+    ]
+  },
+  lumbridgeStore: {
+    npc: "Shop keeper", tile: new Tile(3212, 3246, 0), area: "east",
+    goods: [
+      item(590, "Tinderbox", 2),
+      item(1735, "Shears", 2),
+      item(1925, "Bucket", 3),
+      item(1931, "Pot", 2),
+      item(2347, "Hammer", 2)
+    ]
+  },
+  varrockStore: {
+    npc: "Shop keeper", tile: new Tile(3215, 3415, 0), area: "east",
+    goods: [
+      item(590, "Tinderbox", 2),
+      item(1925, "Bucket", 3),
+      item(2347, "Hammer", 2)
+    ]
+  },
+  wydin: {
+    npc: "Wydin", tile: new Tile(3014, 3204, 0), area: "east",
+    goods: [
+      item(1933, "Pot of flour", 10),
+      item(1951, "Redberries", 4),
+      item(1973, "Chocolate bar", 12),
+      item(1985, "Cheese", 5)
+    ]
+  },
+  hudo: {
+    npc: "Hudo", tile: new Tile(2448, 3509, 1), area: "west",
+    goods: [
+      item(946, "Knife", 6),
+      item(1927, "Bucket of milk", 8),
+      item(1933, "Pot of flour", 10),
+      item(1975, "Chocolate dust", 3),
+      item(1985, "Cheese", 5),
+      item(2114, "Pineapple", 2)
+    ]
+  },
+  shantay: {
+    npc: "Shantay", tile: new Tile(3304, 3123, 0), area: "east",
+    goods: [
+      item(946, "Knife", 6),
+      item(1929, "Bucket of water", 6),
+      item(1937, "Jug of water", 2),
+      item(2349, "Bronze bar", 10),
+      unpriced(314, "Feather")
+    ]
+  },
+  khazardStore: {
+    npc: "Shop keeper", tile: new Tile(2655, 3152, 0), area: "west",
+    goods: [
+      item(1735, "Shears", 2),
+      item(1933, "Pot of flour", 14),
+      stack(1941, "Swamp paste", 45)
+    ]
+  },
+  bolkoy: {
+    npc: "Bolkoy", tile: new Tile(2527, 3161, 1), area: "west",
+    goods: [
+      item(1735, "Shears", 2)
+    ]
+  },
+  faladorStore: {
+    npc: "Shop keeper", tile: new Tile(2957, 3386, 0), area: "east",
+    goods: [
+      item(1735, "Shears", 2)
+    ]
+  },
+  teaSeller: {
+    npc: "Tea seller", tile: new Tile(3271, 3411, 0), area: "east",
+    goods: [
+      item(1978, "Cup of tea", 10)
+    ]
+  },
+  barman: {
+    npc: "Barman", tile: new Tile(2482, 3488, 1), area: "west",
+    visit: { openViaTalkOptions: [/buy.*drink|see.*menu|what.*sell|cocktail|sure|yes|ok/i] },
+    goods: [
+      item(2028, "Premade blurb' sp.", 30, { shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"], shopItemIds: [2028, 2064] }),
+      item(2064, "Premade blurb' sp.", 30, { shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"], shopItemIds: [2028, 2064] })
+    ]
+  },
+  bakerWest: {
+    npc: "Baker", tile: new Tile(2654, 3311, 0), area: "west",
+    goods: [
+      item(2309, "Bread", 14)
+    ]
+  },
+  bakerEast: {
+    npc: "Baker", tile: new Tile(2669, 3310, 0), area: "west",
+    goods: [
+      item(2309, "Bread", 14)
+    ]
+  }
+};
+
+// One shop and one item as the shopping code reads it.
+function shopRow(shop, good) {
+  const { id, name, price, stackable, tile = shop.tile, ...extra } = good;
+  const { skill, quest, qp } = shop.needs ?? {};
+  return {
+    npc: shop.npc, shopItem: name, tile, approxCost: price, stackable,
+    ...(skill && { reqSkill: skill }), ...(quest && { reqQuest: quest }), ...(qp && { reqQp: qp }),
+    ...shop.visit, ...extra
+  };
+}
+
+// The same list by item: { [item id]: [who sells it] }.
+var SHOP_OPTIONS = {};
+for (const shop of Object.values(SHOPS)) {
+  for (const good of shop.goods) {
+    if (good.price !== null)
+      (SHOP_OPTIONS[good.id] ??= []).push(shopRow(shop, good));
+  }
+}
+
+// These shops with only the given items, for bots that fetch their own tools.
+function shopsSelling(shops, ids) {
+  return shops.map((shop) => ({
+    npc: shop.npc, tile: shop.tile, ...(shop.needs?.skill && { reqSkill: shop.needs.skill }),
+    stocks: shop.goods.filter((g) => ids.includes(g.id)).map((g) => g.name)
+  }));
+}
+
+// ============================================================================
 // Module: src/data/world.js
 // ============================================================================
 // src/data/world.js: Standard + Alternative Low-Traffic Leveling Spots
@@ -1494,508 +2055,7 @@ var BRIMHAVEN_OBSTACLE_RULES = [
   { key: "darts", ids: [3574, 3575], nameRe: /dart/i, ops: ["Cross", "Pass"], req: 40, cost: 8.5, xp: 30, farm: false }
 ];
 
-// Verified against r289 server stores.json + monstermap.html spawn data.
-// Each item lists reachable vendors on both sides of White Wolf Mountain when available.
-// Shops the Quartermaster alone goes to (`qmOnly`): two pieces on the shelf at most, and expensive. `restock` is the time in game
-// ticks until one more piece is there. Stock, prices and conditions are those of the server.
-var CHAMPIONS_STAIRS = { up: 1722, down: 1723, stand: new Tile(3189, 3356, 0) };
-var slowShop = (npc, tile, extra = {}) => (shopItem, approxCost, stock, restock) => ({ npc, shopItem, tile, approxCost, stackable: false, qmOnly: true, stock, restock, ...extra });
-var ZAFF = slowShop("Zaff", new Tile(3203, 3433, 0));
-var SCAVVO = slowShop("Scavvo", new Tile(3191, 3352, 1), { reqQp: 32, stairs: CHAMPIONS_STAIRS });
-var OZIACH = slowShop("Oziach", new Tile(3069, 3517, 0), { reqQuest: "dragon slayer", openViaTalkOptions: [/can i buy a rune plate/i] }); // he only sells after a talk
-
-var SHOP_OPTIONS = {
-  1387: [ZAFF("Staff of fire", 1500, 2, 1000)],
-  1127: [OZIACH("Rune platebody", 84500, 2, 500)],
-  1113: [SCAVVO("Rune chainbody", 50000, 1, 15000)],
-  1079: [SCAVVO("Rune platelegs", 64000, 1, 11500)],
-  1093: [SCAVVO("Rune plateskirt", 64000, 1, 12000)],
-  1303: [SCAVVO("Rune longsword", 32000, 1, 14000)],
-  1169: [
-    slowShop("Armour salesman", new Tile(2667, 3436, 0), { reqSkill: { skill: "ranged", level: 40 } })("Coif", 200, 10, 50),
-    SCAVVO("Coif", 200, 2, 1000)
-  ],
-  837: [
-    { npc: "Lowe", shopItem: "Crossbow", tile: new Tile(3232, 3423, 0), approxCost: 100, stackable: false },
-    { npc: "Hickton", shopItem: "Crossbow", tile: new Tile(2822, 3442, 0), approxCost: 100, stackable: false }
-  ],
-  562: [
-    { npc: "Aubury", shopItem: "Chaos rune", tile: new Tile(3253, 3402, 0), approxCost: 20, stackable: true },
-    { npc: "Betty", shopItem: "Chaos rune", tile: new Tile(3012, 3259, 0), approxCost: 20, stackable: true }
-  ],
-  877: [
-    { npc: "Lowe", shopItem: "Bolts", tile: new Tile(3232, 3423, 0), approxCost: 6, stackable: true },
-    { npc: "Hickton", shopItem: "Bolts", tile: new Tile(2822, 3442, 0), approxCost: 6, stackable: true }
-  ],
-  227: [
-    { npc: "Aemad", shopItem: "Vial of water", tile: new Tile(2613, 3294, 0), approxCost: 3, stackable: false }
-  ],
-  229: [
-    { npc: "Jatix", shopItem: "Vial", tile: new Tile(2899, 3427, 0), approxCost: 2, stackable: false },
-    { npc: "Jiminua", shopItem: "Vial", tile: new Tile(2767, 3122, 0), approxCost: 3, stackable: false }
-  ],
-  1978: [
-    { npc: "Tea seller", shopItem: "Cup of tea", tile: new Tile(3271, 3411, 0), approxCost: 10, stackable: false }
-  ],
-  233: [
-    { npc: "Jatix", shopItem: "Pestle and mortar", tile: new Tile(2899, 3427, 0), approxCost: 4, stackable: false },
-    { npc: "Jiminua", shopItem: "Pestle and mortar", tile: new Tile(2767, 3122, 0), approxCost: 6, stackable: false }
-  ],
-  221: [
-    { npc: "Jatix", shopItem: "Eye of newt", tile: new Tile(2899, 3427, 0), approxCost: 4, stackable: false },
-    { npc: "Betty", shopItem: "Eye of newt", tile: new Tile(3012, 3259, 0), approxCost: 4, stackable: false }
-  ],
-  301: [
-    { npc: "Harry", shopItem: "Lobster pot", tile: new Tile(2834, 3445, 0), approxCost: 25, stackable: false },
-    { npc: "Gerrant", shopItem: "Lobster pot", tile: new Tile(3013, 3225, 0), approxCost: 25, stackable: false }
-  ],
-  303: [
-    { npc: "Harry", shopItem: "Small fishing net", tile: new Tile(2834, 3445, 0), approxCost: 5, stackable: false },
-    { npc: "Gerrant", shopItem: "Small fishing net", tile: new Tile(3013, 3225, 0), approxCost: 5, stackable: false }
-  ],
-  305: [
-    { npc: "Harry", shopItem: "Big fishing net", tile: new Tile(2834, 3445, 0), approxCost: 20, stackable: false }
-  ],
-  307: [
-    { npc: "Harry", shopItem: "Fishing rod", tile: new Tile(2834, 3445, 0), approxCost: 6, stackable: false },
-    { npc: "Gerrant", shopItem: "Fishing rod", tile: new Tile(3013, 3225, 0), approxCost: 6, stackable: false }
-  ],
-  309: [
-    { npc: "Gerrant", shopItem: "Fly fishing rod", tile: new Tile(3013, 3225, 0), approxCost: 8, stackable: false }
-  ],
-  311: [
-    { npc: "Harry", shopItem: "Harpoon", tile: new Tile(2834, 3445, 0), approxCost: 8, stackable: false },
-    { npc: "Gerrant", shopItem: "Harpoon", tile: new Tile(3013, 3225, 0), approxCost: 8, stackable: false }
-  ],
-  314: [
-    { npc: "Roachey", shopItem: "Feather", tile: new Tile(2596, 3400, 0), approxCost: 3, stackable: true, reqSkill: { skill: "fishing", level: 68 } },
-    { npc: "Gerrant", shopItem: "Feather", tile: new Tile(3013, 3225, 0), approxCost: 3, stackable: true }
-  ],
-  383: [
-    { npc: "Rufus", shopItem: "Raw shark", tile: new Tile(3507, 3497, 0), approxCost: 400, stackable: false, reqQuest: "priest in peril" }
-  ],
-  1205: [
-    { npc: "Shop keeper", shopItem: "Bronze dagger", tile: new Tile(3204, 3397, 0), approxCost: 14, stackable: false }
-  ],
-  563: [
-    { npc: "Magic Store owner", shopItem: "Law rune", tile: new Tile(2595, 3087, 1), approxCost: 48, stackable: true, reqSkill: { skill: "magic", level: 66 } }
-  ],
-  566: [
-    { npc: "Magic Store owner", shopItem: "Soul rune", tile: new Tile(2595, 3087, 1), approxCost: 1300, stackable: true, reqSkill: { skill: "magic", level: 66 } }
-  ],
-  1592: [
-    { npc: "Rommik", shopItem: "Ring mould", tile: new Tile(2946, 3205, 0), approxCost: 8, stackable: false },
-    { npc: "Dommik", shopItem: "Ring mould", tile: new Tile(3322, 3194, 0), approxCost: 8, stackable: false }
-  ],
-  1595: [
-    { npc: "Rommik", shopItem: "Amulet mould", tile: new Tile(2946, 3205, 0), approxCost: 8, stackable: false },
-    { npc: "Dommik", shopItem: "Amulet mould", tile: new Tile(3322, 3194, 0), approxCost: 8, stackable: false }
-  ],
-  1597: [
-    { npc: "Rommik", shopItem: "Necklace mould", tile: new Tile(2946, 3205, 0), approxCost: 8, stackable: false },
-    { npc: "Dommik", shopItem: "Necklace mould", tile: new Tile(3322, 3194, 0), approxCost: 8, stackable: false }
-  ],
-  1603: [
-    { npc: "Gem merchant", shopItem: "Ruby", tile: new Tile(2669, 3303, 0), approxCost: 1500, stackable: false }
-  ],
-  1759: [
-    { npc: "Aemad", shopItem: "Ball of wool", tile: new Tile(2613, 3294, 0), approxCost: 3, stackable: false }
-  ],
-  1734: [
-    { npc: "Rommik", shopItem: "Thread", tile: new Tile(2946, 3205, 0), approxCost: 2, stackable: true },
-    { npc: "Dommik", shopItem: "Thread", tile: new Tile(3322, 3194, 0), approxCost: 2, stackable: true }
-  ],
-  1755: [
-    { npc: "Arhein", shopItem: "Chisel", tile: new Tile(2803, 3430, 0), approxCost: 2, stackable: false },
-    { npc: "Rommik", shopItem: "Chisel", tile: new Tile(2946, 3205, 0), approxCost: 2, stackable: false },
-    { npc: "Dommik", shopItem: "Chisel", tile: new Tile(3322, 3194, 0), approxCost: 2, stackable: false }
-  ],
-  1733: [
-    { npc: "Rommik", shopItem: "Needle", tile: new Tile(2946, 3205, 0), approxCost: 2, stackable: false },
-    { npc: "Dommik", shopItem: "Needle", tile: new Tile(3322, 3194, 0), approxCost: 2, stackable: false }
-  ],
-  946: [
-    { npc: "Hudo", shopItem: "Knife", tile: new Tile(2448, 3509, 1), approxCost: 6, stackable: false },
-    { npc: "Heckel Funch", shopItem: "Knife", tile: new Tile(2493, 3488, 1), approxCost: 6, stackable: false },
-    { npc: "Shantay", shopItem: "Knife", tile: new Tile(3304, 3123, 0), approxCost: 6, stackable: false }
-  ],
-  954: [
-    { npc: "Aemad", shopItem: "Rope", tile: new Tile(2613, 3294, 0), approxCost: 23, stackable: false },
-    { npc: "Arhein", shopItem: "Rope", tile: new Tile(2803, 3430, 0), approxCost: 23, stackable: false },
-    {
-      npc: "Ned",
-      shopItem: "Rope",
-      tile: new Tile(3098, 3257, 0),
-      approxCost: 15,
-      stackable: false,
-      buyViaDialog: true,
-      doorTile: new Tile(3097, 3258, 0),
-      dialogOptions: [
-        /yes,?\s*i would like some rope/i,
-        /okay,?\s*please sell me some rope/i,
-        /sell me some rope/i,
-        /like some rope/i
-      ]
-    }
-  ],
-  426: [
-    { npc: "Thessalia", shopItem: "Priest gown", tile: new Tile(3205, 3416, 0), approxCost: 5, stackable: false }
-  ],
-  428: [
-    { npc: "Thessalia", shopItem: "Priest gown", tile: new Tile(3205, 3416, 0), approxCost: 5, stackable: false }
-  ],
-  950: [
-    { npc: "Thessalia", shopItem: "Silk", tile: new Tile(3205, 3416, 0), approxCost: 32, stackable: false },
-    {
-      npc: "Silk trader",
-      shopItem: "Silk",
-      tile: new Tile(3300, 3205, 0),
-      approxCost: 3,
-      stackable: false,
-      buyViaDialog: true,
-      dialogOptions: [
-        /3\s*(?:gp|coins)/i,
-        /2\s*(?:gp|coins)/i,
-        /yes|buy|deal|okay/i
-      ]
-    }
-  ],
-  1005: [
-    { npc: "Thessalia", shopItem: "White apron", tile: new Tile(3205, 3416, 0), approxCost: 3, stackable: false }
-  ],
-  1013: [
-    { npc: "Thessalia", shopItem: "Pink skirt", tile: new Tile(3205, 3416, 0), approxCost: 3, stackable: false }
-  ],
-  1139: [
-    { npc: "Peksa", shopItem: "Bronze med helm", tile: new Tile(3076, 3428, 0), approxCost: 24, stackable: false }
-  ],
-  1735: [
-    { npc: "Shop keeper", shopItem: "Shears", tile: new Tile(3212, 3246, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Shears", tile: new Tile(2655, 3152, 0), approxCost: 2, stackable: false },
-    { npc: "Bolkoy", shopItem: "Shears", tile: new Tile(2527, 3161, 1), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Shears", tile: new Tile(2957, 3386, 0), approxCost: 2, stackable: false }
-  ],
-  1917: [
-    ...[[3225, 3399], [3268, 3394], [3278, 3488], [3046, 3257], [2574, 3320]].map(([x, z]) => ({
-      npc: "Bartender", shopItem: "Beer", tile: new Tile(x, z, 0), approxCost: 2, stackable: false, buyViaDialog: true,
-      dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i]
-    }))
-  ],
-  1931: [
-    { npc: "Arhein", shopItem: "Pot", tile: new Tile(2803, 3430, 0), approxCost: 2, stackable: false },
-    { npc: "Frenita", shopItem: "Pot", tile: new Tile(2566, 3098, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Pot", tile: new Tile(3212, 3246, 0), approxCost: 2, stackable: false }
-  ],
-  1933: [
-    { npc: "Wydin", shopItem: "Pot of flour", tile: new Tile(3014, 3204, 0), approxCost: 10, stackable: false },
-    { npc: "Frenita", shopItem: "Pot of flour", tile: new Tile(2566, 3098, 0), approxCost: 10, stackable: false },
-    { npc: "Hudo", shopItem: "Pot of flour", tile: new Tile(2448, 3509, 1), approxCost: 10, stackable: false },
-    { npc: "Shop keeper", shopItem: "Pot of flour", tile: new Tile(2655, 3152, 0), approxCost: 14, stackable: false }
-  ],
-  1937: [
-    { npc: "Shantay", shopItem: "Jug of water", tile: new Tile(3304, 3123, 0), approxCost: 2, stackable: false }
-  ],
-  1941: [
-    { npc: "Shop keeper", shopItem: "Swamp paste", tile: new Tile(2655, 3152, 0), approxCost: 45, stackable: true }
-  ],
-  1951: [
-    { npc: "Wydin", shopItem: "Redberries", tile: new Tile(3014, 3204, 0), approxCost: 4, stackable: false }
-  ],
-  1973: [
-    { npc: "Heckel Funch", shopItem: "Chocolate bar", tile: new Tile(2491, 3488, 1), approxCost: 12, stackable: false },
-    { npc: "Frenita", shopItem: "Chocolate bar", tile: new Tile(2566, 3098, 0), approxCost: 12, stackable: false },
-    { npc: "Wydin", shopItem: "Chocolate bar", tile: new Tile(3014, 3204, 0), approxCost: 12, stackable: false }
-  ],
-  2126: [
-    { npc: "Heckel Funch", shopItem: "Dwellberries", tile: new Tile(2491, 3488, 1), approxCost: 6, stackable: false }
-  ],
-  1905: [
-    { npc: "Barmaid", shopItem: "Asgarnian ale", tile: new Tile(2956, 3371, 0), approxCost: 3, stackable: false, buyViaDialog: true, dialogOptions: [/asgarnian ale/i] },
-    { npc: "Tostig", shopItem: "Asgarnian ale", tile: new Tile(2907, 3538, 0), approxCost: 3, stackable: false }
-  ],
-  1907: [
-    { npc: "Barmaid", shopItem: "Wizard's mind bomb", tile: new Tile(2956, 3371, 0), approxCost: 3, stackable: false, buyViaDialog: true, dialogOptions: [/mind bomb/i] },
-    { npc: "Tostig", shopItem: "Wizard's mind bomb", tile: new Tile(2907, 3538, 0), approxCost: 3, stackable: false }
-  ],
-  1887: [
-    { npc: "Arhein", shopItem: "Cake tin", tile: new Tile(2803, 3430, 0), approxCost: 13, stackable: false }
-  ],
-  1925: [
-    { npc: "Arhein", shopItem: "Bucket", tile: new Tile(2803, 3430, 0), approxCost: 3, stackable: false },
-    { npc: "Shop keeper", shopItem: "Bucket", tile: new Tile(3212, 3246, 0), approxCost: 3, stackable: false },
-    { npc: "Shop keeper", shopItem: "Bucket", tile: new Tile(3215, 3415, 0), approxCost: 3, stackable: false }
-  ],
-  1927: [
-    { npc: "Heckel Funch", shopItem: "Bucket of milk", tile: new Tile(2491, 3488, 1), approxCost: 8, stackable: false },
-    { npc: "Hudo", shopItem: "Bucket of milk", tile: new Tile(2448, 3509, 1), approxCost: 8, stackable: false }
-  ],
-  2028: [
-    {
-      npc: "Barman",
-      shopItem: "Premade blurb' sp.",
-      shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"],
-      shopItemIds: [2028, 2064],
-      openViaTalkOptions: [/buy.*drink|see.*menu|what.*sell|cocktail|sure|yes|ok/i],
-      tile: new Tile(2482, 3488, 1),
-      approxCost: 30,
-      stackable: false
-    }
-  ],
-  2064: [
-    {
-      npc: "Barman",
-      shopItem: "Premade blurb' sp.",
-      shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"],
-      shopItemIds: [2028, 2064],
-      openViaTalkOptions: [/buy.*drink|see.*menu|what.*sell|cocktail|sure|yes|ok/i],
-      tile: new Tile(2482, 3488, 1),
-      approxCost: 30,
-      stackable: false
-    }
-  ],
-  2309: [
-    { npc: "Baker", shopItem: "Bread", tile: new Tile(2654, 3311, 0), approxCost: 14, stackable: false },
-    { npc: "Baker", shopItem: "Bread", tile: new Tile(2669, 3310, 0), approxCost: 14, stackable: false }
-  ],
-  2347: [
-    { npc: "Arhein", shopItem: "Hammer", tile: new Tile(2803, 3430, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Hammer", tile: new Tile(3212, 3246, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Hammer", tile: new Tile(3215, 3415, 0), approxCost: 2, stackable: false }
-  ],
-  554: [
-    { npc: "Magic Store owner", shopItem: "Fire rune", tile: new Tile(2595, 3087, 1), approxCost: 6, stackable: true, reqSkill: { skill: "magic", level: 66 } },
-    { npc: "Aubury", shopItem: "Fire rune", tile: new Tile(3253, 3402, 0), approxCost: 6, stackable: true },
-    { npc: "Betty", shopItem: "Fire rune", tile: new Tile(3012, 3259, 0), approxCost: 6, stackable: true }
-  ],
-  555: [
-    { npc: "Magic Store owner", shopItem: "Water rune", tile: new Tile(2595, 3087, 1), approxCost: 6, stackable: true, reqSkill: { skill: "magic", level: 66 } },
-    { npc: "Aubury", shopItem: "Water rune", tile: new Tile(3253, 3402, 0), approxCost: 6, stackable: true },
-    { npc: "Betty", shopItem: "Water rune", tile: new Tile(3012, 3259, 0), approxCost: 6, stackable: true }
-  ],
-  556: [
-    { npc: "Magic Store owner", shopItem: "Air rune", tile: new Tile(2595, 3087, 1), approxCost: 6, stackable: true, reqSkill: { skill: "magic", level: 66 } },
-    { npc: "Aubury", shopItem: "Air rune", tile: new Tile(3253, 3402, 0), approxCost: 6, stackable: true },
-    { npc: "Betty", shopItem: "Air rune", tile: new Tile(3012, 3259, 0), approxCost: 6, stackable: true }
-  ],
-  557: [
-    { npc: "Magic Store owner", shopItem: "Earth rune", tile: new Tile(2595, 3087, 1), approxCost: 6, stackable: true, reqSkill: { skill: "magic", level: 66 } },
-    { npc: "Aubury", shopItem: "Earth rune", tile: new Tile(3253, 3402, 0), approxCost: 6, stackable: true },
-    { npc: "Betty", shopItem: "Earth rune", tile: new Tile(3012, 3259, 0), approxCost: 6, stackable: true }
-  ],
-  558: [
-    { npc: "Aubury", shopItem: "Mind rune", tile: new Tile(3253, 3402, 0), approxCost: 5, stackable: true },
-    { npc: "Betty", shopItem: "Mind rune", tile: new Tile(3012, 3259, 0), approxCost: 5, stackable: true }
-  ],
-  560: [
-    { npc: "Magic Store owner", shopItem: "Death rune", tile: new Tile(2595, 3087, 1), approxCost: 30, stackable: true, reqSkill: { skill: "magic", level: 66 } },
-    { npc: "Aubury", shopItem: "Death rune", tile: new Tile(3253, 3402, 0), approxCost: 30, stackable: true },
-    { npc: "Betty", shopItem: "Death rune", tile: new Tile(3012, 3259, 0), approxCost: 30, stackable: true }
-  ],
-  590: [
-    { npc: "Arhein", shopItem: "Tinderbox", tile: new Tile(2803, 3430, 0), approxCost: 2, stackable: false },
-    { npc: "Aemad", shopItem: "Tinderbox", tile: new Tile(2613, 3294, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Tinderbox", tile: new Tile(3212, 3246, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Tinderbox", tile: new Tile(3215, 3415, 0), approxCost: 2, stackable: false }
-  ],
-  1265: [
-    { npc: "Arhein", shopItem: "Bronze pickaxe", tile: new Tile(2803, 3430, 0), approxCost: 20, stackable: false },
-    { npc: "Aemad", shopItem: "Bronze pickaxe", tile: new Tile(2613, 3294, 0), approxCost: 20, stackable: false },
-    { npc: "Nurmof", shopItem: "Bronze pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 5, stackable: false }
-  ],
-  1267: [
-    { npc: "Nurmof", shopItem: "Iron pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 140, stackable: false }
-  ],
-  1269: [
-    { npc: "Nurmof", shopItem: "Steel pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 500, stackable: false }
-  ],
-  1273: [
-    { npc: "Nurmof", shopItem: "Mithril pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 1300, stackable: false }
-  ],
-  1271: [
-    { npc: "Nurmof", shopItem: "Adamant pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 3200, stackable: false }
-  ],
-  1275: [
-    { npc: "Nurmof", shopItem: "Rune pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 32000, stackable: false }
-  ],
-  1351: [
-    { npc: "Bob", shopItem: "Bronze axe", tile: new Tile(3232, 3203, 0), approxCost: 20, stackable: false }
-  ],
-  1349: [
-    { npc: "Aemad", shopItem: "Iron axe", tile: new Tile(2613, 3294, 0), approxCost: 72, stackable: false },
-    { npc: "Bob", shopItem: "Iron axe", tile: new Tile(3232, 3203, 0), approxCost: 60, stackable: false }
-  ],
-  1353: [
-    { npc: "Bob", shopItem: "Steel axe", tile: new Tile(3232, 3203, 0), approxCost: 200, stackable: false },
-    { npc: "Gulluck", shopItem: "Steel axe", tile: new Tile(2468, 3487, 2), approxCost: 220, stackable: false }
-  ],
-  // Verified r289 Combat Weapon & Armor Shops (only used just-in-time during active combat / Quartermaster!)
-  1321: [
-    { npc: "Zeke", shopItem: "Bronze scimitar", tile: new Tile(3289, 3189, 0), approxCost: 40, stackable: false }
-  ],
-  1323: [
-    { npc: "Zeke", shopItem: "Iron scimitar", tile: new Tile(3289, 3189, 0), approxCost: 130, stackable: false }
-  ],
-  1325: [
-    { npc: "Zeke", shopItem: "Steel scimitar", tile: new Tile(3289, 3189, 0), approxCost: 460, stackable: false }
-  ],
-  1329: [
-    { npc: "Zeke", shopItem: "Mithril scimitar", tile: new Tile(3289, 3189, 0), approxCost: 1200, stackable: false }
-  ],
-  1117: [
-    { npc: "Zenesha", shopItem: "Bronze platebody", tile: new Tile(2653, 3293, 0), approxCost: 185, stackable: false },
-    { npc: "Horvik", shopItem: "Bronze platebody", tile: new Tile(3229, 3438, 0), approxCost: 185, stackable: false }
-  ],
-  1115: [
-    { npc: "Zenesha", shopItem: "Iron platebody", tile: new Tile(2653, 3293, 0), approxCost: 650, stackable: false },
-    { npc: "Horvik", shopItem: "Iron platebody", tile: new Tile(3229, 3438, 0), approxCost: 650, stackable: false }
-  ],
-  1119: [
-    { npc: "Zenesha", shopItem: "Steel platebody", tile: new Tile(2653, 3293, 0), approxCost: 2300, stackable: false },
-    { npc: "Horvik", shopItem: "Steel platebody", tile: new Tile(3229, 3438, 0), approxCost: 2300, stackable: false }
-  ],
-  1125: [
-    { npc: "Zenesha", shopItem: "Black platebody", tile: new Tile(2653, 3293, 0), approxCost: 4400, stackable: false },
-    { npc: "Horvik", shopItem: "Black platebody", tile: new Tile(3229, 3438, 0), approxCost: 4400, stackable: false }
-  ],
-  1121: [
-    { npc: "Zenesha", shopItem: "Mithril platebody", tile: new Tile(2653, 3293, 0), approxCost: 6000, stackable: false },
-    { npc: "Horvik", shopItem: "Mithril platebody", tile: new Tile(3229, 3438, 0), approxCost: 6000, stackable: false }
-  ],
-  1103: [
-    { npc: "Horvik", shopItem: "Bronze chainbody", tile: new Tile(3229, 3438, 0), approxCost: 75, stackable: false },
-    { npc: "Wayne", shopItem: "Bronze chainbody", tile: new Tile(2970, 3312, 0), approxCost: 75, stackable: false }
-  ],
-  1101: [
-    { npc: "Horvik", shopItem: "Iron chainbody", tile: new Tile(3229, 3438, 0), approxCost: 250, stackable: false },
-    { npc: "Wayne", shopItem: "Iron chainbody", tile: new Tile(2970, 3312, 0), approxCost: 250, stackable: false }
-  ],
-  1105: [
-    { npc: "Horvik", shopItem: "Steel chainbody", tile: new Tile(3229, 3438, 0), approxCost: 875, stackable: false },
-    { npc: "Wayne", shopItem: "Steel chainbody", tile: new Tile(2970, 3312, 0), approxCost: 875, stackable: false }
-  ],
-  1107: [
-    { npc: "Wayne", shopItem: "Black chainbody", tile: new Tile(2970, 3312, 0), approxCost: 1650, stackable: false }
-  ],
-  1109: [
-    { npc: "Wayne", shopItem: "Mithril chainbody", tile: new Tile(2970, 3312, 0), approxCost: 2250, stackable: false }
-  ],
-  1111: [
-    { npc: "Wayne", shopItem: "Adamant chainbody", tile: new Tile(2970, 3312, 0), approxCost: 5500, stackable: false }
-  ],
-  1075: [
-    { npc: "Louie Legs", shopItem: "Bronze platelegs", tile: new Tile(3315, 3175, 0), approxCost: 95, stackable: false }
-  ],
-  1067: [
-    { npc: "Horvik", shopItem: "Iron platelegs", tile: new Tile(3229, 3438, 0), approxCost: 325, stackable: false },
-    { npc: "Louie Legs", shopItem: "Iron platelegs", tile: new Tile(3315, 3175, 0), approxCost: 325, stackable: false }
-  ],
-  1069: [
-    { npc: "Louie Legs", shopItem: "Steel platelegs", tile: new Tile(3315, 3175, 0), approxCost: 1150, stackable: false }
-  ],
-  1077: [
-    { npc: "Louie Legs", shopItem: "Black platelegs", tile: new Tile(3315, 3175, 0), approxCost: 2200, stackable: false }
-  ],
-  1071: [
-    { npc: "Louie Legs", shopItem: "Mithril platelegs", tile: new Tile(3315, 3175, 0), approxCost: 3000, stackable: false }
-  ],
-  1073: [
-    { npc: "Louie Legs", shopItem: "Adamant platelegs", tile: new Tile(3315, 3175, 0), approxCost: 7400, stackable: false }
-  ],
-  1155: [
-    { npc: "Peksa", shopItem: "Bronze full helm", tile: new Tile(3076, 3428, 0), approxCost: 55, stackable: false }
-  ],
-  1153: [
-    { npc: "Peksa", shopItem: "Iron full helm", tile: new Tile(3076, 3428, 0), approxCost: 180, stackable: false }
-  ],
-  1157: [
-    { npc: "Peksa", shopItem: "Steel full helm", tile: new Tile(3076, 3428, 0), approxCost: 640, stackable: false }
-  ],
-  1159: [
-    { npc: "Peksa", shopItem: "Mithril full helm", tile: new Tile(3076, 3428, 0), approxCost: 1650, stackable: false }
-  ],
-  1161: [
-    { npc: "Peksa", shopItem: "Adamant full helm", tile: new Tile(3076, 3428, 0), approxCost: 4050, stackable: false }
-  ],
-  1173: [
-    { npc: "Cassie", shopItem: "Bronze sq shield", tile: new Tile(2974, 3383, 0), approxCost: 50, stackable: false }
-  ],
-  1175: [
-    { npc: "Cassie", shopItem: "Iron sq shield", tile: new Tile(2974, 3383, 0), approxCost: 170, stackable: false }
-  ],
-  1189: [
-    { npc: "Cassie", shopItem: "Bronze kiteshield", tile: new Tile(2974, 3383, 0), approxCost: 80, stackable: false }
-  ],
-  1133: [
-    { npc: "Armour salesman", shopItem: "Studded body", tile: new Tile(2667, 3436, 0), approxCost: 980, stackable: false, reqSkill: { skill: "ranged", level: 40 } },
-    { npc: "Hickton", shopItem: "Studded body", tile: new Tile(2822, 3442, 0), approxCost: 980, stackable: false }
-  ],
-  1097: [
-    { npc: "Armour salesman", shopItem: "Studded chaps", tile: new Tile(2667, 3436, 0), approxCost: 870, stackable: false, reqSkill: { skill: "ranged", level: 40 } },
-    { npc: "Hickton", shopItem: "Studded chaps", tile: new Tile(2822, 3442, 0), approxCost: 870, stackable: false }
-  ],
-  327: [
-    { npc: "Gerrant", shopItem: "Raw sardine", tile: new Tile(3013, 3225, 0), approxCost: 11, stackable: false }
-  ],
-  1929: [
-    { npc: "Shantay", shopItem: "Bucket of water", tile: new Tile(3304, 3123, 0), approxCost: 6, stackable: false }
-  ],
-  1975: [
-    { npc: "Hudo", shopItem: "Chocolate dust", tile: new Tile(2448, 3509, 1), approxCost: 3, stackable: false },
-    { npc: "Heckel Funch", shopItem: "Chocolate dust", tile: new Tile(2493, 3488, 1), approxCost: 3, stackable: false }
-  ],
-  2349: [
-    { npc: "Shantay", shopItem: "Bronze bar", tile: new Tile(3304, 3123, 0), approxCost: 10, stackable: false }
-  ],
-  2313: [
-    { npc: "Frenita", shopItem: "Pie dish", tile: new Tile(2566, 3098, 0), approxCost: 4, stackable: false }
-  ],
-  1363: [
-    { npc: "Gulluck", shopItem: "Iron battleaxe", tile: new Tile(2468, 3487, 2), approxCost: 190, stackable: false }
-  ],
-  1365: [
-    { npc: "Gulluck", shopItem: "Steel battleaxe", tile: new Tile(2468, 3487, 2), approxCost: 670, stackable: false }
-  ],
-  1369: [
-    { npc: "Gulluck", shopItem: "Mithril battleaxe", tile: new Tile(2468, 3487, 2), approxCost: 1750, stackable: false }
-  ],
-  841: [
-    { npc: "Hickton", shopItem: "Shortbow", tile: new Tile(2822, 3442, 0), approxCost: 60, stackable: false },
-    { npc: "Gulluck", shopItem: "Shortbow", tile: new Tile(2468, 3487, 2), approxCost: 60, stackable: false },
-    { npc: "Lowe", shopItem: "Shortbow", tile: new Tile(3232, 3423, 0), approxCost: 60, stackable: false }
-  ],
-  882: [
-    { npc: "Aemad", shopItem: "Bronze arrow", tile: new Tile(2613, 3294, 0), approxCost: 2, stackable: true },
-    { npc: "Hickton", shopItem: "Bronze arrow", tile: new Tile(2822, 3442, 0), approxCost: 2, stackable: true }
-  ],
-  884: [
-    { npc: "Hickton", shopItem: "Iron arrow", tile: new Tile(2822, 3442, 0), approxCost: 4, stackable: true },
-    { npc: "Lowe", shopItem: "Iron arrow", tile: new Tile(3232, 3423, 0), approxCost: 4, stackable: true }
-  ],
-  1059: [
-    { npc: "Thessalia", shopItem: "Leather gloves", tile: new Tile(3204, 3417, 0), approxCost: 7, stackable: false },
-    { npc: "Jiminua", shopItem: "Leather gloves", tile: new Tile(2767, 3122, 0), approxCost: 10, stackable: false }
-  ],
-  1985: [
-    { npc: "Wydin", shopItem: "Cheese", tile: new Tile(3014, 3204, 0), approxCost: 5, stackable: false },
-    { npc: "Hudo", shopItem: "Cheese", tile: new Tile(2448, 3509, 1), approxCost: 5, stackable: false }
-  ],
-  36: [
-    { npc: "Candle maker", shopItem: "Candle", tile: new Tile(2800, 3439, 0), approxCost: 3, stackable: false },
-    { npc: "Jiminua", shopItem: "Candle", tile: new Tile(2767, 3122, 0), approxCost: 4, stackable: false }
-  ],
-  2976: [
-    { npc: "Rommik", shopItem: "Sickle mould", tile: new Tile(2946, 3205, 0), approxCost: 13, stackable: false },
-    { npc: "Dommik", shopItem: "Sickle mould", tile: new Tile(3322, 3194, 0), approxCost: 13, stackable: false }
-  ],
-  2114: [
-    { npc: "Heckel Funch", shopItem: "Pineapple", tile: new Tile(2493, 3488, 1), approxCost: 3, stackable: false },
-    { npc: "Hudo", shopItem: "Pineapple", tile: new Tile(2448, 3509, 1), approxCost: 2, stackable: false }
-  ],
-  2015: [
-    { npc: "Heckel Funch", shopItem: "Vodka", tile: new Tile(2493, 3488, 1), approxCost: 6, stackable: false }
-  ]
-};
-
+// What the shops sell, by item: made from the one shop list in src/data/shops.js.
 
 // Free ground spawns verified in r289 itemspawns.json (zero quest requirements).
 var FREE_GROUND_SPAWNS = {
@@ -2074,18 +2134,10 @@ var FREE_GROUND_SPAWNS = {
   ]
 };
 
-// Verified side-aware tool & fishing gear shop tables (r289 stores.json + Nurmof's Pickaxe Shop).
+// Where bots fetch their own tools, from the shop list.
 var TOOL_VENDORS = {
-  axe: [
-    { npc: "Aemad", tile: new Tile(2613, 3294, 0), stocks: ["Iron axe"] },
-    { npc: "Gulluck", tile: new Tile(2468, 3487, 2), stocks: ["Steel axe", "Iron axe"] },
-    { npc: "Bob", tile: new Tile(3232, 3203, 0), stocks: ["Steel axe", "Iron axe", "Bronze axe"] }
-  ],
-  pickaxe: [
-    { npc: "Nurmof", tile: new Tile(2998, 9844, 0), stocks: ["Rune pickaxe", "Adamant pickaxe", "Mithril pickaxe", "Steel pickaxe", "Iron pickaxe", "Bronze pickaxe"] },
-    { npc: "Arhein", tile: new Tile(2803, 3430, 0), stocks: ["Bronze pickaxe"] },
-    { npc: "Aemad", tile: new Tile(2613, 3294, 0), stocks: ["Bronze pickaxe"] }
-  ]
+  axe: shopsSelling([SHOPS.aemad, SHOPS.gulluck, SHOPS.bob], [1349, 1351, 1353]),
+  pickaxe: shopsSelling([SHOPS.nurmof, SHOPS.arhein, SHOPS.aemad], [1265, 1267, 1269, 1271, 1273, 1275])
 };
 
 // Ordered best-to-worst Woodcutting Axe & Mining Pickaxe upgrade ladders (r289 exact IDs, level reqs & prices).
@@ -2125,12 +2177,7 @@ var FISHING_GEAR_IDS = {
   "harpoon": 311, "fishing bait": 313, "feather": 314, "lobster pot": 301
 };
 
-var FISHING_VENDORS = [
-  { npc: "Harry", tile: new Tile(2834, 3445, 0), stocks: ["Lobster pot", "Harpoon", "Fishing rod", "Small fishing net", "Big fishing net", "Fishing bait"] },
-  { npc: "Roachey", tile: new Tile(2596, 3400, 0), reqSkill: { skill: "fishing", level: 68 }, stocks: ["Feather", "Fishing bait"] },
-  { npc: "Gerrant", tile: new Tile(3013, 3225, 0), stocks: ["Fly fishing rod", "Feather", "Lobster pot", "Harpoon", "Fishing rod", "Small fishing net", "Fishing bait"] },
-  { npc: "Shantay", tile: new Tile(3304, 3123, 0), stocks: ["Feather"] }
-];
+var FISHING_VENDORS = shopsSelling([SHOPS.harry, SHOPS.roachey, SHOPS.gerrant, SHOPS.shantay], Object.values(FISHING_GEAR_IDS));
 
 var GATHER_SOURCES = {
   1511: {
