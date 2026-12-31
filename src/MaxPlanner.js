@@ -1,8 +1,9 @@
 // src/MaxPlanner.js: Core bot class and main loop
-import { Bank, Execution, Game, LoopingBot, Shop } from "@rs2b0t/api";
-import { getTileCoords, invCoins, invUsed, localTile } from "./core/abiHelpers.js";
+import { Bank, ChatDialog, Execution, Game, LoopingBot, Shop } from "@rs2b0t/api";
+import { getTileCoords, haltWalk, invCoins, invUsed, localTile } from "./core/abiHelpers.js";
 import { schedulerMethods } from "./core/scheduler.js";
-import { paintChatOverlay, paintFullOverlay } from "./ui/overlay.js";
+import { paintButtonStrip, paintChatOverlay, paintFullOverlay, paintMinimized } from "./ui/overlay.js";
+import { playerControlMethods } from "./core/playerControls.js";
 import { meshMethods } from "./mesh/mesh.js";
 import { cleanUsername } from "./core/chatParsers.js";
 import { TRADING_HUB_NAME, TRADING_HUB_TILE } from "./data/world.js";
@@ -56,6 +57,7 @@ import { listNativeQuestIds } from "./quests/registry.js";
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
 const MAXPLANNER_VERSION = "10.38.21";
+const CHAT_CLEAR_MS = 1200; // two game ticks: between two pages of a dialogue the chat box is empty for a moment
 
 export class MaxPlanner extends LoopingBot {
   status = "starting";
@@ -79,6 +81,19 @@ export class MaxPlanner extends LoopingBot {
   deadline = 0;
   summary = [];
   summaryLine = "";
+  chatBusyUntil = 0;
+  logMinimized = false; // only the heading and the buttons, so the player can watch the chat and dialogues
+  logControls = null;
+  logNote = null;
+  pausedAt = 0;
+  nudgedAt = 0;
+  skipRequest = null;
+  skipped = new Set; // "skill:x", "quest:x", "activity:x" or "trade:x": not again before another task
+  skippedAt = 0;
+  skipChoosing = 0; // since when the bot looks for a new task after a skip
+  otherTask = null; // worked on since the last skip
+  sealedQuest = null; // skipped where only the quest leads out
+  cannonLeft = null; // the bot can't get its cannon back: { why, tile } for the player
 
   coins = 0;
   cachedBankOnly = new Map;
@@ -189,7 +204,7 @@ export class MaxPlanner extends LoopingBot {
   toolUpgradeAsked = new Map;
   toolTransitActive = false;
   recentMsgDedupe = new Map;
-  cannon = { ammo: 0, ammoAt: 0, burn: null, placedAt: 0, loadedFull: false, msg: {}, tile: null, xp: 0, xpAt: 0, noXpRounds: 0 };
+  cannon = { ammo: 0, ammoAt: 0, burn: null, placedAt: 0, loadedFull: false, msg: {}, tile: null, trip: null, xp: 0, xpAt: 0, noXpRounds: 0 };
   stallLockout = false;
   stallLockoutUntil = 0;
   stallStandAlt = false;
@@ -285,6 +300,7 @@ export class MaxPlanner extends LoopingBot {
     exposeQmTrace(this);
     await Execution.delayUntil(() => Game.ingame(), 0);
     this.initActivityRegistry();
+    this.installLogControls();
     if (this.isHubTradeEnabled())
       this.seedConfiguredVendors();
     this.on("chat.message", (e) => this.hear(e.type, e.username, e.text));
@@ -303,6 +319,7 @@ export class MaxPlanner extends LoopingBot {
 
   onStop() {
     qmTrace(this, "stop");
+    this.logControls?.remove();
     this.stopBotMesh(true);
     this.stopBuiltin("MaxPlanner stopped");
     if (this.stateUnread === "")
@@ -380,17 +397,22 @@ export class MaxPlanner extends LoopingBot {
   // --------------------------------------------------------------------------
   // HUD Overlay (delegated to pure src/ui/overlay.js renderers)
   // --------------------------------------------------------------------------
+  // A dialogue, a make menu or a level-up message has the chat box, or had it a moment ago.
+  isChatBusy() {
+    if (ChatDialog.isOpen())
+      this.chatBusyUntil = Date.now() + CHAT_CLEAR_MS;
+    return Date.now() < this.chatBusyUntil;
+  }
+
   onPaint(ctx) {
+    this.logControls?.publish([], []); // the client has just wiped the last frame
+    haltWalk();
     this.sampleXp();
-    if (this.mode === "delegate" && this.delegate?.bot && typeof this.delegate.bot.onPaint === "function") {
-      try {
-        this.delegate.bot.onPaint(ctx);
-        return;
-      } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
-    }
+    this.keepLoggedIn();
     const where = this.lastActivityId && this.lastActivityId !== this.mode ? `/${this.lastActivityId}` : "";
     const view = {
-      title: `MaxPlanner v${MAXPLANNER_VERSION}${this.isAlternativeRoute() ? " [ALT]" : ""} [${this.mode.toUpperCase()}${where}]: ${this.status}`,
+      heading: `MaxPlanner v${MAXPLANNER_VERSION}`,
+      statusLine: `${this.isAlternativeRoute() ? "[ALT] " : ""}[${this.mode.toUpperCase()}${where}]: ${this.status}`,
       bankName: this.activeBankInfo?.name ?? "nearest usable",
       tradeHubLabel: this.isHubTradeEnabled() ? TRADING_HUB_NAME : "off",
       next: this.upcomingActions(),
@@ -404,10 +426,19 @@ export class MaxPlanner extends LoopingBot {
         : "Hub trading: OFF (enable enableHubTrading in settings to trade at Seers')"
     };
     try {
-      if (this.settings.str("overlayPosition", "chat") === "top")
+      const buttons = this.logButtonState();
+      const onTop = this.settings.str("overlayPosition", "chat") === "top";
+      const talking = this.isChatBusy();
+      let drawn = null;
+      if (onTop) {
         paintFullOverlay(ctx, view);
-      else
-        paintChatOverlay(ctx, view);
+        if (buttons && (!talking || buttons.paused))
+          drawn = paintButtonStrip(ctx, buttons);
+      } else if (buttons && (this.logMinimized || (talking && buttons.paused)))
+        drawn = paintMinimized(ctx, view.heading, buttons, this.logMinimized); // clear of dialogues, so it can stay
+      else if (!talking)
+        drawn = paintChatOverlay(ctx, view, buttons);
+      this.logControls?.publish(drawn?.areas ?? [], drawn?.buttons ?? []);
     } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
   }
 }
@@ -415,6 +446,7 @@ export class MaxPlanner extends LoopingBot {
 Object.assign(
   MaxPlanner.prototype,
   schedulerMethods,
+  playerControlMethods,
   delegateMethods,
   pvmDelegateMethods,
   skillingDelegateMethods,

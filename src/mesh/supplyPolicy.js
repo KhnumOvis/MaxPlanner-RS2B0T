@@ -89,7 +89,7 @@ export const supplyPolicyMethods = {
   },
 
   isSkillResting(skill) {
-    return Date.now() < (this.skillRests?.get(skill) ?? 0);
+    return Date.now() < (this.skillRests?.get(skill) ?? 0) || !!this.isSkipped?.(`skill:${skill}`);
   },
 
   // Fishing gear, an axe or a pickaxe that has to be brought first.

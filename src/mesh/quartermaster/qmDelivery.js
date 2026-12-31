@@ -276,7 +276,7 @@ export const qmDeliveryMethods = {
   },
 
   canHoldForQuartermaster(now = Date.now()) {
-    if (!this.isMeshEnabled() || this.isDesignatedQuartermaster() || this.meshTransfer || !this.hasAuditedBankOnce || now < (this.mesh.qmHoldAfter ?? 0) || this.qmBusyReason())
+    if (!this.isMeshEnabled() || this.isSkipped?.("activity:mesh") || this.isDesignatedQuartermaster() || this.meshTransfer || !this.hasAuditedBankOnce || now < (this.mesh.qmHoldAfter ?? 0) || this.qmBusyReason())
       return false;
     const qm = this.onlineQuartermaster();
     if (!qm?.qmOwed?.includes(this.mesh.peerId) || qm.mode === "native_quest" || qm.side !== meshRegionForTile(localTile()))

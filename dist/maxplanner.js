@@ -5107,7 +5107,7 @@ function findItemMentionedInText(rawText, preferredId = null) {
 
 // The client stops a script by rejecting its pending waits with ScriptAborted. Every catch around a wait passes that on.
 function rethrowStop(err) {
-  if (err?.name === "ScriptAborted")
+  if (err?.name === "ScriptAborted" || err?.name === "WalkStopped")
     throw err;
 }
 
@@ -5129,10 +5129,34 @@ function noteAlive() {
   Execution.noteProgress();
 }
 
+// ---- Breaking off a walk ----
+// The client has no call to end a walk. It looks at the goal object on every step, though, so moving the goal to where the bot
+// stands ends it there. A client that copies the goal just walks on to the end, as before.
+let walkGoal = null;
+let walkStop = null;
+
+// While `wanted` returns true, walkNear ends with a WalkStopped error, which passes every rethrowStop. Null: no walk is stopped.
+function setWalkStop(wanted) {
+  walkStop = wanted;
+}
+
+// Called on every frame, as the bot keeps moving until its walk has noticed.
+function haltWalk() {
+  const here = walkGoal && walkStop?.() ? localTile() : null;
+  if (here)
+    Object.assign(walkGoal, { x: here.x, z: here.z, level: here.level ?? 0 });
+}
+
+function throwIfWalkStopped() {
+  if (walkStop?.())
+    throw Object.assign(new Error("walk stopped by the player"), { name: "WalkStopped" });
+}
+
 // legMs: only a stretch of the way, so that the bot can listen in between
 async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   if (!dest)
     return false;
+  throwIfWalkStopped();
   if (isWithinTile(dest, radius) && canReachTile(dest))
     return true;
   const blockWwm = isWwmWalkBlocked();
@@ -5151,14 +5175,20 @@ async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
   const resilientOpts = { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts, ...teleOpts };
+  const goal = new Tile(dest.x, dest.z, dest.level ?? 0);
+  walkGoal = goal;
+  let walked;
   try {
-    if (legMs > 0)
-      return await Traversal.walkTo(dest, { radius, timeoutMs: legMs, ...avoidOpts });
-    return await Traversal.walkResilient(dest, resilientOpts);
+    walked = legMs > 0 ? await Traversal.walkTo(goal, { radius, timeoutMs: legMs, ...avoidOpts }) : await Traversal.walkResilient(goal, resilientOpts);
   } catch (err) {
     rethrowStop(err);
-    return await Traversal.walkResilient(dest, { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts });
+    walked = await Traversal.walkResilient(goal, { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts });
+  } finally {
+    if (walkGoal === goal)
+      walkGoal = null;
   }
+  throwIfWalkStopped(); // a stopped walk looks like an arrival
+  return walked;
 }
 
 function isInRect(tile, minX, maxX, minZ, maxZ) {
@@ -7472,6 +7502,8 @@ var meshMethods = {
       return "mesh_off";
     if (this.qmSession || this.isActiveQuartermasterLeader())
       return "is_quartermaster";
+    if (this.isSkipped?.("activity:mesh"))
+      return "skipped_by_player";
     // Except when he comes to us with the boat fare the quest is waiting for
     if (this.isMidQuestStep() && !(this.hasFareRequest() && this.isResupplySpot(localTile()) && !ChatDialog.isOpen()))
       return "mid_quest";
@@ -7502,6 +7534,8 @@ var meshMethods = {
       return "qm_bundle_active";
     if (this.mesh.pendingBankSync)
       return "sync_already_pending";
+    if (this.isSkipped?.("activity:mesh"))
+      return "skipped_by_player";
     if (this.resupply)
       return "waiting_here"; // he is bringing something to this spot
     if (this.isMidQuestStep())
@@ -10963,8 +10997,10 @@ var runtimeMethods = {
       this.lockedTask = sanitizeTask({ ...s.lockedTask });
     if (s.suspendedTask && typeof s.suspendedTask === "object")
       this.suspendedTask = sanitizeTask({ ...s.suspendedTask });
-    if (s.cannon)
+    if (s.cannon) {
       this.cannon.burn = s.cannon.burn ?? this.cannon.burn;
+      this.recallCannon(s.cannon, now);
+    }
     if (s.agility) {
       this.agility.brimhavenPaid = !!s.agility.brimhavenPaid;
       this.agility.laps = s.agility.laps ?? 0;
@@ -11028,7 +11064,7 @@ var runtimeMethods = {
       gearAsked: [...this.gearAsked],
       toolUpgradeAsked: [...this.toolUpgradeAsked],
       priceHistory: [...this.priceHistory].filter(([, p]) => now - p.at < 14 * 86400000),
-      cannon: { burn: this.cannon.burn },
+      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
       agility: { brimhavenPaid: !!this.agility.brimhavenPaid, laps: this.agility.laps, ticketsEarned: this.agility.ticketsEarned },
       thieving: { pickpockets: this.thieving.pickpockets, stallSteals: this.thieving.stallSteals },
       firemaking: { burned: this.firemaking.burned },
@@ -11287,6 +11323,7 @@ var runtimeMethods = {
           left <= 8 ? `Reload now (~${left} left)` : `Check ammo again (~${left}/${CANNON.maxAmmo} left, ${invCountById(CANNON.ball.id)} in pack)`,
           `Pick up and re-place the cannon in ~${mins} min`
         ];
+        case "return": return c.trip?.needsFood ? ["Take food from a bank on the way", "Go back for the cannon"] : ["Go back for the cannon", "Pick it up"];
         default: return ["Pick up the cannon", "Bank and re-audit"];
       }
     }
@@ -11885,6 +11922,520 @@ var activityRegistryMethods = {
 };
 
 // ============================================================================
+// Module: src/ui/logControls.js
+// ============================================================================
+// src/ui/logControls.js: Clicks on the script log. The client's overlay canvas takes no clicks, they all go to the game canvas below it.
+
+var HEARD = ["pointerdown", "mousedown", "pointermove", "pointerup", "mouseup", "click", "dblclick", "contextmenu"];
+var PRESS_LOCK_MS = 400; // a double-click is one press
+
+var inside = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+
+class LogControls {
+  constructor(onPress, isShown = () => true) {
+    this.onPress = onPress;
+    this.isShown = isShown;
+    this.canvas = null;
+    this.areas = [];
+    this.buttons = [];
+    this.ours = false; // the press under way began on the log: the game must not see the rest of it
+    this.pressed = { id: "", at: 0 };
+    this.mouse = null;
+    this.hear = (e) => this.onEvent(e);
+  }
+
+  // Listens on the window: the client's own handler sits on the canvas and was there first.
+  install() {
+    const canvas = globalThis.document?.getElementById?.("canvas");
+    if (this.canvas || !canvas || typeof globalThis.addEventListener !== "function")
+      return;
+    this.canvas = canvas;
+    for (const type of HEARD)
+      globalThis.addEventListener(type, this.hear, true);
+  }
+
+  remove() {
+    if (!this.canvas)
+      return;
+    for (const type of HEARD)
+      globalThis.removeEventListener(type, this.hear, true);
+    this.canvas = null;
+    this.publish([], []);
+  }
+
+  get ready() {
+    return !!this.canvas;
+  }
+
+  // What is on screen from this frame to the next, however long that takes. `areas` keep clicks from the game, `buttons` do something.
+  publish(areas, buttons) {
+    this.areas = areas;
+    this.buttons = buttons;
+  }
+
+  onEvent(e) {
+    if (e.target !== this.canvas || e.isTrusted === false) // a quest may click the game by itself
+      return;
+    if (e.type === "pointermove") {
+      this.mouse = { clientX: e.clientX, clientY: e.clientY };
+      return;
+    }
+    if (e.type === "pointerdown") {
+      const box = this.canvas.getBoundingClientRect();
+      const at = { x: (e.clientX - box.left) * 765 / box.width, y: (e.clientY - box.top) * 503 / box.height };
+      this.ours = this.isShown() && [...this.areas, ...this.buttons].some((r) => inside(r, at));
+      const hit = this.ours && e.button === 0 ? this.buttons.find((b) => inside(b, at)) : null;
+      if (hit)
+        this.press(hit.id);
+    }
+    if (this.ours) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  }
+
+  press(id) {
+    const now = Date.now();
+    const again = this.pressed.id === id && now - this.pressed.at < PRESS_LOCK_MS;
+    this.pressed = { id, at: now };
+    if (!again)
+      this.onPress(id);
+  }
+
+  // The client logs out after five minutes without the mouse, unless the script is running. Same spot, so nothing moves.
+  nudge() {
+    if (!this.canvas || typeof globalThis.PointerEvent !== "function")
+      return;
+    const box = this.canvas.getBoundingClientRect();
+    const at = this.mouse ?? { clientX: box.left + 1, clientY: box.top + 1 };
+    this.canvas.dispatchEvent(new PointerEvent("pointermove", { ...at, pointerType: "mouse", bubbles: true }));
+  }
+}
+
+// ============================================================================
+// Module: src/core/playerControls.js
+// ============================================================================
+// src/core/playerControls.js: What the player does with the buttons of the script log: pause, resume, skip, minimize
+
+var SKIP_LEAVE_MS = 120000; // for the way out of an arena, then the task is dropped where the bot stands
+var REAL_WORK_MS = 60000; // a task that ends sooner than this never really started
+var NO_WORK_MS = 600000; // only errands and false starts since the skip: what is left can't be done
+var SEALED_MS = 300000;
+var SEALED_AGAIN_MS = 60000;
+var AMMO_MS = 20000;
+var ORDER_REFUSED_MS = 1800000; // as in qmProduction.js
+var NUDGE_EVERY_MS = 120000;
+var DAY_MS = 86400000;
+var TRAINING = ["", "train_focus", "bank_plan_train", "waiting", "done"]; // the skill says more than the name of the activity
+var ERRANDS = ["activity:shop", "activity:pickup", "activity:gather", "activity:quest_supply", "activity:quest_coins", "activity:hub_listen", "activity:mesh", "activity:mesh_quartermaster"];
+
+var clientRunner = () => globalThis.rs2b0t?.runner;
+
+// Moves every point in time in a job's own data by `ms`. Clock values are far larger than any other number in there.
+function shiftTimes(value, from, ms, seen = new Set()) {
+  if (typeof value === "number")
+    return value > from - 2 * DAY_MS && value < from + DAY_MS ? value + ms : value;
+  if (!value || typeof value !== "object" || seen.has(value))
+    return value;
+  seen.add(value);
+  if (value instanceof Map) {
+    for (const [k, v] of value)
+      value.set(k, shiftTimes(v, from, ms, seen));
+  } else if (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype) {
+    for (const [k, v] of Object.entries(value)) {
+      const moved = shiftTimes(v, from, ms, seen);
+      if (moved !== v)
+        value[k] = moved;
+    }
+  }
+  return value;
+}
+
+var playerControlMethods = {
+  installLogControls() {
+    this.logControls ??= new LogControls((id) => this.onLogButton(id), () => clientRunner()?.paintBot !== null);
+    this.logControls.install();
+  },
+
+  onLogButton(id) {
+    if (id === "minimize")
+      this.logMinimized = !this.logMinimized;
+    else if (id === "pause")
+      this.togglePause();
+    else if (id === "skip")
+      this.requestSkip();
+  },
+
+  // What the button row shows, or null where buttons can't work.
+  logButtonState() {
+    if (!this.logControls?.ready)
+      return null;
+    const paused = this.isPausedByPlayer();
+    const locked = this.isSkipLocked();
+    const lost = this.cannonLeft;
+    const trouble = lost ? `Can't ${lost.why} the ${lost.what ?? "cannon"}${lost.tile ? ` (${lost.tile.x}, ${lost.tile.z})` : ""}` : "";
+    const note = this.skipRequest ? (paused ? "Skips after Resume" : this.skipRequest.cannon ? trouble || "Getting the cannon back" : "Skipping")
+      : paused ? "Paused"
+      : locked ? "Finding a new task"
+      : trouble;
+    return { paused, canPause: typeof clientRunner()?.pause === "function", skipLocked: locked, note };
+  },
+
+  // ---- Pause ---------------------------------------------------------------------------------------------
+  // The client's own pause: it holds the script in the middle of whatever it is waiting for, and goes on from there.
+  isPausedByPlayer() {
+    return clientRunner()?.state === "paused";
+  },
+
+  togglePause() {
+    const runner = clientRunner();
+    if (runner?.state === "paused")
+      runner.resume();
+    else if (runner?.state === "running")
+      runner.pause();
+  },
+
+  // Both are called by the client, whichever button was used.
+  onPause() {
+    this.pausedAt = Date.now();
+    this.nudgedAt = this.pausedAt;
+    this.log("paused by the player - the task is kept");
+  },
+
+  onResume() {
+    if (!this.pausedAt)
+      return;
+    const from = this.pausedAt;
+    const ms = Date.now() - from;
+    this.pausedAt = 0;
+    // The task's own time limits stood still. Deliveries and trades keep theirs: the other bot did not wait.
+    for (const own of [this.activeJob, this.wd, this.resupply, this.fareRun, this.sealedQuest, this.otherTask])
+      shiftTimes(own, from, ms);
+    if (this.delegate)
+      this.delegate.startedAt += ms;
+    for (const at of ["at", "leftAt"])
+      if (this.skipRequest?.[at])
+        this.skipRequest[at] += ms;
+    this.skippedAt += ms;
+    this.snapshot = null; // the player may have moved the bot or its things
+    this.log(`resumed after ${Math.round(ms / 1000)}s - going on with the same task`);
+  },
+
+  keepLoggedIn(now = Date.now()) {
+    if (!this.pausedAt || now - this.nudgedAt < NUDGE_EVERY_MS)
+      return;
+    this.nudgedAt = now;
+    this.logControls?.nudge();
+  },
+
+  // ---- Skip ----------------------------------------------------------------------------------------------
+  // The button always works: the task on screen is given up and the bot chooses a different one. What was skipped may come
+  // back once another task was really worked on, or when there is nothing else to do.
+
+  // What the bot is at, or "" between two tasks. Work for the other bots and trades go before the job below them.
+  skipKey() {
+    const job = this.activeJob;
+    if (this.qmSession)
+      return "activity:mesh_quartermaster";
+    if (this.meshTransfer || this.mesh?.pendingBankSync || this.resupply || this.qmHold)
+      return "activity:mesh";
+    const trade = this.activeDeal ?? this.pendingOrder;
+    if (trade)
+      return `trade:${trade.id}`;
+    if (job?.type === "native_quest")
+      return `quest:${job.aioId}`;
+    if (job?.qmJob)
+      return `order:${this.mesh?.myOrder?.id ?? job.id}`;
+    const id = this.lastActivityId || "";
+    if (!job && !this.delegate)
+      return this.mode === "listen" ? "activity:hub_listen" : "";
+    if (TRAINING.includes(id))
+      return this.focus ? `skill:${this.focus.mode === "combat" ? "combat" : this.focus.skill}` : `activity:${job?.type ?? this.mode}`;
+    return `activity:${id}`;
+  },
+
+  // The very piece of work behind that key: the next one may have the same key.
+  skipTarget() {
+    return this.qmSession ?? this.meshTransfer ?? this.mesh?.pendingBankSync ?? this.resupply ?? this.qmHold
+      ?? this.activeDeal ?? this.pendingOrder ?? this.activeJob ?? this.delegate ?? null;
+  },
+
+  requestSkip() {
+    if (!this.isSkipLocked())
+      this.skipRequest = { key: this.skipKey(), target: this.skipTarget(), at: 0 };
+  },
+
+  // Pressed, and not yet taken up by stepSkip.
+  isSkipWaiting() {
+    return !!this.skipRequest && !this.skipRequest.at;
+  },
+
+  // One press counts until the bot has its new task, or has found out that there is none ("done"). No time limit.
+  isSkipLocked() {
+    return !!this.skipRequest
+      || (this.skipChoosing > 0 && !this.skipKey() && this.mode !== "done");
+  },
+
+  // The task ended by itself before the skip got to it. Its successor is not touched.
+  skipCameLate({ key }) {
+    this.skipRequest = null;
+    if (!this.skipTarget() && /^(skill|activity):/.test(key) && !ERRANDS.includes(key)) {
+      this.markSkipped(key); // nothing new yet: at least not the same again
+      this.skipChoosing = Date.now();
+      this.needsReaudit = true;
+    } else
+      this.log("skip: that task was already over - press Skip again for the new one");
+  },
+
+  markSkipped(key, now = Date.now()) {
+    this.skipped.delete(key);
+    this.skipped.add(key); // the newest is last
+    this.otherTask = null;
+    this.skippedAt = now;
+  },
+
+  // Where only the task itself knows the way out. Returns true while on the way.
+  async leaveToSkip() {
+    const here = localTile();
+    const job = this.activeJob;
+    if (isAltarPlaneTile(here)) {
+      this.status = "leaving through the portal to skip this task";
+      const portal = Locs.query().name("Portal").within(28).nearest() ?? Npcs.query().name("Portal").within(28).nearest();
+      if (portal) {
+        await interactAny(portal, ["Use", "Exit", "Enter"]);
+        await Execution.delayUntil(() => !isAltarPlaneTile(localTile()), 6000);
+      } else {
+        await walkNear(here.x < 2300 ? new Tile(2162, 4833, 0) : new Tile(2911, 4832, 0), 3); // cosmic altar, essence mine
+        await Execution.delayTicks(1);
+      }
+      return true;
+    }
+    if (job?.type === "agility" && isBrimhavenArenaTile(here)) {
+      job.phase = "exit";
+      await this.runAgilityJob();
+      return true;
+    }
+    if (job?.type === "agility" && isGnomeCourseTile(here) && here.level > 0) {
+      await this.runAgilityJob(); // up in a tree: the course is the way down
+      return true;
+    }
+    return false;
+  },
+
+  // ---- Nothing is left behind ----
+  // What the task has put out into the world comes back first, however long the skip has to wait for it. Returns true while
+  // on it.
+  async secureEquipment(wish) {
+    const job = this.activeJob;
+    wish.cannon ??= this.isCannonOut() || !!this.cannon?.spill;
+    if (wish.cannon && !await this.recoverCannon("getting the cannon back to skip this task"))
+      return true;
+    wish.cannon = false;
+    const ammo = Date.now() - wish.at < AMMO_MS && Skills.hpFraction() >= 0.5 ? this.looseAmmo(job) : null;
+    if (!ammo)
+      return false;
+    this.status = `picking up ${ammo.name} to skip this task`;
+    await ammo.interact("Take");
+    await Execution.delayTicks(2);
+    return true;
+  },
+
+  // Own arrows around the bot, after a fight at range.
+  looseAmmo(job) {
+    if (job?.type !== "combat" && job?.type !== "pvm_camp")
+      return null;
+    const worn = Equipment.items().find((i) => /arrow|bolt/i.test(i?.name ?? ""))?.id;
+    const ids = [job.arrowId, worn].filter(Boolean);
+    return ids.length ? GroundItems.query().where((g) => ids.includes(g.id) && (invFree() > 0 || invCountById(g.id) > 0)).within(8).nearest() ?? null : null;
+  },
+
+  // Work for the other bots: they are told, so nobody waits for this one.
+  async dropMeshWork({ transfer, session, sync, resupply, hold }) {
+    const why = "skipped by the player";
+    if (transfer && this.meshTransfer === transfer)
+      await this.abortMeshTransfer(why, true);
+    if (session && this.qmSession === session)
+      await this.finishQuartermasterSession(why);
+    if (sync && this.mesh.pendingBankSync === sync) {
+      this.mesh.lastHandledSyncId = sync.syncId;
+      this.sendMeshPacket("QM_AUDIT_DONE", { to: sync.qmPeerId, syncId: sync.syncId, status: "skipped_by_player" });
+      this.mesh.pendingBankSync = null;
+    }
+    if (resupply && this.resupply === resupply)
+      this.endResupply(why);
+    if (this.qmHold === hold)
+      this.qmHold = null;
+  },
+
+  async stepSkip(now = Date.now()) {
+    this.noteOtherTask(now);
+    if (this.skipChoosing && !this.isSkipLocked())
+      this.skipChoosing = 0;
+    const wish = this.skipRequest;
+    if (!wish)
+      return this.returnToSealedQuest(now);
+    const over = () => wish.key !== this.skipKey() || wish.target !== this.skipTarget();
+    if (!wish.at && over()) {
+      this.skipCameLate(wish);
+      return false;
+    }
+    wish.at ||= now;
+    if (await this.secureEquipment(wish))
+      return true;
+    wish.leftAt ||= Date.now();
+    if (!over() && Date.now() - wish.leftAt < SKIP_LEAVE_MS && await this.leaveToSkip())
+      return true;
+    if (over()) // it may have ended on the way
+      this.skipCameLate(wish);
+    else
+      await this.giveUpTask(wish.key);
+    return true;
+  },
+
+  // First the task is forgotten, then its windows are closed: what begins meanwhile is not part of it any more.
+  async giveUpTask(key) {
+    const { activeJob: job, delegate } = this;
+    const work = { transfer: this.meshTransfer, session: this.qmSession, sync: this.mesh?.pendingBankSync, resupply: this.resupply, hold: this.qmHold };
+    const name = key ? key.slice(key.indexOf(":") + 1).replaceAll("_", " ") : "";
+    const id = Number(key.slice(key.indexOf(":") + 1));
+    const isQuest = key.startsWith("quest:");
+    if (key) {
+      this.log(`skipped by the player: ${name}`);
+      this.markSkipped(key);
+    }
+    const own = (task) => task && (key === `activity:${task.activityId}` || key === `skill:${task.skill}`);
+    if (own(this.suspendedTask))
+      this.suspendedTask = null;
+    if (own(this.lockedTask))
+      this.lockedTask = null;
+    this.activeDeal = null;
+    this.pendingOrder = null;
+    if (key.startsWith("order:")) {
+      (this.mesh.qmJobNo ??= new Map()).set(id, Date.now() + ORDER_REFUSED_MS); // he gives it to another bot
+      this.mesh.myOrder = null;
+    } else if (key.startsWith("trade:"))
+      this.readyCallouts = this.readyCallouts.filter((c) => c.id !== id);
+    if (!isQuest) // a quest needs its own data on the way out
+      this.waitForNewTask();
+    this.status = `skipping ${name}`;
+    try {
+      if (Trade.active())
+        await Trade.decline();
+      if (Bank.isOpen())
+        await this.closeBankAndSync();
+      if (Shop.isOpen())
+        await Shop.close();
+      if (delegate && this.delegate === delegate)
+        await this.finishBuiltinDelegate(delegate, "skipped by the player");
+      if (key === "activity:mesh" || key === "activity:mesh_quartermaster")
+        await this.dropMeshWork(work);
+      if (isQuest) {
+        await this.leaveQuest(job);
+        this.sealedQuest = { aioId: job.aioId, at: Date.now() };
+        if (this.activeJob === job)
+          this.activeJob = null;
+      }
+    } finally {
+      this.skipRequest = null;
+      this.skipChoosing = Date.now();
+    }
+    if (!this.skipTarget()) {
+      this.waitForNewTask();
+      this.status = name ? `skipped ${name}` : "choosing a task";
+    }
+    this.saveState(true);
+  },
+
+  waitForNewTask() {
+    this.activeJob = null;
+    this.focus = null;
+    this.toolTransitActive = false;
+    this.mode = "waiting";
+    this.deadline = 0;
+    this.needsReaudit = true;
+  },
+
+  // Every quest knows its own way out. Nothing went wrong, so this is not finishNativeQuest, which counts failures.
+  async leaveQuest(job) {
+    if (job.aioId !== "eadgar")
+      await questProtect(null);
+    this.questPartnerDrop?.(job.aioId);
+    try {
+      await getNativeQuest(job.aioId)?.onFinish?.(this, job, false);
+    } catch (err) {
+      rethrowStop(err);
+      this.recordError(`skip:${job.aioId}:onFinish`, err);
+    }
+  },
+
+  isSkipped(key) {
+    return this.skipped.has(key);
+  },
+
+  // Another task ended after real work: what was skipped may be chosen again. Errands on the way do not count.
+  noteOtherTask(now) {
+    const other = this.otherTask;
+    if (this.skipped.size === 0)
+      return;
+    const key = this.skipKey();
+    if (other) { // the time since the last look went into what was seen then, errands in between don't count
+      other.ms += other.last ? now - other.last : 0;
+      other.last = key === other.key ? now : 0;
+    }
+    const worked = !!other && other.ms >= REAL_WORK_MS;
+    if (!worked && now - this.skippedAt >= NO_WORK_MS) {
+      this.skippedAt = now;
+      this.releaseSkipped();
+      return;
+    }
+    if (!/^(skill|quest|activity):/.test(key) || ERRANDS.includes(key) || key === other?.key || this.isSkipped(key))
+      return;
+    if (worked)
+      this.skipped.clear();
+    this.otherTask = { key, ms: 0, last: now };
+  },
+
+  // Nothing else to do: the tasks skipped earlier come back first, then the last one. False when none was skipped.
+  releaseSkipped() {
+    if (this.skipped.size === 0)
+      return false;
+    const last = [...this.skipped].pop();
+    const several = this.skipped.size > 1;
+    this.skipped.clear();
+    if (several)
+      this.skipped.add(last);
+    this.log(several ? "nothing else to do - the tasks skipped earlier are open again" : "nothing else to do - going back to the skipped task");
+    this.needsReaudit = true;
+    return true;
+  },
+
+  // A few quest areas have no way out but the quest itself. Rather than standing there for ever, it goes on. The bank check
+  // keeps to the same rule: a skipped quest is not resumed (audit.js).
+  returnToSealedQuest(now) {
+    const q = this.sealedQuest;
+    if (!q)
+      return false;
+    const key = `quest:${q.aioId}`;
+    if (!this.isSkipped(key) || !getNativeQuest(q.aioId)?.isCommitted?.(localTile())) { // open again anyway, or got out
+      this.sealedQuest = null;
+      return false;
+    }
+    if (now - q.at < SEALED_MS || this.skipTarget() || !this.shouldAutoRunQuests())
+      return false;
+    this.skipped.delete(key);
+    if (!this.startNativeQuest(q.aioId, "no other way out of here")) {
+      this.skipped.add(key);
+      q.at = now - SEALED_MS + SEALED_AGAIN_MS;
+      return false;
+    }
+    this.sealedQuest = null;
+    this.activeJob.beforeAudit = !this.hasAuditedBankOnce || !!this.forceBankAudit;
+    this.log(`no way out of here without the skipped quest (${q.aioId}) - going on with it`);
+    return true;
+  }
+};
+
+// ============================================================================
 // Module: src/core/scheduler.js
 // ============================================================================
 // src/core/scheduler.js: Ordered main-loop scheduler stages (exact precedence preserved from MaxPlanner.runMainStep)
@@ -11897,6 +12448,23 @@ var schedulerMethods = {
       return;
     if (await this.stepNavigationSafety())
       return;
+    if (await this.stepSkip())
+      return;
+    if (this.stepCannonReturn())
+      return;
+    // From here on a press on Skip breaks off a walk. The walks before this, out of danger or for the skip itself, go on.
+    setWalkStop(() => this.isSkipWaiting());
+    try {
+      await this.runTaskSteps();
+    } catch (err) {
+      if (err?.name !== "WalkStopped")
+        throw err;
+    } finally {
+      setWalkStop(null);
+    }
+  },
+
+  async runTaskSteps() {
     if (await this.stepPreemptingSystems())
       return;
     if (await this.stepHubTradeGuards())
@@ -12121,10 +12689,12 @@ var schedulerMethods = {
         if (this.settings.bool("autoTrain", true) && this.startTrainJob())
           return true;
       }
+      if (this.releaseSkipped?.())
+        return true;
       this.mode = "done";
-      this.status = this.readyForAIOQuester.length > 0
+      this.status = (this.readyForAIOQuester.length > 0
         ? `supplies banked! ${this.readyForAIOQuester.length} quest(s) ready`
-        : "all planned supplies banked! press Stop";
+        : "all planned supplies banked! press Stop");
       noteAlive();
       await Execution.delayTicks(10);
       return true;
@@ -12219,16 +12789,68 @@ var schedulerMethods = {
 // ============================================================================
 // src/ui/overlay.js: Pure HUD overlay renderers reading a plain view model
 
-// The client draws its chat window here (479x96 at 17,357).
-var CHAT_OVERLAY = { x: 17, y: 357, w: 479, h: 96, row: 13 };
+// The client's chat strip: a frame from 0,338, the chat box at 17,357 and the row of chat settings from y 453 down.
+// With buttons the log covers all of it. Minimized, its heading and buttons move up onto the bottom edge of the game
+// view, so the game's own chat window is all there, settings row included. Without buttons the settings row stays free.
+var CHAT_OVERLAY = { x: 0, y: 338, w: 516, h: 165, plainH: 115, head: 20, row: 13, pad: 8 };
+var MINI = { y: 296, h: 42 };
+var BUTTON_H = 17;
+var BUTTON_ROW = 23;
 
-// Covers the chat window exactly; whatever does not fit is left out.
-function paintChatOverlay(ctx, view) {
-  const { x, y, w, h, row } = CHAT_OVERLAY;
+function drawButton(ctx, b, y) {
+  ctx.fillStyle = b.lit ? "#8a5a1c" : "rgb(74, 58, 34)";
+  ctx.fillRect(b.x, y, b.w, BUTTON_H);
+  ctx.fillStyle = b.dim ? "#8d7c62" : "#ffe0a3";
+  ctx.fillText(b.label, b.x + 9, y + 13);
+  return { id: b.id, x: b.x, y, w: b.w, h: BUTTON_H };
+}
+
+var pauseButton = (state, x) => ({ id: "pause", x, w: 72, label: state.paused ? "Resume" : "Pause", lit: state.paused });
+var skipButton = (state, x) => ({ id: "skip", x, w: 48, label: "Skip", dim: state.skipLocked });
+
+// The box, the heading and the button row below it. Returns the buttons where they were drawn.
+function paintFrame(ctx, { x, y, w, h }, heading, buttons, toggle) {
+  const { head, pad } = CHAT_OVERLAY;
+  ctx.fillStyle = "rgb(20, 18, 14)";
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = "rgb(58, 44, 24)";
+  ctx.fillRect(x, y, w, head);
+  ctx.font = "bold 13px Verdana, sans-serif";
+  ctx.fillStyle = "#ffe0a3";
+  ctx.fillText(heading, x + pad, y + 15);
+  const placed = [];
+  if (!buttons)
+    return placed;
+  ctx.font = "12px Verdana, sans-serif";
+  const at = y + head + 4;
+  if (buttons.canPause)
+    placed.push(drawButton(ctx, pauseButton(buttons, x + pad), at));
+  placed.push(drawButton(ctx, skipButton(buttons, x + pad + 80), at));
+  if (toggle)
+    placed.push(drawButton(ctx, { id: "minimize", x: x + w - pad - 84, w: 84, label: toggle }, at));
+  ctx.font = "11px monospace";
+  ctx.fillStyle = "#ffe0a3";
+  ctx.fillText(buttons.note, x + pad + 138, at + 12);
+  return placed;
+}
+
+// Heading and buttons only. During a dialogue that hid the full log there is nothing to bring back yet: no toggle.
+function paintMinimized(ctx, heading, buttons, canShowLog) {
+  const area = { x: CHAT_OVERLAY.x, w: CHAT_OVERLAY.w, ...MINI };
+  ctx.save();
+  const placed = paintFrame(ctx, area, heading, buttons, canShowLog ? "Show log" : "");
+  ctx.restore();
+  return { areas: [area], buttons: placed };
+}
+
+function paintChatOverlay(ctx, view, buttons = null) {
+  const { x, y, w, head, row, pad } = CHAT_OVERLAY;
+  const h = buttons ? CHAT_OVERLAY.h : CHAT_OVERLAY.plainH;
+  const top = y + head + (buttons ? BUTTON_ROW : 0);
   const xpSet = new Set(view.xp);
   const [maxLine, trainingLine] = view.progress;
   const lines = [
-    view.title,
+    view.statusLine,
     view.next[0] && `Next: ${view.next[0]}`,
     ...view.xp,
     view.summaryLine,
@@ -12236,24 +12858,41 @@ function paintChatOverlay(ctx, view) {
     view.meshHudLine,
     view.next[1] && `Then: ${view.next[1]}`,
     maxLine
-  ].filter(Boolean).slice(0, Math.floor(h / row));
-  ctx.fillStyle = "rgb(20, 18, 14)";
-  ctx.fillRect(x, y, w, h);
+  ].filter(Boolean).slice(0, Math.floor((y + h - top) / row));
+  ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
+  const placed = paintFrame(ctx, { x, y, w, h }, view.heading, buttons, "Minimize");
   ctx.font = "11px monospace";
-  ctx.fillStyle = "#ffb15b";
-  const fits = Math.floor((w - 8) / ctx.measureText("M").width);
+  const fits = Math.floor((w - 2 * pad) / ctx.measureText("M").width);
   lines.forEach((line, i) => {
     ctx.fillStyle = xpSet.has(line) ? "#8fe388" : "#ffb15b";
-    ctx.fillText(line.length > fits ? `${line.slice(0, fits - 1)}…` : line, x + 4, y + 11 + i * row);
+    ctx.fillText(line.length > fits ? `${line.slice(0, fits - 1)}…` : line, x + pad, top + 12 + i * row);
   });
+  ctx.restore();
+  return { areas: [{ x, y, w, h }], buttons: placed };
+}
+
+// For the log at the top: the buttons alone, on the frame above the chat box, where nothing of the game can be clicked.
+function paintButtonStrip(ctx, buttons) {
+  const { x, y, pad } = CHAT_OVERLAY;
+  const row = [];
+  let at = x + pad;
+  const add = (b) => { row.push({ ...b, x: at }); at += b.w + 8; };
+  if (buttons.canPause)
+    add(pauseButton(buttons, 0));
+  add(skipButton(buttons, 0));
+  ctx.save();
+  ctx.font = "12px Verdana, sans-serif";
+  const placed = row.map((b) => drawButton(ctx, b, y + 1));
+  ctx.restore();
+  return { areas: [], buttons: placed };
 }
 
 function paintFullOverlay(ctx, view) {
   const lines = [
-    view.title,
+    `${view.heading} ${view.statusLine}`,
     `Bank: ${view.bankName} | Trade hub: ${view.tradeHubLabel}`,
     ...view.xp,
     ...view.summary,
@@ -13448,7 +14087,7 @@ var auditMethods = {
   },
 
   startedQuests() {
-    return QUEST_CATALOG.filter((q) => getNativeQuest(q.aioId) && this.liveQuestStatusByAioId(q.aioId) === "in_progress");
+    return QUEST_CATALOG.filter((q) => getNativeQuest(q.aioId) && !this.isSkipped?.(`quest:${q.aioId}`) && this.liveQuestStatusByAioId(q.aioId) === "in_progress");
   },
 
   // With several quests started, only the one whose closed-off area we stand in knows the way on.
@@ -56050,7 +56689,7 @@ var snapshotActivityMethods = {
       const act = this.activityById.get(actId);
       if (!act)
         continue;
-      if (act.isDelegate && !includeDelegates)
+      if (act.isDelegate && !includeDelegates || this.isSkipped?.(`activity:${actId}`))
         continue;
       let actPlan;
       try {
@@ -56113,7 +56752,7 @@ var snapshotActivityMethods = {
     const candidates = [];
 
     for (const act of this.activities) {
-      if (act.isDelegate && !includeDelegates)
+      if (act.isDelegate && !includeDelegates || this.isSkipped?.(`activity:${act.id}`))
         continue;
       let actPlan;
       try {
@@ -56157,6 +56796,12 @@ var snapshotActivityMethods = {
     this.lastActivityId = "waiting";
     this.deadline = Date.now() + 15000;
     this.status = "no eligible activity right now - re-scanning soon";
+    if (includeDelegates) {
+      if (this.releaseSkipped?.())
+        this.deadline = 0;
+      else
+        this.skipChoosing = 0; // there is none
+    }
     return false;
   }
 };
@@ -57100,10 +57745,10 @@ var tradingHubMethods = {
   },
 
   hasHubTradeWork() {
-    if (!this.isHubTradeEnabled() || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
+    if (!this.isHubTradeEnabled() || this.isSkipped?.("activity:hub_listen") || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
       return false;
     for (const [id, qty] of this.wantedMap.entries()) {
-      if (qty <= 0)
+      if (qty <= 0 || this.isSkipped?.(`trade:${id}`))
         continue;
       if (this.shopFirst(id))
         continue;
@@ -57697,7 +58342,7 @@ var tradingHubMethods = {
       const lower = normalizeName(offer.seller);
       if (offer.spread || this.merchantBots.has(lower))
         continue;
-      if (this.shopFirst(offer.id))
+      if (this.shopFirst(offer.id) || this.isSkipped?.(`trade:${offer.id}`))
         continue;
       if (this.isVendorBlockedForItem(offer.seller, offer.id))
         continue;
@@ -57759,7 +58404,7 @@ var tradingHubMethods = {
       });
 
     for (const [id, needed] of candidates) {
-      if (this.shopFirst(id))
+      if (this.shopFirst(id) || this.isSkipped?.(`trade:${id}`))
         continue;
       const eligibleVendors = vendors.filter((v) => v.canBuyOrders && !this.isVendorBlockedForItem(v.name, id));
       if (eligibleVendors.length === 0)
@@ -62301,6 +62946,14 @@ var thievingFiremakingMethods = {
 // ============================================================================
 // src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
 
+var CANNON_GONE_MS = 1800000; // by then the server has taken it away, 25 minutes after the last part
+var SPILL_MS = 120000; // balls on the ground stay for 200 ticks
+var SPILL_LOOK_MS = 3000; // how long the balls may take to show
+var BONE_IDS = [526, 530, 2859];
+var CANNON_LOOKS = 20; // then the player is told, and the bot looks less often
+
+var sameTile = (a, b) => a.x === b.x && a.z === b.z && (a.level ?? 0) === (b.level ?? 0);
+
 var combatCannonMethods = {
   combatLevel() {
     const base = 0.25 * (Skills.level("defence") + Skills.level("hitpoints") + Math.floor(Skills.level("prayer") / 2));
@@ -63074,6 +63727,12 @@ var combatCannonMethods = {
       this.noteHuntDeath();
     if (this.activeJob?.type === "pickpocket" && this.activeJob.target)
       this.blockCoinSpot(this.activeJob.target.label, "died there");
+    if (this.isCannonOut()) {
+      const t = this.cannon.tile;
+      this.cannon.trip = { needsFood: true }; // stepCannonReturn takes it from here
+      this.log(`the cannon is still out${t ? ` at ${t.x}, ${t.z}` : ""} - food first, then back for it`);
+    }
+    this.cannon.spill = null;
     this.activeJob = null;
     this.activeDeal = null;
     this.pendingOrder = null;
@@ -63204,6 +63863,7 @@ var combatCannonMethods = {
 
     if (held[0] > 0) {
       const base = Inventory.items().find((i) => i.id === CANNON.parts[0].id);
+      const here = localTile(); // the cannon stands on this tile, the bot then moves two tiles off
       c.msg.refused = null;
       c.msg.base = 0;
       await base.interact("Set-up");
@@ -63211,14 +63871,16 @@ var combatCannonMethods = {
       if (c.msg.refused) {
         this.log(`cannon: cannot set up here (${c.msg.refused.text}) - moving a few tiles`);
         job.tries++;
-        const here = localTile();
         if (here && job.tries <= 4)
           await this.safeWalkNear(new Tile(here.x + (job.tries % 2 ? 4 : -4), here.z + (job.tries > 2 ? 4 : -4), here.level ?? 0), 1, "cannon offset");
         return false;
       }
+      if (!c.msg.base && invCountById(CANNON.parts[0].id) > 0)
+        return false;
       c.placedAt = Date.now();
-      const here = localTile();
+      c.trip = null;
       c.tile = here ? new Tile(here.x, here.z, here.level ?? 0) : null;
+      this.saveState(true); // a restart must not forget it
       return false;
     }
 
@@ -63315,19 +63977,291 @@ var combatCannonMethods = {
     if (!loc) {
       return true;
     }
-    if (invFree() < 4) {
-      this.log("cannon: need 4 free slots to pick it up - dropping junk to the bank later");
-    }
+    if (!await this.makeCannonRoom())
+      return false;
     c.msg.pickup = 0;
+    const mayFall = !this.isCannonEmpty() && invCountById(CANNON.ball.id) < 1;
+    const before = this.ballPiles();
     await loc.interact("Pick-up");
     await Execution.delayUntil(() => c.msg.pickup > 0 || this.cannonPartsHeld().every((n) => n > 0), 5000);
-    c.tile = null;
-    c.ammo = 0;
-    c.ammoAt = 0;
+    if (this.cannonState() === "back") {
+      const tile = localTile();
+      if (tile && mayFall && invFree() < 1 && invCountById(CANNON.ball.id) < 1) { // they fall where the bot stands
+        const now = Date.now();
+        c.spill = { tile, before: before.filter((p) => sameTile(p.tile, tile)).map((p) => p.count), lookUntil: now + SPILL_LOOK_MS, until: now + SPILL_MS };
+      }
+      c.placedAt = 0;
+      c.tile = null;
+      c.ammo = 0;
+      c.ammoAt = 0;
+      this.saveState(true);
+    }
     return this.cannonPartsHeld().every((n) => n > 0);
   },
 
+  // ---- The cannon always comes back ----
+  // Where it is: "back" in the pack, "gone" for good, or still "out".
+  cannonState(now = Date.now()) {
+    const c = this.cannon;
+    if (c.msg?.pickup > c.placedAt || this.cannonPartsHeld().every((n) => n > 0))
+      return "back";
+    return c.msg?.gone > c.placedAt || now - c.placedAt >= CANNON_GONE_MS ? "gone" : "out";
+  },
+
+  // From the saved state: a cannon left standing when the script ended. stepCannonReturn goes back for it.
+  recallCannon({ placedAt, tile }, now = Date.now()) {
+    if (this.cannon.placedAt > 0 || !(placedAt > 0) || placedAt > now || now - placedAt >= CANNON_GONE_MS)
+      return;
+    this.cannon.placedAt = placedAt;
+    this.cannon.tile = Number.isFinite(tile?.x) && Number.isFinite(tile?.z) ? new Tile(tile.x, tile.z, tile.level ?? 0) : null;
+    this.log(`a cannon was still out when the script ended${this.cannon.tile ? `, at ${tile.x}, ${tile.z}` : ""}`);
+  },
+
+  // By the server's own word, since the last load.
+  isCannonEmpty() {
+    const c = this.cannon;
+    return c.msg?.out > Math.max(c.placedAt, c.ammoAt ?? 0);
+  },
+
+  isCannonOut() {
+    return (this.cannon?.placedAt ?? 0) > 0 && this.cannonState() === "out";
+  },
+
+  // Returns true, and says so once, when there is nothing left to go back for.
+  settleCannon() {
+    const c = this.cannon;
+    if (this.isCannonOut())
+      return false;
+    if (c.placedAt > 0)
+      this.log(this.cannonState() === "back" ? "cannon: it is back in the pack" : "cannon: it decayed or was destroyed - see the Dwarf Cannon engineer (Nulodion) for a replacement");
+    this.cannonLeft = null;
+    const wasOut = c.placedAt > 0;
+    Object.assign(c, { placedAt: 0, tile: null, trip: null, ammo: 0, ammoAt: 0 });
+    if (wasOut)
+      this.saveState(true);
+    return true;
+  },
+
+  // ---- Cannonballs that did not fit ----
+  ballPiles() {
+    return GroundItems.query().where((g) => g.id === CANNON.ball.id).results().map((g) => ({ item: g, tile: g.tile(), count: g.count ?? 1 }));
+  },
+
+  // The pile on the spill's own tile that is new or has grown since before the pickup, or null. `count` is what was added.
+  spilledBalls({ tile, before }) {
+    const old = [...before];
+    const fresh = this.ballPiles().filter((p) => {
+      const i = sameTile(p.tile, tile) ? old.indexOf(p.count) : -1;
+      if (i >= 0)
+        old.splice(i, 1);
+      return i < 0 && sameTile(p.tile, tile);
+    }).sort((a, b) => b.count - a.count)[0];
+    return fresh ? { item: fresh.item, count: fresh.count - Math.max(0, ...old.filter((n) => n < fresh.count)) } : null;
+  },
+
+  // One item the balls are worth more than. Never gear, tools, quest items, stacks, or anything without a known price.
+  spareItem(worth) {
+    const price = (i) => (BONE_IDS.includes(i.id) ? 0 : MARKET_BASELINE[i.id] ?? Infinity);
+    return Inventory.items().filter((i) => {
+      const ops = i.actions() ?? [];
+      return i.id !== COINS_ID && !i.noted && (i.count ?? 1) === 1 && ops.includes("Drop") && !ops.some((op) => /^(wear|wield|equip)$/i.test(op ?? ""))
+        && !TOOL_NAME_RE.test(lcName(i.name)) && !this.questReserved?.has(i.id) && price(i) < worth;
+    }).sort((a, b) => price(a) - price(b))[0] ?? null;
+  },
+
+  // The cannon is in the pack, its balls are on the ground. Returns true once they are held or can't be had any more.
+  async takeSpilledBalls() {
+    const c = this.cannon;
+    const spill = c.spill;
+    if (!spill)
+      return true;
+    const over = (text) => {
+      if (spill.seen) // otherwise nothing fell
+        this.log(text);
+      c.spill = this.cannonLeft = null;
+      return true;
+    };
+    const lost = `WARNING: cannonballs left on the ground at ${spill.tile.x}, ${spill.tile.z}`;
+    if (Date.now() >= spill.until)
+      return over(`${lost} - no room for them in time`);
+    if (Skills.hpFraction() < 0.3)
+      return over(`${lost} - too dangerous to stay`);
+    this.wd.at = Date.now();
+    noteAlive();
+    this.status = spill.seen ? "picking up the cannonballs" : "looking for cannonballs on the ground";
+    if (spill.noRoom)
+      this.cannonLeft = { why: "pick up", what: "cannonballs", tile: { x: spill.tile.x, z: spill.tile.z } };
+    if (!isWithinTile(spill.tile, 6)) {
+      await this.safeWalkNear(spill.tile, 1, "the cannonballs");
+      await Execution.delayTicks(1);
+      return false;
+    }
+    if (!this.spilledBalls(spill)) {
+      spill.misses = (spill.misses ?? 0) + 1;
+      if (spill.seen ? spill.misses >= 3 : Date.now() >= spill.lookUntil)
+        return over(`${lost} - they are gone`);
+      await Execution.delayTicks(1);
+      return false;
+    }
+    spill.seen = true;
+    spill.misses = 0;
+    const roomy = await this.makeCannonRoom();
+    const pile = this.spilledBalls(spill); // still there? Nothing else is dropped for it otherwise
+    if (!pile)
+      return false;
+    if (!roomy) {
+      const free = invFree();
+      const spare = spill.noRoom ? null : this.spareItem((MARKET_BASELINE[CANNON.ball.id] ?? 0) * pile.count);
+      if (spare) {
+        this.log(`cannon: dropping ${spare.name} for ${pile.count} cannonballs`);
+        await spare.interact("Drop");
+        await Execution.delayUntil(() => invFree() > free, 2400);
+      }
+      if (invFree() <= free) {
+        spill.noRoom = true;
+        await this.refitForCannon(spill, spill.tile);
+        return false;
+      }
+    }
+    const held = invCountById(CANNON.ball.id);
+    await pile.item.interact("Take");
+    await Execution.delayUntil(() => invCountById(CANNON.ball.id) > held, 3000);
+    const got = invCountById(CANNON.ball.id) - held;
+    return got > 0 ? over(`cannon: picked up ${got} cannonballs from the ground`) : false;
+  },
+
+  // Whatever ended the cannon's own job - a death, the watchdog - the bot goes back for it before anything else.
+  stepCannonReturn() {
+    const c = this.cannon;
+    if (!(c.placedAt > 0 || c.spill) || (this.settleCannon() && !c.spill) || this.skipTarget())
+      return false;
+    const tile = c.spill?.tile ?? c.tile ?? this.cannonSpotInfo()?.tile ?? null;
+    this.activeJob = { type: "cannon", phase: "return", spot: { label: "the cannon", tile }, startedAt: Date.now(), tries: 0, beforeAudit: true };
+    this.mode = "cannon";
+    this.status = this.cannon.trip?.needsFood ? "food first, then back for the cannon" : "going back for the cannon";
+    return true;
+  },
+
+  // The player gets to see it, and the bot goes on trying: the server takes the cannon away in the end.
+  cannonTrouble(why, tile) {
+    if (this.cannonLeft?.why !== why)
+      this.log(`WARNING: can't ${why} the cannon${tile ? ` (${tile.x}, ${tile.z})` : ""} - still trying, please help if you can. The server removes it 25 minutes after placing`);
+    this.cannonLeft = { why, tile: tile ? { x: tile.x, z: tile.z } : null };
+  },
+
+  // One step on the way back to the cannon. Returns true once it is in the pack or gone for good.
+  async recoverCannon(status = "going back for the cannon") {
+    const c = this.cannon;
+    if (this.settleCannon())
+      return this.takeSpilledBalls();
+    this.wd.at = Date.now(); // the watchdog would drop the job; what goes wrong here is shown by cannonTrouble
+    noteAlive();
+    this.status = status;
+    const trip = c.trip ??= {};
+    const spot = c.tile ?? this.activeJob?.spot?.tile ?? null;
+    const hp = Skills.hpFraction();
+    if (hp < this.settings.num("eatBelowPercent", 60) / 100 && (trip.badBites ?? 0) < 3) {
+      const had = this.foodInPack();
+      if (await this.smartCombatEat("cannon")) {
+        trip.badBites = this.foodInPack() < had || Skills.hpFraction() > hp ? 0 : (trip.badBites ?? 0) + 1;
+        return false;
+      }
+    }
+    if (trip.needsFood || hp < 0.3) { // dying here would cost more than the cannon
+      await this.refitForCannon(trip, spot);
+      return false;
+    }
+    if (spot && !isWithinTile(spot, 4)) {
+      const from = localTile();
+      await this.safeWalkNear(spot, 2, "the cannon");
+      await Execution.delayTicks(1);
+      trip.badWalks = isWithinTile(from, 3) ? (trip.badWalks ?? 0) + 1 : 0;
+      if (trip.badWalks >= 5)
+        this.cannonTrouble("reach", spot);
+      return false;
+    }
+    trip.badWalks = 0;
+    const nothingThere = await this.cannonPickup(this.activeJob);
+    await Execution.delayTicks(1);
+    if (this.settleCannon())
+      return !c.spill;
+    if (!nothingThere && !this.hasCannonRoom()) {
+      await this.refitForCannon(trip, spot);
+      return false;
+    }
+    trip.misses = (trip.misses ?? 0) + 1;
+    if (trip.misses >= CANNON_LOOKS) {
+      this.cannonTrouble(nothingThere ? "find" : "pick up", spot);
+      await Execution.delayTicks(10);
+    }
+    return false;
+  },
+
+  // The one rule for the room it needs: four parts, and a slot for the balls that may be in it. The server puts balls that
+  // don't fit on the ground, so without a way to a bank (`tight`) the four slots do.
+  hasCannonRoom() {
+    const c = this.cannon;
+    if (c.spill) // the cannon is in the pack, only the balls are missing
+      return invFree() > 0 || invCountById(CANNON.ball.id) > 0;
+    const slots = this.isCannonEmpty() || c.trip?.tight || invCountById(CANNON.ball.id) > 0 ? 4 : 5;
+    return invFree() + this.cannonPartsHeld().filter((n) => n > 0).length >= slots;
+  },
+
+  // Food is dropped, never anything else, and only as much as the cannon needs.
+  async makeCannonRoom() {
+    let dropped = 0;
+    while (!this.hasCannonRoom()) {
+      const food = this.heldFood();
+      const free = invFree();
+      if (!food)
+        break;
+      this.status = `dropping ${food.name} to make room for the cannon`;
+      await food.interact("Drop");
+      await Execution.delayUntil(() => invFree() > free, 2400);
+      if (invFree() <= free)
+        break;
+      dropped++;
+    }
+    if (dropped)
+      this.log(`cannon: dropped ${dropped} food to make room for it`);
+    return this.hasCannonRoom();
+  },
+
+  // Something to eat and room in the pack, from the bank with the shortest way to the cannon. Without food it goes on after
+  // a while: the cannon does not wait.
+  async refitForCannon(trip, spot) {
+    if (await this.walkToNearestBank(this.bankOnTheWay(localTile(), spot)) && await this.openBankReady()) {
+      await safeDepositAllExcept([...this.keepNamesInPack(), ...CANNON.parts.map((p) => p.name)]);
+      await this.withdrawFood(Math.min(10, invFree() - 5));
+      await this.closeBankAndSync();
+      Object.assign(trip, { needsFood: false, badBites: 0, badTrips: 0 });
+      trip.tight = !this.hasCannonRoom(); // no more room to be had
+    } else {
+      trip.badTrips = (trip.badTrips ?? 0) + 1;
+      if (trip.badTrips >= 5 && trip !== this.cannon.spill) {
+        this.cannonTrouble("reach", spot);
+        trip.needsFood = false;
+        trip.tight = true;
+      }
+    }
+    await Execution.delayTicks(5);
+  },
+
+  // The usable bank with the shortest way from here over it to there. Null leaves the choice to walkToNearestBank.
+  bankOnTheWay(from, to) {
+    if (!from || !to)
+      return null;
+    const above = (t) => new Tile(t.x, t.z % 6400, 0);
+    const way = (b) => planarDist(above(from), above(b.tile)) + planarDist(above(b.tile), above(to));
+    return BANKS_2004_LIST.filter((b) => this.isBankLocationUsable(b) && this.canTravelTo(b.tile) && !this.isBankRouteHeld(b.tile))
+      .sort((a, b) => way(a) - way(b))[0] ?? null;
+  },
+
   endCannonJob(job) {
+    if (!this.settleCannon() || this.cannon.spill) { // never without it, or its balls
+      job.phase = "return";
+      return;
+    }
     this.activeJob = null;
     this.clearLockedTask();
     this.needsReaudit = true;
@@ -63344,7 +64278,7 @@ var combatCannonMethods = {
       job.goalHit = rangedGoalHit;
     const sessionOver = !!job.goalHit;
 
-    if (job.tries > 6) {
+    if (job.tries > 6 && ["build", "load", "fire"].includes(job.phase)) {
       this.log("cannon: could not set it up after several tries - resetting cannon job");
       job.phase = "finish";
     }
@@ -63393,7 +64327,6 @@ var combatCannonMethods = {
 
       case "run": {
         if (c.msg.gone && c.msg.gone > c.placedAt) {
-          this.log("cannon: it decayed or was destroyed - the parts are gone; see the Dwarf Cannon engineer (Nulodion) for a replacement");
           job.phase = "finish";
           return;
         }
@@ -63456,19 +64389,30 @@ var combatCannonMethods = {
       case "pickup":
         this.status = "picking up the cannon";
         if (await this.cannonPickup(job)) {
+          if (this.isCannonOut() || this.cannon.spill) { // not in sight, or balls on the ground
+            job.phase = "return";
+            return;
+          }
           job.phase = job.next ?? "finish";
           job.next = null;
           if (job.phase === "build")
             job.tries = 0;
-        } else {
-          job.tries++;
+        } else if (++job.tries > 6 || !this.hasCannonRoom()) {
+          job.phase = "return"; // it makes room, at a bank if need be
         }
+        return;
+
+      case "return":
+        if (await this.recoverCannon())
+          job.phase = "finish";
         return;
 
       case "finish":
       default:
-        if (await this.cannonPickup(job) !== true)
+        if (await this.cannonPickup(job) !== true) {
+          job.phase = "return";
           return;
+        }
         if (job.goalHit)
           this.completeSkillGoal(job.goalHit, "cannon");
         this.endCannonJob(job);
@@ -68736,7 +69680,7 @@ var supplyPolicyMethods = {
   },
 
   isSkillResting(skill) {
-    return Date.now() < (this.skillRests?.get(skill) ?? 0);
+    return Date.now() < (this.skillRests?.get(skill) ?? 0) || !!this.isSkipped?.(`skill:${skill}`);
   },
 
   // Fishing gear, an axe or a pickaxe that has to be brought first.
@@ -73340,7 +74284,7 @@ var meshQuartermasterMethods = {
   async meshMaybeStartQuartermaster(now = Date.now()) {
     if (!this.isDesignatedQuartermaster())
       return false;
-    if (this.qmSession || this.meshTransfer?.isQmBundle)
+    if (this.qmSession || this.meshTransfer?.isQmBundle || this.isSkipped?.("activity:mesh_quartermaster"))
       return false;
     if (Skills.hpFraction() < 0.35 || (this.cannon?.placedAt ?? 0) > 0)
       return false;
@@ -75829,7 +76773,7 @@ var qmDeliveryMethods = {
   },
 
   canHoldForQuartermaster(now = Date.now()) {
-    if (!this.isMeshEnabled() || this.isDesignatedQuartermaster() || this.meshTransfer || !this.hasAuditedBankOnce || now < (this.mesh.qmHoldAfter ?? 0) || this.qmBusyReason())
+    if (!this.isMeshEnabled() || this.isSkipped?.("activity:mesh") || this.isDesignatedQuartermaster() || this.meshTransfer || !this.hasAuditedBankOnce || now < (this.mesh.qmHoldAfter ?? 0) || this.qmBusyReason())
       return false;
     const qm = this.onlineQuartermaster();
     if (!qm?.qmOwed?.includes(this.mesh.peerId) || qm.mode === "native_quest" || qm.side !== meshRegionForTile(localTile()))
@@ -76823,6 +77767,8 @@ var nativeQuestMethods = {
   },
 
   isNativeQuestHeld(aioId) {
+    if (this.isSkipped?.(`quest:${aioId}`))
+      return true;
     const hold = this.nativeQuestHolds.get(aioId);
     if (!hold)
       return false;
@@ -77194,6 +78140,7 @@ var nativeQuestMethods = {
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
 var MAXPLANNER_VERSION = "10.38.21";
+var CHAT_CLEAR_MS = 1200; // two game ticks: between two pages of a dialogue the chat box is empty for a moment
 
 class MaxPlanner extends LoopingBot {
   status = "starting";
@@ -77217,6 +78164,19 @@ class MaxPlanner extends LoopingBot {
   deadline = 0;
   summary = [];
   summaryLine = "";
+  chatBusyUntil = 0;
+  logMinimized = false; // only the heading and the buttons, so the player can watch the chat and dialogues
+  logControls = null;
+  logNote = null;
+  pausedAt = 0;
+  nudgedAt = 0;
+  skipRequest = null;
+  skipped = new Set; // "skill:x", "quest:x", "activity:x" or "trade:x": not again before another task
+  skippedAt = 0;
+  skipChoosing = 0; // since when the bot looks for a new task after a skip
+  otherTask = null; // worked on since the last skip
+  sealedQuest = null; // skipped where only the quest leads out
+  cannonLeft = null; // the bot can't get its cannon back: { why, tile } for the player
 
   coins = 0;
   cachedBankOnly = new Map;
@@ -77327,7 +78287,7 @@ class MaxPlanner extends LoopingBot {
   toolUpgradeAsked = new Map;
   toolTransitActive = false;
   recentMsgDedupe = new Map;
-  cannon = { ammo: 0, ammoAt: 0, burn: null, placedAt: 0, loadedFull: false, msg: {}, tile: null, xp: 0, xpAt: 0, noXpRounds: 0 };
+  cannon = { ammo: 0, ammoAt: 0, burn: null, placedAt: 0, loadedFull: false, msg: {}, tile: null, trip: null, xp: 0, xpAt: 0, noXpRounds: 0 };
   stallLockout = false;
   stallLockoutUntil = 0;
   stallStandAlt = false;
@@ -77423,6 +78383,7 @@ class MaxPlanner extends LoopingBot {
     exposeQmTrace(this);
     await Execution.delayUntil(() => Game.ingame(), 0);
     this.initActivityRegistry();
+    this.installLogControls();
     if (this.isHubTradeEnabled())
       this.seedConfiguredVendors();
     this.on("chat.message", (e) => this.hear(e.type, e.username, e.text));
@@ -77441,6 +78402,7 @@ class MaxPlanner extends LoopingBot {
 
   onStop() {
     qmTrace(this, "stop");
+    this.logControls?.remove();
     this.stopBotMesh(true);
     this.stopBuiltin("MaxPlanner stopped");
     if (this.stateUnread === "")
@@ -77518,17 +78480,22 @@ class MaxPlanner extends LoopingBot {
   // --------------------------------------------------------------------------
   // HUD Overlay (delegated to pure src/ui/overlay.js renderers)
   // --------------------------------------------------------------------------
+  // A dialogue, a make menu or a level-up message has the chat box, or had it a moment ago.
+  isChatBusy() {
+    if (ChatDialog.isOpen())
+      this.chatBusyUntil = Date.now() + CHAT_CLEAR_MS;
+    return Date.now() < this.chatBusyUntil;
+  }
+
   onPaint(ctx) {
+    this.logControls?.publish([], []); // the client has just wiped the last frame
+    haltWalk();
     this.sampleXp();
-    if (this.mode === "delegate" && this.delegate?.bot && typeof this.delegate.bot.onPaint === "function") {
-      try {
-        this.delegate.bot.onPaint(ctx);
-        return;
-      } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
-    }
+    this.keepLoggedIn();
     const where = this.lastActivityId && this.lastActivityId !== this.mode ? `/${this.lastActivityId}` : "";
     const view = {
-      title: `MaxPlanner v${MAXPLANNER_VERSION}${this.isAlternativeRoute() ? " [ALT]" : ""} [${this.mode.toUpperCase()}${where}]: ${this.status}`,
+      heading: `MaxPlanner v${MAXPLANNER_VERSION}`,
+      statusLine: `${this.isAlternativeRoute() ? "[ALT] " : ""}[${this.mode.toUpperCase()}${where}]: ${this.status}`,
       bankName: this.activeBankInfo?.name ?? "nearest usable",
       tradeHubLabel: this.isHubTradeEnabled() ? TRADING_HUB_NAME : "off",
       next: this.upcomingActions(),
@@ -77542,10 +78509,19 @@ class MaxPlanner extends LoopingBot {
         : "Hub trading: OFF (enable enableHubTrading in settings to trade at Seers')"
     };
     try {
-      if (this.settings.str("overlayPosition", "chat") === "top")
+      const buttons = this.logButtonState();
+      const onTop = this.settings.str("overlayPosition", "chat") === "top";
+      const talking = this.isChatBusy();
+      let drawn = null;
+      if (onTop) {
         paintFullOverlay(ctx, view);
-      else
-        paintChatOverlay(ctx, view);
+        if (buttons && (!talking || buttons.paused))
+          drawn = paintButtonStrip(ctx, buttons);
+      } else if (buttons && (this.logMinimized || (talking && buttons.paused)))
+        drawn = paintMinimized(ctx, view.heading, buttons, this.logMinimized); // clear of dialogues, so it can stay
+      else if (!talking)
+        drawn = paintChatOverlay(ctx, view, buttons);
+      this.logControls?.publish(drawn?.areas ?? [], drawn?.buttons ?? []);
     } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
   }
 }
@@ -77553,6 +78529,7 @@ class MaxPlanner extends LoopingBot {
 Object.assign(
   MaxPlanner.prototype,
   schedulerMethods,
+  playerControlMethods,
   delegateMethods,
   pvmDelegateMethods,
   skillingDelegateMethods,
