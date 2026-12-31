@@ -87,7 +87,7 @@ export const qmOrderMethods = {
   // Between two shops, with a long way still to go: a free bot on this side could go on with its quest if it had what is in
   // his pack and bank now.
   qmStepReady(qm, now = Date.now()) {
-    if (now - (qm.stepDetourAt ?? qm.startedAt) < STEP_DETOUR_MS || new Set(qm.shopQueue.map((e) => this.resolveQmShopSource(e.id)?.npc)).size < LONG_TRIP_SHOPS)
+    if (now - (qm.stepDetourAt ?? qm.startedAt) < STEP_DETOUR_MS || new Set(qm.shopQueue.map((e) => e.shopId ?? this.resolveQmShopSource(e.id)?.npc)).size < LONG_TRIP_SHOPS)
       return false;
     const side = this.mesh.peers.size ? this.currentQmSide() : "";
     const left = new Map();

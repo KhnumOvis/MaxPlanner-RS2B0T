@@ -21,13 +21,15 @@ test("the item table is the one from before the shop list", () => {
     const kept = (now[id] ?? []).filter((r) => rows.some((b) => place(b) === place(r)));
     assert.equal(kept.length, rows.length, `item ${id}`);
     for (const row of rows)
-      assert.deepEqual(kept.find((r) => place(r) === place(row)), row, `item ${id} at ${place(row)}`);
+      assert.deepEqual(asBefore(kept.find((r) => place(r) === place(row)), row), row, `item ${id} at ${place(row)}`);
     if (kept.some((r, i) => place(r) !== place(rows[i])))
       reordered.push(Number(id));
   }
   // The order only decides between two shops exactly as far away. These are the only items where it differs.
   assert.deepEqual(reordered, REORDERED);
 });
+// Which shop it is and the shelf were filled in later.
+const asBefore = (row, before) => Object.fromEntries(Object.entries(row).filter(([k]) => k in before || !["shopId", "climb", "stock", "restock"].includes(k)));
 const REORDERED = [837, 877, 946, 954, 1933, 1975];
 
 test("tools and fishing gear are fetched where they were", () => {

@@ -75,7 +75,7 @@ test("R3 all busy is only said when nobody else is short",async()=>{
 
 function starter(bank,peers,busy,source=()=>null){
  const totals=new Map();for(const p of peers)for(const it of p.items){const t=totals.get(it.id)??{id:it.id,totalQty:0,cat:"quest",estCost:10};t.totalQty+=it.qty;totals.set(it.id,t);}
- const b=boss({cachedBankOnly:new Map(bank),collectFleetGearDemand:()=>({peers,totals:[...totals.values()]}),hasAuditedBankOnce:true,resolveQmShopSource:source,
+ const b=boss({cachedBankOnly:new Map(bank),collectFleetGearDemand:()=>({peers,totals:[...totals.values()]}),hasAuditedBankOnce:true,resolveQmShopSource:source,qmShopCandidates:id=>[source(id)].filter(Boolean),
   isMidQuestStep:no,meshElectQuartermaster:()=>({isSelf:true}),readQmDirective:()=>null,canQuartermasterUseHub:no,qmGivers:()=>[],qmCraftable:()=>0,shouldQmStockUp:no,meshSameWorldPeers:()=>peers.map(p=>b.mesh.peers.get(p.peerId)),isPeerEligibleForQm:()=>true,isMeshEnabled:()=>true});
  for(const p of peers)b.mesh.peers.set(p.peerId,{peerId:p.peerId,name:p.name,qmBusy:busy.includes(p.peerId)?"mid_quest":""});
  return b;
