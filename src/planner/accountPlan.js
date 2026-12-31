@@ -318,6 +318,7 @@ function computeBankPlansPure(cache, settings) {
       const estMinutes = steps.reduce((s, st) => s + st.estMinutes, 0);
       const avgXpPerHr = estMinutes > 0 ? Math.round((bankedXp / estMinutes) * 60) : 0;
       const endLevel = levelForXp(simXp);
+      const xpSteps = steps.filter((s) => s.xpGain > 0);
       plans.set(skill, {
         skill,
         startLevel,
@@ -325,7 +326,7 @@ function computeBankPlansPure(cache, settings) {
         bankedXp,
         estMinutes,
         avgXpPerHr,
-        bestExecRate: Math.max(...steps.map((s) => s.xpPerHr)),
+        bestExecRate: xpSteps.length ? Math.max(...xpSteps.map((s) => s.xpPerHr)) : 0,
         questRequired: questGateLevels.has(skill),
         steps
       });
@@ -335,11 +336,32 @@ function computeBankPlansPure(cache, settings) {
   return plans;
 }
 
+function hasUnmetNonSkillGates(qs, cache) {
+  if (qs.lacks) {
+    if (Array.isArray(qs.lacks.quests) && qs.lacks.quests.length > 0)
+      return true;
+    if (qs.lacks.qp)
+      return true;
+    if (qs.lacks.combat)
+      return true;
+  }
+  const hasMap = cache.questMap instanceof Map && cache.questMap.size > 0;
+  if (hasMap && Array.isArray(qs.quest?.prereqQuests)) {
+    if (qs.quest.prereqQuests.some((pq) => !isQuestComplete(cache.questMap.get(normQuest(pq)))))
+      return true;
+  }
+  if (qs.quest?.questPoints && typeof cache.qp === "number" && cache.qp < qs.quest.questPoints)
+    return true;
+  return false;
+}
+
 function collectQuestSkillTargets(cache, settings) {
   const maxQuestHours = typeof settings.maxQuestSkillHours === "number" ? settings.maxQuestSkillHours : 12;
   const targets = [];
   for (const qs of cache.questStatuses) {
     if (qs.state !== "NEEDS_SKILLS" || !qs.quest)
+      continue;
+    if (hasUnmetNonSkillGates(qs, cache))
       continue;
     const missing = [];
     for (const [sk, reqLvl] of Object.entries(qs.quest.skills ?? {})) {
@@ -401,11 +423,12 @@ export function buildAccountPlan(inputCache, settings = {}) {
   // 2. Short quest-unlock skill prerequisites (both combat AND non-combat skills!).
   for (const qt of questSkillTargets) {
     const first = qt.missing.sort((a, b) => a.hours - b.hours)[0];
-    const bankBonus = bankPlans.has(first.skill) ? 25 : 0;
+    const hasXpBankPlan = (bankPlans.get(first.skill)?.bankedXp ?? 0) > 0;
+    const bankBonus = hasXpBankPlan ? 25 : 0;
     const speedScore = Math.max(0, 120 - Math.round(qt.totalHours * 15));
     const unlockBonus = qt.tier === "unlock" ? 40 : 0;
     candidates.push({
-      kind: bankPlans.has(first.skill) ? "bank_plan" : "quest_skill",
+      kind: hasXpBankPlan ? "bank_plan" : "quest_skill",
       key: `quest_skill:${qt.aioId}:${first.skill}`,
       skill: first.skill,
       questAioId: qt.aioId,
@@ -418,6 +441,8 @@ export function buildAccountPlan(inputCache, settings = {}) {
 
   // 3. Executable cached-bank plans (single unified simulation, resource-bounded stop targets).
   for (const [skill, bp] of bankPlans) {
+    if (bp.bankedXp <= 0)
+      continue;
     const rateNorm = Math.min(180, Math.round(bp.bestExecRate / 1000));
     const bankedNorm = Math.min(140, Math.round(bp.bankedXp / 2500));
     const value = preferBankedXp ? (bankedNorm * 1.4 + rateNorm * 0.4) : (rateNorm + bankedNorm * 0.4);
