@@ -1658,14 +1658,20 @@ var SHOPS = {
   }
 };
 
+// The quests some shop asks for. Every bot tells the others whether it has done them (buildMeshQuestsSnapshot).
+var SHOP_QUESTS = [...new Set(Object.values(SHOPS).map((shop) => shop.needs?.quest).filter(Boolean))];
+
+// What it takes to be let in, as the tables made from the list have it. Checked by shopEntry() in src/services/shopEntry.js.
+function entryFields({ skill, quest, qp } = {}) {
+  return { ...(skill && { reqSkill: skill }), ...(quest && { reqQuest: quest }), ...(qp && { reqQp: qp }) };
+}
+
 // One shop and one item as the shopping code reads it.
 function shopRow(shop, good) {
   const { id, name, price, stackable, tile = shop.tile, ...extra } = good;
-  const { skill, quest, qp } = shop.needs ?? {};
   return {
     npc: shop.npc, shopItem: name, tile, approxCost: price, stackable,
-    ...(skill && { reqSkill: skill }), ...(quest && { reqQuest: quest }), ...(qp && { reqQp: qp }),
-    ...shop.visit, ...extra
+    ...entryFields(shop.needs), ...shop.visit, ...extra
   };
 }
 
@@ -1681,7 +1687,7 @@ for (const shop of Object.values(SHOPS)) {
 // These shops with only the given items, for bots that fetch their own tools.
 function shopsSelling(shops, ids) {
   return shops.map((shop) => ({
-    npc: shop.npc, tile: shop.tile, ...(shop.needs?.skill && { reqSkill: shop.needs.skill }),
+    npc: shop.npc, tile: shop.tile, ...entryFields(shop.needs),
     stocks: shop.goods.filter((g) => ids.includes(g.id)).map((g) => g.name)
   }));
 }
@@ -6065,7 +6071,10 @@ var meshMethods = {
       if (isQuestComplete(st))
         doneCount++;
     }
+    // Quests that open a shop, by name. Before the quest list was read there is nothing to say about them.
+    const forShops = this.questMap.size > 0 ? Object.fromEntries(SHOP_QUESTS.map((q) => [q, isQuestComplete(this.questMap.get(q))])) : {};
     return {
+      ...forShops,
       lostCity: isQuestComplete(this.questMap.get("lost city")),
       dragonSlayer: isQuestComplete(this.questMap.get("dragon slayer")),
       heroesQuest: isQuestComplete(this.questMap.get("heroes' quest")),
@@ -7535,6 +7544,57 @@ var meshMethods = {
     return `Mesh [${wTag}/${txTag}]: ${peerLabel}${sideStr}${qmTag} | Intel +${this.mesh.intelReceived}/-${this.mesh.intelSent} | Spreads: ${this.mesh.spotAvoids}${txTag2}`;
   }
 };
+
+// ============================================================================
+// Module: src/services/shopEntry.js
+// ============================================================================
+// src/services/shopEntry.js: Who is let into a shop: the one check for every bot, itself or another
+
+// What is known about an account. Each answer may be null: not known (yet), which never counts as let in.
+function ownAccount(bot) {
+  return {
+    level: (skill) => Skills.level(skill),
+    quest: (name) => bot.isQuestConfirmedComplete(name) || (bot.questMap?.size > 0 ? false : null),
+    questPoints: () => {
+      const qp = Quests.points();
+      return Number.isFinite(qp) ? qp : null;
+    }
+  };
+}
+
+// The same from what another bot shares: { levels, quests } as mergePeerSkillAndQuestTelemetry() returns it.
+function sharedAccount({ levels, quests } = {}) {
+  return {
+    level: (skill) => levels?.[skill] ?? null,
+    quest: (name) => quests?.[normQuest(name)] ?? null, // a bot with an older version does not say
+    questPoints: () => quests?.qp ?? null
+  };
+}
+
+var questTitle = (name) => name.replace(/(^|\s)(?!(?:in|of|the|and)\s)\w/g, (c) => c.toUpperCase());
+
+// May this account go in? `shop` is an entry of SHOPS or a row of a table made from it.
+// { open, known, text }: "open", "locked: needs 32 quest points" or "not known: needs 32 quest points".
+function shopEntry(shop, account) {
+  const { skill, quest, qp } = shop.needs ?? { skill: shop.reqSkill, quest: shop.reqQuest, qp: shop.reqQp };
+  const checks = [];
+  if (skill) {
+    const level = account.level(skill.skill);
+    checks.push([level === null ? null : level >= skill.level, `level ${skill.level} ${skill.skill}`]);
+  }
+  if (quest)
+    checks.push([account.quest(quest), questTitle(quest)]);
+  if (qp) {
+    const points = account.questPoints();
+    checks.push([points === null ? null : points >= qp, `${qp} quest points`]);
+  }
+  const list = (result) => checks.filter(([ok]) => ok === result).map(([, need]) => need).join(" and ");
+  const missing = list(false);
+  if (missing)
+    return { open: false, known: true, text: `locked: needs ${missing}` };
+  const unsure = list(null);
+  return unsure ? { open: false, known: false, text: `not known: needs ${unsure}` } : { open: true, known: true, text: "open" };
+}
 
 // ============================================================================
 // Module: src/services/navigation/navigation.js
@@ -65270,22 +65330,17 @@ var shopAndToolsMethods = {
     this.activeJob = null;
   },
 
-  // Pick the nearest reachable NPC shop on our side of White Wolf Mountain that meets skill reqs.
+  // Pick the nearest reachable NPC shop on our side of White Wolf Mountain that lets us in.
   resolveShopSource(id) {
     const list = SHOP_OPTIONS[id];
     if (!Array.isArray(list) || list.length === 0)
       return null;
     const here = localTile();
+    const me = ownAccount(this);
     const eligible = list.filter((s) => {
       if (!s || !s.npc || s.qmOnly || NON_2004_SHOP_NPC_RE.test(s.npc))
         return false;
-      if (!this.canTravelTo(s.tile) || this.isSourceBlocked(s, id))
-        return false;
-      if (s.reqSkill && Skills.level(s.reqSkill.skill) < s.reqSkill.level)
-        return false;
-      if (s.reqQuest && !this.isQuestConfirmedComplete(s.reqQuest))
-        return false;
-      return true;
+      return this.canTravelTo(s.tile) && !this.isSourceBlocked(s, id) && shopEntry(s, me).open;
     });
     if (!eligible.length)
       return null;
@@ -65942,10 +65997,12 @@ var shopAndToolsMethods = {
     const here = localTile();
     const needle = lcName(toolName);
     const tierId = (TOOL_TIER_CATALOG[kind] ?? []).find((t) => lcName(t.name) === needle)?.id ?? null;
+    const me = ownAccount(this);
     const eligible = (TOOL_VENDORS[kind] ?? []).filter((v) =>
       this.canTravelTo(v.tile)
       && v.stocks.some((s) => lcName(s) === needle)
       && !this.isSourceBlocked(v, tierId)
+      && shopEntry(v, me).open
     );
     if (!eligible.length)
       return null;
@@ -66166,13 +66223,13 @@ var shopAndToolsMethods = {
   findFishingVendorFor(itemNameStr) {
     const here = localTile();
     const needle = lcName(itemNameStr);
-    const eligible = FISHING_VENDORS.filter((v) => {
-      if (!this.canTravelTo(v.tile))
-        return false;
-      if (v.reqSkill && Skills.level(v.reqSkill.skill) < v.reqSkill.level)
-        return false;
-      return v.stocks.some((s) => lcName(s) === needle) && !this.isSourceBlocked(v, FISHING_GEAR_IDS[needle]);
-    });
+    const me = ownAccount(this);
+    const eligible = FISHING_VENDORS.filter((v) =>
+      this.canTravelTo(v.tile)
+      && v.stocks.some((s) => lcName(s) === needle)
+      && !this.isSourceBlocked(v, FISHING_GEAR_IDS[needle])
+      && shopEntry(v, me).open
+    );
     if (!eligible.length)
       return null;
     eligible.sort((a, b) => planarDist(here, a.tile) - planarDist(here, b.tile));
@@ -71825,14 +71882,13 @@ var qmProcurementMethods = {
       return null;
     const here = localTile() ?? TRADING_HUB_TILE;
     const mySide = preferredSide || (here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east");
+    const me = ownAccount(this);
     const eligible = list.filter((s) => {
       if (!s || !s.tile || !s.npc || NON_2004_SHOP_NPC_RE.test(s.npc))
         return false;
       if (isKaramjaTile(s.tile) || this.isSourceBlocked(s, id))
         return false;
-      if (s.reqSkill && Skills.level(s.reqSkill.skill) < s.reqSkill.level)
-        return false;
-      if ((s.reqQuest && !this.isQuestConfirmedComplete(s.reqQuest)) || (s.reqQp && !(Quests.points() >= s.reqQp)))
+      if (!shopEntry(s, me).open)
         return false;
       return !lookAtShelf || this.qmShelf(s, id) > 0;
     });
@@ -71848,6 +71904,12 @@ var qmProcurementMethods = {
       return planarDist(here, a.tile) - planarDist(here, b.tile);
     });
     return eligible[0];
+  },
+
+  // Would this shop let another bot in, going by what that bot shares? The same answer as for ourselves: see shopEntry().
+  peerShopEntry(shop, peerId) {
+    return shopEntry(shop, sharedAccount(this.mergePeerSkillAndQuestTelemetry(
+      this.readPeerBankCache(peerId), this.mesh.peers.get(peerId), this.mesh.digests.get(peerId))));
   },
 
   // Shopkeepers in different towns can share a name.

@@ -3,6 +3,7 @@ import { AXES, ChatDialog, Equipment, Execution, Inventory, Locs, Npcs, PICKAXES
 import { bankCoins, bankCount, bestOwnedToolName, canReachTile, driveChatDialog, findShopStockEntry, hasNonCoinItemsInPack, interactAny, invCoins, invCount, invCountById, invFree, invFull, invUsed, isWithinTile, localTile, noteAlive, planarDist, safeDepositAllExcept, safeShopBuy, safeWithdrawById, safeWithdrawByName, waitForShopStock, rethrowStop } from "../../core/abiHelpers.js";
 import { COINS_ID, itemName, lcName, n } from "../../data/items.js";
 import { FISHING_GEAR_EST_COST, FISHING_GEAR_IDS, FISHING_VENDORS, FREE_GROUND_SPAWNS, GATHER_SOURCES, NON_2004_SHOP_NPC_RE, SHOP_OPTIONS, TOOL_TIER_CATALOG, TOOL_VENDORS, TRADING_HUB_TILE } from "../../data/world.js";
+import { ownAccount, shopEntry } from "../../services/shopEntry.js";
 
 export const shopAndToolsMethods = {
   // ---- Sources that let us down ---------------------------------------------------------------
@@ -61,22 +62,17 @@ export const shopAndToolsMethods = {
     this.activeJob = null;
   },
 
-  // Pick the nearest reachable NPC shop on our side of White Wolf Mountain that meets skill reqs.
+  // Pick the nearest reachable NPC shop on our side of White Wolf Mountain that lets us in.
   resolveShopSource(id) {
     const list = SHOP_OPTIONS[id];
     if (!Array.isArray(list) || list.length === 0)
       return null;
     const here = localTile();
+    const me = ownAccount(this);
     const eligible = list.filter((s) => {
       if (!s || !s.npc || s.qmOnly || NON_2004_SHOP_NPC_RE.test(s.npc))
         return false;
-      if (!this.canTravelTo(s.tile) || this.isSourceBlocked(s, id))
-        return false;
-      if (s.reqSkill && Skills.level(s.reqSkill.skill) < s.reqSkill.level)
-        return false;
-      if (s.reqQuest && !this.isQuestConfirmedComplete(s.reqQuest))
-        return false;
-      return true;
+      return this.canTravelTo(s.tile) && !this.isSourceBlocked(s, id) && shopEntry(s, me).open;
     });
     if (!eligible.length)
       return null;
@@ -733,10 +729,12 @@ export const shopAndToolsMethods = {
     const here = localTile();
     const needle = lcName(toolName);
     const tierId = (TOOL_TIER_CATALOG[kind] ?? []).find((t) => lcName(t.name) === needle)?.id ?? null;
+    const me = ownAccount(this);
     const eligible = (TOOL_VENDORS[kind] ?? []).filter((v) =>
       this.canTravelTo(v.tile)
       && v.stocks.some((s) => lcName(s) === needle)
       && !this.isSourceBlocked(v, tierId)
+      && shopEntry(v, me).open
     );
     if (!eligible.length)
       return null;
@@ -957,13 +955,13 @@ export const shopAndToolsMethods = {
   findFishingVendorFor(itemNameStr) {
     const here = localTile();
     const needle = lcName(itemNameStr);
-    const eligible = FISHING_VENDORS.filter((v) => {
-      if (!this.canTravelTo(v.tile))
-        return false;
-      if (v.reqSkill && Skills.level(v.reqSkill.skill) < v.reqSkill.level)
-        return false;
-      return v.stocks.some((s) => lcName(s) === needle) && !this.isSourceBlocked(v, FISHING_GEAR_IDS[needle]);
-    });
+    const me = ownAccount(this);
+    const eligible = FISHING_VENDORS.filter((v) =>
+      this.canTravelTo(v.tile)
+      && v.stocks.some((s) => lcName(s) === needle)
+      && !this.isSourceBlocked(v, FISHING_GEAR_IDS[needle])
+      && shopEntry(v, me).open
+    );
     if (!eligible.length)
       return null;
     eligible.sort((a, b) => planarDist(here, a.tile) - planarDist(here, b.tile));

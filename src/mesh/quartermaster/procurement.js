@@ -1,8 +1,9 @@
 // src/mesh/quartermaster/procurement.js: Quartermaster NPC shop selection, shelf tracking & vendor routing
-import { Execution, Locs, Quests, Skills, Tile } from "@rs2b0t/api";
+import { Execution, Locs, Tile } from "@rs2b0t/api";
 import { interactAny, isKaramjaTile, isWithinTile, localTile, planarDist } from "../../core/abiHelpers.js";
 import { WHITE_WOLF_DIVIDER_X, lcName } from "../../data/items.js";
 import { NON_2004_SHOP_NPC_RE, SHOP_OPTIONS, TRADING_HUB_TILE } from "../../data/world.js";
+import { ownAccount, sharedAccount, shopEntry } from "../../services/shopEntry.js";
 import { QM_QUEST_ANYOF } from "./qmConstants.js";
 
 var QM_SHELF_MIN_MS = 1800000; // an emptied shelf of a slow shop is not worth another trip before this
@@ -20,14 +21,13 @@ export const qmProcurementMethods = {
       return null;
     const here = localTile() ?? TRADING_HUB_TILE;
     const mySide = preferredSide || (here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east");
+    const me = ownAccount(this);
     const eligible = list.filter((s) => {
       if (!s || !s.tile || !s.npc || NON_2004_SHOP_NPC_RE.test(s.npc))
         return false;
       if (isKaramjaTile(s.tile) || this.isSourceBlocked(s, id))
         return false;
-      if (s.reqSkill && Skills.level(s.reqSkill.skill) < s.reqSkill.level)
-        return false;
-      if ((s.reqQuest && !this.isQuestConfirmedComplete(s.reqQuest)) || (s.reqQp && !(Quests.points() >= s.reqQp)))
+      if (!shopEntry(s, me).open)
         return false;
       return !lookAtShelf || this.qmShelf(s, id) > 0;
     });
@@ -43,6 +43,12 @@ export const qmProcurementMethods = {
       return planarDist(here, a.tile) - planarDist(here, b.tile);
     });
     return eligible[0];
+  },
+
+  // Would this shop let another bot in, going by what that bot shares? The same answer as for ourselves: see shopEntry().
+  peerShopEntry(shop, peerId) {
+    return shopEntry(shop, sharedAccount(this.mergePeerSkillAndQuestTelemetry(
+      this.readPeerBankCache(peerId), this.mesh.peers.get(peerId), this.mesh.digests.get(peerId))));
   },
 
   // Shopkeepers in different towns can share a name.
