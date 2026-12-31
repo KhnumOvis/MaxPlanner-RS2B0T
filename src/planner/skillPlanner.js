@@ -12,6 +12,8 @@ import { skillGoalMethods } from "./skills/milestones.js";
 import { skillPreferenceMethods } from "./skills/preferences.js";
 import { taskManagerMethods } from "./skills/taskManager.js";
 
+var CROSS_SKILL_OUTPUT_IDS = new Set([2357, 1615, 1601, 1603, 1605, 1607, 1637, 1639, 1641, 1643, 1645, 1656, 1675, 1677, 1679, 1681, 1683, 1694, 1696, 1698, 1700, 1702, 1777]);
+
 export const skillPlannerMethods = {
   ...skillPreferenceMethods,
   ...skillGoalMethods,
@@ -982,9 +984,12 @@ export const skillPlannerMethods = {
         const estMins = rate > 0 ? (gained / rate) * 60 : 0;
 
         // Propagate key cross-skill intermediate outputs (Gold bars, Cut gems, Enchantable jewelry, Strung amulets)
-        for (const out of best.outputs ?? []) {
-          if ([2357, 1615, 1601, 1603, 1605, 1607, 1637, 1639, 1641, 1643, 1645, 1656, 1675, 1677, 1679, 1681, 1683, 1694, 1696, 1698, 1700, 1702, 1777].includes(out.id))
-            globalStock.set(out.id, (globalStock.get(out.id) ?? 0) + out.qty * count);
+        // only when this producer step is actually executable.
+        if (executable) {
+          for (const out of best.outputs ?? []) {
+            if (CROSS_SKILL_OUTPUT_IDS.has(out.id))
+              globalStock.set(out.id, (globalStock.get(out.id) ?? 0) + out.qty * count);
+          }
         }
 
         // Merge consecutive identical recipe steps in the plan

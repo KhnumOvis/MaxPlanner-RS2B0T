@@ -628,6 +628,10 @@ export const meshMethods = {
       if (nameEntries.length >= 450)
         break;
     }
+    const questLogUnreadable = this.questMap instanceof Map && this.questMap.size === 0;
+    const order = questLogUnreadable
+      ? (this.order?.rev ? { rev: this.order.rev, since: this.order.since, quest: this.orderQuest?.() ?? "", stage: "", now: [] } : null)
+      : (this.meshOrder?.(needs, now) ?? null);
     const payload = {
       v: 1,
       peerId: this.mesh.peerId,
@@ -644,7 +648,7 @@ export const meshMethods = {
       levels: this.buildMeshSkillsSnapshot(),
       quests: this.buildMeshQuestsSnapshot(),
       readyQuestNeeds: needs,
-      order: this.meshOrder?.(needs, now) ?? null,
+      order,
       spare: this.meshSurplus(),
       next: this.meshNextNeeds(),
       coinNeed: this.meshCoinNeed(),
