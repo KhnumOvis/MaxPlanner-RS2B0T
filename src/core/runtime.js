@@ -261,8 +261,10 @@ export const runtimeMethods = {
       this.lockedTask = sanitizeTask({ ...s.lockedTask });
     if (s.suspendedTask && typeof s.suspendedTask === "object")
       this.suspendedTask = sanitizeTask({ ...s.suspendedTask });
-    if (s.cannon)
+    if (s.cannon) {
       this.cannon.burn = s.cannon.burn ?? this.cannon.burn;
+      this.recallCannon(s.cannon, now);
+    }
     if (s.agility) {
       this.agility.brimhavenPaid = !!s.agility.brimhavenPaid;
       this.agility.laps = s.agility.laps ?? 0;
@@ -326,7 +328,7 @@ export const runtimeMethods = {
       gearAsked: [...this.gearAsked],
       toolUpgradeAsked: [...this.toolUpgradeAsked],
       priceHistory: [...this.priceHistory].filter(([, p]) => now - p.at < 14 * 86400000),
-      cannon: { burn: this.cannon.burn },
+      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
       agility: { brimhavenPaid: !!this.agility.brimhavenPaid, laps: this.agility.laps, ticketsEarned: this.agility.ticketsEarned },
       thieving: { pickpockets: this.thieving.pickpockets, stallSteals: this.thieving.stallSteals },
       firemaking: { burned: this.firemaking.burned },
@@ -585,6 +587,7 @@ export const runtimeMethods = {
           left <= 8 ? `Reload now (~${left} left)` : `Check ammo again (~${left}/${CANNON.maxAmmo} left, ${invCountById(CANNON.ball.id)} in pack)`,
           `Pick up and re-place the cannon in ~${mins} min`
         ];
+        case "return": return c.trip?.needsFood ? ["Take food from a bank on the way", "Go back for the cannon"] : ["Go back for the cannon", "Pick it up"];
         default: return ["Pick up the cannon", "Bank and re-audit"];
       }
     }

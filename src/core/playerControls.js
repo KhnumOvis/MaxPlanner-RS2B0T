@@ -62,8 +62,12 @@ export const playerControlMethods = {
       return null;
     const paused = this.isPausedByPlayer();
     const locked = this.isSkipLocked();
-    const note = this.skipRequest ? (paused ? "Skips after Resume" : "Skipping")
-      : paused ? "Paused" : locked ? "Finding a new task" : "";
+    const lost = this.cannonLeft;
+    const trouble = lost ? `Can't ${lost.why} the ${lost.what ?? "cannon"}${lost.tile ? ` (${lost.tile.x}, ${lost.tile.z})` : ""}` : "";
+    const note = this.skipRequest ? (paused ? "Skips after Resume" : this.skipRequest.cannon ? trouble || "Getting the cannon back" : "Skipping")
+      : paused ? "Paused"
+      : locked ? "Finding a new task"
+      : trouble;
     return { paused, canPause: typeof clientRunner()?.pause === "function", skipLocked: locked, note };
   },
 
@@ -213,9 +217,10 @@ export const playerControlMethods = {
   // on it.
   async secureEquipment(wish) {
     const job = this.activeJob;
-    // Let the current job use its existing pickup routine before Skip clears it.
-    if (job?.type === "cannon" && this.cannon?.placedAt > 0 && !await this.cannonPickup(job))
+    wish.cannon ??= this.isCannonOut() || !!this.cannon?.spill;
+    if (wish.cannon && !await this.recoverCannon("getting the cannon back to skip this task"))
       return true;
+    wish.cannon = false;
     const ammo = Date.now() - wish.at < AMMO_MS && Skills.hpFraction() >= 0.5 ? this.looseAmmo(job) : null;
     if (!ammo)
       return false;
