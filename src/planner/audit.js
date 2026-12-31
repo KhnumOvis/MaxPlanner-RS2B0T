@@ -267,11 +267,10 @@ export const auditMethods = {
           rev: this.order?.rev ?? 0,
           capturedAt: Date.now(),
           xp,
-          stock: remainingStock,
+          stock: remainingStock, // quest reservations are already off; passing questReserved too would take them off twice
           questMap: this.questMap,
           qp: currentQp,
           questStatuses,
-          questReserved,
           readyQuestNeeds: this.readyQuestNeeds,
           hasGauntlets: rawStock.has(GAUNTLETS),
           disabledSkills: [...this.getDisabledSkillsSet()]
