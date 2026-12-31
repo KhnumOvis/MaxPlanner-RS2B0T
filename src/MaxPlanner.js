@@ -13,6 +13,7 @@ import { barcrawlMethods } from "./quests/barcrawl.js";
 import { mountainTunnelMethods } from "./services/navigation/mountainTunnel.js";
 import { snapshotActivityMethods } from "./planner/snapshot.js";
 import { navigationMethods } from "./services/navigation/navigation.js";
+import { shopUnlockMethods } from "./services/shopUnlocks.js";
 import { boatBridgeMethods } from "./services/navigation/boatBridge.js";
 import { auditMethods } from "./planner/audit.js";
 import { tradingHubMethods } from "./trading/hub.js";
@@ -68,6 +69,7 @@ export class MaxPlanner extends LoopingBot {
   auditBankRetryAt = 0;
   auditFails = 0;
   lastQuestReadAt = 0;
+  shopWatch = { at: 0, qp: null, open: new Set(), locked: new Set() }; // services/shopUnlocks.js
   activeBankInfo = { name: TRADING_HUB_NAME, tile: TRADING_HUB_TILE };
   lastMainlandSide = null;
   deadline = 0;
@@ -416,6 +418,7 @@ Object.assign(
   mountainTunnelMethods,
   snapshotActivityMethods,
   navigationMethods,
+  shopUnlockMethods,
   boatBridgeMethods,
   auditMethods,
   tradingHubMethods,

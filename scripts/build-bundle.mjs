@@ -17,6 +17,7 @@ const ORDER = [
   "core/persistence.js",
   "mesh/mesh.js",
   "services/shopEntry.js",
+  "services/shopUnlocks.js",
   "services/navigation/navigation.js",
   "services/navigation/boatBridge.js",
   "services/navigation/mountainTunnel.js",
