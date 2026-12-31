@@ -1,7 +1,6 @@
 // src/mesh/mesh.js: Bot Mesh v3.8: Shared Ready-Quest Item Needs + Full 19-Skill Peer Telemetry
-import { inHuntingDungeon } from "../activities/combat/dropHunt.js";
 import { Bank, ChatDialog, Equipment, Game, Inventory, Quests, SettingsStore, Skills, Trade } from "@rs2b0t/api";
-import { countHeld, getTileCoords, idsForItem, isAltarPlaneTile, isBrimhavenArenaTile, isEntranaTile, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, stepBracket, planarDist } from "../core/abiHelpers.js";
+import { countHeld, getTileCoords, idsForItem, inHuntingDungeon, isAltarPlaneTile, isBrimhavenArenaTile, isEntranaTile, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, stepBracket, planarDist } from "../core/abiHelpers.js";
 import { cleanUsername, normalizeName } from "../core/chatParsers.js";
 import { storeKeysWithPrefix, storeRead, storeRemove, storeWrite } from "../core/persistence.js";
 import { COINS_ID, itemName, lcName, n } from "../data/items.js";
@@ -629,6 +628,10 @@ export const meshMethods = {
       if (nameEntries.length >= 450)
         break;
     }
+    const questLogUnreadable = this.questMap instanceof Map && this.questMap.size === 0;
+    const order = questLogUnreadable
+      ? (this.order?.rev ? { rev: this.order.rev, since: this.order.since, quest: this.orderQuest?.() ?? "", stage: "", now: [] } : null)
+      : (this.meshOrder?.(needs, now) ?? null);
     const payload = {
       v: 1,
       peerId: this.mesh.peerId,
@@ -645,7 +648,7 @@ export const meshMethods = {
       levels: this.buildMeshSkillsSnapshot(),
       quests: this.buildMeshQuestsSnapshot(),
       readyQuestNeeds: needs,
-      order: this.meshOrder?.(needs, now) ?? null,
+      order,
       spare: this.meshSurplus(),
       next: this.meshNextNeeds(),
       coinNeed: this.meshCoinNeed(),

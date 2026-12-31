@@ -30,7 +30,7 @@ const STATE_LOOSE = {
   priceHistory: (r) => isPair(r) && isId(r[0]) && isObj(r[1]),
   extraWanted: (r) => isPair(r) && isId(r[0]) && isAmount(r[1]),
   knownFleet: (name) => typeof name === "string" && !!name,
-  sourceFails: (r) => isPair(r) && isObj(r[1]),
+  sourceFails: (r) => isPair(r) && isObj(r[1]) && typeof r[1].until === "number" && Number.isFinite(r[1].until),
   collectedQuests: (id) => typeof id === "string",
   questDeaths: (r) => isPair(r) && typeof r[0] === "string",
   huntDeaths: (r) => isPair(r) && typeof r[0] === "string",

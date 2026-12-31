@@ -772,7 +772,7 @@ export const combatCannonMethods = {
     }
     try {
       if (Trade.active())
-        Promise.resolve(Trade.decline()).catch(() => {});
+        Promise.resolve(Trade.decline()).catch((err) => this.recordError("combatCannon:onDeath:tradeDecline", err));
     } catch (err) { this.recordError("combatCannon:onDeath", err); }
     const now = Date.now();
     this.combat.deaths = this.combat.deaths.filter((t) => now - t < 30 * 60000);

@@ -8,8 +8,8 @@ import { normalizeQuestStatus } from "../../data/quests.js";
 import { BANKS_2004_LIST, PVM_CAMPS, TRADING_HUB_NAME, TRADING_HUB_TILE } from "../../data/world.js";
 import { WOLF_SAFE_LEVEL } from "../../services/navigation/boatBridge.js";
 import { TUNNEL } from "../../services/navigation/mountainTunnel.js";
-import { QM_QUEST_ANYOF, qmMaxQty } from "./meshQuartermaster.js";
-import { isMeshTransferStackable } from "../meshTransfer.js";
+import { QM_OWN_QUEST_MS, QM_QUEST_ANYOF, isMeshTransferStackable, qmMaxQty } from "./qmConstants.js";
+export { QM_OWN_QUEST_MS } from "./qmConstants.js";
 
 var RESUPPLY_WAIT_MS = 300000; // agreed: wait five minutes for a delivery, then get it yourself
 var RESUPPLY_ANSWER_MS = 90000; // no sign that he has it and is coming
@@ -23,7 +23,6 @@ var QM_HOLD_LINE = 4;
 var QM_LEG_MS = 8000;
 var QM_CLEAR_TILES = 14;
 var QM_HOLD_PAUSE_MS = 600000;
-export var QM_OWN_QUEST_MS = 1200000;
 var QM_OWN_COINS = 2000;
 var QM_OWN_FOOD = 20;
 var RESUPPLY_MARK = -1; // in the delivery plan: "I am coming to where you stand"

@@ -2,7 +2,7 @@
 import { COINS_ID, MAX_XP } from "../data/items.js";
 import { QUEST_CATALOG, REUSABLE_QUEST_TOOL_IDS, isQuestComplete, meleeCombatLevel, normQuest, normalizeQuestStatus, questCombatShort, questNeedsFullKit, questRequirements } from "../data/quests.js";
 import { questRank } from "../data/questOrder.js";
-import { ASSUMES, METHODS, RECIPES, lossFor, method } from "../data/recipes.js";
+import { ASSUMES, METHODS, RECIPES, TAN_RECIPES, lossFor, method } from "../data/recipes.js";
 
 export var SKILLS = [
   "attack",
@@ -215,14 +215,10 @@ export function plan(account) {
       simCoins -= amt * cost;
     }
   };
-  virtualTan(1747, 2509, 20);
-  virtualTan(1749, 2507, 20);
-  virtualTan(1751, 2505, 20);
-  virtualTan(1753, 1745, 20);
-  if (simCraftLvl >= 28)
-    virtualTan(1739, 1743, 3);
-  else
-    virtualTan(1739, 1741, 1);
+  for (const tan of TAN_RECIPES) {
+    if (tan.rawId !== 1739 || simCraftLvl >= tan.minCraft)
+      virtualTan(tan.rawId, tan.outId, tan.cost);
+  }
 
   const hasQuestMap = account.questMap && account.questMap.size > 0;
   const questOk = (recipe) => {

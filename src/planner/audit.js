@@ -1,11 +1,12 @@
 // src/planner/audit.js: Skill-Scoped NPC Shopping & Ready-Quest-Only Quest Prep
-import { brimhavenRoom, inWaterfallDungeon } from "../activities/combat/dropHunt.js";
 import { Bank, Banking, Execution, Quests, Skills } from "@rs2b0t/api";
-import { invUsed, localTile, safeDepositAllExcept, rethrowStop } from "../core/abiHelpers.js";
+import { brimhavenRoom, inWaterfallDungeon, invUsed, localTile, safeDepositAllExcept, rethrowStop } from "../core/abiHelpers.js";
 import { GAUNTLETS, MAX_XP, itemName, n } from "../data/items.js";
 import { QUEST_CATALOG, QUEST_START, isQuestComplete, normQuest } from "../data/quests.js";
 import { getNativeQuest } from "../quests/registry.js";
+import { buildAccountCache, buildAccountPlan } from "./accountPlan.js";
 import { SKILLS, evaluateQuests, levelForXp, plan } from "./engine.js";
+import { SKILL_MILESTONES } from "./skills/milestones.js";
 
 export const auditMethods = {
   // --------------------------------------------------------------------------
@@ -62,10 +63,10 @@ export const auditMethods = {
       this.auditFails = (this.auditFails ?? 0) + 1;
       await Execution.delayTicks(5);
       if (this.auditFails >= 5) {
-        this.log(`audit: could not open ${bank.name} after ${this.auditFails} tries — falling back to local plan refresh`);
+        this.log(`audit: could not open ${bank.name} after ${this.auditFails} tries — refreshing from local state and retrying bank audit in 60s`);
         this.auditFails = 0;
         this.forceBankAudit = false;
-        this.hasAuditedBankOnce = true;
+        this.auditBankRetryAt = Date.now() + 60000;
         await this.refreshPlanFromLocalState(false);
       }
       return;
@@ -85,8 +86,12 @@ export const auditMethods = {
     }
 
     this.auditFails = 0;
+    this.auditBankRetryAt = 0;
     this.hasAuditedBankOnce = true;
     this.forceBankAudit = false;
+    // Publish bank/inv/equip snapshot right away so mesh peers see the initial bank even if plan refresh aborts.
+    // writeMeshBankCache() preserves any existing order when questMap has not been read yet.
+    this.writeMeshBankCache?.();
     await this.refreshPlanFromLocalState(true);
   },
 
@@ -254,6 +259,42 @@ export const auditMethods = {
     this.skillPlans = this.buildSkillGamePlans(xp, remainingStock, rawStock.has(GAUNTLETS));
     if (firstReport || fromBankAudit)
       this.logSkillGamePlans();
+
+    // Shadow comparison (logging only): evaluate pure buildAccountPlan() without changing live selection.
+    if (firstReport || fromBankAudit) {
+      try {
+        const shadowCache = buildAccountCache({
+          rev: this.order?.rev ?? 0,
+          capturedAt: Date.now(),
+          xp,
+          stock: remainingStock,
+          questMap: this.questMap,
+          qp: currentQp,
+          questStatuses,
+          questReserved,
+          readyQuestNeeds: this.readyQuestNeeds,
+          hasGauntlets: rawStock.has(GAUNTLETS),
+          disabledSkills: [...this.getDisabledSkillsSet()]
+        });
+        const shadowPlan = buildAccountPlan(shadowCache, {
+          milestones: SKILL_MILESTONES,
+          questMode: this.getQuestMode(),
+          bankPlanPriority: this.settings.str("bankPlanPriority", "normal"),
+          ringOfForgingCap: this.ringOfForgingCap(),
+          lawRuneCap: this.lawRuneCap(),
+          canExecuteRecipe: (rc) => {
+            const tp = this.trainSteps?.(rc);
+            return !!tp && (tp.kind === "bank_spin" ? !!this.resolveSpinWheel?.() : tp.tools.every((tid) => this.hasToolOrFreeSpawn(tid)));
+          },
+          canTan: () => !!this.resolveTanner() && this.hasToolOrFreeSpawn(1733) && ((remainingStock.get(1734) ?? 0) > 0 || this.hasToolOrFreeSpawn(1734))
+        });
+        if (shadowPlan.recommended) {
+          const rec = shadowPlan.recommended;
+          const stop = shadowPlan.stopCondition;
+          this.log(`[SHADOW PLAN] rec=${rec.key} (score=${rec.score}) — ${rec.reason}${stop ? ` [stop: ${stop.kind}:${stop.target}]` : ""}`);
+        }
+      } catch (err) { this.recordError("audit:shadowAccountPlan", err); }
+    }
 
     const maxed = reports.filter((row) => row.xp >= MAX_XP).length;
     const covered = reports.filter((row) => row.short === 0).length - maxed;

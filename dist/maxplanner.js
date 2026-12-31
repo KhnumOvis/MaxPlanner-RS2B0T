@@ -4207,10 +4207,10 @@ var DEFAULT_RATES = { attack: 30000, strength: 30000, defence: 30000, hitpoints:
 // ============================================================================
 // Module: src/settings.js
 // ============================================================================
-// src/settings.js: 30-Parameter Schema: Added QM One-Item-at-a-Time Trade Debug Parameter
+// src/settings.js: 35-Parameter Schema (grouped below)
 
 var SETTINGS = {
-  // ---- Core & Navigation (5) -----------------------------------------------------------------
+  // ---- Core & Navigation (6) -----------------------------------------------------------------
   allowCrossWhiteWolf: {
     type: "boolean", default: false, group: "Core & Navigation",
     label: "Work on both sides of White Wolf Mountain (OFF = stay on your side). Below combat 77 bots always cross by boat"
@@ -4263,7 +4263,7 @@ var SETTINGS = {
     label: "Auto-run Barcrawl, BankSorter (right before QM bank sync), ordinary Caskets & Taverley Crystal Chests"
   },
 
-  // ---- Skills & Combat (10) ------------------------------------------------------------------
+  // ---- Skills & Combat (11) ------------------------------------------------------------------
   autoTrain: {
     type: "boolean", default: true, group: "Skills & Combat",
     label: "Train skills & combat (runs uninterrupted to next milestone or +1 level when no milestone remains)"
@@ -4381,7 +4381,7 @@ var SETTINGS = {
     label: "Highest price each, e.g. yew logs:300, dragon bones:3k"
   },
 
-  // ---- Bot Mesh & Quartermaster (9) ----------------------------------------------------------
+  // ---- Bot Mesh & Quartermaster (10) ---------------------------------------------------------
   enableBotMesh: {
     type: "boolean", default: true, group: "Bot Mesh & Quartermaster",
     label: "Enable Bot Mesh (Quartermaster fleet supply, shared intel & spot spreading)"
@@ -4552,14 +4552,18 @@ function planarDist(a, b) {
 }
 
 // Safe sequential interaction fallback — avoids the `await (a.interact("X") || a.interact("Y"))` Promise short-circuit trap!
-async function interactAny(entity, ops) {
+async function interactAny(entity, ops, onError = null) {
   if (!entity || !Array.isArray(ops))
     return false;
   for (const op of ops) {
     try {
       if (await entity.interact(op))
         return true;
-    } catch (err) { rethrowStop(err); }
+    } catch (err) {
+      rethrowStop(err);
+      if (typeof onError === "function")
+        onError(err, op);
+    }
   }
   return false;
 }
@@ -4750,6 +4754,42 @@ function countHeld(ids) {
   return total;
 }
 
+var PUNCT_KEY_CODES = {
+  " ": "Space",
+  ".": "Period",
+  ",": "Comma",
+  ":": "Semicolon",
+  ";": "Semicolon",
+  "'": "Quote",
+  "\"": "Quote",
+  "-": "Minus",
+  "_": "Minus",
+  "=": "Equal",
+  "+": "Equal",
+  "/": "Slash",
+  "?": "Slash",
+  "!": "Digit1",
+  "@": "Digit2",
+  "#": "Digit3",
+  "$": "Digit4",
+  "%": "Digit5",
+  "^": "Digit6",
+  "&": "Digit7",
+  "*": "Digit8",
+  "(": "Digit9",
+  ")": "Digit0"
+};
+
+function keyCodeFor(key) {
+  if (key.length > 1)
+    return key;
+  if (/^[a-zA-Z]$/.test(key))
+    return `Key${key.toUpperCase()}`;
+  if (/^[0-9]$/.test(key))
+    return `Digit${key}`;
+  return PUNCT_KEY_CODES[key] ?? key;
+}
+
 // Type a public chat line through the game canvas. The client drops scripted key
 // events that have no `code`, so every key (punctuation too) carries one.
 async function sayPublic(text) {
@@ -4760,8 +4800,9 @@ async function sayPublic(text) {
   if (!canvas || Trade.active() || Bank.isOpen() || ChatDialog.isOpen())
     return false;
   const press = async (key, delay = 25) => {
-    canvas.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }));
-    canvas.dispatchEvent(new KeyboardEvent("keyup", { key, code: key, bubbles: true, cancelable: true }));
+    const code = keyCodeFor(key);
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true }));
+    canvas.dispatchEvent(new KeyboardEvent("keyup", { key, code, bubbles: true, cancelable: true }));
     await Execution.delay(delay);
   };
   try {
@@ -4793,46 +4834,47 @@ function invCountById(id) {
   return Inventory.countById(id);
 }
 
-function invCount(nameOrId) {
+function sumMatchingItems(items, nameOrId) {
   const needle = typeof nameOrId === "string" ? nameOrId.toLowerCase() : null;
   let total = 0;
-  for (const item of Inventory.items()) {
+  for (const item of items ?? []) {
+    if (!item)
+      continue;
     if (needle ? item.name?.toLowerCase() === needle : item.id === nameOrId)
       total += item.count ?? 1;
   }
   return total;
 }
 
-function invCoins() {
+function sumCoins(items) {
   let total = 0;
-  for (const item of Inventory.items()) {
+  for (const item of items ?? []) {
+    if (!item)
+      continue;
     if (item.id === COINS_ID || item.name?.toLowerCase() === "coins")
       total += item.count ?? 1;
   }
   return total;
+}
+
+function invCount(nameOrId) {
+  return sumMatchingItems(Inventory.items(), nameOrId);
+}
+
+function invCoins() {
+  return sumCoins(Inventory.items());
 }
 
 function bankCount(nameOrId) {
   if (!Bank.isOpen())
     return 0;
-  const needle = typeof nameOrId === "string" ? nameOrId.toLowerCase() : null;
-  let total = 0;
-  for (const item of Bank.items()) {
-    if (needle ? item.name?.toLowerCase() === needle : item.id === nameOrId)
-      total += item.count ?? 1;
-  }
-  return total;
+  return sumMatchingItems(Bank.items(), nameOrId);
 }
 
 function bankCoins() {
   if (!Bank.isOpen())
     return 0;
-  let total = 0;
-  for (const item of Bank.items()) {
-    if (item.id === COINS_ID || item.name?.toLowerCase() === "coins")
-      total += item.count ?? 1;
-  }
-  return total;
+  return sumCoins(Bank.items());
 }
 
 function resolveItemIdFromAd(rawItem, preferredId = null) {
@@ -4997,6 +5039,33 @@ function isGrandTreeTile(tile) {
   return isInRect(tile, 2430, 2500, 3465, 3525);
 }
 
+// "hall" behind the entrance, "giants" with the moss giants, "stairs", "upper", another part of the dungeon ("other") or "" outside
+function brimhavenRoom(tile) {
+  const c = getTileCoords(tile);
+  if (!c || c.x < 2624 || c.x > 2751 || c.z < 9472 || c.z > 9599)
+    return "";
+  if (c.level === 2)
+    return "upper";
+  if (c.x >= 2690 && c.z >= 9550)
+    return "hall";
+  if (c.x >= 2637 && c.x <= 2689 && c.z >= 9570)
+    return "stairs";
+  if (c.x >= 2648 && c.x <= 2689 && c.z >= 9559)
+    return "giants";
+  return "other";
+}
+
+function inWaterfallDungeon(tile) {
+  const c = getTileCoords(tile);
+  return !!c && c.x >= 2556 && c.x <= 2600 && c.z >= 9856 && c.z <= 9920;
+}
+
+// Down there on a fight: no deliveries, no rounds, until the next trip to the bank.
+function inHuntingDungeon(bot) {
+  const here = localTile();
+  return !!brimhavenRoom(here) || (bot.activeJob?.campKey === "firegiant" && inWaterfallDungeon(here));
+}
+
 // Bank.depositAllMatching does the depositing; the ABI's depositAllExcept only builds the filter for it.
 async function safeDepositAllExcept(keepNames = []) {
   if (!Bank.isOpen())
@@ -5098,8 +5167,8 @@ async function safeWithdrawById(id, qty) {
   // Name-based fallback ONLY when this slot is the unique or first bank entry with exact.name.
   if (sameNameSlots.length === 1 || sameNameSlots[0]?.id === id) {
     try {
-      if (want >= available && want > 10)
-        await Bank.withdraw(exact.name, allOp ?? "Withdraw-All");
+      if (want >= available && want > 10 && allOp)
+        await Bank.withdraw(exact.name, allOp);
       else
         await Bank.withdrawX(exact.name, want);
     } catch (err) { rethrowStop(err); }
@@ -5568,7 +5637,9 @@ function reapStaleMeshStorage() {
         }
         const parsed = JSON.parse(raw);
         if (k.includes(":outbox:")) {
-          const newestAt = Array.isArray(parsed) ? (parsed[parsed.length - 1]?.at ?? 0) : 0;
+          const newestAt = Array.isArray(parsed)
+            ? parsed.reduce((mx, entry) => Math.max(mx, typeof entry?.at === "number" ? entry.at : 0), 0)
+            : 0;
           if (!newestAt || now - newestAt > 45000) {
             ls.removeItem(k);
             removed++;
@@ -5597,46 +5668,50 @@ function reapStaleMeshStorage() {
   return removed;
 }
 
-function evictOldestMeshKey(ls, excludeKey, kindSegment) {
-  let oldestKey = null;
-  let oldestAt = Infinity;
+function collectBankCacheEntries(ls, excludeKey) {
+  const entries = [];
+  let room = 0;
   for (let i = 0; i < ls.length; i++) {
     const k = ls.key(i);
-    if (!k || k === excludeKey || !k.startsWith("maxplanner:mesh:") || !k.includes(kindSegment))
+    if (!k || k === excludeKey || !k.startsWith("maxplanner:mesh:") || !k.includes(":bankcache:"))
       continue;
-    let at;
+    let raw = null;
     try {
-      const parsed = JSON.parse(ls.getItem(k) || "null");
+      raw = ls.getItem(k);
+    } catch {
+      continue;
+    }
+    let at = 0;
+    try {
+      const parsed = raw ? JSON.parse(raw) : null;
       at = typeof parsed?.at === "number" ? parsed.at : 0;
     } catch {
       at = 0;
     }
-    if (at < oldestAt) {
-      oldestAt = at;
-      oldestKey = k;
-    }
+    const size = k.length + (raw?.length ?? 0);
+    room += size;
+    entries.push({ key: k, at, size });
   }
-  if (!oldestKey)
-    return false;
-  try {
-    ls.removeItem(oldestKey);
-    return true;
-  } catch {
-    return false;
-  }
+  entries.sort((a, b) => a.at - b.at);
+  return { entries, room };
 }
 
 function storeWrite(key, value) {
   const ls = globalThis.localStorage;
   if (!ls)
     return false;
-  const payload = JSON.stringify(value);
+  let payload;
+  try {
+    payload = JSON.stringify(value);
+  } catch {
+    return false;
+  }
   try {
     ls.setItem(key, payload);
     return true;
   } catch (err) {
     // On QuotaExceededError across 20-30 MultiBox tabs:
-    // 1) Reap expired mesh keys, 2) LRU-evict oldest bankcache entries.
+    // 1) Reap expired mesh keys, 2) LRU-evict oldest bankcache entries in a single sorted pass.
     const isQuota = err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014 || /quota/i.test(String(err.message ?? "")));
     if (!isQuota)
       return false;
@@ -5648,15 +5723,18 @@ function storeWrite(key, value) {
     }
     // Bank lists are written again every minute, so the oldest may go. Messages and orders stay: what is left of them after the
     // cleaning is still on its way. And nothing goes for a record that would not fit even then.
-    let room = 0;
-    for (let i = 0; i < ls.length; i++) {
-      const k = ls.key(i);
-      if (k !== key && k?.startsWith("maxplanner:mesh:") && k.includes(":bankcache:"))
-        room += k.length + (ls.getItem(k)?.length ?? 0);
-    }
-    if (room < payload.length - (ls.getItem(key)?.length ?? 0))
+    let prevLen = 0;
+    try { prevLen = ls.getItem(key)?.length ?? 0; } catch { /* ignore */ }
+    const { entries, room } = collectBankCacheEntries(ls, key);
+    if (room < payload.length - prevLen)
       return false;
-    for (let step = 0; step < 40 && evictOldestMeshKey(ls, key, ":bankcache:"); step++) {
+    const limit = Math.min(40, entries.length);
+    for (let i = 0; i < limit; i++) {
+      try {
+        ls.removeItem(entries[i].key);
+      } catch {
+        continue;
+      }
       try {
         ls.setItem(key, payload);
         return true;
@@ -6333,6 +6411,10 @@ var meshMethods = {
       if (nameEntries.length >= 450)
         break;
     }
+    const questLogUnreadable = this.questMap instanceof Map && this.questMap.size === 0;
+    const order = questLogUnreadable
+      ? (this.order?.rev ? { rev: this.order.rev, since: this.order.since, quest: this.orderQuest?.() ?? "", stage: "", now: [] } : null)
+      : (this.meshOrder?.(needs, now) ?? null);
     const payload = {
       v: 1,
       peerId: this.mesh.peerId,
@@ -6349,7 +6431,7 @@ var meshMethods = {
       levels: this.buildMeshSkillsSnapshot(),
       quests: this.buildMeshQuestsSnapshot(),
       readyQuestNeeds: needs,
-      order: this.meshOrder?.(needs, now) ?? null,
+      order,
       spare: this.meshSurplus(),
       next: this.meshNextNeeds(),
       coinNeed: this.meshCoinNeed(),
@@ -10319,7 +10401,7 @@ var STATE_LOOSE = {
   priceHistory: (r) => isPair(r) && isId(r[0]) && isObj(r[1]),
   extraWanted: (r) => isPair(r) && isId(r[0]) && isAmount(r[1]),
   knownFleet: (name) => typeof name === "string" && !!name,
-  sourceFails: (r) => isPair(r) && isObj(r[1]),
+  sourceFails: (r) => isPair(r) && isObj(r[1]) && typeof r[1].until === "number" && Number.isFinite(r[1].until),
   collectedQuests: (id) => typeof id === "string",
   questDeaths: (r) => isPair(r) && typeof r[0] === "string",
   huntDeaths: (r) => isPair(r) && typeof r[0] === "string",
@@ -10996,6 +11078,861 @@ var runtimeMethods = {
 };
 
 // ============================================================================
+// Module: src/core/activityRegistry.js
+// ============================================================================
+// src/core/activityRegistry.js: Mode runtime metadata and schedulable activity registry
+
+var activityRegistryMethods = {
+  registerModeMeta(mode, meta) {
+    if (!mode)
+      return;
+    this.activityByMode.set(mode, {
+      mode,
+      busy: false,
+      watchdogWaiting: false,
+      allowSustain: true,
+      allowBankFood: false,
+      allowClean: true,
+      tick: null,
+      ...meta
+    });
+  },
+
+  registerActivity(def) {
+    if (!def || !def.id)
+      return;
+    const entry = {
+      category: "general",
+      isDelegate: false,
+      order: this.activities.length,
+      ...def
+    };
+    const existingIdx = this.activities.findIndex((a) => a.id === entry.id);
+    if (existingIdx >= 0) {
+      this.log?.(`WARNING: duplicate activity id "${entry.id}" overwritten`);
+      entry.order = this.activities[existingIdx].order;
+      this.activities[existingIdx] = entry;
+    } else {
+      this.activities.push(entry);
+    }
+    this.activityById.set(entry.id, entry);
+  },
+
+  initActivityRegistry() {
+    this.activities = [];
+    this.activityById.clear();
+    this.activityByMode.clear();
+
+    // 1. Mode runtime metadata + tick dispatch (replaces hardcoded busyModes, watchdog waiting, sustain guards & 20-branch loop() chain)
+    this.registerModeMeta("delegate", { busy: true, watchdogWaiting: true, allowSustain: false, allowClean: false });
+    this.registerModeMeta("native_quest", { busy: true, watchdogWaiting: false, allowSustain: false, allowClean: false, tick: () => this.runNativeQuestJob() });
+    this.registerModeMeta("audit", { busy: false, watchdogWaiting: false, allowSustain: true, allowClean: true });
+    this.registerModeMeta("listen", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
+    this.registerModeMeta("waiting", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
+    this.registerModeMeta("done", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
+    this.registerModeMeta("trade", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
+    this.registerModeMeta("sell_trade", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
+    this.registerModeMeta("scan", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
+
+    this.registerModeMeta("pickup", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runPickupJob() });
+    this.registerModeMeta("supply", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runSupplyJob() });
+    this.registerModeMeta("shop", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runShopJob() });
+    this.registerModeMeta("gather", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runGatherJob() });
+    this.registerModeMeta("train", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runTrainJob() });
+    this.registerModeMeta("tan", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runTanJob() });
+    this.registerModeMeta("bank_spin", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runBankSpinJob() });
+    this.registerModeMeta("smelt", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runSmeltJob() });
+    this.registerModeMeta("superheat", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runSuperheatJob() });
+    this.registerModeMeta("anvil", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runAnvilJob() });
+    this.registerModeMeta("jewelry", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runJewelryJob() });
+    this.registerModeMeta("enchant", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runEnchantJob() });
+    this.registerModeMeta("runecraft", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runRunecraftJob() });
+    this.registerModeMeta("talisman_hunt", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runTalismanHuntJob() });
+    this.registerModeMeta("mine_essence", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runEssenceMineJob() });
+    this.registerModeMeta("agility", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runAgilityJob() });
+    this.registerModeMeta("thieving", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runThievingJob() });
+    this.registerModeMeta("firemaking", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runFiremakingJob() });
+    this.registerModeMeta("cannon", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runCannonJob() });
+    this.registerModeMeta("combat", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runCombatJob() });
+    this.registerModeMeta("caskets", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runCasketsJob() });
+    this.registerModeMeta("crystal_chest", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runCrystalChestJob() });
+    this.registerModeMeta("glory_recharge", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runGloryRechargeJob() });
+    this.registerModeMeta("alch", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runAlchJob() });
+    this.registerModeMeta("vial_filler", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runVialFillerJob() });
+    this.registerModeMeta("gnome_magic", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runGnomeMagicJob() });
+    this.registerModeMeta("herb_secondary", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runHerbSecondaryJob() });
+    this.registerModeMeta("potion_maker", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runPotionMakerJob() });
+    this.registerModeMeta("pvm_camp", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runPvMCampJob() });
+    this.registerModeMeta("mesh_transfer", { busy: true, watchdogWaiting: false, allowSustain: true, allowClean: false, tick: () => this.runMeshTransferJob() });
+    this.registerModeMeta("mesh_bank_sync", { busy: true, watchdogWaiting: false, allowSustain: true, allowClean: false, tick: () => this.runMeshBankSyncJob() });
+    this.registerModeMeta("mesh_quartermaster", { busy: true, watchdogWaiting: false, allowSustain: true, allowClean: false, tick: () => this.runQuartermasterJob() });
+    this.registerModeMeta("earn_gold", {
+      busy: false,
+      allowSustain: (job) => job?.type !== "pickpocket", // looks after its own hitpoints
+      allowClean: (job) => job?.type !== "flax_sell",
+      tick: () => this.runEarnGoldJob()
+    });
+
+    // 2. Schedulable Activities (evaluated & scored uniformly against AccountSnapshot)
+    // Note: BankSorter is intentionally NOT scheduled here — it runs strictly right before Quartermaster bank sync!
+    this.registerActivity({
+      id: "native_quest",
+      category: "quest",
+      isDelegate: false,
+      canRun: (snap) => {
+        if (!this.shouldAutoRunQuests())
+          return null;
+        const nativeReady = (snap.questStatuses ?? []).filter((qs) => this.canStartQuestStrict(qs, snap) && isNativeQuest(qs.quest.aioId));
+        if (nativeReady.length === 0)
+          return null;
+        // Only evaluate retry conditions once all normal readiness checks pass.
+        const next = nativeReady
+          .filter((qs) => !(isQuestNotStarted(qs.rawStatus) && this.qmQuestsCanWait()))
+          .filter((qs) => !this.isNativeQuestHeld(qs.quest.aioId) && !this.questWaitsForPartner(qs.quest.aioId))
+          .sort((a, b) => this.questTurn(a) - this.questTurn(b))[0];
+        if (!next || this.waitsForEasierQuest(next))
+          return null;
+        return { aioId: next.quest.aioId, reason: next.quest.name };
+      },
+      score: () => 990,
+      start: (_snap, plan) => this.startNativeQuest(plan.aioId, plan.reason)
+    });
+
+    this.registerActivity({
+      id: "quest_fight_prep",
+      category: "quest",
+      canRun: (snap) => (this.shouldAutoRunQuests() ? this.planQuestFightPrep(snap) : null),
+      score: () => 985,
+      start: (_snap, plan) => this.startQuestFightPrep(plan)
+    });
+
+    // Comes after everything that can be done for a quest now: levels are the slowest thing to fetch.
+    this.registerActivity({
+      id: "quest_level_up",
+      category: "quest",
+      canRun: (snap) => (this.shouldAutoRunQuests() ? this.planQuestLevelUp(snap) : null),
+      score: () => 935,
+      start: (_snap, plan) => this.startQuestLevelUp(plan)
+    });
+
+    this.registerActivity({
+      id: "clue_solver",
+      category: "clue",
+      isDelegate: true,
+      canRun: (snap) => {
+        if (!this.settings.bool("autoSolveClues", true) || !this.getBuiltinMeta("ClueSolver"))
+          return null;
+        // The solver walks over White Wolf Mountain by itself: not for bots the wolves attack.
+        if (!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain())
+          return null;
+        const clue = snap.ownedClue;
+        return clue && Date.now() > (this.clueNoUntil?.get(clue.id) ?? 0) ? clue : null;
+      },
+      score: () => 900,
+      start: async (_snap, clue) => await this.startClueSolver(clue)
+    });
+
+    this.registerActivity({
+      id: "native_caskets",
+      category: "utility",
+      isDelegate: false,
+      canRun: (snap) => this.pickNativeCasketsPlan(snap),
+      score: () => 930,
+      start: (_snap, plan) => this.startNativeCaskets(plan)
+    });
+
+    this.registerActivity({
+      id: "native_crystal_chest",
+      category: "utility",
+      isDelegate: false,
+      canRun: (snap) => this.pickNativeCrystalChestPlan(snap),
+      score: (_snap, plan) => (plan.phase === "combine" ? 925 : 915),
+      start: (_snap, plan) => this.startNativeCrystalChest(plan)
+    });
+
+    this.registerActivity({
+      id: "native_glory_recharge",
+      category: "utility",
+      isDelegate: false,
+      canRun: (snap) => this.pickNativeGloryRechargePlan(snap),
+      score: () => 920,
+      start: (_snap, plan) => this.startNativeGloryRecharge(plan)
+    });
+
+    this.registerActivity({
+      id: "barcrawl",
+      category: "quest",
+      isDelegate: false,
+      canRun: () => this.pickBarcrawlPlan(),
+      score: () => 910,
+      start: (_snap, plan) => this.startBarcrawl(plan)
+    });
+
+    this.registerActivity({
+      id: "native_alch",
+      category: "skilling",
+      isDelegate: false,
+      canRun: (snap) => (!snap.urgentQuestPickup && !snap.urgentQuestShop) ? this.pickNativeAlchPlan(snap) : null,
+      score: (_snap, plan) => (plan.spell === "High" ? 825 : 760),
+      start: (_snap, plan) => this.startNativeAlch(plan)
+    });
+
+    this.registerActivity({
+      id: "native_potion_maker",
+      category: "skilling",
+      isDelegate: false,
+      canRun: (snap) => (!snap.urgentQuestPickup && !snap.urgentQuestShop) ? this.pickNativePotionMakerPlan(snap) : null,
+      score: () => 815,
+      start: (_snap, plan) => this.startNativePotionMaker(plan)
+    });
+
+    this.registerActivity({
+      id: "native_vial_filler",
+      category: "supply",
+      isDelegate: false,
+      canRun: (snap) => (!snap.urgentQuestPickup && !snap.urgentQuestShop) ? this.pickNativeVialFillerPlan(snap) : null,
+      score: () => 625,
+      start: (_snap, plan) => this.startNativeVialFiller(plan)
+    });
+
+    this.registerActivity({
+      id: "native_herblore_vials",
+      category: "supply",
+      isDelegate: false,
+      canRun: (snap) => (!snap.urgentQuestPickup && !snap.urgentQuestShop) ? this.pickNativeHerbVialsPlan(snap) : null,
+      score: () => 620,
+      start: (_snap, plan) => this.startSkillShopJob(227, plan.qty, "herblore", plan.reason)
+    });
+
+    this.registerActivity({
+      id: "native_herb_secondary",
+      category: "supply",
+      isDelegate: false,
+      canRun: (snap) => (!snap.urgentQuestPickup && !snap.urgentQuestShop) ? this.pickNativeHerbSecondaryPlan(snap) : null,
+      score: () => 615,
+      start: (_snap, plan) => this.startNativeHerbSecondary(plan)
+    });
+
+    this.registerActivity({
+      id: "ranging_guild",
+      category: "skilling",
+      isDelegate: true,
+      canRun: (snap) => {
+        if (snap.wantedMap.size > 0 && (snap.urgentQuestPickup || snap.urgentQuestShop))
+          return null;
+        return this.pickRangingGuildPlan(snap);
+      },
+      score: (snap) => ((snap.levels.ranged ?? 1) < (snap.meleeAvg - 5) ? 430 : 340),
+      start: async (_snap, plan) => await this.startRangingGuild(plan)
+    });
+
+    this.registerActivity({
+      id: "native_gnome_magic",
+      category: "skilling",
+      isDelegate: false,
+      canRun: (snap) => {
+        if (snap.wantedMap.size > 0 && (snap.urgentQuestPickup || snap.urgentQuestShop))
+          return null;
+        return this.pickNativeGnomeMagicPlan(snap);
+      },
+      score: () => 360,
+      start: (_snap, plan) => this.startNativeGnomeMagic(plan)
+    });
+
+    this.registerActivity({
+      id: "jive_dragons",
+      category: "combat",
+      isDelegate: true,
+      canRun: (snap) => {
+        if (snap.wantedMap.size > 0 && (snap.urgentQuestPickup || snap.urgentQuestShop))
+          return null;
+        return this.pickJiveDragonsPlan(snap);
+      },
+      score: (snap) => {
+        const lowestGather = Math.min(snap.levels.woodcutting ?? 99, snap.levels.fishing ?? 99, snap.levels.mining ?? 99);
+        return snap.meleeAvg <= lowestGather + 10 ? 415 : 325;
+      },
+      start: async (_snap, plan) => await this.startJiveDragons(plan)
+    });
+
+    this.registerActivity({
+      id: "native_pvm_camp",
+      category: "combat",
+      isDelegate: false,
+      canRun: (snap) => {
+        if (snap.wantedMap.size > 0 && (snap.urgentQuestPickup || snap.urgentQuestShop))
+          return null;
+        return this.pickNativePvMCampPlan(snap);
+      },
+      score: (snap) => {
+        const lowestGather = Math.min(snap.levels.woodcutting ?? 99, snap.levels.fishing ?? 99, snap.levels.mining ?? 99);
+        return snap.meleeAvg <= lowestGather + 10 ? 410 : 320;
+      },
+      start: (_snap, plan) => this.startNativePvMCamp(plan)
+    });
+
+    this.registerActivity({
+      id: "hub_listen_at_hub",
+      category: "trade",
+      canRun: (snap, opts) => {
+        if (opts?.skipAtHubListen || snap.wantedMap.size === 0)
+          return null;
+        return (snap.atTradingHub && snap.hasHubTradeWork && !snap.hasShopWork) ? { atHub: true } : null;
+      },
+      score: () => 850,
+      start: () => {
+        this.resetToHubListen();
+        return true;
+      }
+    });
+
+    this.registerActivity({
+      id: "bank_plan_train",
+      category: "skilling",
+      canRun: (snap) => {
+        if (!this.settings.bool("autoTrain", true))
+          return null;
+        if (snap.wantedMap.size === 0)
+          return { reason: "all needs met", priority: 880 };
+        if (!snap.urgentQuestPickup && !snap.urgentQuestShop && snap.hasExecutableBankPlan)
+          return { reason: "cached-bank Game Plan", priority: 800 };
+        return null;
+      },
+      score: (_snap, plan) => plan.priority,
+      start: () => this.startTrainJob()
+    });
+
+    // Global free-pickup & NPC-shop activities run ONLY for quests that already meet all skill & QP requirements!
+    // All skilling tools & consumables (Herblore, Crafting, Firemaking, Smithing, Fishing, etc.) are sourced just-in-time by that specific skill.
+    this.registerActivity({
+      id: "pickup",
+      category: "supply",
+      canRun: (snap) => {
+        const qNeeds = snap.readyQuestNeeds;
+        if (!qNeeds || qNeeds.size === 0 || this.mustAskQm?.(null))
+          return null;
+        const entries = [...qNeeds.entries()]
+          .map(([id, qty]) => [id, qty, this.resolveGroundSpawn(id)])
+          .filter(([id, qty, sp]) => qty > 0 && !!sp && !this.isQmBringing(id));
+        if (!entries.length)
+          return null;
+        const [id, qty, spawn] = entries[0];
+        return { id, qty: Math.min(qty, 4), spawn, isQuest: true };
+      },
+      score: () => 960,
+      start: (_snap, plan) => {
+        this.mode = "pickup";
+        this.activeJob = { type: "pickup", id: plan.id, qty: plan.qty, spawn: plan.spawn, fails: 0 };
+        this.meshClaimSpot(this.pickupSpotKey(plan.id, plan.spawn));
+        this.log(`quest prep: picking up free ${itemName(plan.id)} at ${plan.spawn.label}`);
+        return true;
+      }
+    });
+
+    // Quest items nobody sells: made from ingredients in stock, or hunted. Missing ingredients are on the same shopping list.
+    this.registerActivity({
+      id: "quest_supply",
+      category: "supply",
+      canRun: () => (this.mustAskQm?.(null) ? null : this.pickSupplyJob()),
+      score: () => 965,
+      start: (_snap, plan) => this.startSupplyJob(plan)
+    });
+
+    this.registerActivity({
+      id: "shop",
+      category: "supply",
+      canRun: (snap) => {
+        const qNeeds = snap.readyQuestNeeds;
+        if (!qNeeds || qNeeds.size === 0 || this.mustAskQm?.(null))
+          return null;
+        const shopEntries = [...qNeeds.entries()]
+          .map(([id, qty]) => [id, qty, this.resolveShopSource(id)])
+          .filter(([id, qty, shop]) => qty > 0 && !!shop && !this.isQmBringing(id));
+
+        for (const [id, qty, shop] of shopEntries) {
+          const tripQty = shop.stackable ? Math.min(qty, 1000) : Math.min(qty, 27);
+          const estCost = tripQty * shop.approxCost + 50;
+          if (snap.coins < estCost && !this.pickCoinTarget({ neededGp: estCost - snap.coins }))
+            continue;
+          if (snap.coins < estCost)
+            return { fundGold: true, targetGp: estCost + 300, reason: `fund quest ${itemName(id)} shop run`, isQuest: true };
+          return { fundGold: false, id, qty, shop, isQuest: true };
+        }
+        return null;
+      },
+      score: () => 950,
+      start: (_snap, plan) => {
+        if (plan.fundGold) {
+          this.startEarnGoldJob(plan.targetGp, plan.reason);
+          return true;
+        }
+        this.mode = "shop";
+        this.jobTripsDone = 0;
+        this.activeJob = { type: "shop", id: plan.id, qty: plan.qty, bought: 0, shop: plan.shop };
+        this.meshClaimSpot(`shop:${lcName(plan.shop.npc)}:${plan.id}`);
+        this.log(`quest prep: buying ${n(plan.qty)} x ${itemName(plan.id)} from ${plan.shop.npc}`);
+        return true;
+      }
+    });
+
+    this.registerActivity({
+      id: "gather",
+      category: "supply",
+      canRun: (snap) => {
+        if (snap.wantedMap.size === 0 || this.mustAskQm?.(null))
+          return null;
+        return this.pickBestGatherJob();
+      },
+      score: (_snap, candidate) => (candidate?.isQuest ? 940 : 600),
+      start: (_snap, candidate) => {
+        this.mode = "gather";
+        this.jobTripsDone = 0;
+        this.activeJob = candidate;
+        this.meshClaimSpot(candidate.source.spotKey ?? this.gatherSpotKey(candidate.id, candidate.source.tile ?? candidate.source.flaxTile));
+        this.log(`self-sufficiency: gathering ${itemName(candidate.id)} via ${candidate.source.label}${candidate.note ? ` - levelling ${candidate.note}` : ""}`);
+        return true;
+      }
+    });
+
+    this.registerActivity({
+      id: "quest_coins",
+      category: "economy",
+      canRun: () => this.planQuestCoins(),
+      score: () => 590,
+      start: (_snap, plan) => {
+        this.startEarnGoldJob(plan.targetGp, `${plan.quest} costs ${n(plan.targetGp)}gp`);
+        return !!this.activeJob;
+      }
+    });
+
+    this.registerActivity({
+      id: "earn_gold",
+      category: "economy",
+      canRun: (snap) => {
+        if (!this.isHubTradeEnabled() || snap.wantedMap.size === 0 || this.mustAskQm?.(null))
+          return null;
+        const goldTarget = Math.max(this.settings.num("goldTarget", 25000), this.goldShortfallTarget);
+        if (snap.coins >= goldTarget)
+          return null;
+        return { targetGp: goldTarget, reason: "fund hub purchases at Seers' Village bank" };
+      },
+      score: () => 500,
+      start: (_snap, plan) => {
+        this.startEarnGoldJob(plan.targetGp, plan.reason);
+        return true;
+      }
+    });
+
+    this.registerActivity({
+      id: "train_focus",
+      category: "skilling",
+      canRun: () => (this.settings.bool("autoTrain", true) ? { fallback: true } : null),
+      score: () => 300,
+      start: () => this.startTrainJob()
+    });
+
+    this.registerActivity({
+      id: "hub_listen",
+      category: "trade",
+      canRun: (snap) => (snap.wantedMap.size > 0 && snap.hasHubTradeWork ? { listen: true } : null),
+      score: () => 100,
+      start: () => {
+        this.resetToHubListen();
+        return true;
+      }
+    });
+  }
+};
+
+// ============================================================================
+// Module: src/core/scheduler.js
+// ============================================================================
+// src/core/scheduler.js: Ordered main-loop scheduler stages (exact precedence preserved from MaxPlanner.runMainStep)
+
+var schedulerMethods = {
+  async runMainStep() {
+    if (await this.stepMaintenance())
+      return;
+    if (await this.watchdogTick())
+      return;
+    if (await this.stepNavigationSafety())
+      return;
+    if (await this.stepPreemptingSystems())
+      return;
+    if (await this.stepHubTradeGuards())
+      return;
+    if (await this.stepUpkeep())
+      return;
+    if (await this.stepActiveWork())
+      return;
+    if (await this.stepAuditOrRefresh())
+      return;
+    if (await this.stepIdleOrDone())
+      return;
+    if (await this.stepHubOrderDispatch())
+      return;
+    if (await this.stepWaitOrListen())
+      return;
+    await this.stepActiveActivityTick();
+  },
+
+  async stepMaintenance() {
+    this.trackProgress();
+    this.saveState(false);
+    await this.meshTick();
+    if (this.retryLoadState()) {
+      this.status = "waiting: my saved state can't be read";
+      noteAlive();
+      this.wd.at = Date.now();
+      await Execution.delayTicks(5);
+      return true;
+    }
+    return false;
+  },
+
+  async stepNavigationSafety() {
+    // Sync WWM pathfinder avoidZones & origin mainland side every tick
+    this.syncWwmWalkBlock();
+
+    // Hard White Wolf Mountain safety fence: if crossing is OFF, NO bot may step onto White Wolf Mountain
+    // UNLESS it is actively running a quest that requires both sides (e.g. Family Crest, Merlin's Crystal, Biohazard, Heroes' Quest).
+    if (!this.settings.bool("allowCrossWhiteWolf", false) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())
+      && Date.now() > Math.max(this.tunnelMouthUntil ?? 0, this.wolfWalkUntil ?? 0)) {
+      await this.retreatFromWhiteWolfMountain();
+      return true;
+    }
+
+    // Whatever the job is, it goes on above ground.
+    if (isMountainTunnelTile(localTile()) && !Trade.active()) {
+      await this.leaveMountainTunnel();
+      return true;
+    }
+    return false;
+  },
+
+  async stepPreemptingSystems() {
+    // Top Priority: Active Quartermaster handoff preempts delegates & all regular activities immediately!
+    if (this.mode === "mesh_transfer" || this.meshTransfer) {
+      if (this.meshTransfer) {
+        this.mode = "mesh_transfer";
+        await this.runMeshTransferJob();
+        return true;
+      }
+      this.mode = "waiting";
+      this.needsReaudit = true;
+    }
+
+    // Top Priority: One-time Quartermaster fleet bank sync preempts peer immediately to update bank cache!
+    if (this.mode === "mesh_bank_sync" || this.mesh.pendingBankSync) {
+      if (this.mesh.pendingBankSync) {
+        this.mode = "mesh_bank_sync";
+        await this.runMeshBankSyncJob();
+        return true;
+      }
+      this.mode = "waiting";
+      this.needsReaudit = true;
+    }
+
+    // Top Priority: Active Fleet Quartermaster always owns loop (unless mid-hub-trade / order scan during buy_hub)
+    if (this.mode === "mesh_quartermaster" && !this.activeDeal && !this.pendingOrder && !Trade.active()) {
+      if (this.qmSession) {
+        await this.runQuartermasterJob();
+        return true;
+      }
+      this.mode = "waiting";
+      this.needsReaudit = true;
+    }
+
+    // Active delegated built-in script owns the loop completely (with its own sustain, prep & safety)
+    if (this.mode === "delegate") {
+      if (this.delegate) {
+        await this.runBuiltinTick();
+        return true;
+      }
+      this.mode = "waiting";
+      this.needsReaudit = true;
+    }
+    return false;
+  },
+
+  async stepHubTradeGuards() {
+    // A hand-over between our two bots on a partner quest: questPartnerWindow checks who trades and what, and declines the rest.
+    const questTrade = this.mode === "native_quest" && !!this.activeJob?.data?.ptrade;
+    if (!this.isHubTradeEnabled()) {
+      if (this.pendingOrder || this.activeDeal || this.readyCallouts.length > 0) {
+        this.pendingOrder = null;
+        this.activeDeal = null;
+        this.readyCallouts = [];
+      }
+      if (Trade.active() && !questTrade) {
+        this.log("declining trade (hub trading is OFF in settings)");
+        await Trade.decline();
+        return true;
+      }
+    } else if (Trade.active() || this.isAtTradingHub() || this.pendingOrder || this.activeDeal) {
+      this.scanHubChat();
+    }
+
+    // Priority 0: If a trade window is actually open, own the loop
+    if (Trade.active() && !questTrade) {
+      await this.handleTrade();
+      return true;
+    }
+
+    // Priority 0.5: If a vendor directly called our name ("Got your maple logs. Trade me, khnum."),
+    // interrupt any scan or unaccepted trade request and trade them immediately!
+    if (this.isHubTradeEnabled() && this.isAtTradingHub() && this.readyCallouts.length > 0) {
+      const nextReady = this.popNextReadyCallout();
+      if (nextReady && (!this.isQuartermasterHubBuying() || this.qmSession?.hubQueue?.some((x) => x.id === nextReady.id))) {
+        this.pendingOrder = null;
+        this.activeDeal = this.buildDealFromReadyCallout(nextReady);
+        this.tradeStartedAt = Date.now();
+        this.tradeLastRequestAt = 0;
+        this.mode = "trade";
+        await this.handleTrade();
+        return true;
+      }
+    }
+    return false;
+  },
+
+  async stepUpkeep() {
+    const modeMeta = this.activityByMode.get(this.mode);
+    // Upkeep: driven by Activity Registry metadata (always eat held food when allowed; never pull safe jobs off-site).
+    const sustainAllowed = modeMeta ? (typeof modeMeta.allowSustain === "function" ? modeMeta.allowSustain(this.activeJob) : modeMeta.allowSustain) : true;
+    if (!this.activeDeal && !this.pendingOrder && !Shop.isOpen() && sustainAllowed) {
+      const allowBankFood = modeMeta ? (typeof modeMeta.allowBankFood === "function" ? modeMeta.allowBankFood(this.activeJob) : !!modeMeta.allowBankFood) : false;
+      if (await this.sustain(false, allowBankFood))
+        return true;
+      const safeToClean = modeMeta ? (typeof modeMeta.allowClean === "function" ? modeMeta.allowClean(this.activeJob) : modeMeta.allowClean) : true;
+      if (safeToClean && await this.cleanInventory())
+        return true;
+    }
+    return false;
+  },
+
+  async stepActiveWork() {
+    // Priority 1: Continue active trade request
+    if (this.activeDeal) {
+      await this.handleTrade();
+      return true;
+    }
+
+    // Priority 2: Finish active item scan completely before trading or moving on
+    if (this.pendingOrder) {
+      await this.handlePendingOrder();
+      return true;
+    }
+
+    // Priority 2.5: Active Fleet Quartermaster owns hub buying & 1-at-a-time Seers' distribution
+    if (this.mode === "mesh_quartermaster") {
+      if (this.qmSession) {
+        await this.runQuartermasterJob();
+        return true;
+      }
+      this.mode = "waiting";
+      this.needsReaudit = true;
+    }
+
+    // Short of something in the middle of a quest, with the Quartermaster near: wait for him here
+    if (this.resupply && await this.runResupplyWait())
+      return true;
+    if (this.qmHold && await this.runQmHold())
+      return true;
+    if (this.switchToHunt())
+      return true;
+    if (this.dropStaleQmJob())
+      return true;
+    if (this.breakForQuartermaster()) {
+      await Execution.delayTicks(2);
+      return true;
+    }
+    return false;
+  },
+
+  async stepAuditOrRefresh() {
+    // Priority 3: One-time initial audit at nearest usable bank; thereafter scan live inventory + cached bank
+    const resumingQuest = !!this.activeJob?.beforeAudit;
+    const auditDue = (!this.hasAuditedBankOnce || this.forceBankAudit) && Date.now() >= (this.auditBankRetryAt ?? 0);
+    if (auditDue && !resumingQuest) {
+      await this.auditAtNearestBank();
+      return true;
+    }
+    if ((this.needsReaudit || !this.reported) && !resumingQuest) {
+      await this.refreshPlanFromLocalState(false);
+      return true;
+    }
+    return false;
+  },
+
+  async stepIdleOrDone() {
+    const isBusyMode = !!this.activityByMode.get(this.mode)?.busy;
+    if (this.wantedMap.size === 0 && !this.activeJob && !isBusyMode) {
+      const canScheduleMore = this.settings.bool("autoTrain", true)
+        || (this.shouldAutoRunQuests() && this.readyForAIOQuester.length > 0)
+        || this.settings.bool("autoSolveClues", true)
+        || this.settings.bool("autoUtilities", true);
+      if (canScheduleMore) {
+        const snap = this.getSnapshot(true);
+        await this.scheduleNextActivity(snap, { includeDelegates: true, skipAtHubListen: true });
+        if (this.activeJob || this.delegate || (this.mode !== "waiting" && this.mode !== "done"))
+          return true;
+        if (this.settings.bool("autoTrain", true) && this.startTrainJob())
+          return true;
+      }
+      this.mode = "done";
+      this.status = this.readyForAIOQuester.length > 0
+        ? `supplies banked! ${this.readyForAIOQuester.length} quest(s) ready`
+        : "all planned supplies banked! press Stop";
+      noteAlive();
+      await Execution.delayTicks(10);
+      return true;
+    }
+    return false;
+  },
+
+  async stepHubOrderDispatch() {
+    // Priority 4: At Seers' hub -> check direct player seller OR start one item scan
+    if (this.isHubTradeEnabled() && this.isAtTradingHub()) {
+      const directDeal = this.pickDirectPlayerSeller();
+      if (directDeal) {
+        this.activeDeal = directDeal;
+        this.tradeStartedAt = Date.now();
+        this.tradeLastRequestAt = 0;
+        this.mode = "trade";
+        await this.handleTrade();
+        return true;
+      }
+
+      const nextOrder = this.pickNextHubOrder();
+      if (nextOrder) {
+        await this.startHubOrder(nextOrder);
+        return true;
+      }
+    }
+    return false;
+  },
+
+  async stepWaitOrListen() {
+    // Priority 5: Only go to Seers' Village bank when we actually need player/vendor trading
+    if (this.mode === "listen" && this.hasShopWork()) {
+      await this.chooseNextSelfSufficientJob();
+    }
+    if (this.mode === "waiting") {
+      if (Date.now() >= this.deadline) {
+        this.needsReaudit = true;
+      }
+      await Execution.delayTicks(5);
+      return true;
+    }
+    if (this.mode === "listen") {
+      if (!this.hasHubTradeWork()) {
+        await this.chooseNextSelfSufficientJob();
+        if (this.mode === "waiting") {
+          await Execution.delayTicks(5);
+          return true;
+        }
+      } else {
+        if (!this.isAtTradingHub()) {
+          await this.walkToTradingHub();
+          return true;
+        }
+        if (Date.now() - this.lastProgressNote > 30000) {
+          noteAlive();
+          this.lastProgressNote = Date.now();
+        }
+        if (Date.now() < this.deadline) {
+          const secsLeft = Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000));
+          this.status = `scanning Seers' chat (${secsLeft}s left)`;
+          await Execution.delayTicks(2);
+          return true;
+        }
+        this.logPriceBook();
+        await this.chooseNextSelfSufficientJob();
+      }
+    }
+    return false;
+  },
+
+  async stepActiveActivityTick() {
+    // Priority 6: Unified Activity Registry tick dispatch
+    const activeRunner = this.activityByMode.get(this.mode);
+    if (activeRunner?.tick && this.activeJob) {
+      await activeRunner.tick();
+      return;
+    }
+
+    if (this.isHubTradeEnabled() && this.hasHubTradeWork()) {
+      this.resetToHubListen();
+    } else {
+      this.mode = "waiting";
+      this.deadline = Date.now() + 5000;
+      this.status = "skipping Seers' listen - checking next task";
+    }
+    await Execution.delayTicks(5);
+  }
+};
+
+// ============================================================================
+// Module: src/ui/overlay.js
+// ============================================================================
+// src/ui/overlay.js: Pure HUD overlay renderers reading a plain view model
+
+// The client draws its chat window here (479x96 at 17,357).
+var CHAT_OVERLAY = { x: 17, y: 357, w: 479, h: 96, row: 13 };
+
+// Covers the chat window exactly; whatever does not fit is left out.
+function paintChatOverlay(ctx, view) {
+  const { x, y, w, h, row } = CHAT_OVERLAY;
+  const xpSet = new Set(view.xp);
+  const [maxLine, trainingLine] = view.progress;
+  const lines = [
+    view.title,
+    view.next[0] && `Next: ${view.next[0]}`,
+    ...view.xp,
+    view.summaryLine,
+    trainingLine,
+    view.meshHudLine,
+    view.next[1] && `Then: ${view.next[1]}`,
+    maxLine
+  ].filter(Boolean).slice(0, Math.floor(h / row));
+  ctx.fillStyle = "rgb(20, 18, 14)";
+  ctx.fillRect(x, y, w, h);
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.font = "11px monospace";
+  ctx.fillStyle = "#ffb15b";
+  const fits = Math.floor((w - 8) / ctx.measureText("M").width);
+  lines.forEach((line, i) => {
+    ctx.fillStyle = xpSet.has(line) ? "#8fe388" : "#ffb15b";
+    ctx.fillText(line.length > fits ? `${line.slice(0, fits - 1)}…` : line, x + 4, y + 11 + i * row);
+  });
+}
+
+function paintFullOverlay(ctx, view) {
+  const lines = [
+    view.title,
+    `Bank: ${view.bankName} | Trade hub: ${view.tradeHubLabel}`,
+    ...view.xp,
+    ...view.summary,
+    ...view.next.slice(0, 2).map((a, i) => `Next ${i + 1}: ${a}`),
+    ...view.progress,
+    view.hubLine,
+    view.meshHudLine
+  ];
+  ctx.font = "12px monospace";
+  const x = 10;
+  const y = 38;
+  const w = Math.max(300, ...lines.map((l) => ctx.measureText(l).width + 16));
+  const h = lines.length * 15 + 10;
+  ctx.fillStyle = "rgba(0, 0, 0, 0.62)";
+  ctx.fillRect(x - 4, y - 14, w, h);
+  ctx.fillStyle = "#ffb15b";
+  lines.forEach((line, i) => ctx.fillText(line, x + 2, y + i * 15));
+}
+
+// ============================================================================
 // Module: src/planner/engine.js
 // ============================================================================
 // src/planner/engine.js: Strict QP & Quest Readiness Gate
@@ -11211,14 +12148,10 @@ function plan(account) {
       simCoins -= amt * cost;
     }
   };
-  virtualTan(1747, 2509, 20);
-  virtualTan(1749, 2507, 20);
-  virtualTan(1751, 2505, 20);
-  virtualTan(1753, 1745, 20);
-  if (simCraftLvl >= 28)
-    virtualTan(1739, 1743, 3);
-  else
-    virtualTan(1739, 1741, 1);
+  for (const tan of TAN_RECIPES) {
+    if (tan.rawId !== 1739 || simCraftLvl >= tan.minCraft)
+      virtualTan(tan.rawId, tan.outId, tan.cost);
+  }
 
   const hasQuestMap = account.questMap && account.questMap.size > 0;
   const questOk = (recipe) => {
@@ -11305,352 +12238,517 @@ function plan(account) {
 }
 
 // ============================================================================
-// Module: src/planner/audit.js
+// Module: src/planner/accountPlan.js
 // ============================================================================
-// src/planner/audit.js: Skill-Scoped NPC Shopping & Ready-Quest-Only Quest Prep
+// src/planner/accountPlan.js: Pure side-by-side holistic account planner prototype.
+// Single simulation over an immutable AccountCache with unified quest-gate, cross-skill chain,
+// resource-aware stop condition, and switching-hysteresis logic. No live @rs2b0t/api calls.
 
-var auditMethods = {
-  // --------------------------------------------------------------------------
-  // Initial Bank Audit (nearest usable bank) + Inventory-First Plan Refresh
-  // --------------------------------------------------------------------------
-  async auditAtNearestBank() {
-    await this.disembarkShipIfNeeded();
-    if (brimhavenRoom(localTile()) || inWaterfallDungeon(localTile()))
-      await this.leaveCampDungeonIfNeeded();
-    const here = localTile();
-    const tower = getNativeQuest("watchtower");
-    if (tower?.needsTowerExit(here, this.towerExitAttempts > 0) && this.shouldAutoRunQuests()
-        && QUEST_CATALOG.some((q) => q.aioId === "watchtower")
-        && isQuestComplete(this.liveQuestStatusByAioId("watchtower"))) {
-      // Never trap the bank audit in an infinite ladder retry loop.
-      if ((this.towerExitAttempts ?? 0) < 6) {
-        this.towerExitAttempts = (this.towerExitAttempts ?? 0) + 1;
-        await tower.recoverTowerExit(this);
-        return;
-      }
-      if (this.towerExitAttempts === 6) {
-        this.log("Watch Tower: ladder recovery exhausted, returning to normal bank routing");
-        this.towerExitAttempts++;
-      }
-    } else {
-      this.towerExitAttempts = 0;
+var PLAN_BANK_SKILL_ORDER = [
+  "prayer",
+  "cooking",
+  "smithing",
+  "crafting",
+  "magic",
+  "fletching",
+  "firemaking",
+  "herblore",
+  "runecraft"
+];
+
+var PLAN_PROPAGATED_IDS = new Set([
+  2357, 1615, 1601, 1603, 1605, 1607,
+  1637, 1639, 1641, 1643, 1645,
+  1656, 1675, 1677, 1679, 1681, 1683,
+  1694, 1696, 1698, 1700, 1702, 1777
+]);
+
+var PLAN_RAW_HIDE_ORDER = [1747, 1749, 1751, 1753, 1739];
+
+var PLAN_GATHER_SKILLS = ["woodcutting", "fishing", "mining"];
+var PLAN_DEFAULT_SWITCH_MARGIN = 0.25;
+var PLAN_DEFAULT_BATCH_MINUTES = 45;
+
+function toStockMap(source) {
+  if (source instanceof Map)
+    return new Map(source);
+  const out = new Map();
+  if (Array.isArray(source)) {
+    for (const row of source) {
+      if (Array.isArray(row) && row.length >= 2 && row[1] > 0)
+        out.set(Number(row[0]), (out.get(Number(row[0])) ?? 0) + Number(row[1]));
+      else if (row && typeof row.id === "number" && (row.count ?? 1) > 0)
+        out.set(row.id, (out.get(row.id) ?? 0) + (row.count ?? 1));
     }
-    // Restarted inside a finished quest that the walker cannot leave: let the quest lead the way out.
-    const inside = QUEST_CATALOG.map((q) => getNativeQuest(q.aioId)).find((q) => q?.leaveAfterwards && here && q.isCommitted(here));
-    if (inside && this.auditWalkFails < 2 && isQuestComplete(this.liveQuestStatusByAioId(inside.aioId))) {
-      this.auditWalkFails++;
-      await inside.onFinish(this, { type: "native_quest", aioId: inside.aioId, data: {} });
-      return;
+  } else if (source && typeof source === "object") {
+    for (const [k, v] of Object.entries(source)) {
+      const qty = Number(v);
+      if (Number.isFinite(qty) && qty > 0)
+        out.set(Number(k), qty);
     }
-    // Right after a login every quest still reads "not started". Without this wait a bot that comes up inside a quest area
-    // spends minutes looking for the way to a bank, among whatever attacks it there.
-    if (!this.questLogAwaited) {
-      this.questLogAwaited = true;
-      if (here && QUEST_CATALOG.some((q) => getNativeQuest(q.aioId)?.isCommitted?.(here)))
-        await Execution.delayUntil(() => !!this.questStoodIn(), 8000);
-    }
-    const offSurface = !!here && ((here.level ?? 0) > 0 || here.z >= 6400);
-    if ((offSurface || this.auditWalkFails >= 2 || this.questStoodIn()) && this.resumeQuestInPlace())
-      return;
-    const bank = this.resolveNearestBank();
-    if (!await this.walkToNearestBank(bank)) {
-      this.auditWalkFails++;
-      return;
-    }
-    this.auditWalkFails = 0;
-    this.questsResumed.clear();
-    this.status = `auditing bank & quests at ${bank.name}`;
-    if (!Bank.isOpen() && !await Banking.open({ log: (m) => this.log(m) })) {
-      this.auditFails = (this.auditFails ?? 0) + 1;
-      await Execution.delayTicks(5);
-      if (this.auditFails >= 5) {
-        this.log(`audit: could not open ${bank.name} after ${this.auditFails} tries — falling back to local plan refresh`);
-        this.auditFails = 0;
-        this.forceBankAudit = false;
-        this.hasAuditedBankOnce = true;
-        await this.refreshPlanFromLocalState(false);
-      }
-      return;
-    }
-    if (!await Bank.waitReady(6000, (m) => this.log(m))) {
-      this.auditFails = (this.auditFails ?? 0) + 1;
-      try { if (Bank.isOpen()) await Bank.close(); } catch (err) { rethrowStop(err); this.recordError("audit:auditAtNearestBank", err); }
-      await Execution.delayTicks(4);
-      return;
-    }
-
-    await safeDepositAllExcept(this.keepNamesInPack());
-    this.captureOpenBankSnapshot(false);
-    if (!await Bank.close()) {
-      await Execution.delayTicks(3);
-      return;
-    }
-
-    this.auditFails = 0;
-    this.hasAuditedBankOnce = true;
-    this.forceBankAudit = false;
-    await this.refreshPlanFromLocalState(true);
-  },
-
-  startedQuests() {
-    return QUEST_CATALOG.filter((q) => getNativeQuest(q.aioId) && this.liveQuestStatusByAioId(q.aioId) === "in_progress");
-  },
-
-  // With several quests started, only the one whose closed-off area we stand in knows the way on.
-  questStoodIn() {
-    const here = localTile();
-    return here ? this.startedQuests().find((q) => !this.questsResumed.has(q.aioId) && getNativeQuest(q.aioId).isCommitted?.(here)) ?? null : null;
-  },
-
-  // Started or left in the middle of a quest, often somewhere with no plain walk to a bank.
-  // The quest's own steps know the way out, so hand over to it and do the bank scan later.
-  resumeQuestInPlace() {
-    if (!this.shouldAutoRunQuests())
-      return false;
-    const quest = this.questStoodIn() ?? this.startedQuests().find((q) => !this.questsResumed.has(q.aioId));
-    if (!quest) {
-      this.questsResumed.clear(); // all had a go: try the walk again before another round
-      this.auditWalkFails = 0;
-      return false;
-    }
-    this.questsResumed.add(quest.aioId);
-    if (!this.startNativeQuest(quest.aioId, "resuming where we stand"))
-      return false;
-    this.activeJob.beforeAudit = true;
-    return true;
-  },
-
-  async refreshPlanFromLocalState(fromBankAudit = false) {
-    if (Bank.isOpen())
-      await Bank.close();
-    const rawStock = this.syncLiveStockFromCache();
-
-    const xp = Object.fromEntries(SKILLS.map((skill) => [skill, Skills.xp(skill)]));
-    if (fromBankAudit || this.questMap.size === 0 || Date.now() - this.lastQuestReadAt > 120000) {
-      this.questMap = await this.readQuestLog();
-      this.lastQuestReadAt = Date.now();
-    }
-
-    const prepQuests = this.shouldPrepQuests();
-    let currentQp = null;
-    try {
-      const qpVal = Quests.points();
-      if (typeof qpVal === "number" && Number.isFinite(qpVal))
-        currentQp = qpVal;
-    } catch (err) { this.recordError("audit:refreshPlanFromLocalState", err); }
-    const { questStatuses, readyForAIOQuester, questNeeds, readyQuestNeeds, questReserved, remainingStock } = evaluateQuests(xp, rawStock, this.questMap, prepQuests, currentQp, this.getQuestMode(), this.questItemsShort, this.suppliedQuestIds());
-    this.questStatuses = questStatuses;
-    // Keep the legacy property for consumers, but only advertise runnable native modules.
-    this.readyForAIOQuester = questStatuses
-      .filter((qs) => qs.state === "READY_FOR_AIOQUESTER" && getNativeQuest(qs.quest.aioId))
-      .map((qs) => qs.quest.name);
-    this.questReserved = questReserved;
-
-    const reports = plan({
-      xp,
-      stock: remainingStock,
-      gauntlets: rawStock.has(GAUNTLETS),
-      burn: 0.05,
-      questMap: this.questMap
-    });
-    this.reports = reports;
-
-    this.wantedMap.clear();
-    this.readyQuestNeeds = new Map;
-    this.questWantedIds.clear();
-
-    for (const [id, qty] of questNeeds.entries()) {
-      if (qty > 0)
-        this.wantedMap.set(id, (this.wantedMap.get(id) ?? 0) + qty);
-    }
-    // Only quests that ALREADY meet all skill & QP requirements (state === "NEEDS_ITEMS") trigger urgent NPC shopping / pickups!
-    for (const [id, qty] of readyQuestNeeds.entries()) {
-      if (qty > 0) {
-        this.readyQuestNeeds.set(id, qty);
-        this.questWantedIds.add(id);
-      }
-    }
-    if (prepQuests) { // with quests off nothing is collected for them, and the jobs for it would end and start again for ever
-      this.focusQuestNeeds();
-      this.expandSupplyNeeds();
-    }
-
-    // Ring of Forging (2568) requirement tracking for hub trading (never added to questWantedIds / NPC pre-buying).
-    if (this.ringOfForgingCap() > 0 && (xp.smithing ?? 0) < MAX_XP && (rawStock.get(2568) ?? 0) < 1) {
-      const hasIronOrReady = (rawStock.get(440) ?? 0) > 0 || levelForXp(xp.smithing ?? 0) >= 15;
-      if (hasIronOrReady) {
-        const rofMissing = [];
-        const addRofNeed = (id, qty) => {
-          const cur = rawStock.get(id) ?? 0;
-          if (cur < qty) {
-            const need = qty - cur;
-            this.wantedMap.set(id, Math.max(this.wantedMap.get(id) ?? 0, need));
-            rofMissing.push(`${need} x ${itemName(id)}`);
-          }
-        };
-        if ((rawStock.get(1641) ?? 0) < 1) {
-          addRofNeed(1592, 1);
-          if ((rawStock.get(2357) ?? 0) < 1 && (rawStock.get(444) ?? 0) < 1)
-            addRofNeed(444, 1);
-          if ((rawStock.get(1603) ?? 0) < 1 && (rawStock.get(1619) ?? 0) < 1)
-            addRofNeed(1603, 1);
-          if ((rawStock.get(1619) ?? 0) >= 1 && (rawStock.get(1603) ?? 0) < 1)
-            addRofNeed(1755, 1);
-        }
-        addRofNeed(564, 1);
-        if ((rawStock.get(1387) ?? 0) < 1)
-          addRofNeed(554, 5);
-        if (rofMissing.length > 0 && (!this.reported || fromBankAudit))
-          this.log(`Ring of forging prep needs: ${rofMissing.join(", ")} (Craft 34 + Magic 49)`);
-      }
-    }
-
-    for (const [id, qty] of this.extraWanted) {
-      if ((rawStock.get(id) ?? 0) >= qty)
-        this.extraWanted.delete(id);
-      else
-        this.wantedMap.set(id, Math.max(this.wantedMap.get(id) ?? 0, qty - (rawStock.get(id) ?? 0)));
-    }
-
-    const firstReport = !this.reported;
-    const sourceLabel = fromBankAudit ? `Bank Audit @ ${this.activeBankInfo.name}` : "Inventory + Cached Bank Scan";
-    this.log(`--- MaxPlanner ${sourceLabel} | Coins: ${n(this.coins)}gp (spendable: ${n(this.spendableCoins())}gp) ---`);
-
-    const doneQuests = questStatuses.filter((q) => q.state === "COMPLETE").length;
-    for (const qs of questStatuses) {
-      if (qs.state === "COMPLETE")
-        continue;
-      if (qs.state === "UNVERIFIED") {
-        if (fromBankAudit || firstReport)
-          this.log(`quest UNVERIFIED (log unreadable, nothing planned): ${qs.quest.name}`);
-      } else if (qs.state === "READY_FOR_AIOQUESTER") {
-        const start = QUEST_START[normQuest(qs.quest.name)];
-        const where = qs.rawStatus === "inProgress"
-          ? "already started - resume it"
-          : start ? `start: ${start.who}, ${start.where}` : "not started";
-        this.log(`quest requirements met: ${qs.quest.name} (${where}) -> ${qs.quest.unlocks}`);
-      } else if (qs.state === "NEEDS_ITEMS") {
-        const list = qs.missingItems.map((i) => `${n(i.qty)} x ${itemName(i.id)}`).join(", ");
-        this.log(`quest NEEDS ITEMS: ${qs.quest.name} -> ${list}`);
-      } else if (firstReport) {
-        const list = qs.missingSkills.join(", ");
-        this.log(`quest NEEDS SKILLS: ${qs.quest.name} -> ${list}`);
-      }
-    }
-
-    for (const row of reports) {
-      if (firstReport || (fromBankAudit && row.need.length > 0))
-        this.log(`${row.skill} ${levelForXp(row.xp)}: bank+pack worth ${n(row.banked)} xp, short ${n(row.short)}`);
-      for (const item of row.need) {
-        this.wantedMap.set(item.id, (this.wantedMap.get(item.id) ?? 0) + item.qty);
-        if (firstReport)
-          this.log(`  need ${n(item.qty)} x ${itemName(item.id)}`);
-      }
-      if (firstReport) {
-        for (const note of row.notes)
-          this.log(`  ${note}`);
-      }
-    }
-
-    // Build per-skill cached-bank Game Plans (fastest XP first, chaining tanning/spinning/cutting/identifying)
-    this.skillPlans = this.buildSkillGamePlans(xp, remainingStock, rawStock.has(GAUNTLETS));
-    if (firstReport || fromBankAudit)
-      this.logSkillGamePlans();
-
-    const maxed = reports.filter((row) => row.xp >= MAX_XP).length;
-    const covered = reports.filter((row) => row.short === 0).length - maxed;
-    const activePlanCount = [...this.skillPlans.values()].filter((p) => p.steps.some((s) => s.executable)).length;
-    this.summary = [
-      `99s: ${maxed}/${SKILLS.length} | Banked: ${covered} | Ready Plans: ${activePlanCount} | Coins: ${n(this.coins)}gp`,
-      `Quests: ${doneQuests}/${QUEST_CATALOG.length} done | Requirements met: ${readyForAIOQuester.length}`,
-      `Needs: ${this.wantedMap.size} items (${this.questWantedIds.size} quest/tool priority)`
-    ];
-
-    this.summaryLine = `Coins ${n(this.coins)} | Quests ${doneQuests}/${QUEST_CATALOG.length} | 99s ${maxed}/${SKILLS.length} | Needs ${this.wantedMap.size} items`;
-    this.reported = true;
-    this.needsReaudit = false;
-
-    // Rapid Re-Audit Throttle: pace rapid zero-progress re-audits with a short tick delay (no cooldowns).
-    if (!fromBankAudit) {
-      const nowMs = Date.now();
-      const tCur = localTile();
-      const progSig = `${SKILLS.reduce((s, k) => s + (xp[k] ?? 0), 0)}|${invUsed()}|${tCur ? `${tCur.x},${tCur.z},${tCur.level ?? 0}` : ""}`;
-      if (this.reauditThrash.sig !== progSig) {
-        this.reauditThrash.sig = progSig;
-        this.reauditThrash.hits = [nowMs];
-      } else {
-        this.reauditThrash.hits = this.reauditThrash.hits.filter((t) => nowMs - t < 20000);
-        this.reauditThrash.hits.push(nowMs);
-        if (this.reauditThrash.hits.length >= 4) {
-          this.log(`THRASH GUARD: ${this.reauditThrash.hits.length} rapid re-audits in 20s with no progress (${this.stallDetails()}) — retrying after short delay`);
-          this.reauditThrash.hits = [];
-          await Execution.delayTicks(5);
-        }
-      }
-    } else {
-      this.reauditThrash.hits = [];
-    }
-
-    // Build single authoritative AccountSnapshot for the unified Activity Registry scheduler
-    this.snapshot = this.buildAccountSnapshot({
-      xp,
-      rawStock,
-      qp: currentQp,
-      questStatuses,
-      readyForAIOQuester: this.readyForAIOQuester
-    });
-
-    if (fromBankAudit)
-      this.meshPublishSupplyDigest(true);
-
-    await this.routeAfterPlanRefresh(this.snapshot);
-  },
-
-  async routeAfterPlanRefresh(snap = null) {
-    this.activeJob = null;
-    this.pendingOrder = null;
-    this.jobTripsDone = 0;
-    const s = snap ?? this.getSnapshot(true);
-    await this.scheduleNextActivity(s, { includeDelegates: true, skipAtHubListen: false });
-  },
-
-  // Read the quest tab and make sure it is real before anything is planned from it.
-  async readQuestLog() {
-    let rows = [];
-    for (let attempt = 0; attempt < 4; attempt++) {
-      rows = Quests.all();
-      const readable = rows.filter((q) => q.status !== "unknown").length;
-      if (rows.length > 0 && readable > 0)
-        break;
-      this.log(`quest log not readable yet (rows=${rows.length}, readable=${readable}) - retrying`);
-      await Execution.delayTicks(4);
-    }
-    const map = new Map(rows.map((q) => [normQuest(q.name), q.status]));
-    const count = (status) => rows.filter((q) => q.status === status).length;
-    let qp = "?";
-    try {
-      qp = String(Quests.points());
-    } catch (err) { this.recordError("audit:readQuestLog", err); }
-    this.log(`quest log: ${rows.length} quests (${count("complete")} complete, ${count("inProgress")} in progress, ${count("notStarted")} not started, ${count("unknown")} unreadable) | ${qp} QP`);
-    const unreadable = QUEST_CATALOG.filter((q) => (map.get(normQuest(q.name)) ?? "unknown") === "unknown").map((q) => q.name);
-    if (unreadable.length)
-      this.log(`quest log check: not found or unreadable: ${unreadable.join(", ")} (rows seen: ${rows.slice(0, 6).map((q) => q.name).join(" | ")}...)`);
-    return map;
-  },
-
-  // --------------------------------------------------------------------------
-  // Self-Sufficiency Planner
-  // --------------------------------------------------------------------------
-  async chooseNextSelfSufficientJob() {
-    const snap = this.getSnapshot(true);
-    await this.scheduleNextActivity(snap, { includeDelegates: false, skipAtHubListen: true });
   }
-};
+  return out;
+}
+
+function mergeStockMaps(maps, subtract = null) {
+  const out = new Map();
+  for (const m of maps) {
+    for (const [id, qty] of toStockMap(m)) {
+      if (qty > 0)
+        out.set(id, (out.get(id) ?? 0) + qty);
+    }
+  }
+  if (subtract) {
+    for (const [id, qty] of toStockMap(subtract)) {
+      if (qty > 0 && out.has(id))
+        out.set(id, Math.max(0, out.get(id) - qty));
+    }
+  }
+  return out;
+}
+
+function isRecipeQuestMet(recipe, questMap) {
+  if (!questMap || questMap.size === 0)
+    return true;
+  if (recipe.reqQuest && !isQuestComplete(questMap.get(normQuest(recipe.reqQuest))))
+    return false;
+  if (Array.isArray(recipe.reqQuests) && recipe.reqQuests.some((q) => !isQuestComplete(questMap.get(normQuest(q)))))
+    return false;
+  return true;
+}
+
+function nextBreakpointFor(skill, curLvl, milestones, extraLevels = []) {
+  const set = new Set(milestones?.[skill] ?? []);
+  for (const lvl of extraLevels) {
+    if (typeof lvl === "number" && lvl > curLvl && lvl < 99)
+      set.add(lvl);
+  }
+  const sorted = [...set].filter((l) => l > curLvl && l < 99).sort((a, b) => a - b);
+  return sorted[0] ?? null;
+}
+
+function estimateSkillHours(skill, curXp, targetLevel, rates) {
+  const targetXp = xpForLevel(Math.min(99, Math.max(1, targetLevel)));
+  const needed = Math.max(0, targetXp - curXp);
+  if (needed <= 0)
+    return 0;
+  const rate = rates?.[skill] ?? DEFAULT_RATES[skill] ?? 0;
+  return rate > 0 ? needed / rate : Infinity;
+}
+
+// Normalizes raw bank/inv/equip/skill/quest observations into one immutable AccountCache snapshot.
+function buildAccountCache(input = {}) {
+  const xp = Object.fromEntries(SKILLS.map((sk) => [sk, Math.max(0, Number(input.xp?.[sk] ?? 0) || 0)]));
+  const levels = Object.fromEntries(SKILLS.map((sk) => [sk, levelForXp(xp[sk])]));
+  const stock = input.stock instanceof Map
+    ? new Map(input.stock)
+    : mergeStockMaps([input.bank, input.inv, input.equip], input.fleetStock);
+  const questMap = input.questMap instanceof Map ? new Map(input.questMap) : new Map();
+  const qp = typeof input.qp === "number" && Number.isFinite(input.qp) ? input.qp : null;
+  const prepQuests = input.prepQuests !== false;
+  const questMode = input.questMode ?? "unlocks";
+
+  let questStatuses = Array.isArray(input.questStatuses) ? input.questStatuses : null;
+  let questReserved = toStockMap(input.questReserved);
+  let readyQuestNeeds = toStockMap(input.readyQuestNeeds);
+
+  if (!questStatuses && questMap.size > 0) {
+    const evalRes = evaluateQuests(xp, stock, questMap, prepQuests, qp, questMode, input.itemsShort ?? null, input.firstQuestIds ?? []);
+    questStatuses = evalRes.questStatuses;
+    questReserved = evalRes.questReserved;
+    readyQuestNeeds = evalRes.readyQuestNeeds;
+  } else if (!questStatuses) {
+    questStatuses = [];
+  }
+
+  const usableStock = mergeStockMaps([stock], questReserved);
+  const disabled = new Set((input.disabledSkills ?? []).map((s) => String(s).trim().toLowerCase()));
+  if (disabled.has("defense"))
+    disabled.add("defence");
+  if (disabled.has("rc"))
+    disabled.add("runecraft");
+  if (disabled.has("wc"))
+    disabled.add("woodcutting");
+  if (disabled.has("fm"))
+    disabled.add("firemaking");
+  if (disabled.has("melee"))
+    disabled.add("combat");
+
+  return {
+    rev: Number(input.rev ?? 0) || 0,
+    capturedAt: Number(input.capturedAt ?? 0) || 0,
+    xp,
+    levels,
+    stock,
+    usableStock,
+    coins: usableStock.get(COINS_ID) ?? 0,
+    questMap,
+    qp,
+    questStatuses,
+    questReserved,
+    readyQuestNeeds,
+    hasGauntlets: !!input.hasGauntlets || stock.has(775),
+    disabledSkills: disabled,
+    rates: { ...DEFAULT_RATES, ...(input.rates ?? {}) }
+  };
+}
+
+function isCacheSkillDisabled(cache, skill) {
+  if (cache.disabledSkills.has(skill))
+    return true;
+  if (MELEE_SKILLS.includes(skill) && cache.disabledSkills.has("combat"))
+    return true;
+  if (skill === "combat" && MELEE_SKILLS.every((m) => cache.disabledSkills.has(m)))
+    return true;
+  return false;
+}
+
+function computeBankPlansPure(cache, settings) {
+  const plans = new Map();
+  const canExecute = typeof settings.canExecuteRecipe === "function"
+    ? settings.canExecuteRecipe
+    : () => true;
+  const canTan = typeof settings.canTan === "function" ? settings.canTan : () => true;
+  const rofCap = Math.max(0, Number(settings.ringOfForgingCap ?? 0) || 0);
+  const lawCap = Math.max(0, Number(settings.lawRuneCap ?? 10000) || 0);
+  const burnFactor = typeof settings.cookBurnFactor === "number" ? settings.cookBurnFactor : 0.95;
+
+  const questGateLevels = new Map();
+  for (const qs of cache.questStatuses) {
+    if (qs.state !== "NEEDS_SKILLS")
+      continue;
+    for (const [sk, reqLvl] of Object.entries(qs.quest?.skills ?? {})) {
+      if ((cache.levels[sk] ?? 1) < reqLvl) {
+        const list = questGateLevels.get(sk) ?? [];
+        list.push(reqLvl);
+        questGateLevels.set(sk, list);
+      }
+    }
+  }
+
+  const rawSkillSet = [...new Set(RECIPES.map((rc) => rc.skill))];
+  const skillOrder = [
+    ...PLAN_BANK_SKILL_ORDER.filter((s) => rawSkillSet.includes(s)),
+    ...rawSkillSet.filter((s) => !PLAN_BANK_SKILL_ORDER.includes(s))
+  ];
+  const globalStock = new Map(cache.usableStock);
+
+  for (const skill of skillOrder) {
+    const startXp = cache.xp[skill] ?? 0;
+    if (startXp >= MAX_XP || isCacheSkillDisabled(cache, skill))
+      continue;
+    const startLevel = levelForXp(startXp);
+    const stock = new Map(globalStock);
+    const has = (id) => stock.get(id) ?? 0;
+    let simXp = startXp;
+    let simCoins = has(COINS_ID);
+    const steps = [];
+    const skillRecipes = RECIPES.filter((rc) => rc.skill === skill);
+
+    if (skill === "crafting") {
+      for (const rawId of PLAN_RAW_HIDE_ORDER) {
+        const rawQty = has(rawId);
+        if (rawQty <= 0)
+          continue;
+        const curCraftLvl = levelForXp(simXp);
+        const tan = TAN_RECIPES.find((t) => t.rawId === rawId && (rawId !== 1739 || curCraftLvl >= t.minCraft));
+        if (!tan)
+          continue;
+        const maxAfford = tan.cost > 0 ? Math.floor(simCoins / tan.cost) : rawQty;
+        const tanQty = Math.min(rawQty, maxAfford);
+        if (tanQty <= 0)
+          continue;
+        const executable = Boolean(canTan(tan, stock, curCraftLvl));
+        if (!executable)
+          continue;
+        stock.set(rawId, rawQty - tanQty);
+        stock.set(tan.outId, has(tan.outId) + tanQty);
+        simCoins -= tanQty * tan.cost;
+        steps.push({
+          kind: "tan",
+          name: `Tan -> ${tan.label}`,
+          count: tanQty,
+          xpGain: 0,
+          xpPerHr: 120000,
+          estMinutes: Math.max(0.5, (tanQty / 1200) * 60),
+          executable
+        });
+      }
+    }
+
+    for (let guard = 0; guard < 80 && simXp < MAX_XP; guard++) {
+      const curLvl = levelForXp(simXp);
+      let best = null;
+      let bestRate = -1;
+      for (const rc of skillRecipes) {
+        if (rc.level > curLvl)
+          continue;
+        if (!isRecipeQuestMet(rc, cache.questMap))
+          continue;
+        if (rc.gauntlets && !cache.hasGauntlets)
+          continue;
+        if (rc.bonus && (cache.levels[rc.bonus.skill] ?? 1) < rc.bonus.level)
+          continue;
+        if (rc.outputs?.[0]?.id === 1641 && (has(2568) + has(1641)) >= rofCap)
+          continue;
+        if (rc.outputs?.[0]?.id === 2568 && has(2568) >= rofCap)
+          continue;
+        if (rc.altarKey === "law" && has(563) >= lawCap)
+          continue;
+        if (!rc.inputs.every((inp) => has(inp.id) >= inp.qty))
+          continue;
+        if (!canExecute(rc, stock, cache.levels))
+          continue;
+        const rate = rc.rate ?? rc.xp * 1400;
+        if (!best || rate > bestRate || (rate === bestRate && rc.xp > best.xp)) {
+          best = rc;
+          bestRate = rate;
+        }
+      }
+      if (!best)
+        break;
+
+      const eachXp = best.xp * (skill === "cooking" ? burnFactor : 1);
+      const toNext = curLvl < 99 ? xpForLevel(curLvl + 1) - simXp : MAX_XP - simXp;
+      let maxSets = Math.min(...best.inputs.map((inp) => Math.floor(has(inp.id) / inp.qty)));
+      if (best.outputs?.[0]?.id === 1641)
+        maxSets = Math.min(maxSets, Math.max(0, rofCap - (has(2568) + has(1641))));
+      if (best.outputs?.[0]?.id === 2568)
+        maxSets = Math.min(maxSets, Math.max(0, rofCap - has(2568)));
+      if (best.altarKey === "law")
+        maxSets = Math.min(maxSets, Math.max(0, lawCap - has(563)));
+      const count = Math.min(maxSets, Math.max(1, Math.ceil(Math.min(toNext, MAX_XP - simXp) / eachXp)));
+      if (count <= 0)
+        break;
+
+      for (const inp of best.inputs)
+        stock.set(inp.id, has(inp.id) - inp.qty * count);
+      for (const out of best.outputs ?? []) {
+        const produced = out.qty * count;
+        stock.set(out.id, has(out.id) + produced);
+        if (PLAN_PROPAGATED_IDS.has(out.id))
+          globalStock.set(out.id, (globalStock.get(out.id) ?? 0) + produced);
+      }
+      const gained = eachXp * count;
+      simXp += gained;
+      const estMins = bestRate > 0 ? (gained / bestRate) * 60 : 0;
+      const prev = steps[steps.length - 1];
+      if (prev && prev.name === best.name) {
+        prev.count += count;
+        prev.xpGain += gained;
+        prev.estMinutes += estMins;
+      } else {
+        steps.push({
+          kind: "recipe",
+          name: best.name,
+          count,
+          xpGain: gained,
+          xpPerHr: bestRate,
+          estMinutes: estMins,
+          executable: true
+        });
+      }
+    }
+
+    if (steps.length > 0) {
+      const bankedXp = Math.floor(simXp - startXp);
+      const estMinutes = steps.reduce((s, st) => s + st.estMinutes, 0);
+      const avgXpPerHr = estMinutes > 0 ? Math.round((bankedXp / estMinutes) * 60) : 0;
+      const endLevel = levelForXp(simXp);
+      plans.set(skill, {
+        skill,
+        startLevel,
+        endLevel,
+        bankedXp,
+        estMinutes,
+        avgXpPerHr,
+        bestExecRate: Math.max(...steps.map((s) => s.xpPerHr)),
+        questRequired: questGateLevels.has(skill),
+        steps
+      });
+    }
+  }
+
+  return plans;
+}
+
+function collectQuestSkillTargets(cache, settings) {
+  const maxQuestHours = typeof settings.maxQuestSkillHours === "number" ? settings.maxQuestSkillHours : 12;
+  const targets = [];
+  for (const qs of cache.questStatuses) {
+    if (qs.state !== "NEEDS_SKILLS" || !qs.quest)
+      continue;
+    const missing = [];
+    for (const [sk, reqLvl] of Object.entries(qs.quest.skills ?? {})) {
+      const curLvl = cache.levels[sk] ?? 1;
+      if (curLvl >= reqLvl || isCacheSkillDisabled(cache, sk))
+        continue;
+      missing.push({
+        skill: sk,
+        from: curLvl,
+        to: reqLvl,
+        hours: estimateSkillHours(sk, cache.xp[sk] ?? 0, reqLvl, cache.rates)
+      });
+    }
+    if (missing.length === 0)
+      continue;
+    const totalHours = missing.reduce((s, m) => s + m.hours, 0);
+    if (!Number.isFinite(totalHours) || totalHours > maxQuestHours)
+      continue;
+    targets.push({
+      questName: qs.quest.name,
+      aioId: qs.quest.aioId,
+      tier: qs.quest.tier ?? "unlock",
+      missing,
+      totalHours
+    });
+  }
+  targets.sort((a, b) => a.totalHours - b.totalHours);
+  return targets;
+}
+
+// Single pure entry point: returns a holistic, ROI-scored leveling plan from an immutable AccountCache.
+function buildAccountPlan(inputCache, settings = {}) {
+  const cache = inputCache?.usableStock instanceof Map ? inputCache : buildAccountCache(inputCache);
+  const milestones = settings.milestones ?? {};
+  const batchMinutes = typeof settings.batchMinutes === "number" ? settings.batchMinutes : PLAN_DEFAULT_BATCH_MINUTES;
+  const preferBankedXp = settings.bankPlanPriority === "banked_xp" || settings.bankPlanPriority === "most_xp";
+
+  const readyQuests = cache.questStatuses
+    .filter((qs) => qs.state === "READY_FOR_AIOQUESTER" && qs.quest)
+    .map((qs) => ({ aioId: qs.quest.aioId, name: qs.quest.name, tier: qs.quest.tier ?? "unlock" }));
+
+  const bankPlans = computeBankPlansPure(cache, settings);
+  const questSkillTargets = settings.questMode === "off" ? [] : collectQuestSkillTargets(cache, settings);
+
+  const candidates = [];
+
+  // 1. Immediately runnable quests always lead.
+  for (const q of readyQuests) {
+    candidates.push({
+      kind: "quest",
+      key: `quest:${q.aioId}`,
+      skill: null,
+      score: q.tier === "unlock" ? 1000 : 960,
+      reason: `ready quest: ${q.name}`,
+      stopCondition: { kind: "quest", target: q.aioId, reason: `complete ${q.name}` }
+    });
+  }
+
+  // 2. Short quest-unlock skill prerequisites (both combat AND non-combat skills!).
+  for (const qt of questSkillTargets) {
+    const first = qt.missing.sort((a, b) => a.hours - b.hours)[0];
+    const bankBonus = bankPlans.has(first.skill) ? 25 : 0;
+    const speedScore = Math.max(0, 120 - Math.round(qt.totalHours * 15));
+    const unlockBonus = qt.tier === "unlock" ? 40 : 0;
+    candidates.push({
+      kind: bankPlans.has(first.skill) ? "bank_plan" : "quest_skill",
+      key: `quest_skill:${qt.aioId}:${first.skill}`,
+      skill: first.skill,
+      questAioId: qt.aioId,
+      estHours: first.hours,
+      score: 740 + speedScore + unlockBonus + bankBonus,
+      reason: `${first.skill} ${first.from}->${first.to} for ${qt.questName} (~${first.hours.toFixed(1)}h)`,
+      stopCondition: { kind: "level", target: first.to, reason: `unlock ${qt.questName}` }
+    });
+  }
+
+  // 3. Executable cached-bank plans (single unified simulation, resource-bounded stop targets).
+  for (const [skill, bp] of bankPlans) {
+    const rateNorm = Math.min(180, Math.round(bp.bestExecRate / 1000));
+    const bankedNorm = Math.min(140, Math.round(bp.bankedXp / 2500));
+    const value = preferBankedXp ? (bankedNorm * 1.4 + rateNorm * 0.4) : (rateNorm + bankedNorm * 0.4);
+    const questBonus = bp.questRequired ? 60 : 0;
+    candidates.push({
+      kind: "bank_plan",
+      key: `bank:${skill}`,
+      skill,
+      estMinutes: bp.estMinutes,
+      score: Math.round(520 + value + questBonus),
+      reason: `${skill} bank plan ${bp.startLevel}->${bp.endLevel} (+${bp.bankedXp} xp, ~${Math.round(bp.estMinutes)}m)`,
+      stopCondition: {
+        kind: "supplies",
+        target: bp.endLevel,
+        reason: `exhaust cached ${skill} supplies (lvl ${bp.endLevel})`
+      }
+    });
+  }
+
+  // 4. Sustainable gathering / combat / utility skills scored by lowest-level catch-up & breakpoint distance.
+  const openGather = PLAN_GATHER_SKILLS.filter((sk) => (cache.xp[sk] ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, sk));
+  const lowestGather = openGather.length ? Math.min(...openGather.map((sk) => cache.levels[sk])) : 99;
+  for (const sk of openGather) {
+    const lvl = cache.levels[sk];
+    const bp = nextBreakpointFor(sk, lvl, milestones);
+    const target = bp ?? Math.min(99, lvl + 1);
+    const hrs = estimateSkillHours(sk, cache.xp[sk] ?? 0, target, cache.rates);
+    const catchup = Math.max(0, (lowestGather + 10) - lvl) * 6;
+    const boundedByTime = hrs * 60 > batchMinutes;
+    candidates.push({
+      kind: "gather",
+      key: `gather:${sk}`,
+      skill: sk,
+      estHours: hrs,
+      score: Math.round(360 + catchup + (bp ? 20 : 0)),
+      reason: `${sk} ${lvl}->${target}${bp ? " (unlock breakpoint)" : ""}`,
+      stopCondition: boundedByTime
+        ? { kind: "batch", target: batchMinutes, reason: `${batchMinutes}m ${sk} segment before re-scoring` }
+        : { kind: "level", target, reason: `${sk} lvl ${target}` }
+    });
+  }
+
+  const meleeOpen = MELEE_SKILLS.filter((sk) => (cache.xp[sk] ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, sk));
+  if (meleeOpen.length) {
+    const avg = meleeOpen.reduce((s, sk) => s + cache.levels[sk], 0) / meleeOpen.length;
+    const lowestMelee = meleeOpen.sort((a, b) => cache.levels[a] - cache.levels[b])[0];
+    const bp = nextBreakpointFor(lowestMelee, cache.levels[lowestMelee], milestones);
+    const target = bp ?? Math.min(99, cache.levels[lowestMelee] + 1);
+    const catchup = Math.max(0, (lowestGather + 12) - avg) * 6;
+    candidates.push({
+      kind: "combat",
+      key: "combat:melee",
+      skill: lowestMelee,
+      score: Math.round(350 + catchup + (bp ? 15 : 0)),
+      reason: `melee (${lowestMelee} ${cache.levels[lowestMelee]}->${target})`,
+      stopCondition: { kind: "batch", target: batchMinutes, reason: `${batchMinutes}m combat segment before re-scoring` }
+    });
+  }
+
+  candidates.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
+  const recommended = candidates[0] ?? null;
+
+  return {
+    rev: cache.rev,
+    capturedAt: cache.capturedAt,
+    readyQuests,
+    questSkillTargets,
+    bankPlans,
+    candidates,
+    recommended,
+    stopCondition: recommended?.stopCondition ?? null
+  };
+}
+
+// Hysteresis guard: keep the active task unless a new candidate is urgent (ready quest),
+// the active task is missing/exhausted, or the challenger beats it by >= switchMargin.
+function shouldSwitchTask(currentTask, nextCandidate, opts = {}) {
+  if (!nextCandidate)
+    return false;
+  if (!currentTask || currentTask.exhausted)
+    return true;
+  if (nextCandidate.kind === "quest" && currentTask.kind !== "quest")
+    return true;
+  if (currentTask.key === nextCandidate.key)
+    return false;
+  const margin = typeof opts.switchMargin === "number" ? opts.switchMargin : PLAN_DEFAULT_SWITCH_MARGIN;
+  const curScore = Number(currentTask.score ?? 0);
+  return nextCandidate.score >= curScore * (1 + margin);
+}
 
 // ============================================================================
-// Module: src/planner/skillPlanner.js
+// Module: src/planner/skills/milestones.js
 // ============================================================================
-// src/planner/skillPlanner.js: Pure Milestone-or-Level Engine, Zero Session Timers, Task Lock & QM Suspend/Resume
+// src/planner/skills/milestones.js: Pure milestone table, skill/melee goal targets & trip sizing
 
 // Server-verified r289 unlock milestones across all 19 skills (gear, tools, spells, altars, courses, recipes)
 var SKILL_MILESTONES = {
@@ -11675,95 +12773,8 @@ var SKILL_MILESTONES = {
   thieving: [5, 25, 40, 55]
 };
 
-var skillPlannerMethods = {
-  // ---- Streamlined Setting Helpers (Quest Mode & Disabled Skills) -----------------------------
-  getQuestMode() {
-    const raw = String(this.settings.str("questMode", "unlocks") ?? "unlocks").trim().toLowerCase();
-    return ["unlocks", "all", "prep_only", "off"].includes(raw) ? raw : "unlocks";
-  },
-
-  shouldPrepQuests() {
-    return this.getQuestMode() !== "off";
-  },
-
-  shouldAutoRunQuests() {
-    const m = this.getQuestMode();
-    return m === "unlocks" || m === "all";
-  },
-
-  getMiningPreference() {
-    const raw = String(this.settings.str("miningPreference", "iron") ?? "iron").trim().toLowerCase();
-    return ["iron", "coal", "gold"].includes(raw) ? raw : "iron";
-  },
-
-  isBankedXpPriority() {
-    const raw = String(this.settings.str("bankPlanPriority", "normal") ?? "normal").trim().toLowerCase();
-    return raw === "banked_xp" || raw === "most_xp";
-  },
-
-  getLevelingRoute() {
-    const raw = String(this.settings.str("levelingRoute", "normal") ?? "normal").trim().toLowerCase();
-    return (raw === "alternative" || raw === "alt" || raw === "alterative") ? "alternative" : "normal";
-  },
-
-  isAlternativeRoute() {
-    return this.getLevelingRoute() === "alternative";
-  },
-
-  // Universal route filter:
-  // - Normal mode: excludes spots explicitly tagged route === "alternative" (100% unchanged standard behavior).
-  // - Alternative mode: prefers route === "alternative" / preferAlt === true spots whenever eligible, falling back cleanly otherwise.
-  filterSpotsByRoute(spots) {
-    if (!Array.isArray(spots) || spots.length === 0)
-      return [];
-    if (!this.isAlternativeRoute()) {
-      const std = spots.filter((s) => s && s.route !== "alternative");
-      return std.length ? std : spots;
-    }
-    const preferred = spots.filter((s) => s && (s.route === "alternative" || s.preferAlt === true));
-    return preferred.length ? preferred : spots;
-  },
-
-  getDisabledSkillsSet() {
-    const raw = String(this.settings.str("disabledSkills", "") ?? "");
-    const set = new Set();
-    for (const part of raw.split(",")) {
-      const k = part.trim().toLowerCase();
-      if (!k)
-        continue;
-      if (k === "defense")
-        set.add("defence");
-      else if (k === "rc")
-        set.add("runecraft");
-      else if (k === "wc")
-        set.add("woodcutting");
-      else if (k === "fm")
-        set.add("firemaking");
-      else if (k === "melee")
-        set.add("combat");
-      else
-        set.add(k);
-    }
-    return set;
-  },
-
-  isSkillDisabled(skill) {
-    if (!skill)
-      return false;
-    const sk = String(skill).trim().toLowerCase();
-    if (this.isSkillResting?.(sk))
-      return true;
-    const cfg = this.getDisabledSkillsSet();
-    if (cfg.has(sk))
-      return true;
-    if (MELEE_SKILLS.includes(sk) && cfg.has("combat"))
-      return true;
-    if (sk === "combat" && MELEE_SKILLS.every((m) => cfg.has(m)))
-      return true;
-    return false;
-  },
-
-  // ---- Pure Milestone-or-Level Goal Engine & Task Lock / QM Suspend-Resume -------------------
+var skillGoalMethods = {
+  // ---- Pure Milestone-or-Level Goal Engine ---------------------------------------------------
   // Every started skill or combat task runs uninterrupted until its next milestone (pushing across
   // any late-game gap), or +1 level when no milestones remain before 99. Only Quartermaster pings
   // interrupt an active task, and the peer resumes its exact prior task immediately afterward!
@@ -11975,8 +12986,492 @@ var skillPlannerMethods = {
       return 1500;
     const slotsPerSet = recipePlan.per.reduce((sum, p) => sum + (p.stackable ? 0 : p.qty), 0);
     return Math.max(1, Math.floor((28 - recipePlan.tools.length) / Math.max(1, slotsPerSet)));
+  }
+};
+
+// ============================================================================
+// Module: src/planner/audit.js
+// ============================================================================
+// src/planner/audit.js: Skill-Scoped NPC Shopping & Ready-Quest-Only Quest Prep
+
+var auditMethods = {
+  // --------------------------------------------------------------------------
+  // Initial Bank Audit (nearest usable bank) + Inventory-First Plan Refresh
+  // --------------------------------------------------------------------------
+  async auditAtNearestBank() {
+    await this.disembarkShipIfNeeded();
+    if (brimhavenRoom(localTile()) || inWaterfallDungeon(localTile()))
+      await this.leaveCampDungeonIfNeeded();
+    const here = localTile();
+    const tower = getNativeQuest("watchtower");
+    if (tower?.needsTowerExit(here, this.towerExitAttempts > 0) && this.shouldAutoRunQuests()
+        && QUEST_CATALOG.some((q) => q.aioId === "watchtower")
+        && isQuestComplete(this.liveQuestStatusByAioId("watchtower"))) {
+      // Never trap the bank audit in an infinite ladder retry loop.
+      if ((this.towerExitAttempts ?? 0) < 6) {
+        this.towerExitAttempts = (this.towerExitAttempts ?? 0) + 1;
+        await tower.recoverTowerExit(this);
+        return;
+      }
+      if (this.towerExitAttempts === 6) {
+        this.log("Watch Tower: ladder recovery exhausted, returning to normal bank routing");
+        this.towerExitAttempts++;
+      }
+    } else {
+      this.towerExitAttempts = 0;
+    }
+    // Restarted inside a finished quest that the walker cannot leave: let the quest lead the way out.
+    const inside = QUEST_CATALOG.map((q) => getNativeQuest(q.aioId)).find((q) => q?.leaveAfterwards && here && q.isCommitted(here));
+    if (inside && this.auditWalkFails < 2 && isQuestComplete(this.liveQuestStatusByAioId(inside.aioId))) {
+      this.auditWalkFails++;
+      await inside.onFinish(this, { type: "native_quest", aioId: inside.aioId, data: {} });
+      return;
+    }
+    // Right after a login every quest still reads "not started". Without this wait a bot that comes up inside a quest area
+    // spends minutes looking for the way to a bank, among whatever attacks it there.
+    if (!this.questLogAwaited) {
+      this.questLogAwaited = true;
+      if (here && QUEST_CATALOG.some((q) => getNativeQuest(q.aioId)?.isCommitted?.(here)))
+        await Execution.delayUntil(() => !!this.questStoodIn(), 8000);
+    }
+    const offSurface = !!here && ((here.level ?? 0) > 0 || here.z >= 6400);
+    if ((offSurface || this.auditWalkFails >= 2 || this.questStoodIn()) && this.resumeQuestInPlace())
+      return;
+    const bank = this.resolveNearestBank();
+    if (!await this.walkToNearestBank(bank)) {
+      this.auditWalkFails++;
+      return;
+    }
+    this.auditWalkFails = 0;
+    this.questsResumed.clear();
+    this.status = `auditing bank & quests at ${bank.name}`;
+    if (!Bank.isOpen() && !await Banking.open({ log: (m) => this.log(m) })) {
+      this.auditFails = (this.auditFails ?? 0) + 1;
+      await Execution.delayTicks(5);
+      if (this.auditFails >= 5) {
+        this.log(`audit: could not open ${bank.name} after ${this.auditFails} tries — refreshing from local state and retrying bank audit in 60s`);
+        this.auditFails = 0;
+        this.forceBankAudit = false;
+        this.auditBankRetryAt = Date.now() + 60000;
+        await this.refreshPlanFromLocalState(false);
+      }
+      return;
+    }
+    if (!await Bank.waitReady(6000, (m) => this.log(m))) {
+      this.auditFails = (this.auditFails ?? 0) + 1;
+      try { if (Bank.isOpen()) await Bank.close(); } catch (err) { rethrowStop(err); this.recordError("audit:auditAtNearestBank", err); }
+      await Execution.delayTicks(4);
+      return;
+    }
+
+    await safeDepositAllExcept(this.keepNamesInPack());
+    this.captureOpenBankSnapshot(false);
+    if (!await Bank.close()) {
+      await Execution.delayTicks(3);
+      return;
+    }
+
+    this.auditFails = 0;
+    this.auditBankRetryAt = 0;
+    this.hasAuditedBankOnce = true;
+    this.forceBankAudit = false;
+    // Publish bank/inv/equip snapshot right away so mesh peers see the initial bank even if plan refresh aborts.
+    // writeMeshBankCache() preserves any existing order when questMap has not been read yet.
+    this.writeMeshBankCache?.();
+    await this.refreshPlanFromLocalState(true);
   },
 
+  startedQuests() {
+    return QUEST_CATALOG.filter((q) => getNativeQuest(q.aioId) && this.liveQuestStatusByAioId(q.aioId) === "in_progress");
+  },
+
+  // With several quests started, only the one whose closed-off area we stand in knows the way on.
+  questStoodIn() {
+    const here = localTile();
+    return here ? this.startedQuests().find((q) => !this.questsResumed.has(q.aioId) && getNativeQuest(q.aioId).isCommitted?.(here)) ?? null : null;
+  },
+
+  // Started or left in the middle of a quest, often somewhere with no plain walk to a bank.
+  // The quest's own steps know the way out, so hand over to it and do the bank scan later.
+  resumeQuestInPlace() {
+    if (!this.shouldAutoRunQuests())
+      return false;
+    const quest = this.questStoodIn() ?? this.startedQuests().find((q) => !this.questsResumed.has(q.aioId));
+    if (!quest) {
+      this.questsResumed.clear(); // all had a go: try the walk again before another round
+      this.auditWalkFails = 0;
+      return false;
+    }
+    this.questsResumed.add(quest.aioId);
+    if (!this.startNativeQuest(quest.aioId, "resuming where we stand"))
+      return false;
+    this.activeJob.beforeAudit = true;
+    return true;
+  },
+
+  async refreshPlanFromLocalState(fromBankAudit = false) {
+    if (Bank.isOpen())
+      await Bank.close();
+    const rawStock = this.syncLiveStockFromCache();
+
+    const xp = Object.fromEntries(SKILLS.map((skill) => [skill, Skills.xp(skill)]));
+    if (fromBankAudit || this.questMap.size === 0 || Date.now() - this.lastQuestReadAt > 120000) {
+      this.questMap = await this.readQuestLog();
+      this.lastQuestReadAt = Date.now();
+    }
+
+    const prepQuests = this.shouldPrepQuests();
+    let currentQp = null;
+    try {
+      const qpVal = Quests.points();
+      if (typeof qpVal === "number" && Number.isFinite(qpVal))
+        currentQp = qpVal;
+    } catch (err) { this.recordError("audit:refreshPlanFromLocalState", err); }
+    const { questStatuses, readyForAIOQuester, questNeeds, readyQuestNeeds, questReserved, remainingStock } = evaluateQuests(xp, rawStock, this.questMap, prepQuests, currentQp, this.getQuestMode(), this.questItemsShort, this.suppliedQuestIds());
+    this.questStatuses = questStatuses;
+    // Keep the legacy property for consumers, but only advertise runnable native modules.
+    this.readyForAIOQuester = questStatuses
+      .filter((qs) => qs.state === "READY_FOR_AIOQUESTER" && getNativeQuest(qs.quest.aioId))
+      .map((qs) => qs.quest.name);
+    this.questReserved = questReserved;
+
+    const reports = plan({
+      xp,
+      stock: remainingStock,
+      gauntlets: rawStock.has(GAUNTLETS),
+      burn: 0.05,
+      questMap: this.questMap
+    });
+    this.reports = reports;
+
+    this.wantedMap.clear();
+    this.readyQuestNeeds = new Map;
+    this.questWantedIds.clear();
+
+    for (const [id, qty] of questNeeds.entries()) {
+      if (qty > 0)
+        this.wantedMap.set(id, (this.wantedMap.get(id) ?? 0) + qty);
+    }
+    // Only quests that ALREADY meet all skill & QP requirements (state === "NEEDS_ITEMS") trigger urgent NPC shopping / pickups!
+    for (const [id, qty] of readyQuestNeeds.entries()) {
+      if (qty > 0) {
+        this.readyQuestNeeds.set(id, qty);
+        this.questWantedIds.add(id);
+      }
+    }
+    if (prepQuests) { // with quests off nothing is collected for them, and the jobs for it would end and start again for ever
+      this.focusQuestNeeds();
+      this.expandSupplyNeeds();
+    }
+
+    // Ring of Forging (2568) requirement tracking for hub trading (never added to questWantedIds / NPC pre-buying).
+    if (this.ringOfForgingCap() > 0 && (xp.smithing ?? 0) < MAX_XP && (rawStock.get(2568) ?? 0) < 1) {
+      const hasIronOrReady = (rawStock.get(440) ?? 0) > 0 || levelForXp(xp.smithing ?? 0) >= 15;
+      if (hasIronOrReady) {
+        const rofMissing = [];
+        const addRofNeed = (id, qty) => {
+          const cur = rawStock.get(id) ?? 0;
+          if (cur < qty) {
+            const need = qty - cur;
+            this.wantedMap.set(id, Math.max(this.wantedMap.get(id) ?? 0, need));
+            rofMissing.push(`${need} x ${itemName(id)}`);
+          }
+        };
+        if ((rawStock.get(1641) ?? 0) < 1) {
+          addRofNeed(1592, 1);
+          if ((rawStock.get(2357) ?? 0) < 1 && (rawStock.get(444) ?? 0) < 1)
+            addRofNeed(444, 1);
+          if ((rawStock.get(1603) ?? 0) < 1 && (rawStock.get(1619) ?? 0) < 1)
+            addRofNeed(1603, 1);
+          if ((rawStock.get(1619) ?? 0) >= 1 && (rawStock.get(1603) ?? 0) < 1)
+            addRofNeed(1755, 1);
+        }
+        addRofNeed(564, 1);
+        if ((rawStock.get(1387) ?? 0) < 1)
+          addRofNeed(554, 5);
+        if (rofMissing.length > 0 && (!this.reported || fromBankAudit))
+          this.log(`Ring of forging prep needs: ${rofMissing.join(", ")} (Craft 34 + Magic 49)`);
+      }
+    }
+
+    for (const [id, qty] of this.extraWanted) {
+      if ((rawStock.get(id) ?? 0) >= qty)
+        this.extraWanted.delete(id);
+      else
+        this.wantedMap.set(id, Math.max(this.wantedMap.get(id) ?? 0, qty - (rawStock.get(id) ?? 0)));
+    }
+
+    const firstReport = !this.reported;
+    const sourceLabel = fromBankAudit ? `Bank Audit @ ${this.activeBankInfo.name}` : "Inventory + Cached Bank Scan";
+    this.log(`--- MaxPlanner ${sourceLabel} | Coins: ${n(this.coins)}gp (spendable: ${n(this.spendableCoins())}gp) ---`);
+
+    const doneQuests = questStatuses.filter((q) => q.state === "COMPLETE").length;
+    for (const qs of questStatuses) {
+      if (qs.state === "COMPLETE")
+        continue;
+      if (qs.state === "UNVERIFIED") {
+        if (fromBankAudit || firstReport)
+          this.log(`quest UNVERIFIED (log unreadable, nothing planned): ${qs.quest.name}`);
+      } else if (qs.state === "READY_FOR_AIOQUESTER") {
+        const start = QUEST_START[normQuest(qs.quest.name)];
+        const where = qs.rawStatus === "inProgress"
+          ? "already started - resume it"
+          : start ? `start: ${start.who}, ${start.where}` : "not started";
+        this.log(`quest requirements met: ${qs.quest.name} (${where}) -> ${qs.quest.unlocks}`);
+      } else if (qs.state === "NEEDS_ITEMS") {
+        const list = qs.missingItems.map((i) => `${n(i.qty)} x ${itemName(i.id)}`).join(", ");
+        this.log(`quest NEEDS ITEMS: ${qs.quest.name} -> ${list}`);
+      } else if (firstReport) {
+        const list = qs.missingSkills.join(", ");
+        this.log(`quest NEEDS SKILLS: ${qs.quest.name} -> ${list}`);
+      }
+    }
+
+    for (const row of reports) {
+      if (firstReport || (fromBankAudit && row.need.length > 0))
+        this.log(`${row.skill} ${levelForXp(row.xp)}: bank+pack worth ${n(row.banked)} xp, short ${n(row.short)}`);
+      for (const item of row.need) {
+        this.wantedMap.set(item.id, (this.wantedMap.get(item.id) ?? 0) + item.qty);
+        if (firstReport)
+          this.log(`  need ${n(item.qty)} x ${itemName(item.id)}`);
+      }
+      if (firstReport) {
+        for (const note of row.notes)
+          this.log(`  ${note}`);
+      }
+    }
+
+    // Build per-skill cached-bank Game Plans (fastest XP first, chaining tanning/spinning/cutting/identifying)
+    this.skillPlans = this.buildSkillGamePlans(xp, remainingStock, rawStock.has(GAUNTLETS));
+    if (firstReport || fromBankAudit)
+      this.logSkillGamePlans();
+
+    // Shadow comparison (logging only): evaluate pure buildAccountPlan() without changing live selection.
+    if (firstReport || fromBankAudit) {
+      try {
+        const shadowCache = buildAccountCache({
+          rev: this.order?.rev ?? 0,
+          capturedAt: Date.now(),
+          xp,
+          stock: remainingStock,
+          questMap: this.questMap,
+          qp: currentQp,
+          questStatuses,
+          questReserved,
+          readyQuestNeeds: this.readyQuestNeeds,
+          hasGauntlets: rawStock.has(GAUNTLETS),
+          disabledSkills: [...this.getDisabledSkillsSet()]
+        });
+        const shadowPlan = buildAccountPlan(shadowCache, {
+          milestones: SKILL_MILESTONES,
+          questMode: this.getQuestMode(),
+          bankPlanPriority: this.settings.str("bankPlanPriority", "normal"),
+          ringOfForgingCap: this.ringOfForgingCap(),
+          lawRuneCap: this.lawRuneCap(),
+          canExecuteRecipe: (rc) => {
+            const tp = this.trainSteps?.(rc);
+            return !!tp && (tp.kind === "bank_spin" ? !!this.resolveSpinWheel?.() : tp.tools.every((tid) => this.hasToolOrFreeSpawn(tid)));
+          },
+          canTan: () => !!this.resolveTanner() && this.hasToolOrFreeSpawn(1733) && ((remainingStock.get(1734) ?? 0) > 0 || this.hasToolOrFreeSpawn(1734))
+        });
+        if (shadowPlan.recommended) {
+          const rec = shadowPlan.recommended;
+          const stop = shadowPlan.stopCondition;
+          this.log(`[SHADOW PLAN] rec=${rec.key} (score=${rec.score}) — ${rec.reason}${stop ? ` [stop: ${stop.kind}:${stop.target}]` : ""}`);
+        }
+      } catch (err) { this.recordError("audit:shadowAccountPlan", err); }
+    }
+
+    const maxed = reports.filter((row) => row.xp >= MAX_XP).length;
+    const covered = reports.filter((row) => row.short === 0).length - maxed;
+    const activePlanCount = [...this.skillPlans.values()].filter((p) => p.steps.some((s) => s.executable)).length;
+    this.summary = [
+      `99s: ${maxed}/${SKILLS.length} | Banked: ${covered} | Ready Plans: ${activePlanCount} | Coins: ${n(this.coins)}gp`,
+      `Quests: ${doneQuests}/${QUEST_CATALOG.length} done | Requirements met: ${readyForAIOQuester.length}`,
+      `Needs: ${this.wantedMap.size} items (${this.questWantedIds.size} quest/tool priority)`
+    ];
+
+    this.summaryLine = `Coins ${n(this.coins)} | Quests ${doneQuests}/${QUEST_CATALOG.length} | 99s ${maxed}/${SKILLS.length} | Needs ${this.wantedMap.size} items`;
+    this.reported = true;
+    this.needsReaudit = false;
+
+    // Rapid Re-Audit Throttle: pace rapid zero-progress re-audits with a short tick delay (no cooldowns).
+    if (!fromBankAudit) {
+      const nowMs = Date.now();
+      const tCur = localTile();
+      const progSig = `${SKILLS.reduce((s, k) => s + (xp[k] ?? 0), 0)}|${invUsed()}|${tCur ? `${tCur.x},${tCur.z},${tCur.level ?? 0}` : ""}`;
+      if (this.reauditThrash.sig !== progSig) {
+        this.reauditThrash.sig = progSig;
+        this.reauditThrash.hits = [nowMs];
+      } else {
+        this.reauditThrash.hits = this.reauditThrash.hits.filter((t) => nowMs - t < 20000);
+        this.reauditThrash.hits.push(nowMs);
+        if (this.reauditThrash.hits.length >= 4) {
+          this.log(`THRASH GUARD: ${this.reauditThrash.hits.length} rapid re-audits in 20s with no progress (${this.stallDetails()}) — retrying after short delay`);
+          this.reauditThrash.hits = [];
+          await Execution.delayTicks(5);
+        }
+      }
+    } else {
+      this.reauditThrash.hits = [];
+    }
+
+    // Build single authoritative AccountSnapshot for the unified Activity Registry scheduler
+    this.snapshot = this.buildAccountSnapshot({
+      xp,
+      rawStock,
+      qp: currentQp,
+      questStatuses,
+      readyForAIOQuester: this.readyForAIOQuester
+    });
+
+    if (fromBankAudit)
+      this.meshPublishSupplyDigest(true);
+
+    await this.routeAfterPlanRefresh(this.snapshot);
+  },
+
+  async routeAfterPlanRefresh(snap = null) {
+    this.activeJob = null;
+    this.pendingOrder = null;
+    this.jobTripsDone = 0;
+    const s = snap ?? this.getSnapshot(true);
+    await this.scheduleNextActivity(s, { includeDelegates: true, skipAtHubListen: false });
+  },
+
+  // Read the quest tab and make sure it is real before anything is planned from it.
+  async readQuestLog() {
+    let rows = [];
+    for (let attempt = 0; attempt < 4; attempt++) {
+      rows = Quests.all();
+      const readable = rows.filter((q) => q.status !== "unknown").length;
+      if (rows.length > 0 && readable > 0)
+        break;
+      this.log(`quest log not readable yet (rows=${rows.length}, readable=${readable}) - retrying`);
+      await Execution.delayTicks(4);
+    }
+    const map = new Map(rows.map((q) => [normQuest(q.name), q.status]));
+    const count = (status) => rows.filter((q) => q.status === status).length;
+    let qp = "?";
+    try {
+      qp = String(Quests.points());
+    } catch (err) { this.recordError("audit:readQuestLog", err); }
+    this.log(`quest log: ${rows.length} quests (${count("complete")} complete, ${count("inProgress")} in progress, ${count("notStarted")} not started, ${count("unknown")} unreadable) | ${qp} QP`);
+    const unreadable = QUEST_CATALOG.filter((q) => (map.get(normQuest(q.name)) ?? "unknown") === "unknown").map((q) => q.name);
+    if (unreadable.length)
+      this.log(`quest log check: not found or unreadable: ${unreadable.join(", ")} (rows seen: ${rows.slice(0, 6).map((q) => q.name).join(" | ")}...)`);
+    return map;
+  },
+
+  // --------------------------------------------------------------------------
+  // Self-Sufficiency Planner
+  // --------------------------------------------------------------------------
+  async chooseNextSelfSufficientJob() {
+    const snap = this.getSnapshot(true);
+    await this.scheduleNextActivity(snap, { includeDelegates: false, skipAtHubListen: true });
+  }
+};
+
+// ============================================================================
+// Module: src/planner/skills/preferences.js
+// ============================================================================
+// src/planner/skills/preferences.js: Skill planning preferences, route filtering & disabled skill rules
+
+var skillPreferenceMethods = {
+  // ---- Streamlined Setting Helpers (Quest Mode & Disabled Skills) -----------------------------
+  getQuestMode() {
+    const raw = String(this.settings.str("questMode", "unlocks") ?? "unlocks").trim().toLowerCase();
+    return ["unlocks", "all", "prep_only", "off"].includes(raw) ? raw : "unlocks";
+  },
+
+  shouldPrepQuests() {
+    return this.getQuestMode() !== "off";
+  },
+
+  shouldAutoRunQuests() {
+    const m = this.getQuestMode();
+    return m === "unlocks" || m === "all";
+  },
+
+  getMiningPreference() {
+    const raw = String(this.settings.str("miningPreference", "iron") ?? "iron").trim().toLowerCase();
+    return ["iron", "coal", "gold"].includes(raw) ? raw : "iron";
+  },
+
+  isBankedXpPriority() {
+    const raw = String(this.settings.str("bankPlanPriority", "normal") ?? "normal").trim().toLowerCase();
+    return raw === "banked_xp" || raw === "most_xp";
+  },
+
+  getLevelingRoute() {
+    const raw = String(this.settings.str("levelingRoute", "normal") ?? "normal").trim().toLowerCase();
+    return (raw === "alternative" || raw === "alt" || raw === "alterative") ? "alternative" : "normal";
+  },
+
+  isAlternativeRoute() {
+    return this.getLevelingRoute() === "alternative";
+  },
+
+  // Universal route filter:
+  // - Normal mode: excludes spots explicitly tagged route === "alternative" (100% unchanged standard behavior).
+  // - Alternative mode: prefers route === "alternative" / preferAlt === true spots whenever eligible, falling back cleanly otherwise.
+  filterSpotsByRoute(spots) {
+    if (!Array.isArray(spots) || spots.length === 0)
+      return [];
+    if (!this.isAlternativeRoute()) {
+      const std = spots.filter((s) => s && s.route !== "alternative");
+      return std.length ? std : spots;
+    }
+    const preferred = spots.filter((s) => s && (s.route === "alternative" || s.preferAlt === true));
+    return preferred.length ? preferred : spots;
+  },
+
+  getDisabledSkillsSet() {
+    const raw = String(this.settings.str("disabledSkills", "") ?? "");
+    const set = new Set();
+    for (const part of raw.split(",")) {
+      const k = part.trim().toLowerCase();
+      if (!k)
+        continue;
+      if (k === "defense")
+        set.add("defence");
+      else if (k === "rc")
+        set.add("runecraft");
+      else if (k === "wc")
+        set.add("woodcutting");
+      else if (k === "fm")
+        set.add("firemaking");
+      else if (k === "melee")
+        set.add("combat");
+      else
+        set.add(k);
+    }
+    return set;
+  },
+
+  isSkillDisabled(skill) {
+    if (!skill)
+      return false;
+    const sk = String(skill).trim().toLowerCase();
+    if (this.isSkillResting?.(sk))
+      return true;
+    const cfg = this.getDisabledSkillsSet();
+    if (cfg.has(sk))
+      return true;
+    if (MELEE_SKILLS.includes(sk) && cfg.has("combat"))
+      return true;
+    if (sk === "combat" && MELEE_SKILLS.every((m) => cfg.has(m)))
+      return true;
+    return false;
+  }
+};
+
+// ============================================================================
+// Module: src/planner/skills/taskManager.js
+// ============================================================================
+// src/planner/skills/taskManager.js: Task capture, locking & Quartermaster suspend/resume lifecycle
+
+var taskManagerMethods = {
   captureCurrentTaskState() {
     // Training for a quest is planned afresh and stops at its own level: only the task it put aside is resumed.
     // The same for a fight on order: the order itself brings the bot back to it.
@@ -12185,7 +13680,20 @@ var skillPlannerMethods = {
     this.lockedTask = null;
     this.suspendedTask = null;
     return false;
-  },
+  }
+};
+
+// ============================================================================
+// Module: src/planner/skillPlanner.js
+// ============================================================================
+// src/planner/skillPlanner.js: Pure Milestone-or-Level Engine, Zero Session Timers, Task Lock & QM Suspend/Resume
+
+var CROSS_SKILL_OUTPUT_IDS = new Set([2357, 1615, 1601, 1603, 1605, 1607, 1637, 1639, 1641, 1643, 1645, 1656, 1675, 1677, 1679, 1681, 1683, 1694, 1696, 1698, 1700, 1702, 1777]);
+
+var skillPlannerMethods = {
+  ...skillPreferenceMethods,
+  ...skillGoalMethods,
+  ...taskManagerMethods,
 
   resolveClosestSpot(spots) {
     const here = localTile();
@@ -13152,9 +14660,12 @@ var skillPlannerMethods = {
         const estMins = rate > 0 ? (gained / rate) * 60 : 0;
 
         // Propagate key cross-skill intermediate outputs (Gold bars, Cut gems, Enchantable jewelry, Strung amulets)
-        for (const out of best.outputs ?? []) {
-          if ([2357, 1615, 1601, 1603, 1605, 1607, 1637, 1639, 1641, 1643, 1645, 1656, 1675, 1677, 1679, 1681, 1683, 1694, 1696, 1698, 1700, 1702, 1777].includes(out.id))
-            globalStock.set(out.id, (globalStock.get(out.id) ?? 0) + out.qty * count);
+        // only when this producer step is actually executable.
+        if (executable) {
+          for (const out of best.outputs ?? []) {
+            if (CROSS_SKILL_OUTPUT_IDS.has(out.id))
+              globalStock.set(out.id, (globalStock.get(out.id) ?? 0) + out.qty * count);
+          }
         }
 
         // Merge consecutive identical recipe steps in the plan
@@ -13925,6 +15436,106 @@ var skillPlannerMethods = {
     return true;
   }
 };
+
+// ============================================================================
+// Module: src/quests/safespotData.js
+// ============================================================================
+// src/quests/safespotData.js: Pure safespot coordinates, spell/bow tables, and supply selection
+
+var safeAt = (x, z, level = 0) => new Tile(x, z, level);
+
+// Monsters chase in a straight line and stop at the first obstacle. Every tile below comes from playing that chase, also
+// while we are still walking there, through the server's own collision map from all over the monster's range. `via` is the
+// tile to walk over first, so that it follows us into the obstacle; null when any way will do. Best tile first.
+// `shots` is a sensible number of Fire Strikes with misses, and half the number of arrows; `meleeFrom` is the melee combat level from
+// which hitting it is quicker; `maxHits` how often it may reach us before we try the next tile (6). No such tile exists for Count Draynor, the Khazard warlord, Sir Mordred and Alomone;
+// Elvarg still breathes fire at us in cover.
+var BOTH = ["magic", "ranged"];
+var QUEST_SAFESPOTS = {
+  lostcity: [
+    { fight: "tree_spirit", npcs: ["Tree spirit"], tiles: [safeAt(2859, 9731), safeAt(2857, 9737)], via: [safeAt(2858, 9733), safeAt(2860, 9730)], styles: ["magic"], minMagic: 13, minRanged: 99, shots: 60, meleeFrom: 127 }
+  ],
+  priestperil: [
+    // He has Magic 40, so only one in five or six Fire Strikes hits him; weaker spells and beginners' arrows run out first.
+    { fight: "monk", npcs: ["Monk of Zamorak"], tiles: [safeAt(3413, 3492)], via: [safeAt(3412, 3486)], styles: BOTH, minMagic: 13, minRanged: 30, shots: 45, meleeFrom: 40 }
+  ],
+  fightarena: [
+    { fight: "ogre", npcs: ["Khazard Ogre"], tiles: [safeAt(2605, 3169), safeAt(2595, 3165)], via: [null, safeAt(2597, 3158)], styles: BOTH, minMagic: 13, minRanged: 20, shots: 40, meleeFrom: 75 },
+    { fight: "scorpion", npcs: ["Khazard Scorpion"], tiles: [safeAt(2605, 3169), safeAt(2595, 3165)], via: [null, safeAt(2597, 3158)], styles: BOTH, minMagic: 13, minRanged: 20, shots: 25, meleeFrom: 70 },
+    { fight: "bouncer", npcs: ["Bouncer"], tiles: [safeAt(2605, 3169), safeAt(2595, 3165)], via: [null, safeAt(2597, 3158)], styles: BOTH, minMagic: 13, minRanged: 30, shots: 90, meleeFrom: 85 }
+  ],
+  familycrest: [
+    { fight: "chronozon", npcs: ["Chronozon"], tiles: [safeAt(3082, 9936), safeAt(3085, 9933), safeAt(3089, 9932)], via: [null, null, null], styles: ["magic"], minMagic: 59, minRanged: 99, shots: 24, meleeFrom: 127 }
+  ],
+  trollstronghold: [ // Strikes hardly outrun their healing: 600 of them did not kill the General, a sword did in a minute
+    { fight: "dad", npcs: ["Dad"], tiles: [safeAt(2899, 3610), safeAt(2899, 3616)], via: [null, null], styles: BOTH, minMagic: 13, minRanged: 30, shots: 60, meleeFrom: 60 },
+    { fight: "general_middle", npcs: ["Troll General"], tiles: [safeAt(2826, 10089, 2)], via: [safeAt(2830, 10085, 2)], styles: BOTH, minMagic: 13, minRanged: 30, shots: 70, meleeFrom: 70 },
+    { fight: "general_north", npcs: ["Troll General"], tiles: [safeAt(2833, 10108, 2), safeAt(2830, 10097, 2)], via: [null, safeAt(2832, 10102, 2)], styles: BOTH, minMagic: 13, minRanged: 30, shots: 70, meleeFrom: 70 },
+    { fight: "general_south", npcs: ["Troll General"], tiles: [safeAt(2826, 10077, 2), safeAt(2825, 10078, 2)], via: [null, null], styles: BOTH, minMagic: 13, minRanged: 30, shots: 70, meleeFrom: 70 },
+    { fight: "twig", npcs: ["Twig"], tiles: [safeAt(2830, 10074), safeAt(2831, 10086)], via: [null, null], styles: BOTH, minMagic: 13, minRanged: 30, shots: 45, meleeFrom: 70 }
+  ],
+  dragonslayer: [
+    // Her fire reaches 8 tiles, and every hit after a quiet spell makes her breathe again, so the shield stays on. Measured
+    // on the test server: at the first tile, beside the lava pools, she gets stuck at 2856, 9634, wants to bite and forgets
+    // to breathe most of the time. Stuck at 2853, 9632 she breathes twice as often. The second is hidden: out to cast and back.
+    { fight: "elvarg", npcs: ["Elvarg"], tiles: [safeAt(2856, 9630), safeAt(2857, 9628), safeAt(2847, 9637)], via: [null, null, null], stepOut: [false, true, false], styles: ["magic"], minMagic: 13, shots: 200, meleeFrom: 127 },
+    { fight: "elvarg_ranged", npcs: ["Elvarg"], tiles: [safeAt(2856, 9630), safeAt(2847, 9637)], via: [null, null], styles: ["ranged"], minMagic: 99, minRanged: 1, shots: 60, meleeFrom: 127 },
+    { fight: "demon", npcs: ["Lesser demon"], tiles: [safeAt(2933, 9655)], via: [safeAt(2936, 9649)], styles: BOTH, minMagic: 13, minRanged: 30, shots: 50, meleeFrom: 80 }
+  ],
+  witchshouse: [ // the other three forms have no such tile
+    { fight: "bear", npcs: ["Witches experiment third form"], tiles: [safeAt(2936, 3459)], via: [null], styles: BOTH, minMagic: 13, minRanged: 30, shots: 45, meleeFrom: 65 }
+  ],
+  grandtree: [ // the arrows hardly get through his Defence of 152, spells do
+    { fight: "demon", npcs: ["Black Demon"], maxHits: 1, tiles: [safeAt(2491, 9865), safeAt(2483, 9871), safeAt(2472, 9865)], via: [null, null, null], styles: ["magic"], minMagic: 13, minRanged: 99, shots: 75, meleeFrom: 127 }
+  ],
+  biohazard: [
+    { fight: "mourner", npcs: ["Mourner"], tiles: [safeAt(2549, 3321, 1)], via: [null], styles: BOTH, minMagic: 5, minRanged: 10, shots: 25, meleeFrom: 35 }
+  ]
+};
+
+var AIR = 556, WATER = 555, EARTH = 557, FIRE = 554, MIND = 558, CHAOS = 562;
+var SAFESPOT_SPELLS = [ // strongest first
+  { name: "Fire Bolt", level: 35, runes: { [CHAOS]: 1, [FIRE]: 4, [AIR]: 3 } },
+  { name: "Earth Bolt", level: 29, runes: { [CHAOS]: 1, [EARTH]: 3, [AIR]: 2 } },
+  { name: "Water Bolt", level: 23, runes: { [CHAOS]: 1, [WATER]: 2, [AIR]: 2 } },
+  { name: "Wind Bolt", level: 17, runes: { [CHAOS]: 1, [AIR]: 2 } },
+  { name: "Fire Strike", level: 13, runes: { [MIND]: 1, [FIRE]: 3, [AIR]: 2 } },
+  { name: "Earth Strike", level: 9, runes: { [MIND]: 1, [EARTH]: 2, [AIR]: 1 } },
+  { name: "Water Strike", level: 5, runes: { [MIND]: 1, [WATER]: 1, [AIR]: 1 } },
+  { name: "Wind Strike", level: 1, runes: { [MIND]: 1, [AIR]: 1 } }
+];
+
+// Bow id, Ranged level, best arrow it can fire (index in ARROWS).
+var BOWS = [[861, 50, 5], [857, 40, 5], [853, 30, 4], [849, 20, 3], [843, 5, 2], [841, 1, 1]];
+var ARROWS = [882, 884, 886, 888, 890, 892];
+
+// What to take from the bank for the quest's safe-spot fights: runes for the strongest spell we own enough of, else a bow
+// with arrows. Null when hitting is quicker or we own neither.
+function safespotSupplies(bot, aioId) {
+  const melee = meleeCombatLevel((s) => Skills.level(s));
+  const fights = (QUEST_SAFESPOTS[aioId] ?? []).filter((e) => !e.fight.startsWith("elvarg") && melee < e.meleeFrom);
+  if (fights.length === 0)
+    return null;
+  const own = (id) => bot.bankStock.get(Number(id)) ?? 0;
+  const most = Math.max(...fights.map((e) => e.shots));
+  const total = fights.reduce((sum, e) => sum + e.shots, 0);
+  const magic = fights.filter((e) => e.styles.includes("magic") && Skills.level("magic") >= e.minMagic);
+  const spell = magic.length > 0 && SAFESPOT_SPELLS.find((s) => Skills.level("magic") >= s.level && s.level >= 5
+    && Object.entries(s.runes).every(([id, qty]) => own(id) >= qty * most * 0.6));
+  if (spell)
+    return Object.entries(spell.runes).map(([id, qty]) => ({ id: Number(id), qty: Math.min(own(id), qty * total) }));
+  if (!fights.some((e) => e.styles.includes("ranged") && Skills.level("ranged") >= e.minRanged))
+    return null;
+  for (const [bow, level, bestArrow] of BOWS) {
+    if (Skills.level("ranged") < level || own(bow) < 1)
+      continue;
+    for (let i = bestArrow; i >= 0; i--) {
+      if (own(ARROWS[i]) >= most)
+        return [{ id: bow, qty: 1 }, { id: ARROWS[i], qty: Math.min(own(ARROWS[i]), total * 2) }];
+    }
+  }
+  return null;
+}
 
 // ============================================================================
 // Module: src/quests/helpers.js
@@ -14976,68 +16587,7 @@ async function hmListen(action, until, ticks) {
 // ============================================================================
 // src/quests/safespot.js: Fights quest monsters with Ranged or Magic from tiles where they cannot reach us
 
-var safeAt = (x, z, level = 0) => new Tile(x, z, level);
-
-// Monsters chase in a straight line and stop at the first obstacle. Every tile below comes from playing that chase, also
-// while we are still walking there, through the server's own collision map from all over the monster's range. `via` is the
-// tile to walk over first, so that it follows us into the obstacle; null when any way will do. Best tile first.
-// `shots` is a sensible number of Fire Strikes with misses, and half the number of arrows; `meleeFrom` is the melee combat level from
-// which hitting it is quicker; `maxHits` how often it may reach us before we try the next tile (6). No such tile exists for Count Draynor, the Khazard warlord, Sir Mordred and Alomone;
-// Elvarg still breathes fire at us in cover.
-var BOTH = ["magic", "ranged"];
-var QUEST_SAFESPOTS = {
-  lostcity: [
-    { fight: "tree_spirit", npcs: ["Tree spirit"], tiles: [safeAt(2859, 9731), safeAt(2857, 9737)], via: [safeAt(2858, 9733), safeAt(2860, 9730)], styles: ["magic"], minMagic: 13, minRanged: 99, shots: 60, meleeFrom: 127 }
-  ],
-  priestperil: [
-    // He has Magic 40, so only one in five or six Fire Strikes hits him; weaker spells and beginners' arrows run out first.
-    { fight: "monk", npcs: ["Monk of Zamorak"], tiles: [safeAt(3413, 3492)], via: [safeAt(3412, 3486)], styles: BOTH, minMagic: 13, minRanged: 30, shots: 45, meleeFrom: 40 }
-  ],
-  fightarena: [
-    { fight: "ogre", npcs: ["Khazard Ogre"], tiles: [safeAt(2605, 3169), safeAt(2595, 3165)], via: [null, safeAt(2597, 3158)], styles: BOTH, minMagic: 13, minRanged: 20, shots: 40, meleeFrom: 75 },
-    { fight: "scorpion", npcs: ["Khazard Scorpion"], tiles: [safeAt(2605, 3169), safeAt(2595, 3165)], via: [null, safeAt(2597, 3158)], styles: BOTH, minMagic: 13, minRanged: 20, shots: 25, meleeFrom: 70 },
-    { fight: "bouncer", npcs: ["Bouncer"], tiles: [safeAt(2605, 3169), safeAt(2595, 3165)], via: [null, safeAt(2597, 3158)], styles: BOTH, minMagic: 13, minRanged: 30, shots: 90, meleeFrom: 85 }
-  ],
-  familycrest: [
-    { fight: "chronozon", npcs: ["Chronozon"], tiles: [safeAt(3082, 9936), safeAt(3085, 9933), safeAt(3089, 9932)], via: [null, null, null], styles: ["magic"], minMagic: 59, minRanged: 99, shots: 24, meleeFrom: 127 }
-  ],
-  trollstronghold: [ // Strikes hardly outrun their healing: 600 of them did not kill the General, a sword did in a minute
-    { fight: "dad", npcs: ["Dad"], tiles: [safeAt(2899, 3610), safeAt(2899, 3616)], via: [null, null], styles: BOTH, minMagic: 13, minRanged: 30, shots: 60, meleeFrom: 60 },
-    { fight: "general_middle", npcs: ["Troll General"], tiles: [safeAt(2826, 10089, 2)], via: [safeAt(2830, 10085, 2)], styles: BOTH, minMagic: 13, minRanged: 30, shots: 70, meleeFrom: 70 },
-    { fight: "general_north", npcs: ["Troll General"], tiles: [safeAt(2833, 10108, 2), safeAt(2830, 10097, 2)], via: [null, safeAt(2832, 10102, 2)], styles: BOTH, minMagic: 13, minRanged: 30, shots: 70, meleeFrom: 70 },
-    { fight: "general_south", npcs: ["Troll General"], tiles: [safeAt(2826, 10077, 2), safeAt(2825, 10078, 2)], via: [null, null], styles: BOTH, minMagic: 13, minRanged: 30, shots: 70, meleeFrom: 70 },
-    { fight: "twig", npcs: ["Twig"], tiles: [safeAt(2830, 10074), safeAt(2831, 10086)], via: [null, null], styles: BOTH, minMagic: 13, minRanged: 30, shots: 45, meleeFrom: 70 }
-  ],
-  dragonslayer: [
-    // Her fire reaches 8 tiles, and every hit after a quiet spell makes her breathe again, so the shield stays on. Measured
-    // on the test server: at the first tile, beside the lava pools, she gets stuck at 2856, 9634, wants to bite and forgets
-    // to breathe most of the time. Stuck at 2853, 9632 she breathes twice as often. The second is hidden: out to cast and back.
-    { fight: "elvarg", npcs: ["Elvarg"], tiles: [safeAt(2856, 9630), safeAt(2857, 9628), safeAt(2847, 9637)], via: [null, null, null], stepOut: [false, true, false], styles: ["magic"], minMagic: 13, shots: 200, meleeFrom: 127 },
-    { fight: "elvarg_ranged", npcs: ["Elvarg"], tiles: [safeAt(2856, 9630), safeAt(2847, 9637)], via: [null, null], styles: ["ranged"], minMagic: 99, minRanged: 1, shots: 60, meleeFrom: 127 },
-    { fight: "demon", npcs: ["Lesser demon"], tiles: [safeAt(2933, 9655)], via: [safeAt(2936, 9649)], styles: BOTH, minMagic: 13, minRanged: 30, shots: 50, meleeFrom: 80 }
-  ],
-  witchshouse: [ // the other three forms have no such tile
-    { fight: "bear", npcs: ["Witches experiment third form"], tiles: [safeAt(2936, 3459)], via: [null], styles: BOTH, minMagic: 13, minRanged: 30, shots: 45, meleeFrom: 65 }
-  ],
-  grandtree: [ // the arrows hardly get through his Defence of 152, spells do
-    { fight: "demon", npcs: ["Black Demon"], maxHits: 1, tiles: [safeAt(2491, 9865), safeAt(2483, 9871), safeAt(2472, 9865)], via: [null, null, null], styles: ["magic"], minMagic: 13, minRanged: 99, shots: 75, meleeFrom: 127 }
-  ],
-  biohazard: [
-    { fight: "mourner", npcs: ["Mourner"], tiles: [safeAt(2549, 3321, 1)], via: [null], styles: BOTH, minMagic: 5, minRanged: 10, shots: 25, meleeFrom: 35 }
-  ]
-};
-
-var AIR = 556, WATER = 555, EARTH = 557, FIRE = 554, MIND = 558, CHAOS = 562, DEATH = 560;
-var SAFESPOT_SPELLS = [ // strongest first
-  { name: "Fire Bolt", level: 35, runes: { [CHAOS]: 1, [FIRE]: 4, [AIR]: 3 } },
-  { name: "Earth Bolt", level: 29, runes: { [CHAOS]: 1, [EARTH]: 3, [AIR]: 2 } },
-  { name: "Water Bolt", level: 23, runes: { [CHAOS]: 1, [WATER]: 2, [AIR]: 2 } },
-  { name: "Wind Bolt", level: 17, runes: { [CHAOS]: 1, [AIR]: 2 } },
-  { name: "Fire Strike", level: 13, runes: { [MIND]: 1, [FIRE]: 3, [AIR]: 2 } },
-  { name: "Earth Strike", level: 9, runes: { [MIND]: 1, [EARTH]: 2, [AIR]: 1 } },
-  { name: "Water Strike", level: 5, runes: { [MIND]: 1, [WATER]: 1, [AIR]: 1 } },
-  { name: "Wind Strike", level: 1, runes: { [MIND]: 1, [AIR]: 1 } }
-];
+var DEATH = 560;
 var BLAST_SPELLS = [ // never fetched for a safe spot, but used up when a quest had us bring them
   { name: "Fire Blast", level: 59, runes: { [DEATH]: 1, [FIRE]: 5, [AIR]: 4 } },
   { name: "Earth Blast", level: 53, runes: { [DEATH]: 1, [EARTH]: 4, [AIR]: 3 } },
@@ -15047,9 +16597,6 @@ var BLAST_SPELLS = [ // never fetched for a safe spot, but used up when a quest 
 var STAFF_RUNES = [[/^(staff of air|air battlestaff|mystic air staff)$/i, AIR], [/^(staff of water|water battlestaff|mystic water staff)$/i, WATER],
   [/^(staff of earth|earth battlestaff|mystic earth staff)$/i, EARTH], [/^(staff of fire|fire battlestaff|mystic fire staff)$/i, FIRE]];
 
-// Bow id, Ranged level, best arrow it can fire (index in ARROWS).
-var BOWS = [[861, 50, 5], [857, 40, 5], [853, 30, 4], [849, 20, 3], [843, 5, 2], [841, 1, 1]];
-var ARROWS = [882, 884, 886, 888, 890, 892];
 // Ranged weapons that leave the other hand free for a shield. `ticks` between shots on rapid, `reach` in tiles.
 var ONE_HANDED = [
   { name: "Rune knife", weapon: 868, ammo: 868, level: 40, attack: 25, strength: 24, ticks: 2, reach: 4 },
@@ -15106,34 +16653,6 @@ function pickSafespotStyle(bot, entry, reserve = {}) {
     return "magic";
   if (entry.styles.includes("ranged") && Skills.level("ranged") >= entry.minRanged && pickBowKit())
     return "ranged";
-  return null;
-}
-
-// What to take from the bank for the quest's safe-spot fights: runes for the strongest spell we own enough of, else a bow
-// with arrows. Null when hitting is quicker or we own neither.
-function safespotSupplies(bot, aioId) {
-  const melee = meleeCombatLevel((s) => Skills.level(s));
-  const fights = (QUEST_SAFESPOTS[aioId] ?? []).filter((e) => !e.fight.startsWith("elvarg") && melee < e.meleeFrom);
-  if (fights.length === 0)
-    return null;
-  const own = (id) => bot.bankStock.get(Number(id)) ?? 0;
-  const most = Math.max(...fights.map((e) => e.shots));
-  const total = fights.reduce((sum, e) => sum + e.shots, 0);
-  const magic = fights.filter((e) => e.styles.includes("magic") && Skills.level("magic") >= e.minMagic);
-  const spell = magic.length > 0 && SAFESPOT_SPELLS.find((s) => Skills.level("magic") >= s.level && s.level >= 5
-    && Object.entries(s.runes).every(([id, qty]) => own(id) >= qty * most * 0.6));
-  if (spell)
-    return Object.entries(spell.runes).map(([id, qty]) => ({ id: Number(id), qty: Math.min(own(id), qty * total) }));
-  if (!fights.some((e) => e.styles.includes("ranged") && Skills.level("ranged") >= e.minRanged))
-    return null;
-  for (const [bow, level, bestArrow] of BOWS) {
-    if (Skills.level("ranged") < level || own(bow) < 1)
-      continue;
-    for (let i = bestArrow; i >= 0; i--) {
-      if (own(ARROWS[i]) >= most)
-        return [{ id: bow, qty: 1 }, { id: ARROWS[i], qty: Math.min(own(ARROWS[i]), total * 2) }];
-    }
-  }
   return null;
 }
 
@@ -53952,6 +55471,7 @@ function listNativeQuestIds() {
 // src/planner/snapshot.js: Strict Top-Priority Quest Execution & Requirements Gate
 
 var snapshotActivityMethods = {
+  ...activityRegistryMethods,
   // ---- AccountSnapshot & Activity Registry Engine (Phase 2) ------------------------------------
   buildAccountSnapshot(extra = null) {
     const now = Date.now();
@@ -54000,466 +55520,6 @@ var snapshotActivityMethods = {
       return this.snapshot;
     this.snapshot = this.buildAccountSnapshot();
     return this.snapshot;
-  },
-
-  registerModeMeta(mode, meta) {
-    if (!mode)
-      return;
-    this.activityByMode.set(mode, {
-      mode,
-      busy: false,
-      watchdogWaiting: false,
-      allowSustain: true,
-      allowBankFood: false,
-      allowClean: true,
-      tick: null,
-      ...meta
-    });
-  },
-
-  registerActivity(def) {
-    if (!def || !def.id)
-      return;
-    const entry = {
-      category: "general",
-      isDelegate: false,
-      order: this.activities.length,
-      ...def
-    };
-    const existingIdx = this.activities.findIndex((a) => a.id === entry.id);
-    if (existingIdx >= 0) {
-      entry.order = this.activities[existingIdx].order;
-      this.activities[existingIdx] = entry;
-    } else {
-      this.activities.push(entry);
-    }
-    this.activityById.set(entry.id, entry);
-  },
-
-  initActivityRegistry() {
-    this.activities = [];
-    this.activityById.clear();
-    this.activityByMode.clear();
-
-    // 1. Mode runtime metadata + tick dispatch (replaces hardcoded busyModes, watchdog waiting, sustain guards & 20-branch loop() chain)
-    this.registerModeMeta("delegate", { busy: true, watchdogWaiting: true, allowSustain: false, allowClean: false });
-    this.registerModeMeta("native_quest", { busy: true, watchdogWaiting: false, allowSustain: false, allowClean: false, tick: () => this.runNativeQuestJob() });
-    this.registerModeMeta("audit", { busy: false, watchdogWaiting: false, allowSustain: true, allowClean: true });
-    this.registerModeMeta("listen", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
-    this.registerModeMeta("waiting", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
-    this.registerModeMeta("done", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
-    this.registerModeMeta("trade", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
-    this.registerModeMeta("sell_trade", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
-    this.registerModeMeta("scan", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
-
-    this.registerModeMeta("pickup", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runPickupJob() });
-    this.registerModeMeta("supply", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runSupplyJob() });
-    this.registerModeMeta("shop", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runShopJob() });
-    this.registerModeMeta("gather", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runGatherJob() });
-    this.registerModeMeta("train", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runTrainJob() });
-    this.registerModeMeta("tan", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runTanJob() });
-    this.registerModeMeta("bank_spin", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runBankSpinJob() });
-    this.registerModeMeta("smelt", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runSmeltJob() });
-    this.registerModeMeta("superheat", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runSuperheatJob() });
-    this.registerModeMeta("anvil", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runAnvilJob() });
-    this.registerModeMeta("jewelry", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runJewelryJob() });
-    this.registerModeMeta("enchant", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runEnchantJob() });
-    this.registerModeMeta("runecraft", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runRunecraftJob() });
-    this.registerModeMeta("talisman_hunt", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runTalismanHuntJob() });
-    this.registerModeMeta("mine_essence", { busy: true, allowSustain: true, allowClean: true, tick: () => this.runEssenceMineJob() });
-    this.registerModeMeta("agility", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runAgilityJob() });
-    this.registerModeMeta("thieving", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runThievingJob() });
-    this.registerModeMeta("firemaking", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runFiremakingJob() });
-    this.registerModeMeta("cannon", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runCannonJob() });
-    this.registerModeMeta("combat", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runCombatJob() });
-    this.registerModeMeta("caskets", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runCasketsJob() });
-    this.registerModeMeta("crystal_chest", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runCrystalChestJob() });
-    this.registerModeMeta("glory_recharge", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runGloryRechargeJob() });
-    this.registerModeMeta("alch", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runAlchJob() });
-    this.registerModeMeta("vial_filler", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runVialFillerJob() });
-    this.registerModeMeta("gnome_magic", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runGnomeMagicJob() });
-    this.registerModeMeta("herb_secondary", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runHerbSecondaryJob() });
-    this.registerModeMeta("potion_maker", { busy: true, allowSustain: true, allowClean: false, tick: () => this.runPotionMakerJob() });
-    this.registerModeMeta("pvm_camp", { busy: true, allowSustain: false, allowClean: false, tick: () => this.runPvMCampJob() });
-    this.registerModeMeta("mesh_transfer", { busy: true, watchdogWaiting: false, allowSustain: true, allowClean: false, tick: () => this.runMeshTransferJob() });
-    this.registerModeMeta("mesh_bank_sync", { busy: true, watchdogWaiting: false, allowSustain: true, allowClean: false, tick: () => this.runMeshBankSyncJob() });
-    this.registerModeMeta("mesh_quartermaster", { busy: true, watchdogWaiting: false, allowSustain: true, allowClean: false, tick: () => this.runQuartermasterJob() });
-    this.registerModeMeta("earn_gold", {
-      busy: false,
-      allowSustain: (job) => job?.type !== "pickpocket", // looks after its own hitpoints
-      allowClean: (job) => job?.type !== "flax_sell",
-      tick: () => this.runEarnGoldJob()
-    });
-
-    // 2. Schedulable Activities (evaluated & scored uniformly against AccountSnapshot)
-    // Note: BankSorter is intentionally NOT scheduled here — it runs strictly right before Quartermaster bank sync!
-    this.registerActivity({
-      id: "native_quest",
-      category: "quest",
-      isDelegate: false,
-      canRun: (snap) => {
-        if (!this.shouldAutoRunQuests())
-          return null;
-        const nativeReady = (snap.questStatuses ?? []).filter((qs) => this.canStartQuestStrict(qs, snap) && isNativeQuest(qs.quest.aioId));
-        if (nativeReady.length === 0)
-          return null;
-        // Only evaluate retry conditions once all normal readiness checks pass.
-        const next = nativeReady
-          .filter((qs) => !(isQuestNotStarted(qs.rawStatus) && this.qmQuestsCanWait()))
-          .filter((qs) => !this.isNativeQuestHeld(qs.quest.aioId) && !this.questWaitsForPartner(qs.quest.aioId))
-          .sort((a, b) => this.questTurn(a) - this.questTurn(b))[0];
-        if (!next || this.waitsForEasierQuest(next))
-          return null;
-        return { aioId: next.quest.aioId, reason: next.quest.name };
-      },
-      score: () => 990,
-      start: (_snap, plan) => this.startNativeQuest(plan.aioId, plan.reason)
-    });
-
-    this.registerActivity({
-      id: "quest_fight_prep",
-      category: "quest",
-      canRun: (snap) => (this.shouldAutoRunQuests() ? this.planQuestFightPrep(snap) : null),
-      score: () => 985,
-      start: (_snap, plan) => this.startQuestFightPrep(plan)
-    });
-
-    // Comes after everything that can be done for a quest now: levels are the slowest thing to fetch.
-    this.registerActivity({
-      id: "quest_level_up",
-      category: "quest",
-      canRun: (snap) => (this.shouldAutoRunQuests() ? this.planQuestLevelUp(snap) : null),
-      score: () => 935,
-      start: (_snap, plan) => this.startQuestLevelUp(plan)
-    });
-
-    this.registerActivity({
-      id: "clue_solver",
-      category: "clue",
-      isDelegate: true,
-      canRun: (snap) => {
-        if (!this.settings.bool("autoSolveClues", true) || !this.getBuiltinMeta("ClueSolver"))
-          return null;
-        // The solver walks over White Wolf Mountain by itself: not for bots the wolves attack.
-        if (!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain())
-          return null;
-        const clue = snap.ownedClue;
-        return clue && Date.now() > (this.clueNoUntil?.get(clue.id) ?? 0) ? clue : null;
-      },
-      score: () => 900,
-      start: async (_snap, clue) => await this.startClueSolver(clue)
-    });
-
-    this.registerActivity({
-      id: "native_caskets",
-      category: "utility",
-      isDelegate: false,
-      canRun: (snap) => this.pickNativeCasketsPlan(snap),
-      score: () => 930,
-      start: (_snap, plan) => this.startNativeCaskets(plan)
-    });
-
-    this.registerActivity({
-      id: "native_crystal_chest",
-      category: "utility",
-      isDelegate: false,
-      canRun: (snap) => this.pickNativeCrystalChestPlan(snap),
-      score: (_snap, plan) => (plan.phase === "combine" ? 925 : 915),
-      start: (_snap, plan) => this.startNativeCrystalChest(plan)
-    });
-
-    this.registerActivity({
-      id: "native_glory_recharge",
-      category: "utility",
-      isDelegate: false,
-      canRun: (snap) => this.pickNativeGloryRechargePlan(snap),
-      score: () => 920,
-      start: (_snap, plan) => this.startNativeGloryRecharge(plan)
-    });
-
-    this.registerActivity({
-      id: "barcrawl",
-      category: "quest",
-      isDelegate: false,
-      canRun: () => this.pickBarcrawlPlan(),
-      score: () => 910,
-      start: (_snap, plan) => this.startBarcrawl(plan)
-    });
-
-    this.registerActivity({
-      id: "native_alch",
-      category: "skilling",
-      isDelegate: false,
-      canRun: (snap) => (!snap.urgentQuestPickup && !snap.urgentQuestShop) ? this.pickNativeAlchPlan(snap) : null,
-      score: (_snap, plan) => (plan.spell === "High" ? 825 : 760),
-      start: (_snap, plan) => this.startNativeAlch(plan)
-    });
-
-    this.registerActivity({
-      id: "native_potion_maker",
-      category: "skilling",
-      isDelegate: false,
-      canRun: (snap) => (!snap.urgentQuestPickup && !snap.urgentQuestShop) ? this.pickNativePotionMakerPlan(snap) : null,
-      score: () => 815,
-      start: (_snap, plan) => this.startNativePotionMaker(plan)
-    });
-
-    this.registerActivity({
-      id: "native_vial_filler",
-      category: "supply",
-      isDelegate: false,
-      canRun: (snap) => (!snap.urgentQuestPickup && !snap.urgentQuestShop) ? this.pickNativeVialFillerPlan(snap) : null,
-      score: () => 625,
-      start: (_snap, plan) => this.startNativeVialFiller(plan)
-    });
-
-    this.registerActivity({
-      id: "native_herblore_vials",
-      category: "supply",
-      isDelegate: false,
-      canRun: (snap) => (!snap.urgentQuestPickup && !snap.urgentQuestShop) ? this.pickNativeHerbVialsPlan(snap) : null,
-      score: () => 620,
-      start: (_snap, plan) => this.startSkillShopJob(227, plan.qty, "herblore", plan.reason)
-    });
-
-    this.registerActivity({
-      id: "native_herb_secondary",
-      category: "supply",
-      isDelegate: false,
-      canRun: (snap) => (!snap.urgentQuestPickup && !snap.urgentQuestShop) ? this.pickNativeHerbSecondaryPlan(snap) : null,
-      score: () => 615,
-      start: (_snap, plan) => this.startNativeHerbSecondary(plan)
-    });
-
-    this.registerActivity({
-      id: "ranging_guild",
-      category: "skilling",
-      isDelegate: true,
-      canRun: (snap) => {
-        if (snap.wantedMap.size > 0 && (snap.urgentQuestPickup || snap.urgentQuestShop))
-          return null;
-        return this.pickRangingGuildPlan(snap);
-      },
-      score: (snap) => ((snap.levels.ranged ?? 1) < (snap.meleeAvg - 5) ? 430 : 340),
-      start: async (_snap, plan) => await this.startRangingGuild(plan)
-    });
-
-    this.registerActivity({
-      id: "native_gnome_magic",
-      category: "skilling",
-      isDelegate: false,
-      canRun: (snap) => {
-        if (snap.wantedMap.size > 0 && (snap.urgentQuestPickup || snap.urgentQuestShop))
-          return null;
-        return this.pickNativeGnomeMagicPlan(snap);
-      },
-      score: () => 360,
-      start: (_snap, plan) => this.startNativeGnomeMagic(plan)
-    });
-
-    this.registerActivity({
-      id: "jive_dragons",
-      category: "combat",
-      isDelegate: true,
-      canRun: (snap) => {
-        if (snap.wantedMap.size > 0 && (snap.urgentQuestPickup || snap.urgentQuestShop))
-          return null;
-        return this.pickJiveDragonsPlan(snap);
-      },
-      score: (snap) => {
-        const lowestGather = Math.min(snap.levels.woodcutting ?? 99, snap.levels.fishing ?? 99, snap.levels.mining ?? 99);
-        return snap.meleeAvg <= lowestGather + 10 ? 415 : 325;
-      },
-      start: async (_snap, plan) => await this.startJiveDragons(plan)
-    });
-
-    this.registerActivity({
-      id: "native_pvm_camp",
-      category: "combat",
-      isDelegate: false,
-      canRun: (snap) => {
-        if (snap.wantedMap.size > 0 && (snap.urgentQuestPickup || snap.urgentQuestShop))
-          return null;
-        return this.pickNativePvMCampPlan(snap);
-      },
-      score: (snap) => {
-        const lowestGather = Math.min(snap.levels.woodcutting ?? 99, snap.levels.fishing ?? 99, snap.levels.mining ?? 99);
-        return snap.meleeAvg <= lowestGather + 10 ? 410 : 320;
-      },
-      start: (_snap, plan) => this.startNativePvMCamp(plan)
-    });
-
-
-    this.registerActivity({
-      id: "hub_listen_at_hub",
-      category: "trade",
-      canRun: (snap, opts) => {
-        if (opts?.skipAtHubListen || snap.wantedMap.size === 0)
-          return null;
-        return (snap.atTradingHub && snap.hasHubTradeWork && !snap.hasShopWork) ? { atHub: true } : null;
-      },
-      score: () => 850,
-      start: () => {
-        this.resetToHubListen();
-        return true;
-      }
-    });
-
-    this.registerActivity({
-      id: "bank_plan_train",
-      category: "skilling",
-      canRun: (snap) => {
-        if (!this.settings.bool("autoTrain", true))
-          return null;
-        if (snap.wantedMap.size === 0)
-          return { reason: "all needs met", priority: 880 };
-        if (!snap.urgentQuestPickup && !snap.urgentQuestShop && snap.hasExecutableBankPlan)
-          return { reason: "cached-bank Game Plan", priority: 800 };
-        return null;
-      },
-      score: (_snap, plan) => plan.priority,
-      start: () => this.startTrainJob()
-    });
-
-    // Global free-pickup & NPC-shop activities run ONLY for quests that already meet all skill & QP requirements!
-    // All skilling tools & consumables (Herblore, Crafting, Firemaking, Smithing, Fishing, etc.) are sourced just-in-time by that specific skill.
-    this.registerActivity({
-      id: "pickup",
-      category: "supply",
-      canRun: (snap) => {
-        const qNeeds = snap.readyQuestNeeds;
-        if (!qNeeds || qNeeds.size === 0 || this.mustAskQm?.(null))
-          return null;
-        const entries = [...qNeeds.entries()]
-          .map(([id, qty]) => [id, qty, this.resolveGroundSpawn(id)])
-          .filter(([id, qty, sp]) => qty > 0 && !!sp && !this.isQmBringing(id));
-        if (!entries.length)
-          return null;
-        const [id, qty, spawn] = entries[0];
-        return { id, qty: Math.min(qty, 4), spawn, isQuest: true };
-      },
-      score: () => 960,
-      start: (_snap, plan) => {
-        this.mode = "pickup";
-        this.activeJob = { type: "pickup", id: plan.id, qty: plan.qty, spawn: plan.spawn, fails: 0 };
-        this.meshClaimSpot(this.pickupSpotKey(plan.id, plan.spawn));
-        this.log(`quest prep: picking up free ${itemName(plan.id)} at ${plan.spawn.label}`);
-        return true;
-      }
-    });
-
-    // Quest items nobody sells: made from ingredients in stock, or hunted. Missing ingredients are on the same shopping list.
-    this.registerActivity({
-      id: "quest_supply",
-      category: "supply",
-      canRun: () => (this.mustAskQm?.(null) ? null : this.pickSupplyJob()),
-      score: () => 965,
-      start: (_snap, plan) => this.startSupplyJob(plan)
-    });
-
-    this.registerActivity({
-      id: "shop",
-      category: "supply",
-      canRun: (snap) => {
-        const qNeeds = snap.readyQuestNeeds;
-        if (!qNeeds || qNeeds.size === 0 || this.mustAskQm?.(null))
-          return null;
-        const shopEntries = [...qNeeds.entries()]
-          .map(([id, qty]) => [id, qty, this.resolveShopSource(id)])
-          .filter(([id, qty, shop]) => qty > 0 && !!shop && !this.isQmBringing(id));
-
-        for (const [id, qty, shop] of shopEntries) {
-          const tripQty = shop.stackable ? Math.min(qty, 1000) : Math.min(qty, 27);
-          const estCost = tripQty * shop.approxCost + 50;
-          if (snap.coins < estCost && !this.pickCoinTarget({ neededGp: estCost - snap.coins }))
-            continue;
-          if (snap.coins < estCost)
-            return { fundGold: true, targetGp: estCost + 300, reason: `fund quest ${itemName(id)} shop run`, isQuest: true };
-          return { fundGold: false, id, qty, shop, isQuest: true };
-        }
-        return null;
-      },
-      score: () => 950,
-      start: (_snap, plan) => {
-        if (plan.fundGold) {
-          this.startEarnGoldJob(plan.targetGp, plan.reason);
-          return true;
-        }
-        this.mode = "shop";
-        this.jobTripsDone = 0;
-        this.activeJob = { type: "shop", id: plan.id, qty: plan.qty, bought: 0, shop: plan.shop };
-        this.meshClaimSpot(`shop:${lcName(plan.shop.npc)}:${plan.id}`);
-        this.log(`quest prep: buying ${n(plan.qty)} x ${itemName(plan.id)} from ${plan.shop.npc}`);
-        return true;
-      }
-    });
-
-    this.registerActivity({
-      id: "gather",
-      category: "supply",
-      canRun: (snap) => {
-        if (snap.wantedMap.size === 0 || this.mustAskQm?.(null))
-          return null;
-        return this.pickBestGatherJob();
-      },
-      score: (_snap, candidate) => (candidate?.isQuest ? 940 : 600),
-      start: (_snap, candidate) => {
-        this.mode = "gather";
-        this.jobTripsDone = 0;
-        this.activeJob = candidate;
-        this.meshClaimSpot(candidate.source.spotKey ?? this.gatherSpotKey(candidate.id, candidate.source.tile ?? candidate.source.flaxTile));
-        this.log(`self-sufficiency: gathering ${itemName(candidate.id)} via ${candidate.source.label}${candidate.note ? ` - levelling ${candidate.note}` : ""}`);
-        return true;
-      }
-    });
-
-    this.registerActivity({
-      id: "quest_coins",
-      category: "economy",
-      canRun: () => this.planQuestCoins(),
-      score: () => 590,
-      start: (_snap, plan) => {
-        this.startEarnGoldJob(plan.targetGp, `${plan.quest} costs ${n(plan.targetGp)}gp`);
-        return !!this.activeJob;
-      }
-    });
-
-    this.registerActivity({
-      id: "earn_gold",
-      category: "economy",
-      canRun: (snap) => {
-        if (!this.isHubTradeEnabled() || snap.wantedMap.size === 0 || this.mustAskQm?.(null))
-          return null;
-        const goldTarget = Math.max(this.settings.num("goldTarget", 25000), this.goldShortfallTarget);
-        if (snap.coins >= goldTarget)
-          return null;
-        return { targetGp: goldTarget, reason: "fund hub purchases at Seers' Village bank" };
-      },
-      score: () => 500,
-      start: (_snap, plan) => {
-        this.startEarnGoldJob(plan.targetGp, plan.reason);
-        return true;
-      }
-    });
-
-    this.registerActivity({
-      id: "train_focus",
-      category: "skilling",
-      canRun: () => (this.settings.bool("autoTrain", true) ? { fallback: true } : null),
-      score: () => 300,
-      start: () => this.startTrainJob()
-    });
-
-    this.registerActivity({
-      id: "hub_listen",
-      category: "trade",
-      canRun: (snap) => (snap.wantedMap.size > 0 && snap.hasHubTradeWork ? { listen: true } : null),
-      score: () => 100,
-      start: () => {
-        this.resetToHubListen();
-        return true;
-      }
-    });
   },
 
   // Hard pre-flight quest gate: verifies quest log, QP, every skill level, every required item in bank+inv+equip, and WWM side!
@@ -54858,28 +55918,22 @@ var delegateMethods = {
           state.hasOwnFail = Object.prototype.hasOwnProperty.call(runner, "fail");
           state.origStop = runner.stop;
           state.origFail = typeof runner.fail === "function" ? runner.fail : null;
-          state.wrappedStop = (reason = "finished") => {
+          const makeGuardWrapper = (origFn, fallbackReason, markFailed) => (reason = fallbackReason) => {
             const top = state.stack[state.stack.length - 1];
             if (top && !top.finished && !CLIENT_STOP_RE.test(String(reason))) {
               top.finished = true;
-              top.finishReason = String(reason || "finished");
+              if (markFailed)
+                top.failed = true;
+              top.finishReason = String(reason || fallbackReason);
               return;
             }
-            if (typeof state.origStop === "function")
-              return state.origStop.call(runner, reason);
+            if (typeof origFn === "function")
+              return origFn.call(runner, reason);
           };
+          state.wrappedStop = makeGuardWrapper(state.origStop, "finished", false);
           runner.stop = state.wrappedStop;
           if (state.origFail) {
-            state.wrappedFail = (reason = "failed") => {
-              const top = state.stack[state.stack.length - 1];
-              if (top && !top.finished && !CLIENT_STOP_RE.test(String(reason))) {
-                top.finished = true;
-                top.failed = true;
-                top.finishReason = String(reason || "failed");
-                return;
-              }
-              return state.origFail.call(runner, reason);
-            };
+            state.wrappedFail = makeGuardWrapper(state.origFail, "failed", true);
             runner.fail = state.wrappedFail;
           }
         }
@@ -55015,6 +56069,8 @@ var delegateMethods = {
         bot.bindLog((msg) => this.log(`[${d.scriptName}] ${msg}`));
       if (typeof bot.bindFinish === "function") {
         bot.bindFinish((why) => {
+          if (d.finished || this.delegate !== d)
+            return;
           d.finished = true;
           d.finishReason = String(why || "finished");
         });
@@ -55144,7 +56200,8 @@ var delegateMethods = {
       }
     }
     // Hard WWM fence during ANY built-in delegate: abort & retreat unless running an approved cross-WWM quest!
-    if ((!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain()) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())) {
+    const blockedOnWwm = () => (!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain()) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile());
+    if (blockedOnWwm()) {
       this.log(`WWM GUARD: ${d.scriptName} stepped onto White Wolf Mountain while crossing is OFF — aborting delegate & retreating!`);
       await this.finishBuiltinDelegate(d, "blocked: attempted White Wolf Mountain crossing", true);
       await this.retreatFromWhiteWolfMountain();
@@ -55171,7 +56228,7 @@ var delegateMethods = {
         postStop = d.stopCheck(d);
       } catch (err) { this.recordError("builtins:runBuiltinTick", err); }
     }
-    if ((!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain()) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())) {
+    if (blockedOnWwm()) {
       this.log(`WWM GUARD: ${d.scriptName} stepped onto White Wolf Mountain — aborting delegate & retreating!`);
       await this.finishBuiltinDelegate(d, "blocked: attempted White Wolf Mountain crossing", true);
       await this.retreatFromWhiteWolfMountain();
@@ -55323,8 +56380,10 @@ var delegateMethods = {
       this.saveState(true);
       return false;
     }
-    if (Bank.items().length < 2)
+    if (Bank.items().length < 2) {
+      try { if (Bank.isOpen()) await Bank.close(); } catch (err) { rethrowStop(err); this.recordError("builtins:startBankSorter", err); }
       return false;
+    }
 
     let lastGen = Bank.snapshotGeneration();
     let lastMoves = 0;
@@ -55569,7 +56628,7 @@ var tradingHubMethods = {
   },
 
   hasHubTradeWork() {
-    if (!this.settings.bool("enableHubTrading", false) || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
+    if (!this.isHubTradeEnabled() || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
       return false;
     for (const [id, qty] of this.wantedMap.entries()) {
       if (qty <= 0)
@@ -61555,7 +62614,7 @@ var combatCannonMethods = {
     }
     try {
       if (Trade.active())
-        Promise.resolve(Trade.decline()).catch(() => {});
+        Promise.resolve(Trade.decline()).catch((err) => this.recordError("combatCannon:onDeath:tradeDecline", err));
     } catch (err) { this.recordError("combatCannon:onDeath", err); }
     const now = Date.now();
     this.combat.deaths = this.combat.deaths.filter((t) => now - t < 30 * 60000);
@@ -66947,6 +68006,60 @@ var herblorePipelineMethods = {
 };
 
 // ============================================================================
+// Module: src/mesh/quartermaster/qmConstants.js
+// ============================================================================
+// src/mesh/quartermaster/qmConstants.js: Shared leaf constants and pure helpers for Quartermaster & mesh transfers
+
+// How long the Quartermaster's own new quests wait for the fleet before going ahead.
+var QM_OWN_QUEST_MS = 1200000;
+
+// Equivalent spare item IDs QM may substitute when delivering ready-quest items (lowest dose first).
+var QM_QUEST_ANYOF = {
+  179: [179, 177, 175, 2446],
+  2064: [2064, 2028],
+  1079: [1079, 1093], // rune platelegs or plateskirt
+  1333: [1333, 1303], // rune scimitar or longsword, no other stand-in
+  2028: [2028, 2064]
+};
+
+function isMeshTransferStackable(id) {
+  return STACKABLE_RANGES.some(([first, last]) => id >= first && id <= last);
+}
+
+function qmBundleEntrySlots(id, qty = 1) {
+  const nQty = Math.max(1, Number(qty) || 1);
+  if (isMeshTransferStackable(id))
+    return 1;
+  if (nQty > 1 && noteOf(id))
+    return 1; // Withdrawn as bank notes -> 1 slot!
+  return nQty;
+}
+
+// Arrows and runes by the hundred are ordinary; more than 250 of anything else is a mistake in the list.
+function qmMaxQty(id) {
+  return isMeshTransferStackable(id) ? 5000 : 250;
+}
+
+// Core skilling tools checked across full bank + inventory + equipment.
+var QM_CORE_TOOLS = [
+  { id: 590, name: "Tinderbox", skill: null, req: 1, estCost: 20, prio: 60 },
+  { id: 946, name: "Knife", skill: null, req: 1, estCost: 20, prio: 60 },
+  { id: 1755, name: "Chisel", skill: null, req: 1, estCost: 20, prio: 60 },
+  { id: 2347, name: "Hammer", skill: null, req: 1, estCost: 20, prio: 60 },
+  { id: 1733, name: "Needle", skill: null, req: 1, estCost: 20, prio: 55 },
+  { id: 1387, name: "Staff of fire", skill: null, req: 1, estCost: 1800, prio: 65 },
+  { id: 303, name: "Small fishing net", skill: "fishing", req: 1, estCost: 25, prio: 55 },
+  { id: 309, name: "Fly fishing rod", skill: "fishing", req: 20, estCost: 30, prio: 55 },
+  { id: 311, name: "Harpoon", skill: "fishing", req: 35, estCost: 30, prio: 55 },
+  { id: 301, name: "Lobster pot", skill: "fishing", req: 40, estCost: 50, prio: 55 },
+  { id: 1592, name: "Ring mould", skill: "crafting", req: 5, estCost: 30, prio: 50 },
+  { id: 1597, name: "Necklace mould", skill: "crafting", req: 6, estCost: 30, prio: 50 },
+  { id: 1595, name: "Amulet mould", skill: "crafting", req: 8, estCost: 30, prio: 50 }
+];
+
+var QM_CORE_TOOL_ID_SET = new Set(QM_CORE_TOOLS.map((t) => t.id));
+
+// ============================================================================
 // Module: src/mesh/quartermaster/amuletOrder.js
 // ============================================================================
 // src/mesh/quartermaster/amuletOrder.js: Amulets of power on order. No shop has them, and diamonds only drop: the Quartermaster gathers
@@ -67367,8 +68480,10 @@ var tradeLedgerMethods = {
   // The stock marks are changed and the trade is noted as applied in one saved state, so neither can be there without the other.
   // Only when that is on disk is the record closed.
   applyLedger(txId) {
+    if (!this.ledger)
+      return;
     this.appliedTx = [...(this.appliedTx ?? []).filter((id) => id !== txId), txId].slice(-APPLIED_MAX);
-    const rec = this.readLedger().open.find((r) => r.txId === txId);
+    const rec = this.ledger.open.find((r) => r.txId === txId);
     if (rec)
       rec.applied = true;
   },
@@ -67609,33 +68724,6 @@ var SECOND_VINES = { id: 5104, inside: new Tile(2683, 9570, 0), outside: new Til
 var STAIRS_UP = { id: 5094, stand: new Tile(2649, 9591, 0) };
 var STAIRS_DOWN = { id: 5096, stand: new Tile(2643, 9594, 2) };
 var EXIT = { id: 5084, stand: new Tile(2713, 9564, 0) };
-
-// "hall" behind the entrance, "giants" with the moss giants, "stairs", "upper", another part of the dungeon ("other") or "" outside
-function brimhavenRoom(tile) {
-  const c = getTileCoords(tile);
-  if (!c || c.x < 2624 || c.x > 2751 || c.z < 9472 || c.z > 9599)
-    return "";
-  if (c.level === 2)
-    return "upper";
-  if (c.x >= 2690 && c.z >= 9550)
-    return "hall";
-  if (c.x >= 2637 && c.x <= 2689 && c.z >= 9570)
-    return "stairs";
-  if (c.x >= 2648 && c.x <= 2689 && c.z >= 9559)
-    return "giants";
-  return "other";
-}
-
-function inWaterfallDungeon(tile) {
-  const c = getTileCoords(tile);
-  return !!c && c.x >= 2556 && c.x <= 2600 && c.z >= 9856 && c.z <= 9920;
-}
-
-// Down there on a fight: no deliveries, no rounds, until the next trip to the bank.
-function inHuntingDungeon(bot) {
-  const here = localTile();
-  return !!brimhavenRoom(here) || (bot.activeJob?.campKey === "firegiant" && inWaterfallDungeon(here));
-}
 
 var ORDER_PATIENCE_MS = 600000;
 
@@ -68974,19 +70062,6 @@ var MESH_TX_STAGE_STALL_MS = 90000;
 var MESH_TX_ACCEPT_TIMEOUT_MS = 6000;
 var MESH_TX_ACCEPT_RECLICK_MS = 9000;
 
-function isMeshTransferStackable(id) {
-  return STACKABLE_RANGES.some(([first, last]) => id >= first && id <= last);
-}
-
-function qmBundleEntrySlots(id, qty = 1) {
-  const nQty = Math.max(1, Number(qty) || 1);
-  if (isMeshTransferStackable(id))
-    return 1;
-  if (nQty > 1 && noteOf(id))
-    return 1; // Withdrawn as bank notes -> 1 slot!
-  return nQty;
-}
-
 function fmtBundleItemLabel(entry) {
   const qty = entry.actualQty ?? entry.qty ?? 1;
   const noteTag = entry.noted ? " (noted)" : "";
@@ -70251,6 +71326,643 @@ var meshTransferMethods = {
 };
 
 // ============================================================================
+// Module: src/mesh/quartermaster/election.js
+// ============================================================================
+// src/mesh/quartermaster/election.js: Single-leader Quartermaster election & peer eligibility
+
+var qmElectionMethods = {
+  // Single-leader QM election: if quartermasterName is set, only that account qualifies;
+  // if blank and multiple MultiBox tabs share meshRole="quartermaster", elects ONE deterministic leader (active QM -> highest GP -> peerId)
+  // while every other tab automatically serves as a peer and obeys QM_SYNC_BANKS & QM_PING!
+  meshElectQuartermaster(now = Date.now()) {
+    if (!this.isMeshEnabled())
+      return null;
+    const swPeers = this.meshSameWorldPeers(now);
+    const cfgQm = this.getConfiguredQuartermasterName();
+    const myBankGp = this.hasAuditedBankOnce ? (this.cachedBankOnly.get(COINS_ID) ?? 0) : 0;
+    const designated = [];
+
+    if (this.isDesignatedQuartermaster()) {
+      designated.push({
+        peerId: this.mesh.peerId,
+        name: cleanUsername(this.getMyName()),
+        normName: normalizeName(this.getMyName()),
+        bankCoins: myBankGp,
+        qmActive: !!this.qmSession,
+        isSelf: true,
+        explicit: true
+      });
+    }
+
+    for (const p of swPeers) {
+      const peerMatchesCfg = cfgQm ? (p.normName === cfgQm) : (p.meshRole === "quartermaster");
+      if (!peerMatchesCfg || !p.qmEnabled)
+        continue;
+      const peerCache = this.readPeerBankCache(p.peerId, now);
+      const peerBankGp = typeof peerCache?.bankCoins === "number"
+        ? peerCache.bankCoins
+        : (typeof p.bankCoins === "number" ? p.bankCoins : (Number(p.coins ?? 0) || 0));
+      designated.push({
+        peerId: p.peerId,
+        name: p.name || p.peerId,
+        normName: p.normName || normalizeName(p.name),
+        bankCoins: Math.max(0, Number(peerBankGp) || 0),
+        qmActive: !!p.qmActive,
+        isSelf: false,
+        explicit: true
+      });
+    }
+
+    // Without a name in the settings: the one this bot has always had, and nobody else while he is away.
+    const mine = cfgQm ? "" : this.assignedQm;
+    if (mine) {
+      const him = designated.find((d) => d.normName === mine) ?? null;
+      if (!him && designated.length && now - (this.mesh.otherQmLogAt ?? 0) > 600000) {
+        this.mesh.otherQmLogAt = now;
+        this.log(`${designated[0].name} also has the role of Quartermaster, but ${mine} is mine. Set the Quartermaster name in the settings to change that`, "warn");
+      }
+      return him;
+    }
+    if (!designated.length)
+      return null;
+    // Prefer an already-active QM session first, then highest bank GP, then deterministic peerId tie-break
+    designated.sort((a, b) =>
+      (Number(b.qmActive) - Number(a.qmActive))
+      || (b.bankCoins - a.bankCoins)
+      || String(a.peerId).localeCompare(String(b.peerId))
+    );
+    this.noteAssignedQm?.(designated[0].name === designated[0].peerId ? "" : designated[0].name);
+    return designated[0];
+  },
+
+  isPeerEligibleForQm(peer) {
+    if (!peer || !peer.peerId || peer.peerId === this.mesh.peerId)
+      return false;
+    if (peer.qmActive)
+      return false;
+    const cfgQm = this.getConfiguredQuartermasterName();
+    if (cfgQm && peer.normName && peer.normName === cfgQm)
+      return false;
+    return true;
+  }
+};
+
+// ============================================================================
+// Module: src/mesh/quartermaster/gearDemand.js
+// ============================================================================
+// src/mesh/quartermaster/gearDemand.js: Skill- & quest-aware gear/tool need calculator for fleet planning
+
+// Practical woodcutting axe / mining pickaxe tiers (skipping Black axe in favor of Steel at lvl 6 since Steel is widely stocked)
+var QM_PRACTICAL_AXE_RANKS = new Set([7, 6, 5, 3, 2]); // Rune(41), Addy(31), Mith(21), Steel(6), Iron(1)
+var QM_PRACTICAL_PICK_RANKS = new Set([6, 5, 4, 3, 2]); // Rune(41), Addy(31), Mith(21), Steel(6), Iron(1)
+
+// Rare/ultra-expensive drop-only Dragon pieces QM does not auto-buy (still recognized as owned if a peer has one!)
+// From rune on a bot waits for the real thing and gets nothing weaker in the meantime.
+var QM_NO_STAND_IN_TIER = 7;
+var QM_SKIP_BUY_GEAR_IDS = new Set([1187, 1149, 1377, 1434]);
+
+var qmGearDemandMethods = {
+  // Unified skill- & quest-aware gear/tool need calculator shared by self (`buildFleetGearNeeds`) AND Quartermaster fleet planning!
+  // Supports Melee (all 6 slots incl. Rune chainbody pre-Dragon Slayer & equivalent fallback detection),
+  // Ranged (Studded / Green-Black d'hide / Coif), and shop-fallback sourcing when hub trading is OFF.
+  computeGearNeedsForAccount(idx, levels, quests, opts = {}) {
+    const lvl = (skill) => Math.max(1, Number(levels?.[skill] ?? 1) || 1);
+    const out = [];
+    const seen = new Set();
+    const canSourceId = typeof opts.canSourceId === "function" ? opts.canSourceId : null;
+    const pushNeed = (id, cat, estCost, prio) => {
+      if (!id || seen.has(id))
+        return;
+      seen.add(id);
+      out.push({ id, qty: 1, cat, estCost: Math.max(10, Math.round(estCost || 100)), prio });
+    };
+
+    // 1. Best unlocked Woodcutting Axe & Mining Pickaxe (with shop/spare fallback when hub buying is OFF!)
+    {
+      const pickTool = (kind, skillLvl, practicalRanks, prio) => {
+        const list = (TOOL_TIER_CATALOG[kind] ?? []).filter((t) => skillLvl >= t.req && practicalRanks.has(t.rank));
+        if (!list.length)
+          return;
+        const ownedBest = (TOOL_TIER_CATALOG[kind] ?? []).find((t) => this.ownsExactItem(idx, t.id, t.name))?.rank ?? 0;
+        const top = list[0];
+        if (ownedBest >= top.rank)
+          return;
+        let chosen = top;
+        if (!/^Rune /.test(top.name) && canSourceId && !canSourceId(top.id)) {
+          const fallback = list.find((t) => t.rank > ownedBest && canSourceId(t.id));
+          if (fallback)
+            chosen = fallback;
+        }
+        const est = this.referencePrice(chosen.id) ?? (chosen.shopCost || chosen.hubEst || 500);
+        pushNeed(chosen.id, "tool", est, prio);
+      };
+      pickTool("axe", lvl("woodcutting"), QM_PRACTICAL_AXE_RANKS, 100);
+      pickTool("pickaxe", lvl("mining"), QM_PRACTICAL_PICK_RANKS, 98);
+    }
+
+    // 2. Core skilling tools (only if completely absent across bank + inv + equip)
+    for (const tool of QM_CORE_TOOLS) {
+      if (tool.skill && lvl(tool.skill) < tool.req)
+        continue;
+      if (!this.ownsExactItem(idx, tool.id, tool.name)) {
+        pushNeed(tool.id, "tool", this.referencePrice(tool.id) ?? tool.estCost, tool.prio);
+      }
+    }
+
+    // 3. Melee combat equipment across all 6 slots (using full COMBAT_MELEE_SLOTS + quest unlocks + shop fallback!)
+    if (opts.useCombat !== false) {
+      const slotPrio = { weapon: 95, amulet: 85, legs: 80, helm: 78, shield: 76, body: 74 };
+
+      for (const slot of ["weapon", "amulet", "legs", "helm", "shield", "body"]) {
+        const list = (COMBAT_MELEE_SLOTS[slot] ?? []).filter((e) => {
+          if (QM_SKIP_BUY_GEAR_IDS.has(e.id))
+            return false;
+          if (slot !== "amulet" && e.tier <= 1)
+            return false; // Skip Bronze starter items
+          if (slot === "amulet" && e.tier > 4)
+            return false; // Target Amulet of power (tier 4); owned Glory (tier 5) already satisfies ownsGearSlotOrHigher!
+          return this.qmCanWearEntry(e, levels, quests);
+        });
+        if (!list.length)
+          continue;
+
+        const ownedTier = this.qmBestOwnedTierInSlot(idx, slot, "melee");
+        const top = list[0];
+        if (ownedTier >= top.tier)
+          continue;
+
+        let chosen = top;
+        if (top.tier < QM_NO_STAND_IN_TIER && canSourceId && !canSourceId(top.id)) {
+          // Hub trading off & no bank spare for top tier -> pick highest wearable tier that QM CAN supply from bank spare or NPC shop!
+          const fallback = list.find((e) => e.tier > ownedTier && canSourceId(e.id));
+          if (fallback)
+            chosen = fallback;
+        }
+        const est = this.referencePrice(chosen.id) ?? (chosen.cost * 2);
+        pushNeed(chosen.id, "combat", est, slotPrio[slot] ?? 70);
+      }
+    }
+
+    // 4. Ranged armor equipment (Studded 20+, Green/Blue/Red/Black d'hide 40-70+, Coif 20+) using live Ranged + Defence levels!
+    if (opts.useRanged !== false && lvl("ranged") >= 20) {
+      const rangedPrio = { body: 68, legs: 66, hands: 64, helm: 62 };
+      for (const slot of ["body", "legs", "hands", "helm"]) {
+        const list = (COMBAT_RANGED_SLOTS[slot] ?? []).filter((e) => {
+          if (e.tier <= 2)
+            return false; // Skip plain Leather/Hardleather; start at Studded (tier 3) / Coif (tier 3)
+          return this.qmCanWearEntry(e, levels, quests);
+        });
+        if (!list.length)
+          continue;
+
+        const ownedTier = this.qmBestOwnedTierInSlot(idx, slot, "ranged");
+        const top = list[0];
+        if (ownedTier >= top.tier)
+          continue;
+
+        let chosen = top;
+        if (canSourceId && !canSourceId(top.id)) {
+          const fallback = list.find((e) => e.tier > ownedTier && canSourceId(e.id));
+          if (fallback)
+            chosen = fallback;
+        }
+        const est = this.referencePrice(chosen.id) ?? (chosen.cost * 2);
+        pushNeed(chosen.id, "ranged", est, rangedPrio[slot] ?? 62);
+      }
+    }
+
+    out.sort((a, b) => b.prio - a.prio || a.estCost - b.estCost);
+    return out.slice(0, 22).map((x) => [x.id, x.qty, x.cat, x.estCost]);
+  },
+
+  // Compute exact missing tools & combat gear for this bot after scanning ALL of bank + inventory + equipment.
+  buildFleetGearNeeds() {
+    if (!this.hasAuditedBankOnce && !Bank.isOpen())
+      return [];
+    const idx = this.buildFullOwnershipIndex();
+    const levels = this.buildMeshSkillsSnapshot();
+    const quests = this.buildMeshQuestsSnapshot();
+    return this.computeGearNeedsForAccount(idx, levels, quests, {
+      useCombat: !this.isSkillDisabled("combat"),
+      useRanged: !this.isSkillDisabled("ranged")
+    });
+  }
+};
+
+// ============================================================================
+// Module: src/mesh/quartermaster/ownership.js
+// ============================================================================
+// src/mesh/quartermaster/ownership.js: Bank + inventory + equipment ownership index & gear-tier checks
+
+// Item equivalence sets so full bank scan never buys duplicates of equivalent items
+var QM_EQUIVALENTS = {
+  1079: [1093], // Rune plateskirt satisfies Rune platelegs
+  1731: [1704, 1706, 1708, 1710, 1712], // Any Amulet of glory satisfies Amulet of power
+  1725: [1731, 1704, 1706, 1708, 1710, 1712], // Power or Glory satisfies Amulet of strength
+  1201: [1187], // Dragon sq shield satisfies Rune kiteshield
+  179: [2446, 175, 177] // Any Antipoison dose satisfies Family Crest Antipoison(1)
+};
+
+var qmOwnershipMethods = {
+  // ---- Full Bank + Inventory + Equipment Ownership Scanner ------------------------------------
+  createOwnershipIndex(peerNames = null) {
+    const byId = new Map();
+    const byName = new Map();
+    const addEntry = (id, name, count) => {
+      const qty = Math.max(0, Number(count ?? 1) || 0);
+      if (qty <= 0)
+        return;
+      if (typeof id === "number" && id > 0) {
+        const normId = this.normalizeItemId({ id, name });
+        byId.set(normId, (byId.get(normId) ?? 0) + qty);
+        if (id !== normId)
+          byId.set(id, (byId.get(id) ?? 0) + qty);
+      }
+      const nm = lcName(name || peerNames?.get(id) || (typeof id === "number" ? (this.idNames.get(id) ?? itemName(id)) : ""));
+      if (nm)
+        byName.set(nm, (byName.get(nm) ?? 0) + qty);
+    };
+    return { byId, byName, addEntry };
+  },
+
+  buildFullOwnershipIndex(liveBankItems = null) {
+    const { byId, byName, addEntry } = this.createOwnershipIndex();
+
+    if (Array.isArray(liveBankItems)) {
+      for (const item of liveBankItems) {
+        if (item)
+          addEntry(item.id, item.name, item.count ?? 1);
+      }
+    } else if (Bank.isOpen()) {
+      for (const item of Bank.items()) {
+        if (item)
+          addEntry(item.id, item.name, item.count ?? 1);
+      }
+    } else {
+      for (const [id, qty] of this.cachedBankOnly)
+        addEntry(id, this.idNames.get(id) ?? itemName(id), qty);
+    }
+
+    for (const item of Inventory.items()) {
+      if (item)
+        addEntry(item.id, item.name, item.count ?? 1);
+    }
+    for (const item of Equipment.items()) {
+      if (item)
+        addEntry(item.id, item.name, item.count ?? 1);
+    }
+    return { byId, byName };
+  },
+
+  ownsExactItem(idx, id, name = "") {
+    if ((idx.byId.get(id) ?? 0) > 0)
+      return true;
+    const nm = lcName(name || this.idNames.get(id) || itemName(id));
+    if (nm && (idx.byName.get(nm) ?? 0) > 0)
+      return true;
+    const eqs = QM_EQUIVALENTS[id];
+    if (Array.isArray(eqs)) {
+      for (const eqId of eqs) {
+        if ((idx.byId.get(eqId) ?? 0) > 0)
+          return true;
+        const eqNm = lcName(this.idNames.get(eqId) || itemName(eqId));
+        if (eqNm && (idx.byName.get(eqNm) ?? 0) > 0)
+          return true;
+      }
+    }
+    return false;
+  },
+
+  ownsToolTierOrHigher(idx, kind, targetRank) {
+    for (const t of TOOL_TIER_CATALOG[kind] ?? []) {
+      if (t.rank >= targetRank && this.ownsExactItem(idx, t.id, t.name))
+        return true;
+    }
+    return false;
+  },
+
+  qmCanWearEntry(entry, levels, quests) {
+    if (!entry)
+      return false;
+    if (entry.reqQuest) {
+      const q = quests ?? {};
+      const qk = String(entry.reqQuest).toLowerCase();
+      if (qk === "lost city" && !q.lostCity)
+        return false;
+      if (qk === "dragon slayer" && !q.dragonSlayer)
+        return false;
+      if (qk === "heroes' quest" && !q.heroesQuest)
+        return false;
+      if (qk === "legends' quest" && !q.legendsQuest)
+        return false;
+    }
+    if (entry.reqs && typeof entry.reqs === "object") {
+      for (const [sk, reqLvl] of Object.entries(entry.reqs)) {
+        const have = Math.max(1, Number(levels?.[sk] ?? 1) || 1);
+        if (have < reqLvl)
+          return false;
+      }
+      return true;
+    }
+    if (entry.skill && entry.req) {
+      const have = Math.max(1, Number(levels?.[entry.skill] ?? 1) || 1);
+      return have >= entry.req;
+    }
+    return true;
+  },
+
+  qmBestOwnedTierInSlot(idx, slot, style = "melee") {
+    const list = (style === "ranged" ? COMBAT_RANGED_SLOTS[slot] : COMBAT_MELEE_SLOTS[slot]) ?? [];
+    let bestTier = 0;
+    for (const e of list) {
+      if (e.tier > bestTier && this.ownsExactItem(idx, e.id, e.name))
+        bestTier = e.tier;
+    }
+    return bestTier;
+  },
+
+  ownsGearSlotOrHigher(idx, slot, targetTier, style = "melee") {
+    return this.qmBestOwnedTierInSlot(idx, slot, style) >= targetTier;
+  },
+
+  mergePeerSkillAndQuestTelemetry(cache, peer, dg) {
+    const mergedLevels = {};
+    for (const src of [cache?.levels, dg?.levels, peer?.levels]) {
+      if (!src || typeof src !== "object")
+        continue;
+      for (const [sk, val] of Object.entries(src)) {
+        const num = Number(val);
+        if (Number.isFinite(num) && num > (mergedLevels[sk] ?? 0))
+          mergedLevels[sk] = num;
+      }
+    }
+    const mergedQuests = {};
+    for (const src of [cache?.quests, dg?.quests, peer?.quests]) {
+      if (!src || typeof src !== "object")
+        continue;
+      for (const [k, v] of Object.entries(src)) {
+        if (typeof v === "boolean")
+          mergedQuests[k] = Boolean(mergedQuests[k] || v);
+        else if (typeof v === "number" && Number.isFinite(v))
+          mergedQuests[k] = Math.max(mergedQuests[k] ?? 0, v);
+      }
+    }
+    return { levels: mergedLevels, quests: mergedQuests };
+  },
+
+  // Build full ownership index directly from another peer's shared bank + inventory + equipment cache!
+  buildOwnershipIndexFromPeerCache(cache) {
+    const peerNames = new Map(Array.isArray(cache?.names) ? cache.names : []);
+    const { byId, byName, addEntry } = this.createOwnershipIndex(peerNames);
+
+    for (const row of cache?.bank ?? []) {
+      if (Array.isArray(row))
+        addEntry(row[0], peerNames.get(row[0]) || "", row[1]);
+    }
+    for (const row of cache?.inv ?? []) {
+      if (Array.isArray(row))
+        addEntry(row[0], row[2] || peerNames.get(row[0]) || "", row[1]);
+    }
+    for (const row of cache?.equip ?? []) {
+      if (Array.isArray(row))
+        addEntry(row[0], row[2] || peerNames.get(row[0]) || "", row[1]);
+    }
+    return { byId, byName };
+  }
+};
+
+// ============================================================================
+// Module: src/mesh/quartermaster/procurement.js
+// ============================================================================
+// src/mesh/quartermaster/procurement.js: Quartermaster NPC shop selection, shelf tracking & vendor routing
+
+var QM_SHELF_MIN_MS = 1800000; // an emptied shelf of a slow shop is not worth another trip before this
+
+var qmProcurementMethods = {
+  // Quartermaster-specific cross-mountain shop resolver: considers BOTH West and East NPC shops
+  // (e.g. Harry/Arhein/Aemad on West + Nurmof/Bob/Gerrant/Rommik on East), preferring same-side first!
+  resolveQmShopSource(id, preferredSide = null) {
+    const list = SHOP_OPTIONS[id];
+    if (!Array.isArray(list) || list.length === 0)
+      return null;
+    const here = localTile() ?? TRADING_HUB_TILE;
+    const mySide = preferredSide || (here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east");
+    const eligible = list.filter((s) => {
+      if (!s || !s.tile || !s.npc || NON_2004_SHOP_NPC_RE.test(s.npc))
+        return false;
+      if (isKaramjaTile(s.tile) || this.isSourceBlocked(s, id))
+        return false;
+      if (s.reqSkill && Skills.level(s.reqSkill.skill) < s.reqSkill.level)
+        return false;
+      if ((s.reqQuest && !this.isQuestConfirmedComplete(s.reqQuest)) || (s.reqQp && !(Quests.points() >= s.reqQp)))
+        return false;
+      return this.qmShelf(s, id) > 0;
+    });
+    if (!eligible.length)
+      return null;
+    eligible.sort((a, b) => {
+      const aSide = a.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
+      const bSide = b.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
+      const aSame = aSide === mySide ? 0 : 1;
+      const bSame = bSide === mySide ? 0 : 1;
+      if (aSame !== bSame)
+        return aSame - bSame;
+      return planarDist(here, a.tile) - planarDist(here, b.tile);
+    });
+    return eligible[0];
+  },
+
+  // How many pieces of an item to expect in a slow shop. Nobody has looked yet: a full shelf. After a visit: what was left, and
+  // a full shelf again once there was time for it. Without this he would run to an empty shelf over and over.
+  qmShelf(shop, id, now = Date.now()) {
+    if (!shop.stock)
+      return Infinity;
+    const seen = this.mesh.qmShelves?.get(`${shop.npc}:${id}`);
+    if (!seen || now - seen.at >= Math.max(QM_SHELF_MIN_MS, (shop.stock - seen.left) * shop.restock * 600))
+      return shop.stock;
+    return seen.left;
+  },
+
+  noteQmShelf(shop, id, left) {
+    if (shop.stock)
+      (this.mesh.qmShelves ??= new Map()).set(`${shop.npc}:${id}`, { left: Math.max(0, Math.min(left, shop.stock)), at: Date.now() });
+  },
+
+  // Where he can buy an item or one that counts as the same: [[id, shop, how many are there]].
+  qmBuyOptions(id) {
+    return [...new Set([id, ...(QM_QUEST_ANYOF[id] ?? [])])].map((opt) => [opt, this.resolveQmShopSource(opt)]).filter(([, shop]) => shop).map(([opt, shop]) => [opt, shop, this.qmShelf(shop, opt)]);
+  },
+
+  // The walker finds its way through doors, not up to a shop on another floor.
+  async climbToShop(shop) {
+    const level = localTile()?.level ?? 0;
+    if (!shop.stairs || level === shop.tile.level)
+      return "there";
+    if (!isWithinTile(shop.stairs.stand, 3))
+      return await this.safeWalkNear(shop.stairs.stand, 1, `stairs to ${shop.npc}`) ? "on_the_way" : "failed";
+    const stairs = Locs.query().where((l) => l.id === shop.stairs.up).within(6).nearest();
+    if (!stairs || !await interactAny(stairs, ["Climb-up", "Walk-up"]))
+      return "failed";
+    await Execution.delayUntil(() => (localTile()?.level ?? level) !== level, 5000);
+    return (localTile()?.level ?? level) !== level ? "on_the_way" : "failed";
+  },
+
+  // Group & sort Quartermaster NPC shop queue by side (current side first -> single opposite-side sweep), then by vendor!
+  sortQmShopQueueByVendor(queue) {
+    if (!Array.isArray(queue) || queue.length === 0)
+      return [];
+    const here = localTile() ?? TRADING_HUB_TILE;
+    const mySide = here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
+    const eastAnchor = new Tile(3027, 3218, 0); // Port Sarim arrival dock for East-side sweep
+    const groups = new Map();
+    for (const entry of queue) {
+      if (!entry || !(entry.qty > 0))
+        continue;
+      const shop = this.resolveQmShopSource(entry.id, mySide);
+      if (!shop)
+        continue;
+      const side = shop.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
+      const key = `${side}:${lcName(shop.npc)}`;
+      let g = groups.get(key);
+      if (!g) {
+        const anchor = side === mySide ? here : (side === "east" ? eastAnchor : TRADING_HUB_TILE);
+        g = { npc: shop.npc, side, sameSide: side === mySide ? 0 : 1, tile: shop.tile, dist: planarDist(anchor, shop.tile), entries: [] };
+        groups.set(key, g);
+      }
+      entry.vendorNpc = shop.npc;
+      entry.vendorSide = side;
+      g.entries.push(entry);
+    }
+    const orderedGroups = [...groups.values()].sort((a, b) => a.sameSide - b.sameSide || a.dist - b.dist || a.npc.localeCompare(b.npc));
+    const flattened = [];
+    for (const g of orderedGroups) {
+      g.entries.sort((a, b) => (a.estCost ?? 0) - (b.estCost ?? 0));
+      flattened.push(...g.entries);
+    }
+    return flattened;
+  }
+};
+
+// ============================================================================
+// Module: src/mesh/quartermaster/stock.js
+// ============================================================================
+// src/mesh/quartermaster/stock.js: Fleet stock accounting, personal keep floors & deliverable spare counts
+
+// Personal operational floors kept in QM's bank (never blocks items explicitly bought for the fleet via qmSession.boughtCounts!)
+var QM_PERSONAL_KEEP_FLOOR = {
+  554: 100, // Fire runes (teleport / superheat / alch)
+  555: 100, // Water runes (teleport / enchant)
+  556: 100, // Air runes (Camelot / Varrock teleport)
+  557: 100  // Earth runes (teleport / enchant)
+};
+var QM_ANTIPOISON_IDS = [179, 177, 175, 2446];
+
+var qmStockMethods = {
+  // Total deliverable QM bank spares across `id` and all QM_QUEST_ANYOF alternates (e.g. mixed Antipoison doses)
+  qmTotalSpareWithAnyOf(id, liveOpenBank = false) {
+    const alts = QM_QUEST_ANYOF[id];
+    if (!Array.isArray(alts) || alts.length === 0)
+      return this.qmSpareBankCount(id, liveOpenBank);
+    const seen = new Set([id, ...alts]);
+    let total = 0;
+    for (const candidateId of seen)
+      total += this.qmSpareBankCount(candidateId, liveOpenBank);
+    return total;
+  },
+
+  // After a look into the bank: never count more for the others than there is (eaten, used up, lost in a death).
+  trimFleetStock() {
+    for (const [id, qty] of this.fleetStock) {
+      const held = (this.cachedBankOnly.get(id) ?? 0) + countHeld(idsForItem(id));
+      if (held <= 0)
+        this.fleetStock.delete(id);
+      else if (held < qty)
+        this.fleetStock.set(id, held);
+    }
+  },
+
+  // The others come first: the Quartermaster only holds back what a quest he has already begun needs.
+  qmOwnReserve(id) {
+    if (!this.isDesignatedQuartermaster())
+      return this.questReserved.get(id) ?? 0;
+    return (this.questStatuses ?? []).reduce((sum, qs) => sum
+      + (normalizeQuestStatus(qs.rawStatus) === "in_progress" ? qs.reserved?.get(id) ?? 0 : 0), 0);
+  },
+
+  // How many copies of `id` the Quartermaster can safely hand out from bank:
+  // Items bought, made or collected for the fleet (fleetStock, also from earlier rounds) are ALWAYS 100% deliverable,
+  // while pre-existing personal gear/tools keep 1 copy for the Quartermaster unless it wears/holds a copy or owns a higher tier.
+  qmSpareBankCount(id, liveOpenBank = false) {
+    const inBank = (liveOpenBank && Bank.isOpen())
+      ? Math.max(0, bankCount(id) - this.qmOwnReserve(id))
+      : Math.max(0, (this.cachedBankOnly.get(id) ?? 0) - this.qmOwnReserve(id));
+    if (inBank <= 0)
+      return 0;
+    if (id === COINS_ID)
+      return this.qmSpareCoins();
+    return Math.max(0, this.qmSpareBeforeHolds(id, inBank, liveOpenBank) - (this.ledgerHeldQty?.(id) ?? 0));
+  },
+
+  qmSpareBeforeHolds(id, inBank, liveOpenBank) {
+    const fleetBought = (this.qmSession?.boughtCounts ?? this.fleetStock)?.get(id) ?? 0;
+
+    // If QM already holds or wears 1 copy outside the bank, ALL bank copies are spare!
+    const nm = this.idNames.get(id) ?? itemName(id);
+    if (Equipment.contains(nm) || invCountById(id) > 0)
+      return inBank;
+
+    const idx = this.buildFullOwnershipIndex(liveOpenBank && Bank.isOpen() ? Bank.items() : null);
+    let personalKeep = 0;
+
+    const axeTier = (TOOL_TIER_CATALOG.axe ?? []).find((t) => t.id === id);
+    if (axeTier) {
+      const hasBetter = (TOOL_TIER_CATALOG.axe ?? []).some((t) => t.rank > axeTier.rank && this.ownsExactItem(idx, t.id, t.name));
+      personalKeep = hasBetter ? 0 : 1;
+    } else {
+      const pickTier = (TOOL_TIER_CATALOG.pickaxe ?? []).find((t) => t.id === id);
+      if (pickTier) {
+        const hasBetter = (TOOL_TIER_CATALOG.pickaxe ?? []).some((t) => t.rank > pickTier.rank && this.ownsExactItem(idx, t.id, t.name));
+        personalKeep = hasBetter ? 0 : 1;
+      } else {
+        let matchedGear = false;
+        for (const slotMap of [COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS]) {
+          for (const slot of Object.keys(slotMap)) {
+            const list = slotMap[slot] ?? [];
+            const hit = list.find((e) => e.id === id);
+            if (hit) {
+              matchedGear = true;
+              const hasBetter = list.some((e) => e.tier > hit.tier && this.ownsExactItem(idx, e.id, e.name));
+              personalKeep = hasBetter ? 0 : 1;
+              break;
+            }
+          }
+          if (matchedGear)
+            break;
+        }
+        if (!matchedGear && QM_CORE_TOOL_ID_SET.has(id)) {
+          personalKeep = 1;
+        } else if (!matchedGear && typeof QM_PERSONAL_KEEP_FLOOR[id] === "number") {
+          personalKeep = QM_PERSONAL_KEEP_FLOOR[id];
+        } else if (!matchedGear && QM_ANTIPOISON_IDS.includes(id)) {
+          // Keep 1 Antipoison across the dose family unless QM holds another dose in bank/pack
+          const hasHigherAlt = QM_ANTIPOISON_IDS.some((altId) => {
+            if (altId === id)
+              return false;
+            const altBank = (liveOpenBank && Bank.isOpen())
+              ? Math.max(0, bankCount(altId) - this.qmOwnReserve(altId))
+              : Math.max(0, (this.cachedBankOnly.get(altId) ?? 0) - this.qmOwnReserve(altId));
+            return altBank > 0 || invCountById(altId) > 0;
+          });
+          personalKeep = hasHigherAlt ? 0 : 1;
+        }
+      }
+    }
+
+    return Math.min(inBank, Math.max(0, inBank - personalKeep, fleetBought));
+  }
+};
+
+// ============================================================================
 // Module: src/mesh/quartermaster/meshQuartermaster.js
 // ============================================================================
 // src/mesh/quartermaster/meshQuartermaster.js: Audit Hardening: Quest-Log Ping Guard, AnyOf Spare Pooling, Operational Floors & Shop Escalation Resilience
@@ -70273,7 +71985,6 @@ var QM_DETOUR_PAUSE_MS = 120000;
 var QM_ASK_AGAIN_MS = 1500;
 var QM_SILENT_MS = 45000; // no answer and no sign of life for so long: not called now
 var QM_BUSY_SHOP_EVERY_MS = 300000;
-var QM_SHELF_MIN_MS = 1800000; // an emptied shelf of a slow shop is not worth another trip before this
 var QM_ASK_FREE_WAIT_MS = 4000;
 var QM_NO_CROSS_MS = 1800000; // could not get over: for half an hour the bots over there that can come to him
 var QM_ASK_FREE_VALID_MS = 30000;
@@ -70284,70 +71995,9 @@ var QM_PEER_PAUSE_MS = { busy: 120000, owned: 600000, failed: [120000, 300000, 6
 // Enchanted meats for Druidic Ritual: every bot makes its own, the server refuses to trade them
 var QM_UNTRADEABLE_IDS = new Set([522, 523, 524, 525]);
 
-
-// Practical woodcutting axe tiers (skipping Black axe in favor of Steel at lvl 6 since Steel is widely stocked)
-var QM_PRACTICAL_AXE_RANKS = new Set([7, 6, 5, 3, 2]); // Rune(41), Addy(31), Mith(21), Steel(6), Iron(1)
-var QM_PRACTICAL_PICK_RANKS = new Set([6, 5, 4, 3, 2]); // Rune(41), Addy(31), Mith(21), Steel(6), Iron(1)
-
-// Core skilling tools checked across full bank + inventory + equipment
-var OWED_AUDIT_WAIT_MS = 3000;
 // Not made up for: a quest ends with a look into the bank of its own, and the rest is no bad moment but a no.
+var OWED_AUDIT_WAIT_MS = 3000;
 var AUDIT_NEVER = new Set(["mid_quest", "waiting_here", "qm_disabled", "is_qm_leader", "qm_session_active", "sync_already_pending"]);
-
-var QM_CORE_TOOLS = [
-  { id: 590, name: "Tinderbox", skill: null, req: 1, estCost: 20, prio: 60 },
-  { id: 946, name: "Knife", skill: null, req: 1, estCost: 20, prio: 60 },
-  { id: 1755, name: "Chisel", skill: null, req: 1, estCost: 20, prio: 60 },
-  { id: 2347, name: "Hammer", skill: null, req: 1, estCost: 20, prio: 60 },
-  { id: 1733, name: "Needle", skill: null, req: 1, estCost: 20, prio: 55 },
-  { id: 1387, name: "Staff of fire", skill: null, req: 1, estCost: 1800, prio: 65 },
-  { id: 303, name: "Small fishing net", skill: "fishing", req: 1, estCost: 25, prio: 55 },
-  { id: 309, name: "Fly fishing rod", skill: "fishing", req: 20, estCost: 30, prio: 55 },
-  { id: 311, name: "Harpoon", skill: "fishing", req: 35, estCost: 30, prio: 55 },
-  { id: 301, name: "Lobster pot", skill: "fishing", req: 40, estCost: 50, prio: 55 },
-  { id: 1592, name: "Ring mould", skill: "crafting", req: 5, estCost: 30, prio: 50 },
-  { id: 1597, name: "Necklace mould", skill: "crafting", req: 6, estCost: 30, prio: 50 },
-  { id: 1595, name: "Amulet mould", skill: "crafting", req: 8, estCost: 30, prio: 50 }
-];
-
-var QM_CORE_TOOL_ID_SET = new Set(QM_CORE_TOOLS.map((t) => t.id));
-
-// Item equivalence sets so full bank scan never buys duplicates of equivalent items
-var QM_EQUIVALENTS = {
-  1079: [1093], // Rune plateskirt satisfies Rune platelegs
-  1731: [1704, 1706, 1708, 1710, 1712], // Any Amulet of glory satisfies Amulet of power
-  1725: [1731, 1704, 1706, 1708, 1710, 1712], // Power or Glory satisfies Amulet of strength
-  1201: [1187], // Dragon sq shield satisfies Rune kiteshield
-  179: [2446, 175, 177] // Any Antipoison dose satisfies Family Crest Antipoison(1)
-};
-
-// Equivalent spare item IDs QM may substitute when delivering ready-quest items (lowest dose first)
-var QM_QUEST_ANYOF = {
-  179: [179, 177, 175, 2446],
-  2064: [2064, 2028],
-  1079: [1079, 1093], // rune platelegs or plateskirt
-  1333: [1333, 1303], // rune scimitar or longsword, no other stand-in
-  2028: [2028, 2064]
-};
-
-// Personal operational floors kept in QM's bank (never blocks items explicitly bought for the fleet via qmSession.boughtCounts!)
-var QM_PERSONAL_KEEP_FLOOR = {
-  554: 100, // Fire runes (teleport / superheat / alch)
-  555: 100, // Water runes (teleport / enchant)
-  556: 100, // Air runes (Camelot / Varrock teleport)
-  557: 100  // Earth runes (teleport / enchant)
-};
-var QM_ANTIPOISON_IDS = [179, 177, 175, 2446];
-
-// Rare/ultra-expensive drop-only Dragon pieces QM does not auto-buy (still recognized as owned if a peer has one!)
-// From rune on a bot waits for the real thing and gets nothing weaker in the meantime.
-var QM_NO_STAND_IN_TIER = 7;
-var QM_SKIP_BUY_GEAR_IDS = new Set([1187, 1149, 1377, 1434]);
-
-// Arrows and runes by the hundred are ordinary; more than 250 of anything else is a mistake in the list.
-function qmMaxQty(id) {
-  return isMeshTransferStackable(id) ? 5000 : 250;
-}
 
 // The one clock of a round, for the limit and for the diagnostics.
 function qmRoundTime(qm, now = Date.now()) {
@@ -70413,6 +72063,11 @@ function newQmSession(startedAt, phase, syncState, boughtCounts) {
 }
 
 var meshQuartermasterMethods = {
+  ...qmElectionMethods,
+  ...qmGearDemandMethods,
+  ...qmOwnershipMethods,
+  ...qmProcurementMethods,
+  ...qmStockMethods,
   isQmTradeOneByOne() {
     return this.settings.bool("qmTradeOneByOne", false);
   },
@@ -70608,385 +72263,6 @@ var meshQuartermasterMethods = {
     return !!(this.qmSession && this.qmSession.phase === "buy_hub" && this.canQuartermasterUseHub());
   },
 
-  // Single-leader QM election: if quartermasterName is set, only that account qualifies;
-  // if blank and multiple MultiBox tabs share meshRole="quartermaster", elects ONE deterministic leader (active QM -> highest GP -> peerId)
-  // while every other tab automatically serves as a peer and obeys QM_SYNC_BANKS & QM_PING!
-  meshElectQuartermaster(now = Date.now()) {
-    if (!this.isMeshEnabled())
-      return null;
-    const swPeers = this.meshSameWorldPeers(now);
-    const cfgQm = this.getConfiguredQuartermasterName();
-    const myBankGp = this.hasAuditedBankOnce ? (this.cachedBankOnly.get(COINS_ID) ?? 0) : 0;
-    const designated = [];
-
-    if (this.isDesignatedQuartermaster()) {
-      designated.push({
-        peerId: this.mesh.peerId,
-        name: cleanUsername(this.getMyName()),
-        normName: normalizeName(this.getMyName()),
-        bankCoins: myBankGp,
-        qmActive: !!this.qmSession,
-        isSelf: true,
-        explicit: true
-      });
-    }
-
-    for (const p of swPeers) {
-      const peerMatchesCfg = cfgQm ? (p.normName === cfgQm) : (p.meshRole === "quartermaster");
-      if (!peerMatchesCfg || !p.qmEnabled)
-        continue;
-      const peerCache = this.readPeerBankCache(p.peerId, now);
-      const peerBankGp = typeof peerCache?.bankCoins === "number"
-        ? peerCache.bankCoins
-        : (typeof p.bankCoins === "number" ? p.bankCoins : (Number(p.coins ?? 0) || 0));
-      designated.push({
-        peerId: p.peerId,
-        name: p.name || p.peerId,
-        normName: p.normName || normalizeName(p.name),
-        bankCoins: Math.max(0, Number(peerBankGp) || 0),
-        qmActive: !!p.qmActive,
-        isSelf: false,
-        explicit: true
-      });
-    }
-
-    // Without a name in the settings: the one this bot has always had, and nobody else while he is away.
-    const mine = cfgQm ? "" : this.assignedQm;
-    if (mine) {
-      const him = designated.find((d) => d.normName === mine) ?? null;
-      if (!him && designated.length && now - (this.mesh.otherQmLogAt ?? 0) > 600000) {
-        this.mesh.otherQmLogAt = now;
-        this.log(`${designated[0].name} also has the role of Quartermaster, but ${mine} is mine. Set the Quartermaster name in the settings to change that`, "warn");
-      }
-      return him;
-    }
-    if (!designated.length)
-      return null;
-    // Prefer an already-active QM session first, then highest bank GP, then deterministic peerId tie-break
-    designated.sort((a, b) =>
-      (Number(b.qmActive) - Number(a.qmActive))
-      || (b.bankCoins - a.bankCoins)
-      || String(a.peerId).localeCompare(String(b.peerId))
-    );
-    this.noteAssignedQm?.(designated[0].name === designated[0].peerId ? "" : designated[0].name);
-    return designated[0];
-  },
-
-  isPeerEligibleForQm(peer) {
-    if (!peer || !peer.peerId || peer.peerId === this.mesh.peerId)
-      return false;
-    if (peer.qmActive)
-      return false;
-    const cfgQm = this.getConfiguredQuartermasterName();
-    if (cfgQm && peer.normName && peer.normName === cfgQm)
-      return false;
-    return true;
-  },
-
-  // ---- Full Bank + Inventory + Equipment Ownership Scanner ------------------------------------
-  createOwnershipIndex(peerNames = null) {
-    const byId = new Map();
-    const byName = new Map();
-    const addEntry = (id, name, count) => {
-      const qty = Math.max(0, Number(count ?? 1) || 0);
-      if (qty <= 0)
-        return;
-      if (typeof id === "number" && id > 0) {
-        const normId = this.normalizeItemId({ id, name });
-        byId.set(normId, (byId.get(normId) ?? 0) + qty);
-        if (id !== normId)
-          byId.set(id, (byId.get(id) ?? 0) + qty);
-      }
-      const nm = lcName(name || peerNames?.get(id) || (typeof id === "number" ? (this.idNames.get(id) ?? itemName(id)) : ""));
-      if (nm)
-        byName.set(nm, (byName.get(nm) ?? 0) + qty);
-    };
-    return { byId, byName, addEntry };
-  },
-
-  buildFullOwnershipIndex(liveBankItems = null) {
-    const { byId, byName, addEntry } = this.createOwnershipIndex();
-
-    if (Array.isArray(liveBankItems)) {
-      for (const item of liveBankItems) {
-        if (item)
-          addEntry(item.id, item.name, item.count ?? 1);
-      }
-    } else if (Bank.isOpen()) {
-      for (const item of Bank.items()) {
-        if (item)
-          addEntry(item.id, item.name, item.count ?? 1);
-      }
-    } else {
-      for (const [id, qty] of this.cachedBankOnly)
-        addEntry(id, this.idNames.get(id) ?? itemName(id), qty);
-    }
-
-    for (const item of Inventory.items()) {
-      if (item)
-        addEntry(item.id, item.name, item.count ?? 1);
-    }
-    for (const item of Equipment.items()) {
-      if (item)
-        addEntry(item.id, item.name, item.count ?? 1);
-    }
-    return { byId, byName };
-  },
-
-  ownsExactItem(idx, id, name = "") {
-    if ((idx.byId.get(id) ?? 0) > 0)
-      return true;
-    const nm = lcName(name || this.idNames.get(id) || itemName(id));
-    if (nm && (idx.byName.get(nm) ?? 0) > 0)
-      return true;
-    const eqs = QM_EQUIVALENTS[id];
-    if (Array.isArray(eqs)) {
-      for (const eqId of eqs) {
-        if ((idx.byId.get(eqId) ?? 0) > 0)
-          return true;
-        const eqNm = lcName(this.idNames.get(eqId) || itemName(eqId));
-        if (eqNm && (idx.byName.get(eqNm) ?? 0) > 0)
-          return true;
-      }
-    }
-    return false;
-  },
-
-  ownsToolTierOrHigher(idx, kind, targetRank) {
-    for (const t of TOOL_TIER_CATALOG[kind] ?? []) {
-      if (t.rank >= targetRank && this.ownsExactItem(idx, t.id, t.name))
-        return true;
-    }
-    return false;
-  },
-
-  qmCanWearEntry(entry, levels, quests) {
-    if (!entry)
-      return false;
-    if (entry.reqQuest) {
-      const q = quests ?? {};
-      const qk = String(entry.reqQuest).toLowerCase();
-      if (qk === "lost city" && !q.lostCity)
-        return false;
-      if (qk === "dragon slayer" && !q.dragonSlayer)
-        return false;
-      if (qk === "heroes' quest" && !q.heroesQuest)
-        return false;
-      if (qk === "legends' quest" && !q.legendsQuest)
-        return false;
-    }
-    if (entry.reqs && typeof entry.reqs === "object") {
-      for (const [sk, reqLvl] of Object.entries(entry.reqs)) {
-        const have = Math.max(1, Number(levels?.[sk] ?? 1) || 1);
-        if (have < reqLvl)
-          return false;
-      }
-      return true;
-    }
-    if (entry.skill && entry.req) {
-      const have = Math.max(1, Number(levels?.[entry.skill] ?? 1) || 1);
-      return have >= entry.req;
-    }
-    return true;
-  },
-
-  qmBestOwnedTierInSlot(idx, slot, style = "melee") {
-    const list = (style === "ranged" ? COMBAT_RANGED_SLOTS[slot] : COMBAT_MELEE_SLOTS[slot]) ?? [];
-    let bestTier = 0;
-    for (const e of list) {
-      if (e.tier > bestTier && this.ownsExactItem(idx, e.id, e.name))
-        bestTier = e.tier;
-    }
-    return bestTier;
-  },
-
-  ownsGearSlotOrHigher(idx, slot, targetTier, style = "melee") {
-    return this.qmBestOwnedTierInSlot(idx, slot, style) >= targetTier;
-  },
-
-  mergePeerSkillAndQuestTelemetry(cache, peer, dg) {
-    const mergedLevels = {};
-    for (const src of [cache?.levels, dg?.levels, peer?.levels]) {
-      if (!src || typeof src !== "object")
-        continue;
-      for (const [sk, val] of Object.entries(src)) {
-        const num = Number(val);
-        if (Number.isFinite(num) && num > (mergedLevels[sk] ?? 0))
-          mergedLevels[sk] = num;
-      }
-    }
-    const mergedQuests = {};
-    for (const src of [cache?.quests, dg?.quests, peer?.quests]) {
-      if (!src || typeof src !== "object")
-        continue;
-      for (const [k, v] of Object.entries(src)) {
-        if (typeof v === "boolean")
-          mergedQuests[k] = Boolean(mergedQuests[k] || v);
-        else if (typeof v === "number" && Number.isFinite(v))
-          mergedQuests[k] = Math.max(mergedQuests[k] ?? 0, v);
-      }
-    }
-    return { levels: mergedLevels, quests: mergedQuests };
-  },
-
-  // Build full ownership index directly from another peer's shared bank + inventory + equipment cache!
-  buildOwnershipIndexFromPeerCache(cache) {
-    const peerNames = new Map(Array.isArray(cache?.names) ? cache.names : []);
-    const { byId, byName, addEntry } = this.createOwnershipIndex(peerNames);
-
-    for (const row of cache?.bank ?? []) {
-      if (Array.isArray(row))
-        addEntry(row[0], peerNames.get(row[0]) || "", row[1]);
-    }
-    for (const row of cache?.inv ?? []) {
-      if (Array.isArray(row))
-        addEntry(row[0], row[2] || peerNames.get(row[0]) || "", row[1]);
-    }
-    for (const row of cache?.equip ?? []) {
-      if (Array.isArray(row))
-        addEntry(row[0], row[2] || peerNames.get(row[0]) || "", row[1]);
-    }
-    return { byId, byName };
-  },
-
-  // Unified skill- & quest-aware gear/tool need calculator shared by self (`buildFleetGearNeeds`) AND Quartermaster fleet planning!
-  // Supports Melee (all 6 slots incl. Rune chainbody pre-Dragon Slayer & equivalent fallback detection),
-  // Ranged (Studded / Green-Black d'hide / Coif), and shop-fallback sourcing when hub trading is OFF.
-  computeGearNeedsForAccount(idx, levels, quests, opts = {}) {
-    const lvl = (skill) => Math.max(1, Number(levels?.[skill] ?? 1) || 1);
-    const out = [];
-    const seen = new Set();
-    const canSourceId = typeof opts.canSourceId === "function" ? opts.canSourceId : null;
-    const pushNeed = (id, cat, estCost, prio) => {
-      if (!id || seen.has(id))
-        return;
-      seen.add(id);
-      out.push({ id, qty: 1, cat, estCost: Math.max(10, Math.round(estCost || 100)), prio });
-    };
-
-    // 1. Best unlocked Woodcutting Axe & Mining Pickaxe (with shop/spare fallback when hub buying is OFF!)
-    {
-      const pickTool = (kind, skillLvl, practicalRanks, prio) => {
-        const list = (TOOL_TIER_CATALOG[kind] ?? []).filter((t) => skillLvl >= t.req && practicalRanks.has(t.rank));
-        if (!list.length)
-          return;
-        const ownedBest = (TOOL_TIER_CATALOG[kind] ?? []).find((t) => this.ownsExactItem(idx, t.id, t.name))?.rank ?? 0;
-        const top = list[0];
-        if (ownedBest >= top.rank)
-          return;
-        let chosen = top;
-        if (!/^Rune /.test(top.name) && canSourceId && !canSourceId(top.id)) {
-          const fallback = list.find((t) => t.rank > ownedBest && canSourceId(t.id));
-          if (fallback)
-            chosen = fallback;
-        }
-        const est = this.referencePrice(chosen.id) ?? (chosen.shopCost || chosen.hubEst || 500);
-        pushNeed(chosen.id, "tool", est, prio);
-      };
-      pickTool("axe", lvl("woodcutting"), QM_PRACTICAL_AXE_RANKS, 100);
-      pickTool("pickaxe", lvl("mining"), QM_PRACTICAL_PICK_RANKS, 98);
-    }
-
-    // 2. Core skilling tools (only if completely absent across bank + inv + equip)
-    for (const tool of QM_CORE_TOOLS) {
-      if (tool.skill && lvl(tool.skill) < tool.req)
-        continue;
-      if (!this.ownsExactItem(idx, tool.id, tool.name)) {
-        pushNeed(tool.id, "tool", this.referencePrice(tool.id) ?? tool.estCost, tool.prio);
-      }
-    }
-
-    // 3. Melee combat equipment across all 6 slots (using full COMBAT_MELEE_SLOTS + quest unlocks + shop fallback!)
-    if (opts.useCombat !== false) {
-      const slotPrio = { weapon: 95, amulet: 85, legs: 80, helm: 78, shield: 76, body: 74 };
-
-      for (const slot of ["weapon", "amulet", "legs", "helm", "shield", "body"]) {
-        const list = (COMBAT_MELEE_SLOTS[slot] ?? []).filter((e) => {
-          if (QM_SKIP_BUY_GEAR_IDS.has(e.id))
-            return false;
-          if (slot !== "amulet" && e.tier <= 1)
-            return false; // Skip Bronze starter items
-          if (slot === "amulet" && e.tier > 4)
-            return false; // Target Amulet of power (tier 4); owned Glory (tier 5) already satisfies ownsGearSlotOrHigher!
-          return this.qmCanWearEntry(e, levels, quests);
-        });
-        if (!list.length)
-          continue;
-
-        const ownedTier = this.qmBestOwnedTierInSlot(idx, slot, "melee");
-        const top = list[0];
-        if (ownedTier >= top.tier)
-          continue;
-
-        let chosen = top;
-        if (top.tier < QM_NO_STAND_IN_TIER && canSourceId && !canSourceId(top.id)) {
-          // Hub trading off & no bank spare for top tier -> pick highest wearable tier that QM CAN supply from bank spare or NPC shop!
-          const fallback = list.find((e) => e.tier > ownedTier && canSourceId(e.id));
-          if (fallback)
-            chosen = fallback;
-        }
-        const est = this.referencePrice(chosen.id) ?? (chosen.cost * 2);
-        pushNeed(chosen.id, "combat", est, slotPrio[slot] ?? 70);
-      }
-    }
-
-    // 4. Ranged armor equipment (Studded 20+, Green/Blue/Red/Black d'hide 40-70+, Coif 20+) using live Ranged + Defence levels!
-    if (opts.useRanged !== false && lvl("ranged") >= 20) {
-      const rangedPrio = { body: 68, legs: 66, hands: 64, helm: 62 };
-      for (const slot of ["body", "legs", "hands", "helm"]) {
-        const list = (COMBAT_RANGED_SLOTS[slot] ?? []).filter((e) => {
-          if (e.tier <= 2)
-            return false; // Skip plain Leather/Hardleather; start at Studded (tier 3) / Coif (tier 3)
-          return this.qmCanWearEntry(e, levels, quests);
-        });
-        if (!list.length)
-          continue;
-
-        const ownedTier = this.qmBestOwnedTierInSlot(idx, slot, "ranged");
-        const top = list[0];
-        if (ownedTier >= top.tier)
-          continue;
-
-        let chosen = top;
-        if (canSourceId && !canSourceId(top.id)) {
-          const fallback = list.find((e) => e.tier > ownedTier && canSourceId(e.id));
-          if (fallback)
-            chosen = fallback;
-        }
-        const est = this.referencePrice(chosen.id) ?? (chosen.cost * 2);
-        pushNeed(chosen.id, "ranged", est, rangedPrio[slot] ?? 62);
-      }
-    }
-
-    out.sort((a, b) => b.prio - a.prio || a.estCost - b.estCost);
-    return out.slice(0, 22).map((x) => [x.id, x.qty, x.cat, x.estCost]);
-  },
-
-  // Compute exact missing tools & combat gear for this bot after scanning ALL of bank + inventory + equipment.
-  buildFleetGearNeeds() {
-    if (!this.hasAuditedBankOnce && !Bank.isOpen())
-      return [];
-    const idx = this.buildFullOwnershipIndex();
-    const levels = this.buildMeshSkillsSnapshot();
-    const quests = this.buildMeshQuestsSnapshot();
-    return this.computeGearNeedsForAccount(idx, levels, quests, {
-      useCombat: !this.isSkillDisabled("combat"),
-      useRanged: !this.isSkillDisabled("ranged")
-    });
-  },
-
-  // Total deliverable QM bank spares across `id` and all QM_QUEST_ANYOF alternates (e.g. mixed Antipoison doses)
-  qmTotalSpareWithAnyOf(id, liveOpenBank = false) {
-    const alts = QM_QUEST_ANYOF[id];
-    if (!Array.isArray(alts) || alts.length === 0)
-      return this.qmSpareBankCount(id, liveOpenBank);
-    const seen = new Set([id, ...alts]);
-    let total = 0;
-    for (const candidateId of seen)
-      total += this.qmSpareBankCount(candidateId, liveOpenBank);
-    return total;
-  },
-
   // Live Bank Verification executed by the receiver AT Seers' Village bank before telling the Quartermaster what to withdraw!
   // Accepts any wearable, strictly-upgrading melee/ranged/tool item (including NPC-shop fallbacks when hub trading is OFF)
   // while strictly rejecting anything already owned or outclassed in live Bank + Inventory + Equipment!
@@ -71111,97 +72387,6 @@ var meshQuartermasterMethods = {
       this.log(`mesh qm [receiver]: full bank scan excluded [${skipped.join(", ")}] from handoff`);
     }
     return kept;
-  },
-
-  // After a look into the bank: never count more for the others than there is (eaten, used up, lost in a death).
-  trimFleetStock() {
-    for (const [id, qty] of this.fleetStock) {
-      const held = (this.cachedBankOnly.get(id) ?? 0) + countHeld(idsForItem(id));
-      if (held <= 0)
-        this.fleetStock.delete(id);
-      else if (held < qty)
-        this.fleetStock.set(id, held);
-    }
-  },
-
-  // The others come first: the Quartermaster only holds back what a quest he has already begun needs.
-  qmOwnReserve(id) {
-    if (!this.isDesignatedQuartermaster())
-      return this.questReserved.get(id) ?? 0;
-    return (this.questStatuses ?? []).reduce((sum, qs) => sum
-      + (normalizeQuestStatus(qs.rawStatus) === "in_progress" ? qs.reserved?.get(id) ?? 0 : 0), 0);
-  },
-
-  // How many copies of `id` the Quartermaster can safely hand out from bank:
-  // Items bought, made or collected for the fleet (fleetStock, also from earlier rounds) are ALWAYS 100% deliverable,
-  // while pre-existing personal gear/tools keep 1 copy for the Quartermaster unless it wears/holds a copy or owns a higher tier.
-  qmSpareBankCount(id, liveOpenBank = false) {
-    const inBank = (liveOpenBank && Bank.isOpen())
-      ? Math.max(0, bankCount(id) - this.qmOwnReserve(id))
-      : Math.max(0, (this.cachedBankOnly.get(id) ?? 0) - this.qmOwnReserve(id));
-    if (inBank <= 0)
-      return 0;
-    if (id === COINS_ID)
-      return this.qmSpareCoins();
-    return Math.max(0, this.qmSpareBeforeHolds(id, inBank, liveOpenBank) - (this.ledgerHeldQty?.(id) ?? 0));
-  },
-
-  qmSpareBeforeHolds(id, inBank, liveOpenBank) {
-    const fleetBought = (this.qmSession?.boughtCounts ?? this.fleetStock)?.get(id) ?? 0;
-
-    // If QM already holds or wears 1 copy outside the bank, ALL bank copies are spare!
-    const nm = this.idNames.get(id) ?? itemName(id);
-    if (Equipment.contains(nm) || invCountById(id) > 0)
-      return inBank;
-
-    const idx = this.buildFullOwnershipIndex(liveOpenBank && Bank.isOpen() ? Bank.items() : null);
-    let personalKeep = 0;
-
-    const axeTier = (TOOL_TIER_CATALOG.axe ?? []).find((t) => t.id === id);
-    if (axeTier) {
-      const hasBetter = (TOOL_TIER_CATALOG.axe ?? []).some((t) => t.rank > axeTier.rank && this.ownsExactItem(idx, t.id, t.name));
-      personalKeep = hasBetter ? 0 : 1;
-    } else {
-      const pickTier = (TOOL_TIER_CATALOG.pickaxe ?? []).find((t) => t.id === id);
-      if (pickTier) {
-        const hasBetter = (TOOL_TIER_CATALOG.pickaxe ?? []).some((t) => t.rank > pickTier.rank && this.ownsExactItem(idx, t.id, t.name));
-        personalKeep = hasBetter ? 0 : 1;
-      } else {
-        let matchedGear = false;
-        for (const slotMap of [COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS]) {
-          for (const slot of Object.keys(slotMap)) {
-            const list = slotMap[slot] ?? [];
-            const hit = list.find((e) => e.id === id);
-            if (hit) {
-              matchedGear = true;
-              const hasBetter = list.some((e) => e.tier > hit.tier && this.ownsExactItem(idx, e.id, e.name));
-              personalKeep = hasBetter ? 0 : 1;
-              break;
-            }
-          }
-          if (matchedGear)
-            break;
-        }
-        if (!matchedGear && QM_CORE_TOOL_ID_SET.has(id)) {
-          personalKeep = 1;
-        } else if (!matchedGear && typeof QM_PERSONAL_KEEP_FLOOR[id] === "number") {
-          personalKeep = QM_PERSONAL_KEEP_FLOOR[id];
-        } else if (!matchedGear && QM_ANTIPOISON_IDS.includes(id)) {
-          // Keep 1 Antipoison across the dose family unless QM holds another dose in bank/pack
-          const hasHigherAlt = QM_ANTIPOISON_IDS.some((altId) => {
-            if (altId === id)
-              return false;
-            const altBank = (liveOpenBank && Bank.isOpen())
-              ? Math.max(0, bankCount(altId) - this.qmOwnReserve(altId))
-              : Math.max(0, (this.cachedBankOnly.get(altId) ?? 0) - this.qmOwnReserve(altId));
-            return altBank > 0 || invCountById(altId) > 0;
-          });
-          personalKeep = hasHigherAlt ? 0 : 1;
-        }
-      }
-    }
-
-    return Math.min(inBank, Math.max(0, inBank - personalKeep, fleetBought));
   },
 
   // ---- Quartermaster Trigger & Session Lifecycle ----------------------------------------------
@@ -71618,109 +72803,6 @@ var meshQuartermasterMethods = {
     this.mode = "waiting";
     this.deadline = Date.now() + 2000;
     this.needsReaudit = true;
-  },
-
-  // Quartermaster-specific cross-mountain shop resolver: considers BOTH West and East NPC shops
-  // (e.g. Harry/Arhein/Aemad on West + Nurmof/Bob/Gerrant/Rommik on East), preferring same-side first!
-  resolveQmShopSource(id, preferredSide = null) {
-    const list = SHOP_OPTIONS[id];
-    if (!Array.isArray(list) || list.length === 0)
-      return null;
-    const here = localTile() ?? TRADING_HUB_TILE;
-    const mySide = preferredSide || (here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east");
-    const eligible = list.filter((s) => {
-      if (!s || !s.tile || !s.npc || NON_2004_SHOP_NPC_RE.test(s.npc))
-        return false;
-      if (isKaramjaTile(s.tile) || this.isSourceBlocked(s, id))
-        return false;
-      if (s.reqSkill && Skills.level(s.reqSkill.skill) < s.reqSkill.level)
-        return false;
-      if ((s.reqQuest && !this.isQuestConfirmedComplete(s.reqQuest)) || (s.reqQp && !(Quests.points() >= s.reqQp)))
-        return false;
-      return this.qmShelf(s, id) > 0;
-    });
-    if (!eligible.length)
-      return null;
-    eligible.sort((a, b) => {
-      const aSide = a.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
-      const bSide = b.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
-      const aSame = aSide === mySide ? 0 : 1;
-      const bSame = bSide === mySide ? 0 : 1;
-      if (aSame !== bSame)
-        return aSame - bSame;
-      return planarDist(here, a.tile) - planarDist(here, b.tile);
-    });
-    return eligible[0];
-  },
-
-  // How many pieces of an item to expect in a slow shop. Nobody has looked yet: a full shelf. After a visit: what was left, and
-  // a full shelf again once there was time for it. Without this he would run to an empty shelf over and over.
-  qmShelf(shop, id, now = Date.now()) {
-    if (!shop.stock)
-      return Infinity;
-    const seen = this.mesh.qmShelves?.get(`${shop.npc}:${id}`);
-    if (!seen || now - seen.at >= Math.max(QM_SHELF_MIN_MS, (shop.stock - seen.left) * shop.restock * 600))
-      return shop.stock;
-    return seen.left;
-  },
-
-  noteQmShelf(shop, id, left) {
-    if (shop.stock)
-      (this.mesh.qmShelves ??= new Map()).set(`${shop.npc}:${id}`, { left: Math.max(0, Math.min(left, shop.stock)), at: Date.now() });
-  },
-
-  // Where he can buy an item or one that counts as the same: [[id, shop, how many are there]].
-  qmBuyOptions(id) {
-    return [...new Set([id, ...(QM_QUEST_ANYOF[id] ?? [])])].map((opt) => [opt, this.resolveQmShopSource(opt)]).filter(([, shop]) => shop).map(([opt, shop]) => [opt, shop, this.qmShelf(shop, opt)]);
-  },
-
-  // The walker finds its way through doors, not up to a shop on another floor.
-  async climbToShop(shop) {
-    const level = localTile()?.level ?? 0;
-    if (!shop.stairs || level === shop.tile.level)
-      return "there";
-    if (!isWithinTile(shop.stairs.stand, 3))
-      return await this.safeWalkNear(shop.stairs.stand, 1, `stairs to ${shop.npc}`) ? "on_the_way" : "failed";
-    const stairs = Locs.query().where((l) => l.id === shop.stairs.up).within(6).nearest();
-    if (!stairs || !await interactAny(stairs, ["Climb-up", "Walk-up"]))
-      return "failed";
-    await Execution.delayUntil(() => (localTile()?.level ?? level) !== level, 5000);
-    return (localTile()?.level ?? level) !== level ? "on_the_way" : "failed";
-  },
-
-  // Group & sort Quartermaster NPC shop queue by side (current side first -> single opposite-side sweep), then by vendor!
-  sortQmShopQueueByVendor(queue) {
-    if (!Array.isArray(queue) || queue.length === 0)
-      return [];
-    const here = localTile() ?? TRADING_HUB_TILE;
-    const mySide = here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
-    const eastAnchor = new Tile(3027, 3218, 0); // Port Sarim arrival dock for East-side sweep
-    const groups = new Map();
-    for (const entry of queue) {
-      if (!entry || !(entry.qty > 0))
-        continue;
-      const shop = this.resolveQmShopSource(entry.id, mySide);
-      if (!shop)
-        continue;
-      const side = shop.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
-      const key = `${side}:${lcName(shop.npc)}`;
-      let g = groups.get(key);
-      if (!g) {
-        const anchor = side === mySide ? here : (side === "east" ? eastAnchor : TRADING_HUB_TILE);
-        g = { npc: shop.npc, side, sameSide: side === mySide ? 0 : 1, tile: shop.tile, dist: planarDist(anchor, shop.tile), entries: [] };
-        groups.set(key, g);
-      }
-      entry.vendorNpc = shop.npc;
-      entry.vendorSide = side;
-      g.entries.push(entry);
-    }
-    const orderedGroups = [...groups.values()].sort((a, b) => a.sameSide - b.sameSide || a.dist - b.dist || a.npc.localeCompare(b.npc));
-    const flattened = [];
-    for (const g of orderedGroups) {
-      g.entries.sort((a, b) => (a.estCost ?? 0) - (b.estCost ?? 0));
-      flattened.push(...g.entries);
-    }
-    return flattened;
   },
 
   async runQuartermasterJob() {
@@ -73539,7 +74621,6 @@ var QM_HOLD_LINE = 4;
 var QM_LEG_MS = 8000;
 var QM_CLEAR_TILES = 14;
 var QM_HOLD_PAUSE_MS = 600000;
-var QM_OWN_QUEST_MS = 1200000;
 var QM_OWN_COINS = 2000;
 var QM_OWN_FOOD = 20;
 var RESUPPLY_MARK = -1; // in the delivery plan: "I am coming to where you stand"
@@ -75140,9 +76221,6 @@ var nativeQuestMethods = {
 // ============================================================================
 // src/MaxPlanner.js: Core bot class and main loop
 
-// The client draws its chat window here (479x96 at 17,357).
-var CHAT_OVERLAY = { x: 17, y: 357, w: 479, h: 96, row: 13 };
-
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
 var MAXPLANNER_VERSION = "10.38.21";
 
@@ -75159,6 +76237,7 @@ class MaxPlanner extends LoopingBot {
   questFightWalkLegs = 0;
   questsResumed = new Set;
   forceBankAudit = false;
+  auditBankRetryAt = 0;
   auditFails = 0;
   lastQuestReadAt = 0;
   activeBankInfo = { name: TRADING_HUB_NAME, tile: TRADING_HUB_TILE };
@@ -75196,6 +76275,25 @@ class MaxPlanner extends LoopingBot {
   delegateWarned = new Set;
   lastBankSortAt = 0;
   barcrawlDone = false;
+  towerExitAttempts = 0;
+  questLogAwaited = false;
+  heroGangSeen = null;
+  dragonGearFails = 0;
+  banksOutOfReach = 0;
+  passingMountain = false;
+  wolfWalkUntil = 0;
+  tunnelTarget = null;
+  tunnelMouthUntil = 0;
+  fareRequest = null;
+  fareRun = null;
+  _boatFareEatTried = null;
+  _boatFareEquipTried = null;
+  _boatFareDropFailed = null;
+  _boatFareLoggedPackDiag = false;
+  _keepIds = null;
+  _runnerGuardState = null;
+  _limits = null;
+  _limitsRaw = undefined;
   xpMeter = { at: 0, last: null, skills: new Map };
   sourceFails = new Map; // "itemId@source:x,z" -> { fails, until }
   vendorTries = { key: "", count: 0 }; // tries in a row at one tool or fishing shop
@@ -75236,6 +76334,19 @@ class MaxPlanner extends LoopingBot {
   supplyAsks = new Map; // what this bot has asked the Quartermaster for: item id -> { qty, at }
   order = { rev: 0, since: 0, sig: "" }; // the list this bot last gave him
   stateUnread = undefined; // why the saved state could not be read; empty once it was, undefined before the start
+  stateRetryAt = 0;
+  stateWarnedAt = 0;
+  appliedTx = [];
+  ledger = null;
+  ledgerUnread = undefined;
+  ledgerReadAt = 0;
+  ledgerWarnedAt = 0;
+  ledgerRefused = false;
+  ledgerRetryAt = 0;
+  qmHold = null;
+  resupplyPausedUntil = 0;
+  meshOffWarned = false;
+  huntDeaths = new Map();
   assignedQm = ""; // the Quartermaster this account belongs to, when the settings name none
   qmJobBook = []; // Quartermaster: who has which order, by name
   knownFleet = []; // Quartermaster: every bot he has met
@@ -75261,7 +76372,7 @@ class MaxPlanner extends LoopingBot {
   combat = { deaths: [], specialsArmed: 0, lastSpecialArmAt: 0, lastSpecialWeapon: "" };
   wd = { sig: "", at: Date.now(), checkedAt: 0, warned: false, resets: [] };
   reauditThrash = { sig: "", hits: [] };
-  prog = { last: null, lastAt: 0, gain: {}, ms: {}, startedAt: Date.now(), startTotal: null, savedAt: 0 };
+  prog = { last: null, lastAt: 0, gain: {}, ms: {}, startedAt: Date.now(), startTotal: null, savedAt: 0, saveFailedAt: 0 };
   idNames = new Map;
 
   pendingOrder = null;
@@ -75307,6 +76418,7 @@ class MaxPlanner extends LoopingBot {
     lastMatchCheckAt: 0,
     transfersCompleted: 0,
     qmBuyCooldown: new Map,
+    qmJobItems: new Map,
     qmPingUrgent: false,
     qmReadyUrgent: false,
     qmSyncUrgent: false,
@@ -75431,279 +76543,8 @@ class MaxPlanner extends LoopingBot {
       this.noteObservedProgress();
   }
 
-  async runMainStep() {
-
-    this.trackProgress();
-    this.saveState(false);
-    await this.meshTick();
-    if (this.retryLoadState()) {
-      this.status = "waiting: my saved state can't be read";
-      noteAlive();
-      this.wd.at = Date.now();
-      await Execution.delayTicks(5);
-      return;
-    }
-
-    // Watchdog runs BEFORE mesh/QM/delegate early returns so stalled handoffs, bank syncs, or QM shopping self-recover cleanly!
-    if (await this.watchdogTick())
-      return;
-
-    // Sync WWM pathfinder avoidZones & origin mainland side every tick
-    this.syncWwmWalkBlock();
-
-    // Hard White Wolf Mountain safety fence: if crossing is OFF, NO bot may step onto White Wolf Mountain
-    // UNLESS it is actively running a quest that requires both sides (e.g. Family Crest, Merlin's Crystal, Biohazard, Heroes' Quest).
-    if (!this.settings.bool("allowCrossWhiteWolf", false) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())
-      && Date.now() > Math.max(this.tunnelMouthUntil ?? 0, this.wolfWalkUntil ?? 0)) {
-      await this.retreatFromWhiteWolfMountain();
-      return;
-    }
-
-    // Whatever the job is, it goes on above ground.
-    if (isMountainTunnelTile(localTile()) && !Trade.active()) {
-      await this.leaveMountainTunnel();
-      return;
-    }
-
-    // Top Priority: Active Quartermaster handoff preempts delegates & all regular activities immediately!
-    if (this.mode === "mesh_transfer" || this.meshTransfer) {
-      if (this.meshTransfer) {
-        this.mode = "mesh_transfer";
-        await this.runMeshTransferJob();
-        return;
-      }
-      this.mode = "waiting";
-      this.needsReaudit = true;
-    }
-
-    // Top Priority: One-time Quartermaster fleet bank sync preempts peer immediately to update bank cache!
-    if (this.mode === "mesh_bank_sync" || this.mesh.pendingBankSync) {
-      if (this.mesh.pendingBankSync) {
-        this.mode = "mesh_bank_sync";
-        await this.runMeshBankSyncJob();
-        return;
-      }
-      this.mode = "waiting";
-      this.needsReaudit = true;
-    }
-
-    // Top Priority: Active Fleet Quartermaster always owns loop (unless mid-hub-trade / order scan during buy_hub)
-    if (this.mode === "mesh_quartermaster" && !this.activeDeal && !this.pendingOrder && !Trade.active()) {
-      if (this.qmSession) {
-        await this.runQuartermasterJob();
-        return;
-      }
-      this.mode = "waiting";
-      this.needsReaudit = true;
-    }
-
-    // Active delegated built-in script owns the loop completely (with its own sustain, prep & safety)
-    if (this.mode === "delegate") {
-      if (this.delegate) {
-        await this.runBuiltinTick();
-        return;
-      }
-      this.mode = "waiting";
-      this.needsReaudit = true;
-    }
-
-    // A hand-over between our two bots on a partner quest: questPartnerWindow checks who trades and what, and declines the rest.
-    const questTrade = this.mode === "native_quest" && !!this.activeJob?.data?.ptrade;
-    if (!this.isHubTradeEnabled()) {
-      if (this.pendingOrder || this.activeDeal || this.readyCallouts.length > 0) {
-        this.pendingOrder = null;
-        this.activeDeal = null;
-        this.readyCallouts = [];
-      }
-      if (Trade.active() && !questTrade) {
-        this.log("declining trade (hub trading is OFF in settings)");
-        await Trade.decline();
-        return;
-      }
-    } else if (Trade.active() || this.isAtTradingHub() || this.pendingOrder || this.activeDeal) {
-      this.scanHubChat();
-    }
-
-    // Priority 0: If a trade window is actually open, own the loop
-    if (Trade.active() && !questTrade) {
-      await this.handleTrade();
-      return;
-    }
-
-    // Priority 0.5: If a vendor directly called our name ("Got your maple logs. Trade me, khnum."),
-    // interrupt any scan or unaccepted trade request and trade them immediately!
-    if (this.isHubTradeEnabled() && this.isAtTradingHub() && this.readyCallouts.length > 0) {
-      const nextReady = this.popNextReadyCallout();
-      if (nextReady && (!this.isQuartermasterHubBuying() || this.qmSession?.hubQueue?.some((x) => x.id === nextReady.id))) {
-        this.pendingOrder = null;
-        this.activeDeal = this.buildDealFromReadyCallout(nextReady);
-        this.tradeStartedAt = Date.now();
-        this.tradeLastRequestAt = 0;
-        this.mode = "trade";
-        await this.handleTrade();
-        return;
-      }
-    }
-
-    const modeMeta = this.activityByMode.get(this.mode);
-    // Upkeep: driven by Activity Registry metadata (always eat held food when allowed; never pull safe jobs off-site).
-    const sustainAllowed = modeMeta ? (typeof modeMeta.allowSustain === "function" ? modeMeta.allowSustain(this.activeJob) : modeMeta.allowSustain) : true;
-    if (!this.activeDeal && !this.pendingOrder && !Shop.isOpen() && sustainAllowed) {
-      const allowBankFood = modeMeta ? (typeof modeMeta.allowBankFood === "function" ? modeMeta.allowBankFood(this.activeJob) : !!modeMeta.allowBankFood) : false;
-      if (await this.sustain(false, allowBankFood))
-        return;
-      const safeToClean = modeMeta ? (typeof modeMeta.allowClean === "function" ? modeMeta.allowClean(this.activeJob) : modeMeta.allowClean) : true;
-      if (safeToClean && await this.cleanInventory())
-        return;
-    }
-
-    // Priority 1: Continue active trade request
-    if (this.activeDeal) {
-      await this.handleTrade();
-      return;
-    }
-
-    // Priority 2: Finish active item scan completely before trading or moving on
-    if (this.pendingOrder) {
-      await this.handlePendingOrder();
-      return;
-    }
-
-    // Priority 2.5: Active Fleet Quartermaster owns hub buying & 1-at-a-time Seers' distribution
-    if (this.mode === "mesh_quartermaster") {
-      if (this.qmSession) {
-        await this.runQuartermasterJob();
-        return;
-      }
-      this.mode = "waiting";
-      this.needsReaudit = true;
-    }
-
-    // Short of something in the middle of a quest, with the Quartermaster near: wait for him here
-    if (this.resupply && await this.runResupplyWait())
-      return;
-    if (this.qmHold && await this.runQmHold())
-      return;
-    if (this.switchToHunt())
-      return;
-    if (this.dropStaleQmJob())
-      return;
-    if (this.breakForQuartermaster()) {
-      await Execution.delayTicks(2);
-      return;
-    }
-
-    // Priority 3: One-time initial audit at nearest usable bank; thereafter scan live inventory + cached bank
-    const resumingQuest = !!this.activeJob?.beforeAudit;
-    if ((!this.hasAuditedBankOnce || this.forceBankAudit) && !resumingQuest) {
-      await this.auditAtNearestBank();
-      return;
-    }
-    if ((this.needsReaudit || !this.reported) && !resumingQuest) {
-      await this.refreshPlanFromLocalState(false);
-      return;
-    }
-
-
-    const isBusyMode = !!this.activityByMode.get(this.mode)?.busy;
-    if (this.wantedMap.size === 0 && !this.activeJob && !isBusyMode) {
-      const canScheduleMore = this.settings.bool("autoTrain", true)
-        || (this.shouldAutoRunQuests() && this.readyForAIOQuester.length > 0)
-        || this.settings.bool("autoSolveClues", true)
-        || this.settings.bool("autoUtilities", true);
-      if (canScheduleMore) {
-        const snap = this.getSnapshot(true);
-        await this.scheduleNextActivity(snap, { includeDelegates: true, skipAtHubListen: true });
-        if (this.activeJob || this.delegate || (this.mode !== "waiting" && this.mode !== "done"))
-          return;
-        if (this.settings.bool("autoTrain", true) && this.startTrainJob())
-          return;
-      }
-      this.mode = "done";
-      this.status = this.readyForAIOQuester.length > 0
-        ? `supplies banked! ${this.readyForAIOQuester.length} quest(s) ready`
-        : "all planned supplies banked! press Stop";
-      noteAlive();
-      await Execution.delayTicks(10);
-      return;
-    }
-
-    // Priority 4: At Seers' hub -> check direct player seller OR start one item scan
-    if (this.settings.bool("enableHubTrading", false) && this.isAtTradingHub()) {
-      const directDeal = this.pickDirectPlayerSeller();
-      if (directDeal) {
-        this.activeDeal = directDeal;
-        this.tradeStartedAt = Date.now();
-        this.tradeLastRequestAt = 0;
-        this.mode = "trade";
-        await this.handleTrade();
-        return;
-      }
-
-      const nextOrder = this.pickNextHubOrder();
-      if (nextOrder) {
-        await this.startHubOrder(nextOrder);
-        return;
-      }
-    }
-
-    // Priority 5: Only go to Seers' Village bank when we actually need player/vendor trading
-    if (this.mode === "listen" && this.hasShopWork()) {
-      await this.chooseNextSelfSufficientJob();
-    }
-    if (this.mode === "waiting") {
-      if (Date.now() >= this.deadline) {
-        this.needsReaudit = true;
-      }
-      await Execution.delayTicks(5);
-      return;
-    }
-    if (this.mode === "listen") {
-      if (!this.hasHubTradeWork()) {
-        await this.chooseNextSelfSufficientJob();
-        if (this.mode === "waiting") {
-          await Execution.delayTicks(5);
-          return;
-        }
-      } else {
-        if (!this.isAtTradingHub()) {
-          await this.walkToTradingHub();
-          return;
-        }
-        if (Date.now() - this.lastProgressNote > 30000) {
-          noteAlive();
-          this.lastProgressNote = Date.now();
-        }
-        if (Date.now() < this.deadline) {
-          const secsLeft = Math.max(0, Math.ceil((this.deadline - Date.now()) / 1000));
-          this.status = `scanning Seers' chat (${secsLeft}s left)`;
-          await Execution.delayTicks(2);
-          return;
-        }
-        this.logPriceBook();
-        await this.chooseNextSelfSufficientJob();
-      }
-    }
-
-    // Priority 6: Unified Activity Registry tick dispatch (replaces hardcoded 20-mode if/else chain)
-    const activeRunner = this.activityByMode.get(this.mode);
-    if (activeRunner?.tick && this.activeJob) {
-      await activeRunner.tick();
-      return;
-    }
-
-    if (this.settings.bool("enableHubTrading", false) && this.hasHubTradeWork()) {
-      this.resetToHubListen();
-    } else {
-      this.mode = "waiting";
-      this.deadline = Date.now() + 5000;
-      this.status = "skipping Seers' listen - checking next task";
-    }
-    await Execution.delayTicks(5);
-  }
-
   // --------------------------------------------------------------------------
-  // HUD Overlay
+  // HUD Overlay (delegated to pure src/ui/overlay.js renderers)
   // --------------------------------------------------------------------------
   onPaint(ctx) {
     this.sampleXp();
@@ -75714,62 +76555,32 @@ class MaxPlanner extends LoopingBot {
       } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
     }
     const where = this.lastActivityId && this.lastActivityId !== this.mode ? `/${this.lastActivityId}` : "";
-    const title = `MaxPlanner v${MAXPLANNER_VERSION}${this.isAlternativeRoute() ? " [ALT]" : ""} [${this.mode.toUpperCase()}${where}]: ${this.status}`;
-    if (this.settings.str("overlayPosition", "chat") === "top")
-      this.paintFullOverlay(ctx, title);
-    else
-      this.paintChatOverlay(ctx, title);
-  }
-
-  // Covers the chat window exactly; whatever does not fit is left out.
-  paintChatOverlay(ctx, title) {
-    const { x, y, w, h, row } = CHAT_OVERLAY;
-    const next = this.upcomingActions();
-    const xp = this.xpLines();
-    const [maxLine, trainingLine] = this.progressLines();
-    const lines = [title, next[0] && `Next: ${next[0]}`, ...xp, this.summaryLine, trainingLine, this.meshHudLine(), next[1] && `Then: ${next[1]}`, maxLine]
-      .filter(Boolean).slice(0, Math.floor(h / row));
-    ctx.fillStyle = "rgb(20, 18, 14)";
-    ctx.fillRect(x, y, w, h);
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-    ctx.font = "11px monospace";
-    ctx.fillStyle = "#ffb15b";
-    const fits = Math.floor((w - 8) / ctx.measureText("M").width);
-    lines.forEach((line, i) => {
-      ctx.fillStyle = xp.includes(line) ? "#8fe388" : "#ffb15b";
-      ctx.fillText(line.length > fits ? `${line.slice(0, fits - 1)}…` : line, x + 4, y + 11 + i * row);
-    });
-  }
-
-  paintFullOverlay(ctx, title) {
-    const lines = [
-      title,
-      `Bank: ${this.activeBankInfo?.name ?? "nearest usable"} | Trade hub: ${this.settings.bool("enableHubTrading", false) ? TRADING_HUB_NAME : "off"}`,
-      ...this.xpLines(),
-      ...this.summary,
-      ...this.upcomingActions().slice(0, 2).map((a, i) => `Next ${i + 1}: ${a}`),
-      ...this.progressLines(),
-      this.isHubTradeEnabled()
+    const view = {
+      title: `MaxPlanner v${MAXPLANNER_VERSION}${this.isAlternativeRoute() ? " [ALT]" : ""} [${this.mode.toUpperCase()}${where}]: ${this.status}`,
+      bankName: this.activeBankInfo?.name ?? "nearest usable",
+      tradeHubLabel: this.isHubTradeEnabled() ? TRADING_HUB_NAME : "off",
+      next: this.upcomingActions(),
+      xp: this.xpLines(),
+      progress: this.progressLines(),
+      summary: this.summary,
+      summaryLine: this.summaryLine,
+      meshHudLine: this.meshHudLine(),
+      hubLine: this.isHubTradeEnabled()
         ? `Chat scanned: ${this.chatScannedCount} | Ready queue: ${this.readyCallouts.length} | Skipped: ${this.vendorDoesNotSell.size}`
-        : "Hub trading: OFF (enable enableHubTrading in settings to trade at Seers')",
-      this.meshHudLine()
-    ];
-    ctx.font = "12px monospace";
-    const x = 10;
-    const y = 38;
-    const w = Math.max(300, ...lines.map((l) => ctx.measureText(l).width + 16));
-    const h = lines.length * 15 + 10;
-    ctx.fillStyle = "rgba(0, 0, 0, 0.62)";
-    ctx.fillRect(x - 4, y - 14, w, h);
-    ctx.fillStyle = "#ffb15b";
-    lines.forEach((line, i) => ctx.fillText(line, x + 2, y + i * 15));
+        : "Hub trading: OFF (enable enableHubTrading in settings to trade at Seers')"
+    };
+    try {
+      if (this.settings.str("overlayPosition", "chat") === "top")
+        paintFullOverlay(ctx, view);
+      else
+        paintChatOverlay(ctx, view);
+    } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
   }
 }
 
 Object.assign(
   MaxPlanner.prototype,
+  schedulerMethods,
   delegateMethods,
   pvmDelegateMethods,
   skillingDelegateMethods,

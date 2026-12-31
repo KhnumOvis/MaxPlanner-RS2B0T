@@ -1,7 +1,7 @@
-// src/settings.js: 30-Parameter Schema: Added QM One-Item-at-a-Time Trade Debug Parameter
+// src/settings.js: 35-Parameter Schema (grouped below)
 
 export var SETTINGS = {
-  // ---- Core & Navigation (5) -----------------------------------------------------------------
+  // ---- Core & Navigation (6) -----------------------------------------------------------------
   allowCrossWhiteWolf: {
     type: "boolean", default: false, group: "Core & Navigation",
     label: "Work on both sides of White Wolf Mountain (OFF = stay on your side). Below combat 77 bots always cross by boat"
@@ -54,7 +54,7 @@ export var SETTINGS = {
     label: "Auto-run Barcrawl, BankSorter (right before QM bank sync), ordinary Caskets & Taverley Crystal Chests"
   },
 
-  // ---- Skills & Combat (10) ------------------------------------------------------------------
+  // ---- Skills & Combat (11) ------------------------------------------------------------------
   autoTrain: {
     type: "boolean", default: true, group: "Skills & Combat",
     label: "Train skills & combat (runs uninterrupted to next milestone or +1 level when no milestone remains)"
@@ -172,7 +172,7 @@ export var SETTINGS = {
     label: "Highest price each, e.g. yew logs:300, dragon bones:3k"
   },
 
-  // ---- Bot Mesh & Quartermaster (9) ----------------------------------------------------------
+  // ---- Bot Mesh & Quartermaster (10) ---------------------------------------------------------
   enableBotMesh: {
     type: "boolean", default: true, group: "Bot Mesh & Quartermaster",
     label: "Enable Bot Mesh (Quartermaster fleet supply, shared intel & spot spreading)"

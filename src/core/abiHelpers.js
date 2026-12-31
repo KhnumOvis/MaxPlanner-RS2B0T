@@ -104,14 +104,18 @@ export function planarDist(a, b) {
 }
 
 // Safe sequential interaction fallback — avoids the `await (a.interact("X") || a.interact("Y"))` Promise short-circuit trap!
-export async function interactAny(entity, ops) {
+export async function interactAny(entity, ops, onError = null) {
   if (!entity || !Array.isArray(ops))
     return false;
   for (const op of ops) {
     try {
       if (await entity.interact(op))
         return true;
-    } catch (err) { rethrowStop(err); }
+    } catch (err) {
+      rethrowStop(err);
+      if (typeof onError === "function")
+        onError(err, op);
+    }
   }
   return false;
 }
@@ -302,6 +306,42 @@ export function countHeld(ids) {
   return total;
 }
 
+var PUNCT_KEY_CODES = {
+  " ": "Space",
+  ".": "Period",
+  ",": "Comma",
+  ":": "Semicolon",
+  ";": "Semicolon",
+  "'": "Quote",
+  "\"": "Quote",
+  "-": "Minus",
+  "_": "Minus",
+  "=": "Equal",
+  "+": "Equal",
+  "/": "Slash",
+  "?": "Slash",
+  "!": "Digit1",
+  "@": "Digit2",
+  "#": "Digit3",
+  "$": "Digit4",
+  "%": "Digit5",
+  "^": "Digit6",
+  "&": "Digit7",
+  "*": "Digit8",
+  "(": "Digit9",
+  ")": "Digit0"
+};
+
+function keyCodeFor(key) {
+  if (key.length > 1)
+    return key;
+  if (/^[a-zA-Z]$/.test(key))
+    return `Key${key.toUpperCase()}`;
+  if (/^[0-9]$/.test(key))
+    return `Digit${key}`;
+  return PUNCT_KEY_CODES[key] ?? key;
+}
+
 // Type a public chat line through the game canvas. The client drops scripted key
 // events that have no `code`, so every key (punctuation too) carries one.
 export async function sayPublic(text) {
@@ -312,8 +352,9 @@ export async function sayPublic(text) {
   if (!canvas || Trade.active() || Bank.isOpen() || ChatDialog.isOpen())
     return false;
   const press = async (key, delay = 25) => {
-    canvas.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }));
-    canvas.dispatchEvent(new KeyboardEvent("keyup", { key, code: key, bubbles: true, cancelable: true }));
+    const code = keyCodeFor(key);
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true }));
+    canvas.dispatchEvent(new KeyboardEvent("keyup", { key, code, bubbles: true, cancelable: true }));
     await Execution.delay(delay);
   };
   try {
@@ -345,46 +386,47 @@ export function invCountById(id) {
   return Inventory.countById(id);
 }
 
-export function invCount(nameOrId) {
+function sumMatchingItems(items, nameOrId) {
   const needle = typeof nameOrId === "string" ? nameOrId.toLowerCase() : null;
   let total = 0;
-  for (const item of Inventory.items()) {
+  for (const item of items ?? []) {
+    if (!item)
+      continue;
     if (needle ? item.name?.toLowerCase() === needle : item.id === nameOrId)
       total += item.count ?? 1;
   }
   return total;
 }
 
-export function invCoins() {
+function sumCoins(items) {
   let total = 0;
-  for (const item of Inventory.items()) {
+  for (const item of items ?? []) {
+    if (!item)
+      continue;
     if (item.id === COINS_ID || item.name?.toLowerCase() === "coins")
       total += item.count ?? 1;
   }
   return total;
+}
+
+export function invCount(nameOrId) {
+  return sumMatchingItems(Inventory.items(), nameOrId);
+}
+
+export function invCoins() {
+  return sumCoins(Inventory.items());
 }
 
 export function bankCount(nameOrId) {
   if (!Bank.isOpen())
     return 0;
-  const needle = typeof nameOrId === "string" ? nameOrId.toLowerCase() : null;
-  let total = 0;
-  for (const item of Bank.items()) {
-    if (needle ? item.name?.toLowerCase() === needle : item.id === nameOrId)
-      total += item.count ?? 1;
-  }
-  return total;
+  return sumMatchingItems(Bank.items(), nameOrId);
 }
 
 export function bankCoins() {
   if (!Bank.isOpen())
     return 0;
-  let total = 0;
-  for (const item of Bank.items()) {
-    if (item.id === COINS_ID || item.name?.toLowerCase() === "coins")
-      total += item.count ?? 1;
-  }
-  return total;
+  return sumCoins(Bank.items());
 }
 
 export function resolveItemIdFromAd(rawItem, preferredId = null) {
@@ -549,6 +591,33 @@ export function isGrandTreeTile(tile) {
   return isInRect(tile, 2430, 2500, 3465, 3525);
 }
 
+// "hall" behind the entrance, "giants" with the moss giants, "stairs", "upper", another part of the dungeon ("other") or "" outside
+export function brimhavenRoom(tile) {
+  const c = getTileCoords(tile);
+  if (!c || c.x < 2624 || c.x > 2751 || c.z < 9472 || c.z > 9599)
+    return "";
+  if (c.level === 2)
+    return "upper";
+  if (c.x >= 2690 && c.z >= 9550)
+    return "hall";
+  if (c.x >= 2637 && c.x <= 2689 && c.z >= 9570)
+    return "stairs";
+  if (c.x >= 2648 && c.x <= 2689 && c.z >= 9559)
+    return "giants";
+  return "other";
+}
+
+export function inWaterfallDungeon(tile) {
+  const c = getTileCoords(tile);
+  return !!c && c.x >= 2556 && c.x <= 2600 && c.z >= 9856 && c.z <= 9920;
+}
+
+// Down there on a fight: no deliveries, no rounds, until the next trip to the bank.
+export function inHuntingDungeon(bot) {
+  const here = localTile();
+  return !!brimhavenRoom(here) || (bot.activeJob?.campKey === "firegiant" && inWaterfallDungeon(here));
+}
+
 // Bank.depositAllMatching does the depositing; the ABI's depositAllExcept only builds the filter for it.
 export async function safeDepositAllExcept(keepNames = []) {
   if (!Bank.isOpen())
@@ -650,8 +719,8 @@ export async function safeWithdrawById(id, qty) {
   // Name-based fallback ONLY when this slot is the unique or first bank entry with exact.name.
   if (sameNameSlots.length === 1 || sameNameSlots[0]?.id === id) {
     try {
-      if (want >= available && want > 10)
-        await Bank.withdraw(exact.name, allOp ?? "Withdraw-All");
+      if (want >= available && want > 10 && allOp)
+        await Bank.withdraw(exact.name, allOp);
       else
         await Bank.withdrawX(exact.name, want);
     } catch (err) { rethrowStop(err); }

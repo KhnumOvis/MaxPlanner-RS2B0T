@@ -57,7 +57,9 @@ function reapStaleMeshStorage() {
         }
         const parsed = JSON.parse(raw);
         if (k.includes(":outbox:")) {
-          const newestAt = Array.isArray(parsed) ? (parsed[parsed.length - 1]?.at ?? 0) : 0;
+          const newestAt = Array.isArray(parsed)
+            ? parsed.reduce((mx, entry) => Math.max(mx, typeof entry?.at === "number" ? entry.at : 0), 0)
+            : 0;
           if (!newestAt || now - newestAt > 45000) {
             ls.removeItem(k);
             removed++;
@@ -86,46 +88,50 @@ function reapStaleMeshStorage() {
   return removed;
 }
 
-function evictOldestMeshKey(ls, excludeKey, kindSegment) {
-  let oldestKey = null;
-  let oldestAt = Infinity;
+function collectBankCacheEntries(ls, excludeKey) {
+  const entries = [];
+  let room = 0;
   for (let i = 0; i < ls.length; i++) {
     const k = ls.key(i);
-    if (!k || k === excludeKey || !k.startsWith("maxplanner:mesh:") || !k.includes(kindSegment))
+    if (!k || k === excludeKey || !k.startsWith("maxplanner:mesh:") || !k.includes(":bankcache:"))
       continue;
-    let at;
+    let raw = null;
     try {
-      const parsed = JSON.parse(ls.getItem(k) || "null");
+      raw = ls.getItem(k);
+    } catch {
+      continue;
+    }
+    let at = 0;
+    try {
+      const parsed = raw ? JSON.parse(raw) : null;
       at = typeof parsed?.at === "number" ? parsed.at : 0;
     } catch {
       at = 0;
     }
-    if (at < oldestAt) {
-      oldestAt = at;
-      oldestKey = k;
-    }
+    const size = k.length + (raw?.length ?? 0);
+    room += size;
+    entries.push({ key: k, at, size });
   }
-  if (!oldestKey)
-    return false;
-  try {
-    ls.removeItem(oldestKey);
-    return true;
-  } catch {
-    return false;
-  }
+  entries.sort((a, b) => a.at - b.at);
+  return { entries, room };
 }
 
 export function storeWrite(key, value) {
   const ls = globalThis.localStorage;
   if (!ls)
     return false;
-  const payload = JSON.stringify(value);
+  let payload;
+  try {
+    payload = JSON.stringify(value);
+  } catch {
+    return false;
+  }
   try {
     ls.setItem(key, payload);
     return true;
   } catch (err) {
     // On QuotaExceededError across 20-30 MultiBox tabs:
-    // 1) Reap expired mesh keys, 2) LRU-evict oldest bankcache entries.
+    // 1) Reap expired mesh keys, 2) LRU-evict oldest bankcache entries in a single sorted pass.
     const isQuota = err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014 || /quota/i.test(String(err.message ?? "")));
     if (!isQuota)
       return false;
@@ -137,15 +143,18 @@ export function storeWrite(key, value) {
     }
     // Bank lists are written again every minute, so the oldest may go. Messages and orders stay: what is left of them after the
     // cleaning is still on its way. And nothing goes for a record that would not fit even then.
-    let room = 0;
-    for (let i = 0; i < ls.length; i++) {
-      const k = ls.key(i);
-      if (k !== key && k?.startsWith("maxplanner:mesh:") && k.includes(":bankcache:"))
-        room += k.length + (ls.getItem(k)?.length ?? 0);
-    }
-    if (room < payload.length - (ls.getItem(key)?.length ?? 0))
+    let prevLen = 0;
+    try { prevLen = ls.getItem(key)?.length ?? 0; } catch { /* ignore */ }
+    const { entries, room } = collectBankCacheEntries(ls, key);
+    if (room < payload.length - prevLen)
       return false;
-    for (let step = 0; step < 40 && evictOldestMeshKey(ls, key, ":bankcache:"); step++) {
+    const limit = Math.min(40, entries.length);
+    for (let i = 0; i < limit; i++) {
+      try {
+        ls.removeItem(entries[i].key);
+      } catch {
+        continue;
+      }
       try {
         ls.setItem(key, payload);
         return true;
