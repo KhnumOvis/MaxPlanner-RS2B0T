@@ -1,11 +1,19 @@
 // src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
 import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Reachability, Skills, Special, Tile, Trade } from "@rs2b0t/api";
-import { bankCount, driveChatDialog, interactAny, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
-import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MELEE_SKILLS } from "../../data/combat.js";
-import { itemName, lcName, n } from "../../data/items.js";
+import { bankCount, driveChatDialog, interactAny, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, noteAlive, planarDist, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
+import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE, MELEE_SKILLS } from "../../data/combat.js";
+import { COINS_ID, TOOL_NAME_RE, itemName, lcName, n } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
-import { CANNON, CANNON_SPOTS, TRADING_HUB_TILE } from "../../data/world.js";
+import { BANKS_2004_LIST, CANNON, CANNON_SPOTS, TRADING_HUB_TILE } from "../../data/world.js";
 import { DRAMEN_STAFF_ID } from "../../services/navigation/zanaris.js";
+
+const CANNON_GONE_MS = 1800000; // by then the server has taken it away, 25 minutes after the last part
+const SPILL_MS = 120000; // balls on the ground stay for 200 ticks
+const SPILL_LOOK_MS = 3000; // how long the balls may take to show
+const BONE_IDS = [526, 530, 2859];
+const CANNON_LOOKS = 20; // then the player is told, and the bot looks less often
+
+const sameTile = (a, b) => a.x === b.x && a.z === b.z && (a.level ?? 0) === (b.level ?? 0);
 
 export const combatCannonMethods = {
   combatLevel() {
@@ -780,6 +788,12 @@ export const combatCannonMethods = {
       this.noteHuntDeath();
     if (this.activeJob?.type === "pickpocket" && this.activeJob.target)
       this.blockCoinSpot(this.activeJob.target.label, "died there");
+    if (this.isCannonOut()) {
+      const t = this.cannon.tile;
+      this.cannon.trip = { needsFood: true }; // stepCannonReturn takes it from here
+      this.log(`the cannon is still out${t ? ` at ${t.x}, ${t.z}` : ""} - food first, then back for it`);
+    }
+    this.cannon.spill = null;
     this.activeJob = null;
     this.activeDeal = null;
     this.pendingOrder = null;
@@ -910,6 +924,7 @@ export const combatCannonMethods = {
 
     if (held[0] > 0) {
       const base = Inventory.items().find((i) => i.id === CANNON.parts[0].id);
+      const here = localTile(); // the cannon stands on this tile, the bot then moves two tiles off
       c.msg.refused = null;
       c.msg.base = 0;
       await base.interact("Set-up");
@@ -917,14 +932,16 @@ export const combatCannonMethods = {
       if (c.msg.refused) {
         this.log(`cannon: cannot set up here (${c.msg.refused.text}) - moving a few tiles`);
         job.tries++;
-        const here = localTile();
         if (here && job.tries <= 4)
           await this.safeWalkNear(new Tile(here.x + (job.tries % 2 ? 4 : -4), here.z + (job.tries > 2 ? 4 : -4), here.level ?? 0), 1, "cannon offset");
         return false;
       }
+      if (!c.msg.base && invCountById(CANNON.parts[0].id) > 0)
+        return false;
       c.placedAt = Date.now();
-      const here = localTile();
+      c.trip = null;
       c.tile = here ? new Tile(here.x, here.z, here.level ?? 0) : null;
+      this.saveState(true); // a restart must not forget it
       return false;
     }
 
@@ -1021,19 +1038,291 @@ export const combatCannonMethods = {
     if (!loc) {
       return true;
     }
-    if (invFree() < 4) {
-      this.log("cannon: need 4 free slots to pick it up - dropping junk to the bank later");
-    }
+    if (!await this.makeCannonRoom())
+      return false;
     c.msg.pickup = 0;
+    const mayFall = !this.isCannonEmpty() && invCountById(CANNON.ball.id) < 1;
+    const before = this.ballPiles();
     await loc.interact("Pick-up");
     await Execution.delayUntil(() => c.msg.pickup > 0 || this.cannonPartsHeld().every((n) => n > 0), 5000);
-    c.tile = null;
-    c.ammo = 0;
-    c.ammoAt = 0;
+    if (this.cannonState() === "back") {
+      const tile = localTile();
+      if (tile && mayFall && invFree() < 1 && invCountById(CANNON.ball.id) < 1) { // they fall where the bot stands
+        const now = Date.now();
+        c.spill = { tile, before: before.filter((p) => sameTile(p.tile, tile)).map((p) => p.count), lookUntil: now + SPILL_LOOK_MS, until: now + SPILL_MS };
+      }
+      c.placedAt = 0;
+      c.tile = null;
+      c.ammo = 0;
+      c.ammoAt = 0;
+      this.saveState(true);
+    }
     return this.cannonPartsHeld().every((n) => n > 0);
   },
 
+  // ---- The cannon always comes back ----
+  // Where it is: "back" in the pack, "gone" for good, or still "out".
+  cannonState(now = Date.now()) {
+    const c = this.cannon;
+    if (c.msg?.pickup > c.placedAt || this.cannonPartsHeld().every((n) => n > 0))
+      return "back";
+    return c.msg?.gone > c.placedAt || now - c.placedAt >= CANNON_GONE_MS ? "gone" : "out";
+  },
+
+  // From the saved state: a cannon left standing when the script ended. stepCannonReturn goes back for it.
+  recallCannon({ placedAt, tile }, now = Date.now()) {
+    if (this.cannon.placedAt > 0 || !(placedAt > 0) || placedAt > now || now - placedAt >= CANNON_GONE_MS)
+      return;
+    this.cannon.placedAt = placedAt;
+    this.cannon.tile = Number.isFinite(tile?.x) && Number.isFinite(tile?.z) ? new Tile(tile.x, tile.z, tile.level ?? 0) : null;
+    this.log(`a cannon was still out when the script ended${this.cannon.tile ? `, at ${tile.x}, ${tile.z}` : ""}`);
+  },
+
+  // By the server's own word, since the last load.
+  isCannonEmpty() {
+    const c = this.cannon;
+    return c.msg?.out > Math.max(c.placedAt, c.ammoAt ?? 0);
+  },
+
+  isCannonOut() {
+    return (this.cannon?.placedAt ?? 0) > 0 && this.cannonState() === "out";
+  },
+
+  // Returns true, and says so once, when there is nothing left to go back for.
+  settleCannon() {
+    const c = this.cannon;
+    if (this.isCannonOut())
+      return false;
+    if (c.placedAt > 0)
+      this.log(this.cannonState() === "back" ? "cannon: it is back in the pack" : "cannon: it decayed or was destroyed - see the Dwarf Cannon engineer (Nulodion) for a replacement");
+    this.cannonLeft = null;
+    const wasOut = c.placedAt > 0;
+    Object.assign(c, { placedAt: 0, tile: null, trip: null, ammo: 0, ammoAt: 0 });
+    if (wasOut)
+      this.saveState(true);
+    return true;
+  },
+
+  // ---- Cannonballs that did not fit ----
+  ballPiles() {
+    return GroundItems.query().where((g) => g.id === CANNON.ball.id).results().map((g) => ({ item: g, tile: g.tile(), count: g.count ?? 1 }));
+  },
+
+  // The pile on the spill's own tile that is new or has grown since before the pickup, or null. `count` is what was added.
+  spilledBalls({ tile, before }) {
+    const old = [...before];
+    const fresh = this.ballPiles().filter((p) => {
+      const i = sameTile(p.tile, tile) ? old.indexOf(p.count) : -1;
+      if (i >= 0)
+        old.splice(i, 1);
+      return i < 0 && sameTile(p.tile, tile);
+    }).sort((a, b) => b.count - a.count)[0];
+    return fresh ? { item: fresh.item, count: fresh.count - Math.max(0, ...old.filter((n) => n < fresh.count)) } : null;
+  },
+
+  // One item the balls are worth more than. Never gear, tools, quest items, stacks, or anything without a known price.
+  spareItem(worth) {
+    const price = (i) => (BONE_IDS.includes(i.id) ? 0 : MARKET_BASELINE[i.id] ?? Infinity);
+    return Inventory.items().filter((i) => {
+      const ops = i.actions() ?? [];
+      return i.id !== COINS_ID && !i.noted && (i.count ?? 1) === 1 && ops.includes("Drop") && !ops.some((op) => /^(wear|wield|equip)$/i.test(op ?? ""))
+        && !TOOL_NAME_RE.test(lcName(i.name)) && !this.questReserved?.has(i.id) && price(i) < worth;
+    }).sort((a, b) => price(a) - price(b))[0] ?? null;
+  },
+
+  // The cannon is in the pack, its balls are on the ground. Returns true once they are held or can't be had any more.
+  async takeSpilledBalls() {
+    const c = this.cannon;
+    const spill = c.spill;
+    if (!spill)
+      return true;
+    const over = (text) => {
+      if (spill.seen) // otherwise nothing fell
+        this.log(text);
+      c.spill = this.cannonLeft = null;
+      return true;
+    };
+    const lost = `WARNING: cannonballs left on the ground at ${spill.tile.x}, ${spill.tile.z}`;
+    if (Date.now() >= spill.until)
+      return over(`${lost} - no room for them in time`);
+    if (Skills.hpFraction() < 0.3)
+      return over(`${lost} - too dangerous to stay`);
+    this.wd.at = Date.now();
+    noteAlive();
+    this.status = spill.seen ? "picking up the cannonballs" : "looking for cannonballs on the ground";
+    if (spill.noRoom)
+      this.cannonLeft = { why: "pick up", what: "cannonballs", tile: { x: spill.tile.x, z: spill.tile.z } };
+    if (!isWithinTile(spill.tile, 6)) {
+      await this.safeWalkNear(spill.tile, 1, "the cannonballs");
+      await Execution.delayTicks(1);
+      return false;
+    }
+    if (!this.spilledBalls(spill)) {
+      spill.misses = (spill.misses ?? 0) + 1;
+      if (spill.seen ? spill.misses >= 3 : Date.now() >= spill.lookUntil)
+        return over(`${lost} - they are gone`);
+      await Execution.delayTicks(1);
+      return false;
+    }
+    spill.seen = true;
+    spill.misses = 0;
+    const roomy = await this.makeCannonRoom();
+    const pile = this.spilledBalls(spill); // still there? Nothing else is dropped for it otherwise
+    if (!pile)
+      return false;
+    if (!roomy) {
+      const free = invFree();
+      const spare = spill.noRoom ? null : this.spareItem((MARKET_BASELINE[CANNON.ball.id] ?? 0) * pile.count);
+      if (spare) {
+        this.log(`cannon: dropping ${spare.name} for ${pile.count} cannonballs`);
+        await spare.interact("Drop");
+        await Execution.delayUntil(() => invFree() > free, 2400);
+      }
+      if (invFree() <= free) {
+        spill.noRoom = true;
+        await this.refitForCannon(spill, spill.tile);
+        return false;
+      }
+    }
+    const held = invCountById(CANNON.ball.id);
+    await pile.item.interact("Take");
+    await Execution.delayUntil(() => invCountById(CANNON.ball.id) > held, 3000);
+    const got = invCountById(CANNON.ball.id) - held;
+    return got > 0 ? over(`cannon: picked up ${got} cannonballs from the ground`) : false;
+  },
+
+  // Whatever ended the cannon's own job - a death, the watchdog - the bot goes back for it before anything else.
+  stepCannonReturn() {
+    const c = this.cannon;
+    if (!(c.placedAt > 0 || c.spill) || (this.settleCannon() && !c.spill) || this.skipTarget())
+      return false;
+    const tile = c.spill?.tile ?? c.tile ?? this.cannonSpotInfo()?.tile ?? null;
+    this.activeJob = { type: "cannon", phase: "return", spot: { label: "the cannon", tile }, startedAt: Date.now(), tries: 0, beforeAudit: true };
+    this.mode = "cannon";
+    this.status = this.cannon.trip?.needsFood ? "food first, then back for the cannon" : "going back for the cannon";
+    return true;
+  },
+
+  // The player gets to see it, and the bot goes on trying: the server takes the cannon away in the end.
+  cannonTrouble(why, tile) {
+    if (this.cannonLeft?.why !== why)
+      this.log(`WARNING: can't ${why} the cannon${tile ? ` (${tile.x}, ${tile.z})` : ""} - still trying, please help if you can. The server removes it 25 minutes after placing`);
+    this.cannonLeft = { why, tile: tile ? { x: tile.x, z: tile.z } : null };
+  },
+
+  // One step on the way back to the cannon. Returns true once it is in the pack or gone for good.
+  async recoverCannon(status = "going back for the cannon") {
+    const c = this.cannon;
+    if (this.settleCannon())
+      return this.takeSpilledBalls();
+    this.wd.at = Date.now(); // the watchdog would drop the job; what goes wrong here is shown by cannonTrouble
+    noteAlive();
+    this.status = status;
+    const trip = c.trip ??= {};
+    const spot = c.tile ?? this.activeJob?.spot?.tile ?? null;
+    const hp = Skills.hpFraction();
+    if (hp < this.settings.num("eatBelowPercent", 60) / 100 && (trip.badBites ?? 0) < 3) {
+      const had = this.foodInPack();
+      if (await this.smartCombatEat("cannon")) {
+        trip.badBites = this.foodInPack() < had || Skills.hpFraction() > hp ? 0 : (trip.badBites ?? 0) + 1;
+        return false;
+      }
+    }
+    if (trip.needsFood || hp < 0.3) { // dying here would cost more than the cannon
+      await this.refitForCannon(trip, spot);
+      return false;
+    }
+    if (spot && !isWithinTile(spot, 4)) {
+      const from = localTile();
+      await this.safeWalkNear(spot, 2, "the cannon");
+      await Execution.delayTicks(1);
+      trip.badWalks = isWithinTile(from, 3) ? (trip.badWalks ?? 0) + 1 : 0;
+      if (trip.badWalks >= 5)
+        this.cannonTrouble("reach", spot);
+      return false;
+    }
+    trip.badWalks = 0;
+    const nothingThere = await this.cannonPickup(this.activeJob);
+    await Execution.delayTicks(1);
+    if (this.settleCannon())
+      return !c.spill;
+    if (!nothingThere && !this.hasCannonRoom()) {
+      await this.refitForCannon(trip, spot);
+      return false;
+    }
+    trip.misses = (trip.misses ?? 0) + 1;
+    if (trip.misses >= CANNON_LOOKS) {
+      this.cannonTrouble(nothingThere ? "find" : "pick up", spot);
+      await Execution.delayTicks(10);
+    }
+    return false;
+  },
+
+  // The one rule for the room it needs: four parts, and a slot for the balls that may be in it. The server puts balls that
+  // don't fit on the ground, so without a way to a bank (`tight`) the four slots do.
+  hasCannonRoom() {
+    const c = this.cannon;
+    if (c.spill) // the cannon is in the pack, only the balls are missing
+      return invFree() > 0 || invCountById(CANNON.ball.id) > 0;
+    const slots = this.isCannonEmpty() || c.trip?.tight || invCountById(CANNON.ball.id) > 0 ? 4 : 5;
+    return invFree() + this.cannonPartsHeld().filter((n) => n > 0).length >= slots;
+  },
+
+  // Food is dropped, never anything else, and only as much as the cannon needs.
+  async makeCannonRoom() {
+    let dropped = 0;
+    while (!this.hasCannonRoom()) {
+      const food = this.heldFood();
+      const free = invFree();
+      if (!food)
+        break;
+      this.status = `dropping ${food.name} to make room for the cannon`;
+      await food.interact("Drop");
+      await Execution.delayUntil(() => invFree() > free, 2400);
+      if (invFree() <= free)
+        break;
+      dropped++;
+    }
+    if (dropped)
+      this.log(`cannon: dropped ${dropped} food to make room for it`);
+    return this.hasCannonRoom();
+  },
+
+  // Something to eat and room in the pack, from the bank with the shortest way to the cannon. Without food it goes on after
+  // a while: the cannon does not wait.
+  async refitForCannon(trip, spot) {
+    if (await this.walkToNearestBank(this.bankOnTheWay(localTile(), spot)) && await this.openBankReady()) {
+      await safeDepositAllExcept([...this.keepNamesInPack(), ...CANNON.parts.map((p) => p.name)]);
+      await this.withdrawFood(Math.min(10, invFree() - 5));
+      await this.closeBankAndSync();
+      Object.assign(trip, { needsFood: false, badBites: 0, badTrips: 0 });
+      trip.tight = !this.hasCannonRoom(); // no more room to be had
+    } else {
+      trip.badTrips = (trip.badTrips ?? 0) + 1;
+      if (trip.badTrips >= 5 && trip !== this.cannon.spill) {
+        this.cannonTrouble("reach", spot);
+        trip.needsFood = false;
+        trip.tight = true;
+      }
+    }
+    await Execution.delayTicks(5);
+  },
+
+  // The usable bank with the shortest way from here over it to there. Null leaves the choice to walkToNearestBank.
+  bankOnTheWay(from, to) {
+    if (!from || !to)
+      return null;
+    const above = (t) => new Tile(t.x, t.z % 6400, 0);
+    const way = (b) => planarDist(above(from), above(b.tile)) + planarDist(above(b.tile), above(to));
+    return BANKS_2004_LIST.filter((b) => this.isBankLocationUsable(b) && this.canTravelTo(b.tile) && !this.isBankRouteHeld(b.tile))
+      .sort((a, b) => way(a) - way(b))[0] ?? null;
+  },
+
   endCannonJob(job) {
+    if (!this.settleCannon() || this.cannon.spill) { // never without it, or its balls
+      job.phase = "return";
+      return;
+    }
     this.activeJob = null;
     this.clearLockedTask();
     this.needsReaudit = true;
@@ -1050,7 +1339,7 @@ export const combatCannonMethods = {
       job.goalHit = rangedGoalHit;
     const sessionOver = !!job.goalHit;
 
-    if (job.tries > 6) {
+    if (job.tries > 6 && ["build", "load", "fire"].includes(job.phase)) {
       this.log("cannon: could not set it up after several tries - resetting cannon job");
       job.phase = "finish";
     }
@@ -1099,7 +1388,6 @@ export const combatCannonMethods = {
 
       case "run": {
         if (c.msg.gone && c.msg.gone > c.placedAt) {
-          this.log("cannon: it decayed or was destroyed - the parts are gone; see the Dwarf Cannon engineer (Nulodion) for a replacement");
           job.phase = "finish";
           return;
         }
@@ -1162,19 +1450,30 @@ export const combatCannonMethods = {
       case "pickup":
         this.status = "picking up the cannon";
         if (await this.cannonPickup(job)) {
+          if (this.isCannonOut() || this.cannon.spill) { // not in sight, or balls on the ground
+            job.phase = "return";
+            return;
+          }
           job.phase = job.next ?? "finish";
           job.next = null;
           if (job.phase === "build")
             job.tries = 0;
-        } else {
-          job.tries++;
+        } else if (++job.tries > 6 || !this.hasCannonRoom()) {
+          job.phase = "return"; // it makes room, at a bank if need be
         }
+        return;
+
+      case "return":
+        if (await this.recoverCannon())
+          job.phase = "finish";
         return;
 
       case "finish":
       default:
-        if (await this.cannonPickup(job) !== true)
+        if (await this.cannonPickup(job) !== true) {
+          job.phase = "return";
           return;
+        }
         if (job.goalHit)
           this.completeSkillGoal(job.goalHit, "cannon");
         this.endCannonJob(job);

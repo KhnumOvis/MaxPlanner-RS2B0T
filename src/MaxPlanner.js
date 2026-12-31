@@ -93,6 +93,7 @@ export class MaxPlanner extends LoopingBot {
   skipChoosing = 0; // since when the bot looks for a new task after a skip
   otherTask = null; // worked on since the last skip
   sealedQuest = null; // skipped where only the quest leads out
+  cannonLeft = null; // the bot can't get its cannon back: { why, tile } for the player
 
   coins = 0;
   cachedBankOnly = new Map;
@@ -203,7 +204,7 @@ export class MaxPlanner extends LoopingBot {
   toolUpgradeAsked = new Map;
   toolTransitActive = false;
   recentMsgDedupe = new Map;
-  cannon = { ammo: 0, ammoAt: 0, burn: null, placedAt: 0, loadedFull: false, msg: {}, tile: null, xp: 0, xpAt: 0, noXpRounds: 0 };
+  cannon = { ammo: 0, ammoAt: 0, burn: null, placedAt: 0, loadedFull: false, msg: {}, tile: null, trip: null, xp: 0, xpAt: 0, noXpRounds: 0 };
   stallLockout = false;
   stallLockoutUntil = 0;
   stallStandAlt = false;

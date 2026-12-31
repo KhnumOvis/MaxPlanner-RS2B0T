@@ -12,6 +12,8 @@ export const schedulerMethods = {
       return;
     if (await this.stepSkip())
       return;
+    if (this.stepCannonReturn())
+      return;
     // From here on a press on Skip breaks off a walk. The walks before this, out of danger or for the skip itself, go on.
     setWalkStop(() => this.isSkipWaiting());
     try {
