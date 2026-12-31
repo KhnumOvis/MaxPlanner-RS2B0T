@@ -1,0 +1,308 @@
+// Several bots with the real mesh / Quartermaster code trade in one simulated world. Trade rules follow interface_trade/trade.rs2.
+// bun phase5-trade.mjs <project> [scenario] [-v]
+import { AsyncLocalStorage } from "node:async_hooks";
+import { readFileSync, readdirSync } from "node:fs";
+const SRC = process.argv[2] + "/src/", only = process.argv[3] && process.argv[3] !== "-v" ? process.argv[3] : null, V = process.argv.includes("-v");
+// The bundled snapshot supports offline planner simulations only. It cannot prove
+// server tradeability or cover every object definition. The full Content path stays the default.
+const pack = {}, rev = {}, O = {};
+if (process.env.MP_TRADE_FIXTURE === "1") {
+  console.log("Offline object snapshot. Not a server or client test.");
+  const rows = JSON.parse(readFileSync(new URL("./phase2-objs.json", import.meta.url)));
+  for (const [key, [name, stackable]] of Object.entries(rows)) {
+    const id = Number(key);
+    const code = /^Cert /i.test(name) ? "cert_" + (id - 1) : key;
+    pack[code] = id;
+    rev[id] = code;
+    O[code] = { name, stackable: stackable ? "yes" : "no" };
+  }
+} else {
+  const C = process.env.CONTENT_ROOT;
+  if (!C) throw new Error("Set CONTENT_ROOT to the LostCityRS content directory");
+  for (const l of readFileSync(C + "/pack/obj.pack", "utf8").split("\n")) { const [a, b] = l.trim().split("="); if (b) { pack[b] = +a; rev[+a] = b; } }
+  { let cur = null; for (const f of readdirSync(C + "/scripts", { recursive: true }).filter((n) => n.endsWith(".obj")).map((n) => C + "/scripts/" + n)) for (const l0 of readFileSync(f, "utf8").split("\n")) { const l = l0.trim(); if (l[0] === "[") O[cur = l.slice(1, l.indexOf("]"))] ??= {}; else if (cur && l.includes("=")) { const i = l.indexOf("="); O[cur][l.slice(0, i)] = l.slice(i + 1); } } }
+}
+const base = (id) => (rev[id] ?? "").replace(/^cert_/, ""), isNote = (id) => (rev[id] ?? "").startsWith("cert_");
+const nameOf = (id) => O[base(id)]?.name ?? "Item" + id, stacks = (id) => isNote(id) || O[base(id)]?.stackable === "yes", tradeable = (id) => O[base(id)]?.tradeable !== "no";
+const noteId = (id) => pack["cert_" + base(id)] ?? null;
+
+// ---- virtual clock
+let clock = 1e12, seq = 0; const heap = [], als = new AsyncLocalStorage();
+Date.now = () => clock;
+const at = (ms, fn) => { heap.push({ t: clock + ms, s: seq++, fn }); };
+const sleep = (ms) => new Promise((r) => at(ms, r));
+globalThis.setInterval = (fn, ms) => { const h = { on: true }, ctx = als.getStore(); const go = () => at(ms, () => { if (!h.on) return; als.run(ctx, fn); go(); }); go(); return h; };
+globalThis.clearInterval = (h) => { if (h) h.on = false; };
+const realTick = () => new Promise((r) => setImmediate(r));
+let R = mulberry(1); function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+Math.random = () => R();
+
+// ---- world
+class Tile { constructor(x, z, level = 0) { this.x = x; this.z = z; this.level = level; } }
+let P = [], loss = 0, chans = []; const me = () => als.getStore(); const HUB = { x: 2725, z: 3491 };
+const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
+const free = (p) => 28 - p.inv.length;
+const add = (inv, id, n, cap = 28) => { if (stacks(id)) { const e = inv.find((i) => i.id === id); if (e) { e.count += n; return n; } if (inv.length >= cap) return 0; inv.push({ id, count: n }); return n; } let k = 0; while (k < n && inv.length < cap) { inv.push({ id, count: 1 }); k++; } return k; };
+const del = (inv, id, n) => { let k = 0; for (let i = inv.length - 1; i >= 0 && k < n; i--) if (inv[i].id === id) { const d = Math.min(inv[i].count, n - k); inv[i].count -= d; k += d; if (!inv[i].count) inv.splice(i, 1); } return k; };
+const cnt = (inv, id) => inv.filter((i) => i.id === id).reduce((s, i) => s + i.count, 0);
+const other = (p) => P.find((q) => q !== p && q.name === p.tr.partner);
+const back = (p) => { for (const i of p.tr.offer.splice(0)) add(p.inv, i.id, i.count, 99); };
+function closeTrade(p) { const q = other(p); back(p); p.tr.gap = false; if (q) q.tr.gap = false; p.tr.screen = null; p.tr.partner = null; if (q && q.tr.partner === p.name) { q.tr.partner = null; back(q); q.tr.screen = null; q.mes.push("Other player declined trade."); } }
+const space = (from, to) => { let s = free(to); for (const i of from.tr.offer) if (!(stacks(i.id) && cnt(to.inv, i.id) > 0) && --s < 0) return false; return true; };
+const step = async (n = 1) => { await sleep(n * 600); };
+const netOk = () => me().online;
+const Trade = {
+  onOfferScreen: () => me().tr.screen === "offer", onConfirmScreen: () => me().tr.screen === "confirm", active: () => !!me().tr.screen,
+  partner: () => me().tr.label, myOffer: () => me().tr.offer.map(view), theirOffer: () => { const q = other(me()); return q && q.tr.partner === me().name ? q.tr.offer.map(view) : []; },
+  request: async (nm) => { const p = me(), q = P.find((x) => x.name === nm && x.online); await step(); if (!q || !netOk() || cheb(p.t, q.t) > 14) return false; p.bankOpen = false;
+    if (q.tr.screen || q.bankOpen || q.dialog) { p.mes.push(nm + " is busy at the moment."); return true; }
+    if (p.tr.screen) return true; p.tr.partner = nm;
+    if (q.tr.partner === p.name && p.tr.st === "received") { for (const [a, b] of [[p, q], [q, p]]) { a.tr.screen = "offer"; a.tr.label = "Trading With: " + b.name; a.tr.label = b.name; a.tr.st = "reset"; a.tr.offer = []; } W.opened++; } else q.tr.st = "received"; return true; },
+  offerAll: async (nm, pick) => { const p = me(); if (p.tr.screen !== "offer") return false; const it = p.inv.filter((i) => nameOf(i.id).toLowerCase() === nm.toLowerCase()).find(pick ?? (() => true)); if (!it) return false; await step(); return put(p, it.id, 1e9); },
+  offer: async (nm, n, pick) => { const p = me(); if (p.tr.screen !== "offer") return false; const it = p.inv.filter((i) => nameOf(i.id).toLowerCase() === nm.toLowerCase()).find(pick ?? (() => true)); if (!it) return false; await step(2); put(p, it.id, n); return Execution.delayUntil(() => Trade.myOffer().reduce((s, o) => s + o.count, 0) >= n, 4000); },
+  removeAll: async () => { const p = me(); await step(); back(p); touched(p); return true; },
+  accept: async () => { const p = me(); const scr = p.tr.screen; await step(); if (!p.online || p.tr.screen !== scr || !scr) return true; const q = other(p);
+    if (scr === "offer") { p.tr.st = "accept"; if (q?.tr.st === "accept") { if (!space(p, q) || !space(q, p)) { W.noSpace++; closeTrade(p); return true; } for (const x of [p, q]) { x.tr.screen = null; x.tr.gap = true; x.tr.st = "none"; } // as in the real client: no window between the two screens
+      at(700 + (W.opened % 3) * 600, () => { if (p.online && q.online && p.tr.gap && q.tr.gap) for (const x of [p, q]) x.tr.screen = "confirm"; for (const x of [p, q]) x.tr.gap = false; }); } }
+    else { p.tr.st = "confirm"; W.onConfirm?.(p, q); if (p.tr.screen !== "confirm") return true; if (q?.tr.st === "confirm") { for (const [a, b] of [[p, q], [q, p]]) for (const i of a.tr.offer.splice(0)) { add(b.inv, i.id, i.count, 99); if (b.inv.length > 28) W.bad.push("overfull"); (W.moveTimes ??= []).push(clock-W.t0); W.moves.push([a.name, b.name, i.id, i.count]); } for (const x of [p, q]) { x.tr.screen = null; x.tr.partner = null; } } }
+    return true; },
+  decline: async () => { await step(); if (me().tr.screen) closeTrade(me()); } };
+const touched = (p) => { p.tr.st = "reset"; const q = other(p); if (q) q.tr.st = "reset"; };
+const put = (p, id, n) => { if (!p.online || p.tr.screen !== "offer") return false; if (!tradeable(id)) { p.mes.push("You can't trade this item."); return true; } const k = Math.min(n, cnt(p.inv, id)); del(p.inv, id, k); add(p.tr.offer, id, k); touched(p); W.onOffer?.(p); return true; };
+const view = (i) => ({ id: i.id, count: i.count, name: nameOf(i.id), ops: [], actions: () => [], interact: async () => { await step(); return false; } });
+const nearBank = (p) => BANKS.some((b) => cheb(p.t, b.tile) <= 6) || cheb(p.t, HUB) <= 6 || cheb(p.t, p.home) <= 6;
+const Bank = { isOpen: () => me().bankOpen, items: () => [...me().bank].filter(([, n]) => n > 0).map(([id, n]) => ({ ...view({ id, count: n }) })), waitReady: async () => true, close: async () => { await step(); me().bankOpen = false; }, setNoteMode: async (b) => { me().note = b; return true; },
+  depositAllMatching: async (f) => { const p = me(); await step(); if (!p.bankOpen) return; for (const i of [...p.inv]) if (f(view(i))) { const b = isNote(i.id) ? pack[base(i.id)] : i.id; p.bank.set(b, (p.bank.get(b) ?? 0) + i.count); p.inv.splice(p.inv.indexOf(i), 1); } },
+  withdrawXById: async (id, n) => { const p = me(); await step(2); if (!p.bankOpen) return false; const as = p.note && noteId(id) ? noteId(id) : id; const k = add(p.inv, as, Math.min(n, p.bank.get(id) ?? 0)); p.bank.set(id, (p.bank.get(id) ?? 0) - k); return true; }, withdrawById: async () => false };
+const Execution = { noteProgress() {}, delay: sleep, delayTicks: (n) => sleep(600 * n), delayUntil: async (f, ms) => { const end = clock + ms; while (!f()) { if (clock >= end) return false; await sleep(300); } return true; } };
+const pl = (q) => ({ name: q.name, index: P.indexOf(q), tile: () => q.t });
+const Players = { query: () => { let r = P.filter((q) => q !== me() && q.online); const o = { within: (d) => { r = r.filter((q) => cheb(q.t, me().t) <= d); return o; }, name: (n) => { r = r.filter((q) => q.name === n); return o; }, where: (f) => { r = r.filter((q) => f(pl(q))); return o; }, first: () => (r[0] ? pl(r[0]) : null), results: () => r.map(pl), nearest: () => (r[0] ? pl(r[0]) : null) }; return o; } };
+const seen = new Set();
+globalThis.__rs2b0t = new Proxy({ apiVersion: 1, Tile, Execution, Trade, Bank, Players,
+  Banking: { open: async () => { const p = me(); await step(2); if (!nearBank(p) || p.tr.screen || !p.online || p.bankBroken) return false; p.bankOpen = true; return true; } },
+  Game: { tile: () => (me().online ? new Tile(me().t.x, me().t.z) : null), ingame: () => me().online, inCombat: () => me().combat, tick: () => 0 },
+  Skills: { hpFraction: () => me().hp, level: () => me().level ?? 20, effective: () => 20, xp: () => 5000 },
+  Inventory: { items: () => me().inv.map(view), countById: (id) => cnt(me().inv, id), free: () => free(me()), used: () => me().inv.length, isFull: () => free(me()) < 1, count: () => 0 },
+  Equipment: { items: () => [], contains: () => false }, Shop: { isOpen: () => false }, ChatDialog: { isOpen: () => me().dialog, canContinue: () => false, continue: async () => {}, options: () => [], texts: () => [] },
+  depositAllExcept: (k) => (i) => !k.some((x) => x.toLowerCase() === i.name.toLowerCase()), withdrawOp: () => null, reader: { tradeConfirmReady: () => true, tradeConfirmOffers: () => (W.emptyConfirm ? { mine: [], theirs: [] } : { mine: Trade.myOffer(), theirs: Trade.theirOffer() }) },
+  Traversal: { walkResilient: async (d, o) => { for (let i = 0; i < 60 && cheb(me().t, d) > (o?.radius ?? 1); i++) { me().t = { x: me().t.x + Math.sign(d.x - me().t.x), z: me().t.z + Math.sign(d.z - me().t.z) }; await step(); } return true; } },
+  Quests: { points: () => 0, isComplete: () => false }, SettingsStore: { onChange: () => () => {} }, LoopingBot: class { constructor() { this.status = ""; } log(m) { me().logs.push(m); } }, defineBot: (x) => x, events: { on() { return () => {}; } }, ENT_NPC_IDS: [], WHIRLPOOL_IDS: [], GAS_ROCK_IDS: [], BANK_LOCATIONS: [], PICKAXES: [], AXES: [] },
+  { get: (t, k) => t[k] ?? (typeof k === "string" ? (...a) => { seen.add(k); return null; } : undefined), has: () => true });
+const store = new Map(); globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k), key: (i) => [...store.keys()][i] ?? null, get length() { return store.size; } };
+globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
+globalThis.BroadcastChannel = class { constructor(n) { this.n = n; this.p = me(); chans.push(this); } postMessage(m) { const from = this.p, d = structuredClone(m); W.pk[d.type] = (W.pk[d.type] ?? 0) + 1; for (const c of chans) if (c !== this && c.n === this.n) { if (R() < loss || W.drop?.(d, c.p)) continue; at(20, () => als.run(c.p, () => c.onmessage?.({ data: structuredClone(d) }))); } void from; } close() { chans = chans.filter((c) => c !== this); } };
+
+let W; const { BANKS_2004_LIST: BANKS } = await import(SRC + "data/world.js"); const sideOf = (t) => (t.x > 2760 && t.x < 2960 && t.z < 3240 && t.z > 2890 ? "karamja" : t.x < 2850 ? "west" : "east"); const factory = (await import(SRC + "MaxPlanner.js")).MaxPlanner;
+const mk = (name, o = {}) => ({ name, t: { x: o.x ?? 2745, z: 3480 }, home: { x: o.x ?? 2745, z: 3480 }, inv: (o.inv ?? []).map((i) => ({ ...i })), bank: new Map(Object.entries(o.bank ?? {}).map(([k, v]) => [+k, v])), wants: o.wants ?? {}, tr: { partner: null, st: "none", offer: [], screen: null, label: "" }, online: true, combat: false, hp: 1, mes: [], logs: [], bankOpen: false, work: 0, dialog: false, ...o.extra });
+function boot(p) {
+  als.run(p, () => { const b = new factory(); p.bot = b; const set = { enableBotMesh: true, quartermasterName: "Boss", ...W.set };
+    b.settings = { bool: (k, d) => (typeof set[k] === "boolean" ? set[k] : d), num: (k, d) => (k === "fleetSize" ? set.fleetSize ?? 0 : d), str: (k, d) => set[k] ?? d, list: (k, d) => d ?? [] };
+    b.log = (m) => { p.logs.push(`${Math.round((clock - W.t0) / 1000)}s ${m}`); if (V) console.log(`${String(Math.round((clock - W.t0) / 1000)).padStart(5)} ${p.name}: ${m}`); };
+    b.recordError = (k, e) => { W.bad.push(`${p.name} ${k}: ${e.message}`); }; b.getMyName = () => p.name; b.isSkillDisabled = () => true; b.canRunBankSorterForQmSync = () => false; at(1, () => als.run(p, () => { for (const f of p.setup ?? []) f(b); }));
+    b.readQuestLog = async () => new Map([["x", "done"]]); b.questMap = new Map([["x", "done"]]); b.buildMeshQuestsSnapshot = () => ({}); b.computeGearNeedsForAccount = () => []; b.pickQuartermasterStandbyJob = () => null; b.suspendTaskForQuartermaster = () => {}; b.currentMeshSpotKey = () => ""; if (!W.realState) b.saveState = () => b.closeAppliedLedger(); else if (W.restart) b.loadState(); else if (p.name === "Boss") { b.fleetStock.set(590, 1); b.fleetStock.set(960, 5); b.saveState(true); } b.disembarkShipIfNeeded = async () => {}; b.descendUpperFloorIfNeeded = async () => {}; b.resolveQmShopSource = () => null; b.isMidQuestStep = () => !!p.quest;
+    Object.defineProperty(b, "readyQuestNeeds", { get: () => new Map(b.buildMeshReadyQuestNeeds()), set() {} }); b.buildMeshReadyQuestNeeds = () => Object.entries(p.wants).map(([id, n]) => [+id, n - (p.bank.get(+id) ?? 0) - cnt(p.inv, +id) - (noteId(+id) ? cnt(p.inv, noteId(+id)) : 0)]).filter(([, n]) => n > 0);
+    const walk = async (d, r) => { for (let i = 0; i < (p.longStep ?? 25) && cheb(p.t, d) > r; i++) { if (p.stuck) return false; p.t = { x: p.t.x + 2 * Math.sign(d.x - p.t.x) * (Math.abs(d.x - p.t.x) > 1 ? 1 : .5), z: p.t.z + 2 * Math.sign(d.z - p.t.z) * (Math.abs(d.z - p.t.z) > 1 ? 1 : .5) }; await step(); } return cheb(p.t, d) <= r; };
+    b.stepTravelToSeersHub = async () => sideOf(p.t) !== "west" ? await b.crossMountainViaBoatBridge("west") : (p.stuck ? (await step(3), "failed") : (await walk(HUB, 3)) ? "arrived" : "in_progress"); b.safeWalkNear = async (d, r) => (p.stuck || W.wall?.(p, d) ? (await step(5), false) : sideOf(p.t) !== sideOf(d) ? (W.bad.push(`${p.name} walked over the mountain`), false) : walk(d, r)); const sameSide = () => BANKS.filter((k) => k.side === sideOf(p.t) && !["gnomeSouth", "grandTree", "zanaris", "canifis", "shiloVillage", "fishingGuild"].includes(k.key)).sort((x, y) => cheb(p.t, x.tile) - cheb(p.t, y.tile))[0] ?? null;
+    b.resolveNearestBank = () => sameSide(); b.walkToNearestBank = async () => nearBank(p) || walk((sameSide() ?? { tile: p.home }).tile, 3);
+    b.crossMountainViaBoatBridge = async (to) => { if (sideOf(p.t) === to) return "arrived"; if (p.noBoat) { await step(5); return "failed"; } await step(100); p.crossed = (p.crossed ?? 0) + 1; p.t = to === "west" ? { x: 2683, z: 3271 } : { x: 3029, z: 3217 }; return "in_progress"; };
+    b.stepTravelToKaramja = async () => { if (sideOf(p.t) === "karamja") return "arrived"; await step(60); if (cnt(p.inv, 995) < 30) return "failed"; del(p.inv, 995, 30); W.injected = 1; p.t = { x: 2900, z: 3150 }; return "in_progress"; };
+    b.liveQuestStatusByAioId = () => "in_progress"; b.questFightShortfall = () => (p.foodShort && !W.fed?.(p) ? { kind: "food", missing: p.foodShort } : null);
+    b.refreshPlanFromLocalState = async () => { b.needsReaudit = false; b.questStatuses = [{ quest: { aioId: "q", name: "Q" }, missingItems: b.buildMeshReadyQuestNeeds().map(([id, qty]) => ({ id, qty })) }]; }; b.isAtTradingHub = () => cheb(p.t, HUB) <= 8; b.captureCurrentTaskState = () => null; }); }
+async function life(p) { const b = p.bot; while (p.run) { try { if (!p.online) { await step(5); continue; } await b.meshTick(); if (p.scriptGone) { await step(5); continue; }
+      if (b.meshTransfer) await b.runMeshTransferJob(); else if (b.mesh.pendingBankSync) await b.runMeshBankSyncJob(); else if (b.qmSession) await b.runQuartermasterJob(); else if (b.resupply && await b.runResupplyWait()) { p.waited = (p.waited ?? 0) + 1; } else { if (b.tryStartQmJob?.() || b.activeJob?.qmJob) { p.jobs = (p.jobs ?? 0) + 1; const j = b.activeJob; await step(40); if (j?.qmJob && b.activeJob === j) { if (!p.lazy) { p.bank.set(j.id, (p.bank.get(j.id) ?? 0) + j.qty); W.injected = 1; } await b.openBankReady(); await b.closeBankAndSync(); b.activeJob = null; } continue; } if (p.idle && await p.idle(b, p)) continue;  if (Trade.active()) await Trade.decline(); if (!b.hasAuditedBankOnce && nearBank(p)) { await b.openBankReady(); await b.closeBankAndSync(); } p.work++; await step(p.longWork ?? 2); } } catch (e) { W.bad.push(`${p.name} THROW ${e.stack.split("\n").slice(0, 3).join(" | ")}`); await step(5); } await sleep(50); } }
+async function sim(name, setup, ms, check) {
+  if (only && !name.includes(only)) return; heap.length = 0; store.clear(); chans = []; loss = 0; P = []; W = { opened: 0, noSpace: 0, moves: [], bad: [], pk: {}, set: {}, t0: clock }; R = mulberry(+(process.env.SEED ?? 7));
+  setup(); const start = new Map(); const tot = () => { const m = new Map(); for (const p of P) { for (const [id, n] of p.bank) m.set(id, (m.get(id) ?? 0) + n); for (const i of [...p.inv, ...p.tr.offer]) { const id = isNote(i.id) ? pack[base(i.id)] : i.id; m.set(id, (m.get(id) ?? 0) + i.count); } } return m; }; for (const [k, v] of tot()) start.set(k, v);
+  P.forEach((p, i) => { boot(p); p.run = true; at(i * 100, () => als.run(p, () => { life(p); })); });
+  const end = clock + ms; let guard = 0; while (heap.length && clock < end && guard++ < 3e6) { heap.sort((a, b) => a.t - b.t || a.s - b.s); const e = heap.shift(); clock = Math.max(clock, e.t); e.fn(); await realTick(); W.every?.((clock - W.t0) / 1000); }
+  P.forEach((p) => { p.run = false; }); const now = tot(); const lost = [...new Set([...start.keys(), ...now.keys()])].filter((k) => (start.get(k) ?? 0) !== (now.get(k) ?? 0)); const extra = W.injected ?? 0;
+  if (!extra && lost.length) W.bad.push("items lost/duplicated: " + lost.map((k) => `${nameOf(k)} ${start.get(k)}->${now.get(k)}`)); let msg; try { msg = check(); } catch (e) { msg = e.stack; } const fails = [msg, ...new Set(W.bad)].filter(Boolean);
+  if (process.env.MP_PHASE_A && name.startsWith("A/")) {
+    const storage = [...store].reduce((n,[k,v])=> n+Buffer.byteLength(k+v),0);
+    console.log(JSON.stringify({name, elapsedMs:clock-W.t0,storage,moveTimes:W.moveTimes,moves:W.moves,opened:W.opened,
+      polls:W.pk.QM_ASK_FREE??0,pings:W.pk.QM_PING??0, restart:W.restart,cap:W.cap,
+      inventory:P.map(p=>[p.name,...[960,590,954].map(id=>has(p,id))]),errors:fails}));
+    if (process.env.MP_TRACE_DIR) {
+      const {writeFileSync}=await import("node:fs");
+      writeFileSync(process.env.MP_TRACE_DIR+"/"+name.slice(2)+".json",JSON.stringify(P.map(p=>p.bot.qmTraceExport?.())));
+    }
+  }
+  if (fails.length) process.exitCode = 1;
+  console.log(`${fails.length ? "FAIL" : "PASS"}  ${name}  [trades opened ${W.opened}, moved ${W.moves.length}, no-space closes ${W.noSpace}, pings ${W.pk.QM_PING ?? 0}]${fails.length ? "\n      " + fails.join("\n      ").slice(0, 900) : ""}`); }
+const has = (p, id) => (p.bank.get(id) ?? 0) + cnt(p.inv, id) + (noteId(id) ? cnt(p.inv, noteId(id)) : 0);
+const all = (...ps) => ps.map((p) => Object.entries(p.wants).filter(([id, n]) => has(p, +id) < n).map(([id, n]) => `${p.name} has ${has(p, +id)}/${n} ${nameOf(+id)}`)).flat().join(", ");
+const boss = (o = {}) => mk("Boss", { x: 2729, bank: { 995: 20000, 960: 200, 1436: 500, 1925: 40, 590: 9, 1755: 9, 954: 9, 556: 5000, ...o.bank }, ...o });
+const A = (o = {}) => mk("Alice", { wants: { 960: 5, 590: 1 }, ...o }), B = (o = {}) => mk("Bob", { x: 2600, wants: { 1436: 50, 1755: 1 }, ...o }), D = (o = {}) => mk("Dora", { x: 2650, wants: { 954: 1, 1925: 3 }, ...o });
+const MIN = 60000;
+await sim("start: everybody is there at once", () => { W.set = { fleetSize: 2 }; P = [boss(), A(), B()]; }, 8 * MIN, () => all(P[1], P[2]) || (P[0].logs.some((l) => /all 2 bots are here/.test(l)) ? "" : "no roll call"));
+await sim("start: one is missing, he waits ten minutes", () => { W.set = { fleetSize: 3 }; P = [boss(), A(), B()]; }, 25 * MIN, () => { const at = P[0].logs.find((l) => /starting with 2 of 3/.test(l)); return all(P[1], P[2]) || (!at ? "never started" : parseInt(at) < 590 || parseInt(at) > 700 ? `started at ${at}` : ""); });
+await sim("start: five minutes, chosen in the settings", () => { W.set = { fleetSize: 3, fleetWaitMinutes: "5" }; P = [boss(), A(), B()]; }, 15 * MIN, () => { const at = P[0].logs.find((l) => /starting with 2 of 3/.test(l)); return all(P[1], P[2]) || (!at || parseInt(at) < 290 || parseInt(at) > 400 ? `started at ${at}` : ""); });
+await sim("three bots, one round", () => { P = [boss(), A(), B(), D()]; }, 15 * MIN, () => all(P[1], P[2], P[3]) || (W.moves.length > 6 ? "too many trades" : ""));
+await sim("one item per trade", () => { W.set = { qmTradeOneByOne: true }; P = [boss(), A(), D()]; }, 20 * MIN, () => all(P[1], P[2]));
+await sim("eight bots at once", () => { P = [boss(), ...["Alice", "Bob", "Cora", "Dora", "Eve", "Finn", "Gus", "Hal"].map((n, i) => mk(n, { x: 2600 + 18 * i, wants: { 960: 2 + i, 1436: 10 } }))]; }, 45 * MIN, () => all(...P.slice(1)));
+await sim("full pack of odds and ends", () => { P = [boss(), A({ inv: Array.from({ length: 28 }, () => ({ id: 1511, count: 1 })) }), B({ inv: Array.from({ length: 28 }, () => ({ id: 440, count: 1 })) })]; }, 15 * MIN, () => all(P[1], P[2]) || (W.noSpace ? "server refused for space" : ""));
+await sim("pack fills up while waiting", () => { P = [boss(), B({ x: 2745 })]; W.injected = 1; let done = 0; W.every = () => { const p = P[1]; if (done < 2 && p.bot?.meshTransfer?.phase === "rendezvous" && !p.tr.screen) { while (free(p)) p.inv.push({ id: 1511, count: 1 }); done++; } }; }, 15 * MIN, () => all(P[1]) || (W.noSpace > 1 ? "kept trying with a full pack" : ""));
+await sim("pack fills up on the offer screen", () => { P = [boss(), B({ x: 2745 })]; W.injected = 1; let done = 0; W.onOffer = () => { if (!done++) while (free(P[1])) P[1].inv.push({ id: 1511, count: 1 }); }; }, 15 * MIN, () => all(P[1]) || (W.noSpace > 1 ? "kept trying with a full pack" : ""));
+await sim("receiver logs out on the offer screen", () => { P = [boss(), A(), D()]; let done = 0; W.onOffer = () => { if (!done++) at(500, () => { const p = P.find((x) => x.tr.screen && x.name !== "Boss"); if (p) { closeTrade(p); p.online = false; at(20000, () => { p.online = true; }); } }); }; }, 25 * MIN, () => all(P[1], P[2]));
+for (const who of ["Boss", "Alice"]) await sim(`${who} logs out on the confirm screen`, () => { P = [boss(), A(), D()]; let done = 0; W.onConfirm = (p) => { const q = P.find((x) => x.name === who); if (!done && q.tr.screen) { done = 1; closeTrade(q); q.online = false; at(30000, () => { q.online = true; }); } }; }, 30 * MIN, () => all(P[1], P[2]));
+await sim("trade canceled three times on confirm", () => { P = [boss(), A()]; let n = 0; W.onConfirm = (p) => { if (n++ < 3) closeTrade(p); }; }, 20 * MIN, () => all(P[1]) || (P[0].logs.some((l) => /COMPLETE \[donor\]/.test(l)) && W.moves.length === 0 ? "false success" : ""));
+await sim("trade always canceled: gives up, goes back to work", () => { P = [boss(), A(), D()]; W.onConfirm = (p, q) => { if (p.name === "Alice" || q?.name === "Alice") closeTrade(p); }; }, 60 * MIN, () => all(P[2]) || (P[1].work < 900 ? `Alice only worked ${P[1].work}` : "") || (P[0].work < 500 ? `Boss only worked ${P[0].work}` : "") || (W.pk.QM_PING > 40 ? "ping storm " + W.pk.QM_PING : ""));
+await sim("busy with a quest, free later", () => { P = [boss(), A({ extra: { quest: true } }), D()]; let t = 0; W.every = (s) => { if (s < 600 && P[1].bot?.meshTransfer) t = 1; if (s > 600) P[1].quest = false; }; W.wasPulled = () => t; }, 30 * MIN, () => (W.wasPulled() ? "pulled off a quest" : "") || all(P[1], P[2]));
+// He waits for a bot that is only fighting, once a round and no longer than set (10.38.11)
+if (process.env.MP_PHASE_A) {
+  const waits = () => P[0].logs.filter((l) => /waiting up to/.test(l)), rounds = () => P[0].logs.filter((l) => /QUARTERMASTER FINISHED/.test(l));
+  const fightFor = (sec) => { let from = 0; W.every = (s) => { const b = P[0].bot, p = P[1]; p.combat = true; if (b?.qmSession?.momentUntil) from ||= s; if (from && s - from > sec) p.combat = false; if (p.combat && p.bot?.meshTransfer) W.pulled = 1; if (from && s - from > sec) W.every = () => 0; }; };
+  await sim("C/fight ends after 20 seconds: served in the same round", () => { P = [boss(), A(), D()]; W.pulled = 0; fightFor(20); }, 30 * MIN, () => all(P[1], P[2]) || (W.pulled ? "pulled out of a fight" : waits().length !== 1 ? `${waits().length} waits` : /Delivered: \d+ item\(s\) to 2 bot/.test(rounds()[0]) ? "" : rounds()[0]));
+  await sim("C/fight ends after 45 seconds, set to 30: next round", () => { W.set = { qmFightWaitSeconds: "30" }; P = [boss(), A(), D()]; W.pulled = 0; fightFor(45); }, 30 * MIN, () => all(P[1], P[2]) || (W.pulled ? "pulled out of a fight" : !/up to 30 seconds/.test(waits()[0]) ? waits()[0] : /to 1 bot/.test(rounds()[0]) ? "" : rounds()[0]));
+  await sim("C/fight without end: once a round, then other work", () => { P = [boss(), A(), D()]; W.pulled = 0; W.every = () => { P[1].combat = true; if (P[1].bot?.meshTransfer) W.pulled = 1; }; }, 40 * MIN, () => all(P[2]) || (W.pulled ? "pulled out of a fight" : waits().length > rounds().length || !waits().length ? `${waits().length} waits in ${rounds().length} rounds` : P[0].work < 600 ? `Boss only worked ${P[0].work}` : ""));
+  await sim("C/silent while he waits: he goes on", () => { P = [boss(), A(), D()]; let gone = 0; W.every = () => { const p = P[1]; p.combat = true; if (!gone && P[0].bot?.qmSession?.momentUntil) { gone = 1; p.online = false; p.run = false; als.run(p, () => { p.bot.mesh.bc.close(); globalThis.clearInterval(p.bot.mesh.beatTimer); }); } }; }, 20 * MIN, () => all(P[2]) || (waits().length !== 1 || !rounds().length ? `${waits().length} waits` : ""));
+  await sim("C/busy with a quest: no wait", () => { P = [boss(), A({ extra: { quest: true } }), D()]; }, 20 * MIN, () => all(P[2]) || (waits().length ? "waited" : ""));
+}
+await sim("always busy: Boss does other work", () => { P = [boss(), A({ extra: { quest: true } })]; }, 40 * MIN, () => (P[0].work < 800 ? `Boss only worked ${P[0].work}` : "") || (W.pk.QM_PING > 0 ? "pinged a busy bot" : ""));
+await sim("bot dies away: tab closed on the way", () => { P = [boss(), A({ x: 2500 }), D()]; let d = 0; W.every = () => { const p = P[1]; if (!d && p.bot?.meshTransfer) { d = 1; p.online = false; p.run = false; als.run(p, () => { p.bot.mesh.bc.close(); globalThis.clearInterval(p.bot.mesh.beatTimer); }); } }; }, 30 * MIN, () => all(P[2]) || (P[2].logs.some((l) => /COMPLETE/.test(l) && +l.split("s")[0] < 200) ? "" : "Dora waited too long"));
+await sim("Boss closes his tab: bots carry on", () => { P = [boss(), A(), D()]; let d = 0; W.every = () => { const p = P[1]; if (!d && p.bot?.meshTransfer?.phase === "rendezvous") { d = 1; const b = P[0]; if (b.tr.screen) closeTrade(b); b.online = false; b.run = false; als.run(b, () => { b.bot.mesh.bc.close(); globalThis.clearInterval(b.bot.mesh.beatTimer); }); } }; }, 25 * MIN, () => (P[1].work < 300 ? `Alice only worked ${P[1].work}` : ""));
+await sim("Boss alive but stuck: bot leaves after 5 minutes", () => { P = [boss(), A()]; let t = 0, at0 = 0; W.every = (s) => { const b = P[0], p = P[1]; b.dialog = !!b.bot?.meshTransfer; if (p.bot?.meshTransfer?.phase === "rendezvous") at0 ||= s; else if (at0 && !t) t = s - at0; }; W.waited = () => t; }, 40 * MIN, () => (!W.waited() || W.waited() > 330 || W.waited() < 200 ? `waited ${W.waited()}s` : ""));
+await sim("bot can't reach Seers", () => { P = [boss(), A({ x: 2500, extra: { stuck: true } }), D()]; P[1].stuck = true; }, 60 * MIN, () => all(P[2]) || (P[1].work < 300 ? `Alice only worked ${P[1].work}` : ""));
+await sim("very long walk without a loop step", () => { P = [boss(), A({ x: 2100, extra: { longStep: 400 } })]; P[1].longStep = 400; }, 25 * MIN, () => all(P[1]) || (P[0].logs.some((l) => /did not arrive|offline/.test(l)) ? "Boss gave up on a walking bot" : ""));
+await sim("cancel message lost", () => { P = [boss(), A(), D()]; let k = 0; W.drop = (d) => d.type === "TX_CANCEL" || d.type === "BYE"; W.onOffer = () => { if (!k++) { P[0].combat = true; at(4000, () => { P[0].combat = false; }); } }; W.every = (s) => { for (const x of [...store.keys()]) if (x.includes(":outbox:")) store.set(x, JSON.stringify(JSON.parse(store.get(x)).filter((q) => q.type !== "TX_CANCEL"))); }; }, 30 * MIN, () => all(P[1], P[2]));
+await sim("random event fight at the bank", () => { P = [boss(), A()]; let d = 0; W.onOffer = () => { if (!d++) { P[0].combat = true; closeTrade(P[0]); at(15000, () => { P[0].combat = false; }); } }; }, 30 * MIN, () => all(P[1]));
+await sim("confirm screen shows no items", () => { W.emptyConfirm = true; P = [boss(), A()]; }, 15 * MIN, () => all(P[1]));
+await sim("needs an untradeable item too", () => { P = [boss({ bank: { 522: 3, 960: 20 } }), A({ wants: { 522: 1, 960: 5 } })]; }, 20 * MIN, () => (has(P[1], 960) < 5 ? "no planks" : "") || (P[0].work < 300 ? `Boss only worked ${P[0].work}` : ""));
+for (const l of [0.2, 0.5]) await sim(`${l * 100}% of messages lost`, () => { loss = l; P = [boss(), A(), B(), D()]; }, 45 * MIN, () => all(P[1], P[2], P[3]));
+await sim("stranger pushes trades", () => { P = [boss(), A(), mk("Stranger", {})]; P[2].home = HUB; P[2].t = { ...HUB }; let last = 0; W.every = (s) => { if (s - last > 15) { last = s; const p = P[1]; if (!p.tr.screen && p.bot?.meshTransfer?.phase === "rendezvous") { const g = P[2]; g.tr = { partner: "Alice", st: "reset", offer: [], screen: "offer", label: "Alice" }; p.tr = { partner: "Stranger", st: "reset", offer: [], screen: "offer", label: "Stranger" }; } } }; }, 25 * MIN, () => (W.moves.some((m) => m.includes("Stranger")) ? "traded with a stranger" : "") || all(P[1]));
+if (process.argv[2] && (await import(SRC + "MaxPlanner.js")).MaxPlanner.prototype.pickQmMeeting) {
+const E0 = (n, o = {}) => mk(n, { x: 3080, extra: {}, ...o }), at6 = (p, x, z) => { p.t = { x, z }; return p; };
+const short = (p, s = 40) => { let d = 0; p.idle = async (b) => { if (!d && clock - W.t0 > s * 1000 ) { d = 1; b.nativeQuestHolds.set("q", null); if (!b.hasAuditedBankOnce) { b.hasAuditedBankOnce = true; b.syncLiveStockFromCache(); } p.asked = b.startResupplyWait("q"); return true; } return false; }; return p; };
+const doneAt = (p) => { const l = p.logs.find((x) => /COMPLETE \[receiver\]/.test(x)); return l ? parseInt(l) : 0; };
+await sim("P6 meets at the bank near both, not Seers", () => { P = [at6(boss(), 2655, 3283), at6(A(), 2612, 3100)]; }, 15 * MIN, () => all(P[1]) || (P[1].logs.some((l) => /Seers/.test(l)) ? "went to Seers" : ""));
+await sim("P6 serves both sides, crosses once", () => { P = [boss(), A(), D(), at6(E0("Eve", { wants: { 960: 4 } }), 3080, 3250), at6(E0("Finn", { wants: { 1925: 2 } }), 3180, 3430)]; }, 40 * MIN, () => all(...P.slice(1)) || (P[0].crossed !== 1 ? `Boss crossed ${P[0].crossed}x` : "") || (P.slice(1).some((p) => p.crossed) ? "a bot had to cross" : ""));
+await sim("P6 Boss starts in the east", () => { P = [at6(boss(), 3093, 3243), at6(E0("Eve", { wants: { 960: 4 } }), 3180, 3430)]; }, 20 * MIN, () => all(P[1]) || (P[0].crossed ? "crossed for nothing" : ""));
+await sim("P6 no boat: gives up on the other side", () => { P = [boss({ extra: { noBoat: true } }), A(), at6(E0("Eve", { wants: { 960: 4 } }), 3080, 3250)]; P[0].noBoat = true; }, 40 * MIN, () => all(P[1]) || (P[0].work < 300 ? `Boss only worked ${P[0].work}` : ""));
+await sim("P6 brings quest items to a waiting bot", () => { P = [boss(), short(at6(A({ wants: { 960: 5, 590: 1 } }), 2700, 3400), 400)]; P[1].idle0 = 1; P[1].quest = true; P[1].wantsLater = P[1].wants; P[1].wants = {}; W.every = (s) => { if (s > 390) { P[1].wants = P[1].wantsLater; P[1].quest = false; } }; }, 20 * MIN, () => (!P[1].asked ? "never asked" : "") || (cnt(P[1].inv, 960) < 5 || cnt(P[1].inv, 590) < 1 ? "items not in the pack: " + JSON.stringify(P[1].inv) : "") || (cheb(P[1].t, { x: 2700, z: 3400 }) > 6 ? "bot left its place" : "") || (P[1].bot.nativeQuestHolds.size ? "quest still held" : "") || (doneAt(P[1]) > 400 + 300 ? "took " + doneAt(P[1]) : ""));
+const later = (p, s = 390) => { p.later = p.wants; p.wants = {}; p.quest = true; W.every = (t) => { if (t > s) { p.wants = p.later; p.quest = false; } }; return p; };
+await sim("P6 brings food", () => { P = [boss({ bank: { 379: 200 } }), short(at6(A({ wants: {} }), 2700, 3400), 300)]; P[1].foodShort = 8; W.fed = (p) => cnt(p.inv, 379) >= 8; }, 20 * MIN, () => (cnt(P[1].inv, 379) !== 8 ? "food " + cnt(P[1].inv, 379) : ""));
+await sim("P6 wait on the spot, tight pack", () => { P = [boss(), short(at6(A({ wants: { 960: 5 }, inv: Array.from({ length: 25 }, () => ({ id: 1511, count: 1 })) }), 2700, 3400), 400)]; const w = P[1]; const keep = w.inv.map((i) => ({ ...i })); later(w); const f = W.every; let d = 0; W.injected = 1; W.every = (t) => { f(t); if (!d && t > 380 && !w.tr.screen) { d = 1; w.inv = keep; } }; }, 20 * MIN, () => (!P[1].logs.some((l) => /received 3 item/.test(l)) || has(P[1], 960) !== 5 ? "planks " + has(P[1], 960) : "") || (W.noSpace ? "server refused" : ""));
+await sim("P6 Boss has none of it: bot goes itself soon", () => { P = [boss(), short(at6(later(A({ wants: { 1987: 5 } })), 2700, 3400), 400)]; }, 20 * MIN, () => (!P[1].asked ? "never asked" : "") || (P[1].waited > 80 ? `waited ${P[1].waited}` : "") || (!P[1].logs.some((l) => /can't bring it/.test(l)) ? "no reason logged" : ""));
+await sim("P6 Boss can't get there: bot goes itself", () => { P = [boss(), short(at6(later(A()), 2700, 3400), 400)]; W.wall = (p, d) => p.name === "Boss" && cheb(d, { x: 2700, z: 3400 }) < 8; }, 30 * MIN, () => (P[1].work < 300 ? `Alice only worked ${P[1].work}` : "") || (P[0].work < 300 ? `Boss only worked ${P[0].work}` : "") || (!P[1].logs.some((l) => /getting it myself/.test(l)) ? "no reason logged" : ""));
+await sim("P6 attacked while waiting", () => { P = [boss(), short(at6(later(A()), 2600, 3250), 400)]; const f = W.every; W.every = (t) => { f(t); if (P[1].bot?.meshTransfer) P[1].combat = true; if (t > 700) P[1].combat = false; }; }, 30 * MIN, () => (P[1].work < 300 ? `Alice only worked ${P[1].work}` : ""));
+await sim("P6 Boss across the mountain: no waiting", () => { P = [at6(boss(), 3093, 3243), short(at6(later(A()), 2700, 3400), 400)]; }, 12 * MIN, () => (P[1].asked ? "waited for him" : ""));
+const fare = (p, gp, side) => { p.idle = async (b) => { if (!p.asked && (b.hasAuditedBankOnce || p.quest) && clock - W.t0 > 60000) { p.asked = 1; b.fareRequest = { gp, had: cnt(p.inv, 995), side, at: clock }; } return false; }; return p; };
+await sim("P6 always unreachable with a fare request: no ping storm", () => { P = [boss(), fare(at6(A({ wants: {} }), 2630, 3300), 60, "west")]; W.wall = (p, d) => p.name === "Boss" && cheb(d, { x: 2630, z: 3300 }) < 8; }, 20 * MIN, () => (W.pk.QM_PING > 6 ? "pings " + W.pk.QM_PING : "") || (P[0].work < 200 ? "Boss worked " + P[0].work : ""));
+await sim("P6 boat fare on the mainland", () => { P = [boss(), fare(at6(A({ wants: {} }), 2630, 3300), 60, "west")]; }, 20 * MIN, () => (cnt(P[1].inv, 995) !== 60 ? "coins " + cnt(P[1].inv, 995) : "") || (P[1].bot.fareRequest ? "request still open" : ""));
+await sim("P6 boat fare in the middle of a quest", () => { P = [boss(), fare(at6(A({ wants: {}, extra: { quest: true } }), 2630, 3300), 60, "west")]; }, 20 * MIN, () => (cnt(P[1].inv, 995) !== 60 ? "coins " + cnt(P[1].inv, 995) : ""));
+await sim("P6 boat fare on Karamja", () => { P = [boss(), fare(mk("Alice", { x: 2900, wants: {} }), 30, "karamja")]; P[1].t = { x: 2900, z: 3150 }; P[1].home = { x: 2900, z: 3150 }; }, 30 * MIN, () => (cnt(P[1].inv, 995) !== 30 ? "coins " + cnt(P[1].inv, 995) : "") || (P[0].work < 200 ? "Boss stuck" : ""));
+await sim("P6 bots don't buy what is on its way, and buy it after 5 minutes", () => { W.set = { supplyMode: "independent" }; P = [boss(), A()]; W.held = []; P[1].idle = async (b, p) => { W.held.push([(clock - W.t0) / 1000, b.isQmBringing(960), has(p, 960) >= 5]); return false; }; W.drop = (d) => /QM_PING|TX_|QM_READY|QM_ACCEPT/.test(d.type); const plan = () => { for (const k of [...store.keys()]) if (/qm_directive|outbox/.test(k)) store.delete(k); const b = P[0].bot; if (b?.qmSession) b.qmSession.servicedPeers.clear(); if (b?.qmSession?.pingPending) b.qmSession.pingPending.expiresAt = clock + 40000; }; W.every = plan; }, 12 * MIN, () => { const yes = W.held.filter((h) => h[1]); return !yes.length ? "never held back" : yes.at(-1)[0] - yes[0][0] > 310 ? "held too long" : W.held.filter((h) => h[0] > yes.at(-1)[0] + 5).length < 20 ? "never let go" : ""; });
+// Rope: planks lie on the ground, so the Quartermaster picks those up himself.
+await sim("P6 Boss doesn't buy what a bot is fetching", () => { P = [boss({ bank: { 954: 0 } }), A({ wants: { 954: 5 } })]; }, 5 * MIN, () => als.run(P[0], () => { const b = P[0].bot; b.resolveQmShopSource = () => ({ npc: "X", tile: HUB, approxCost: 1 }); const peer = [...b.mesh.peers.values()][0]; peer.at = clock; const q = { shopQueue: [{ id: 954, qty: 5 }], hubQueue: [], servicedPeers: new Set() }; b.qmSession = q; b.trimQmShopQueue(q); const before = q.shopQueue[0]?.qty; q.trimmedAt = 0; peer.getting = [954]; b.trimQmShopQueue(q); return before === 5 && !q.shopQueue.length ? "" : `before ${before}, after ${q.shopQueue.length}`; }));
+await sim("P6 20% of messages lost, both sides", () => { loss = 0.2; P = [boss(), A(), B(), at6(E0("Eve", { wants: { 960: 4 } }), 3080, 3250)]; }, 45 * MIN, () => all(P[1], P[2], P[3]));
+}
+if ((await import(SRC + "MaxPlanner.js")).MaxPlanner.prototype.planQmCollects) {
+const set7 = (p, f) => { (p.setup ??= []).push(f); return p; }; const rich = { 995: 40000 };
+await sim("P7 a bot hands in what another needs", () => { P = [boss({ bank: { 960: 0 } }), A({ wants: { 960: 5 } }), D({ wants: {}, bank: { 960: 30 } })]; }, 25 * MIN, () => all(P[1]) || (has(P[2], 960) !== 25 ? "Dora has " + has(P[2], 960) : ""));
+// Rope: planks lie on the ground, so the Quartermaster picks those up himself.
+await sim("P7 a bot keeps what it needs itself", () => { P = [boss({ bank: { 954: 0 } }), A({ wants: { 954: 5 } }), set7(D({ wants: {}, bank: { 954: 30 } }), (b) => { b.wantedMap.set(954, 28); })]; }, 25 * MIN, () => (has(P[2], 954) !== 28 ? "Dora has " + has(P[2], 954) : "") || (has(P[1], 954) !== 2 ? "Alice has " + has(P[1], 954) : "") || (P[0].work < 300 ? "Boss worked " + P[0].work : ""));
+await sim("P7 materials of the skill in training stay", () => { P = [boss({ bank: { 440: 0 } }), A({ wants: { 440: 5 } }), set7(D({ wants: {}, bank: { 440: 500 } }), (b) => { b.focus = { skill: "smithing", mode: "smelt" }; })]; }, 15 * MIN, () => (has(P[2], 440) !== 500 ? "Dora has " + has(P[2], 440) : ""));
+await sim("P7 rich bot shares coins, keeps 25,000", () => { P = [set7(boss({ bank: { 960: 0, 995: 1000 } }), (b) => { b.resolveQmShopSource = (id) => (id === 960 ? { npc: "Shopman", shopItem: "Plank", tile: HUB, approxCost: 10000 } : null); }), A({ wants: { 960: 5 } }), D({ wants: {}, bank: { 995: 60000 } })]; W.injected = 0; }, 8 * MIN, () => (has(P[2], 995) !== 25000 ? "Dora has " + has(P[2], 995) : "") || (has(P[0], 995) !== 36000 ? "Boss has " + has(P[0], 995) : ""));
+await sim("P7 coins for a quest", () => { P = [boss({ bank: rich }), set7(A({ wants: {}, bank: { 995: 101 } }), (b) => { b.planQuestCoins = () => (has(P[1], 995) < 1101 ? { targetGp: 1101, quest: "Death Plateau" } : null); })]; }, 15 * MIN, () => (has(P[1], 995) !== 1101 ? "Alice has " + has(P[1], 995) : ""));
+await sim("P7 no coins when the Quartermaster is poor", () => { P = [boss(), set7(A({ wants: {}, bank: { 995: 101 } }), (b) => { b.planQuestCoins = () => ({ targetGp: 1101, quest: "x" }); })]; }, 15 * MIN, () => (has(P[1], 995) !== 101 ? "got coins" : ""));
+await sim("P7 starter kit, once", () => { P = [boss({ bank: { ...rich, 379: 100 } }), A({ wants: {}, extra: { level: 1 } })]; let d = 0; W.injected = 1; W.every = () => { if (!d && has(P[1], 995) >= 1000 && !P[1].bot.meshTransfer && !P[1].bankOpen) { d = 1; W.kit = [has(P[1], 995), has(P[1], 379)]; P[1].bank.set(995, 0); P[1].bank.set(379, 0); P[1].inv = []; als.run(P[1], () => { P[1].bot.cachedBankOnly = new Map(); P[1].bot.syncLiveStockFromCache(); P[1].bot.meshPublishSupplyDigest(true); }); } }; }, 30 * MIN, () => (String(W.kit) !== "1000,10" ? "kit " + W.kit : "") || (has(P[1], 995) ? "second kit" : ""));
+const craft = (b) => { b.runSupplyJob = async function () { const j = this.activeJob, me0 = P[0]; await step(20); for (const [part, per] of j.recipe.inputs) me0.bank.set(part, me0.bank.get(part) - per * j.qty); me0.bank.set(j.id, (me0.bank.get(j.id) ?? 0) + j.qty); await this.openBankReady(); await this.closeBankAndSync(); this.endSupplyJob(j); }; };
+await sim("P7 makes it instead of buying", () => { W.injected = 1; P = [set7(boss({ bank: { 434: 10, 1929: 10 } }), craft), A({ wants: { 1761: 4 } })]; }, 15 * MIN, () => all(P[1]) || (P[0].bank.get(434) !== 6 ? "clay " + P[0].bank.get(434) : ""));
+await sim("P7 free bot gathers, the one on a quest does not", () => { P = [boss(), A({ wants: { 1511: 6 } }), D({ wants: {} }), mk("Eve", { x: 2660, wants: {}, extra: { quest: true } })]; }, 40 * MIN, () => all(P[1]) || (P[3].jobs ? "Eve was sent" : "") || (!(P[1].jobs || P[2].jobs) && !P[0].jobs ? "nobody worked" : ""));
+await sim("P7 job that brings nothing is dropped", () => { P = [boss({ extra: { lazy: true } }), A({ wants: { 1511: 6 }, extra: { lazy: true } }), D({ wants: {}, extra: { lazy: true } })]; P.forEach((p) => { p.lazy = true; }); }, 30 * MIN, () => (P[2].jobs > 8 ? "kept trying " + P[2].jobs : "") || (P[2].work < 200 ? "Dora worked " + P[2].work : ""));
+await sim("P7 stocks up for later quests", () => { W.injected = 1; P = [set7(boss({ bank: { ...rich, 434: 10, 1929: 10 } }), craft), set7(A({ wants: {} }), (b) => { b.meshNextNeeds = () => [[1761, 3]]; })]; }, 35 * MIN, () => ((P[0].bank.get(1761) ?? 0) !== 3 ? "made " + P[0].bank.get(1761) : "") || (P[0].work < 500 ? "Boss worked " + P[0].work : ""));
+await sim("P7 handing in: canceled twice", () => { P = [boss({ bank: { 960: 0 } }), A({ wants: { 960: 5 } }), D({ wants: {}, bank: { 960: 30 } })]; let k = 0; W.onConfirm = (p) => { if (k++ < 2) closeTrade(p); }; }, 25 * MIN, () => all(P[1]));
+await sim("P7 handing in: giver logs off", () => { P = [boss({ bank: { 960: 0 } }), A({ wants: { 960: 5 } }), D({ wants: {}, bank: { 960: 30 } })]; let k = 0; W.onConfirm = () => { const p = P[2]; if (!k++ && p.tr.screen) { closeTrade(p); p.online = false; at(30000, () => { p.online = true; }); } }; }, 30 * MIN, () => all(P[1]));
+await sim("P7 giver always cancels: no storm", () => { P = [boss({ bank: { 960: 0 } }), A({ wants: { 960: 5 } }), D({ wants: {}, bank: { 960: 30 } })]; W.onConfirm = (p, q) => closeTrade(p); }, 60 * MIN, () => (W.pk.QM_PING > 14 ? "pings " + W.pk.QM_PING : "") || (P[0].work < 800 ? "Boss worked " + P[0].work : ""));
+await sim("P7 20% of messages lost", () => { loss = 0.2; P = [boss({ bank: { 1436: 500, 1755: 9 } }), A({ wants: { 960: 5 } }), D({ wants: {}, bank: { 960: 30 } }), B()]; }, 35 * MIN, () => all(P[1], P[3]));
+}
+if (V) console.log("unmocked:", [...seen].join(" "));
+
+// Extra Phase A cases use the existing virtual clock and mock inventory.
+if (process.env.MP_PHASE_A) {
+  await sim("A/single",()=>{P=[boss(),A({wants:{960:1}})]},10*MIN,()=>all(P[1]));
+  await sim("A/bundle",()=>{P=[boss(),A()]},10*MIN,()=>all(P[1]));
+  await sim("A/return",()=>{P=[boss({bank:{960:0}}),A({wants:{960:5}}),D({wants:{},bank:{960:30}})]},20*MIN,
+    ()=>all(P[1]) || (!W.moves.some(([a,b])=>a==="Dora" && b==="Boss")?"no return":""));
+  await sim("A/quest",()=>{P=[boss(),A({extra:{quest:true}}),D({extra:{quest:true}})]},10*MIN,
+    ()=>W.opened || !W.pk.QM_ASK_FREE ? "unexpected trade or missing poll":"");
+  await sim("A/reopen",()=>{
+    P=[boss(),A()];
+    W.every=()=>{
+      if(W.restart || P[1].bot?.meshTransfer?.phase!=="rendezvous") return;
+      const old=P[0];
+      if(old.tr.screen) return;
+      W.restart=clock-W.t0;
+      old.online=old.run=false;
+      old.bot.mesh.bc.close();clearInterval(old.bot.mesh.beatTimer);
+      at(90000,()=>{
+        const next={...old,run:true,online:true,bankOpen:false,logs:[]};
+        P[0]=next; boot(next); als.run(next,()=>{life(next);});
+      });
+    };
+  },25*MIN,()=>!W.restart?"no restart":all(P[1]));
+}
+// The storage refuses the delivery record of one bot or of both: no trade. When it works again, one trade.
+if (process.env.MP_PHASE_A) {
+  const set = localStorage.setItem;
+  for (const who of ["Boss", "Alice", ""]) for (const back of [0, 600]) {
+    await sim(`B/record refused for ${who || "both"}${back ? ", works again" : ""}`, () => {
+      W.realState = true; P = [boss(), A({ bank: { 995: 100 } })];
+      localStorage.setItem = (k, v) => { if (k.startsWith("maxplanner:ledger:" + who.toLowerCase()) && !(back && clock - W.t0 > back * 1000)) throw Object.assign(Error("quota"), { name: "QuotaExceededError" }); set(k, v); };
+    }, 45 * MIN, () => { localStorage.setItem = set; const b = P[0].bot, kept = JSON.stringify([...b.fleetStock]), logs = P.flatMap((p) => p.logs).join();
+      if (!/STORAGE ERROR/.test(logs)) return "no error shown";
+      return back ? all(P[1]) || (W.moves.length !== 2 || kept !== "[]" ? `${W.moves.length} moved, kept ${kept}` : "") : W.moves.length || kept !== "[[590,1],[960,5]]" ? `${W.moves.length} moved, kept ${kept}` : ""; });
+  }
+}
+// B3-R1: the record is there, but can't be read. No trade until it can, and what was in it is still there.
+if (process.env.MP_PHASE_A) {
+  const get = localStorage.getItem, OLD = { txId: "old", peer: "zed", world: 0, rev: 0, collect: false, at: clock, items: [[1755, 1]], before: [[1755, 1]] };
+  for (const who of ["Boss", "Alice", ""]) for (const back of [0, 600]) {
+    const keys = ["Boss", "Alice"].filter((x) => !who || x === who).map((x) => "maxplanner:ledger:" + x.toLowerCase());
+    await sim(`B/record unreadable for ${who || "both"}${back ? ", readable again" : ""}`, () => {
+      W.realState = true; P = [boss(), A({ bank: { 995: 100 } })];
+      for (const k of keys) localStorage.setItem(k, JSON.stringify({ v: 1, open: [{ ...OLD, role: k.endsWith("boss") ? "donor" : "receiver", state: "uncertain" }], done: [] }));
+      localStorage.getItem = (k) => { if (keys.includes(k) && !(back && clock - W.t0 > back * 1000)) throw Error("read failed"); return get.call(localStorage, k); };
+    }, 45 * MIN, () => { localStorage.getItem = get; const kept = JSON.stringify([...P[0].bot.fleetStock]), logs = P.flatMap((p) => p.logs).join();
+      if (!/STORAGE ERROR/.test(logs)) return "no error shown";
+      for (const k of keys) { const v = JSON.parse(localStorage.getItem(k)); if (![...v.open, ...v.done].some((r) => r.txId === "old")) return "old record lost in " + k; }
+      return back ? all(P[1]) || (W.moves.length !== 2 || kept !== "[]" ? `${W.moves.length} moved, kept ${kept}` : "") : W.moves.length || kept !== "[[590,1],[960,5]]" ? `${W.moves.length} moved, kept ${kept}` : ""; });
+  }
+}
+// R4: a bot is closed around the moment the trade goes through. Afterwards the record, the stock marks and the bank agree.
+if (process.env.MP_PHASE_A) {
+  for (const [who, method, after] of [[0, "finishMeshTransfer", false], [0, "creditMeshTransfer", false], [0, "creditMeshTransfer", true], [1, "finishMeshTransfer", false], [1, "creditMeshTransfer", false], [1, "creditMeshTransfer", true]])
+    await sim(`B/${who ? "bot" : "Boss"} closed ${after ? "after" : "before"} ${method}`, () => {
+      W.realState = true; P = [boss(), A({ bank: { 995: 100 } })]; const old = P[who];
+      (old.setup ??= []).push((b) => { const real = b[method].bind(b); b[method] = async (...args) => {
+        if (W.restart) return await real(...args);
+        if (after) await real(...args);
+        W.restart = clock - W.t0; old.online = old.run = false; b.mesh.bc.close(); clearInterval(b.mesh.beatTimer); closeTrade(old);
+        at(90000, () => { const next = { ...old, setup: [], run: true, online: true, bankOpen: false, logs: [] }; P[who] = next; boot(next); als.run(next, () => { life(next); }); at(60000, () => als.run(next, () => { next.bankOpen = true; next.bot.captureOpenBankSnapshot(); next.bankOpen = false; })); });
+        return new Promise(() => {}); }; });
+    }, 45 * MIN, () => { const b = P[0].bot, open = P.flatMap((p) => p.bot.readLedger().open.map((r) => `${p.name}: ${r.state}`)); const got = P[0].bank.get(960) + "/" + P[0].bank.get(590);
+      return !W.restart ? "no restart" : all(P[1]) || (W.moves.length !== 2 ? `${W.moves.length} items moved` : "") || (open.length ? "still open " + open : "") || (b.fleetStock.get(960) || b.fleetStock.get(590) ? "still kept for the others: " + JSON.stringify([...b.fleetStock]) : "") || (got !== "195/8" ? "bank " + got : ""); });
+}
+if(process.env.MP_PHASE_A_FLEET){
+  let peak=0,oldest=0,bytes=0,first=0,summary;
+  await sim("fleet29",()=>{
+    P=[boss(),...Array.from({length:29},(_,i)=>mk("Peer"+String.fromCharCode(65+Math.floor(i/26),65+i%26),{wants:{960:1}}))];
+    W.every=(sec)=>{
+      if(sec<first)return;
+      first=sec+0.5;
+      bytes=Math.max(bytes,[...store].reduce((n,[k,v])=>n+Buffer.byteLength(k+v),0));
+      for(const p of P){
+        const q=p.bot.mesh.inboundQueue;
+        peak=Math.max(peak,q.length);
+        oldest=Math.max(oldest,clock-(q[0]?.at??clock));
+      }
+    };
+  },30*MIN,()=>{
+    summary={peak,oldest,bytes,served:P.slice(1).filter(p=>has(p,960)>0).length,opened:W.opened,
+      firstMove:W.moveTimes?.[0],lastMove:W.moveTimes?.at(-1),errors:W.bad.length,
+      retained: P[0].bot.qmTraceExport?.().history.length,dropped:P[0].bot.qmTraceExport?.().dropped};
+    return all(...P.slice(1));
+  });
+  console.log(JSON.stringify(summary));
+}
+process.exit(process.exitCode ?? 0);

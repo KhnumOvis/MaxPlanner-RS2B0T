@@ -1,0 +1,761 @@
+// src/core/abiHelpers.js: Clean v1 ABI Primitives & Shared ChatDialog Driver
+import { Bank, ChatDialog, ENT_NPC_IDS, Execution, Game, Inventory, NAV_WITH_TELES, Npcs, Players, Reachability, Shop, Trade, Traversal, depositAllExcept, isEntNpcId, withdrawOp, Equipment } from "@rs2b0t/api";
+import { cleanUsername, escapeRegex, normalizeName, stripChatEffects } from "./chatParsers.js";
+import { COINS_ID, ITEM_ALIASES, ITEM_NAMES, ITEM_SEARCH_PHRASES, noteOf, WHITE_WOLF_DIVIDER_X } from "../data/items.js";
+import { BRIMHAVEN_AGILITY, GNOME_AGILITY } from "../data/world.js";
+
+// Shared multi-page NPC/object dialog driver (replaces ad-hoc continue/options loops across boats, healers, ladders & quests).
+export async function driveChatDialog(optionMatcher = null, {
+  maxSteps = 8,
+  stopWhen = null,
+  requireOpen = false,
+  breakOnMatch = false,
+  breakOnNoMatch = false,
+  waitAfterOptionMs = 0,
+  stepTicks = 2
+} = {}) {
+  let sawOpen = ChatDialog.isOpen();
+  let steps = 0;
+  const matchOption = (opts) => {
+    if (!optionMatcher || !Array.isArray(opts) || opts.length === 0)
+      return null;
+    if (typeof optionMatcher === "function")
+      return opts.find((o) => optionMatcher(String(o ?? ""))) ?? null;
+    if (optionMatcher instanceof RegExp)
+      return opts.find((o) => optionMatcher.test(String(o ?? ""))) ?? null;
+    if (Array.isArray(optionMatcher)) {
+      for (const m of optionMatcher) {
+        const hit = m instanceof RegExp
+          ? opts.find((o) => m.test(String(o ?? "")))
+          : opts.find((o) => String(o ?? "").toLowerCase().includes(String(m).toLowerCase()));
+        if (hit)
+          return hit;
+      }
+    }
+    return null;
+  };
+  for (let s = 0; s < maxSteps; s++) {
+    if (stopWhen && stopWhen())
+      break;
+    if (requireOpen && !ChatDialog.isOpen())
+      break;
+    if (ChatDialog.isOpen())
+      sawOpen = true;
+    if (ChatDialog.canContinue()) {
+      await ChatDialog.continue();
+      steps++;
+      await Execution.delayTicks(stepTicks);
+      continue;
+    }
+    const opts = ChatDialog.options();
+    const pick = matchOption(opts);
+    if (pick) {
+      await ChatDialog.chooseOption(pick);
+      steps++;
+      if (waitAfterOptionMs > 0 && stopWhen)
+        await Execution.delayUntil(() => stopWhen(), waitAfterOptionMs);
+      if (breakOnMatch)
+        break;
+      await Execution.delayTicks(stepTicks);
+      continue;
+    }
+    if (breakOnNoMatch)
+      break;
+    await Execution.delayTicks(stepTicks);
+  }
+  return { sawOpen, steps };
+}
+
+export function stepBracket(lvl, steps) {
+  let b = 0;
+  for (const s of steps) {
+    if (lvl >= s)
+      b = s;
+  }
+  return b;
+}
+
+export function getTileCoords(tile) {
+  if (!tile)
+    return null;
+  const x = tile.x ?? tile.worldX;
+  const z = tile.z ?? tile.y ?? tile.worldZ;
+  const level = tile.level ?? tile.plane ?? 0;
+  if (typeof x !== "number" || typeof z !== "number")
+    return null;
+  return { x, z, level };
+}
+
+export function chebyshevDist(a, b) {
+  const ca = getTileCoords(a);
+  const cb = getTileCoords(b);
+  if (!ca || !cb || ca.level !== cb.level)
+    return Infinity;
+  return Math.max(Math.abs(ca.x - cb.x), Math.abs(ca.z - cb.z));
+}
+
+// Plane-tolerant distance for sorting nearest spots/vendors/banks even when player stands on plane 1/2 (e.g. Gnome Stronghold bank or spinning wheel).
+export function planarDist(a, b) {
+  const ca = getTileCoords(a);
+  const cb = getTileCoords(b);
+  if (!ca || !cb)
+    return Infinity;
+  return Math.max(Math.abs(ca.x - cb.x), Math.abs(ca.z - cb.z)) + (ca.level !== cb.level ? 15 : 0);
+}
+
+// Safe sequential interaction fallback — avoids the `await (a.interact("X") || a.interact("Y"))` Promise short-circuit trap!
+export async function interactAny(entity, ops) {
+  if (!entity || !Array.isArray(ops))
+    return false;
+  for (const op of ops) {
+    try {
+      if (await entity.interact(op))
+        return true;
+    } catch (err) { rethrowStop(err); }
+  }
+  return false;
+}
+
+var WWM_AVOID_ZONES = Object.freeze([
+  "white-wolf-mountain",
+  { minX: 2838, maxX: 2888, minZ: 3448, maxZ: 3532, level: 0 }
+]);
+
+// The Wilderness above ground, by the server's own border. The shortest way from Falador, the Monastery, Ice Mountain or Goblin
+// Village to Edgeville cuts through its edge, where other players may attack.
+export const WILDERNESS_ZONE = Object.freeze({ minX: 2944, maxX: 3391, minZ: 3520, maxZ: 3967, level: 0 });
+
+export function isWildernessTile(tile) {
+  const { minX, maxX, minZ, maxZ } = WILDERNESS_ZONE;
+  return isInRect(tile, minX, maxX, minZ, maxZ);
+}
+
+// The zone to walk round, or nothing for a walk that is meant to end in there or has to get out of there.
+export function wildernessToAvoid(dest, from = localTile()) {
+  return isWildernessTile(dest) || isWildernessTile(from) ? [] : [WILDERNESS_ZONE];
+}
+
+var _wwmWalkBlocked = true;
+
+export function setWwmWalkBlocked(blocked) {
+  _wwmWalkBlocked = !!blocked;
+}
+
+let wolvesAttack = true;
+
+// Whether the wolves up there attack this bot: then no walk may lead over the slopes, only to a place on them.
+export function setWolvesAttack(attack) {
+  wolvesAttack = !!attack;
+}
+
+function isWwmWalkBlocked() {
+  return _wwmWalkBlocked;
+}
+
+export function isInWhiteWolfPass(tile) {
+  const c = getTileCoords(tile);
+  if (!c || (c.level ?? 0) !== 0)
+    return false;
+  // White Wolf Mountain west ramp, summit, and east Taverley ramp (keeps Catherby <=2836 & beach z<=3438, Taverley/Burthorpe >=2890 clear)
+  return c.x >= 2838 && c.x <= 2888 && c.z >= 3448 && c.z <= 3532;
+}
+
+// The dwarves' tunnel below the mountain
+export function isMountainTunnelTile(tile) {
+  return isInRect(tile, 2812, 2884, 9850, 9900);
+}
+
+const UNDERGROUND_Z = 6400;
+
+export function mountainSideOfTile(tile) {
+  const c = getTileCoords(tile);
+  if (!c)
+    return null;
+  // Burthorpe / Death Plateau / Trollheim corridor north of WWM belongs to East (Asgarnia), not West Kandarin
+  if (c.x >= 2800 && c.z >= 3538)
+    return "east";
+  return c.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
+}
+
+export function isSameSideOfMountain(fromTile, toTile) {
+  const a = getTileCoords(fromTile);
+  const b = getTileCoords(toTile);
+  if (!a || !b)
+    return true;
+  if (isInWhiteWolfPass(b))
+    return false;
+  if (a.z >= UNDERGROUND_Z && b.z >= UNDERGROUND_Z) // the mountain divides nothing below ground
+    return true;
+  return mountainSideOfTile(a) === mountainSideOfTile(b);
+}
+
+export function getAllNearbyPlayers(radius = 25) {
+  return Players.query().within(radius).results();
+}
+
+export function toIdSet(val) {
+  if (!val)
+    return new Set;
+  if (val instanceof Set)
+    return val;
+  return new Set(val);
+}
+
+function getAllNearbyNpcs(anchor, radius = 18) {
+  return (anchor ? Npcs.query().withinOf(anchor, radius).results() : Npcs.query().within(radius).results());
+}
+
+export function nearbyEntTiles(anchor, radius = 18) {
+  const entIds = toIdSet(ENT_NPC_IDS);
+  const tiles = [];
+  for (const npc of getAllNearbyNpcs(anchor, radius)) {
+    if (!npc)
+      continue;
+    if (isEntNpcId(npc.id) || entIds.has(npc.id) || /\bent\b|tree spirit/i.test(npc.name ?? "")) {
+      const t = npc.tile();
+      if (getTileCoords(t))
+        tiles.push(t);
+    }
+  }
+  return tiles;
+}
+
+export function findNearbyPlayer(name, radius = 25) {
+  const norm = normalizeName(name);
+  if (!norm)
+    return null;
+
+  const all = getAllNearbyPlayers(radius);
+  for (const p of all) {
+    const pName = p?.name;
+    if (normalizeName(pName) === norm)
+      return p;
+  }
+
+  const clean = cleanUsername(name);
+  const nbsp = clean.replace(/ /g, "\u00a0");
+  for (const variant of [clean, nbsp]) {
+    try {
+      const hit = Players.query().name(variant).within(radius).first();
+      if (hit)
+        return hit;
+    } catch { /* ignore */ }
+  }
+
+  return Players.query().within(radius).where((p) => normalizeName(p?.name) === norm).first() ?? null;
+}
+
+export function localTile() {
+  return Game.tile() ?? null;
+}
+
+export function isWithinTile(target, radius) {
+  return chebyshevDist(Game.tile(), target) <= radius;
+}
+
+export function canReachTile(dest) {
+  if (!dest)
+    return false;
+  if (Reachability.canReach(dest))
+    return true;
+  if (!Reachability.walkable(dest))
+    return !Reachability.probeable(dest) || Boolean(Reachability.canReach(dest, { adjacentOk: true }));
+  return false;
+}
+
+export function isAtReachableTile(dest, radius = 2) {
+  return isWithinTile(dest, radius) && canReachTile(dest);
+}
+
+// The item and its bank note, if it has one.
+export function idsForItem(id) {
+  const note = noteOf(id);
+  return note ? [id, note] : [id];
+}
+
+// Exact check of one trade panel. `ids` are the only items allowed in it.
+// qty: total of allowed items; foreign: anything else is in there.
+export function inspectPanel(list, ids, baseName = null) {
+  let qty = 0;
+  let foreign = false;
+  for (const item of list ?? []) {
+    if (!item)
+      continue;
+    const count = item.count ?? 1;
+    let ok = ids.includes(item.id);
+    if (ok && baseName && item.id !== ids[0] && !(item.name && normalizeName(item.name) === normalizeName(baseName)))
+      ok = false;
+    if (ok && count > 0)
+      qty += count;
+    else
+      foreign = true;
+  }
+  return { qty, foreign };
+}
+
+export function countHeld(ids) {
+  let total = 0;
+  for (const item of Inventory.items()) {
+    if (item && ids.includes(item.id))
+      total += item.count ?? 1;
+  }
+  return total;
+}
+
+// Type a public chat line through the game canvas. The client drops scripted key
+// events that have no `code`, so every key (punctuation too) carries one.
+export async function sayPublic(text) {
+  const line = String(text ?? "").trim().slice(0, 80);
+  if (!line || typeof document === "undefined")
+    return false;
+  const canvas = document.getElementById("canvas") ?? document.querySelector("canvas");
+  if (!canvas || Trade.active() || Bank.isOpen() || ChatDialog.isOpen())
+    return false;
+  const press = async (key, delay = 25) => {
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }));
+    canvas.dispatchEvent(new KeyboardEvent("keyup", { key, code: key, bubbles: true, cancelable: true }));
+    await Execution.delay(delay);
+  };
+  try {
+    for (let i = 0; i < 30; i++)
+      await press("Backspace", 10);
+    for (const key of line)
+      await press(key, 25);
+    await press("Enter", 30);
+    return true;
+  } catch (err) {
+    rethrowStop(err);
+    return false;
+  }
+}
+
+export function invUsed() {
+  return Inventory.used();
+}
+
+export function invFree() {
+  return Inventory.free();
+}
+
+export function invFull() {
+  return Inventory.isFull();
+}
+
+export function invCountById(id) {
+  return Inventory.countById(id);
+}
+
+export function invCount(nameOrId) {
+  const needle = typeof nameOrId === "string" ? nameOrId.toLowerCase() : null;
+  let total = 0;
+  for (const item of Inventory.items()) {
+    if (needle ? item.name?.toLowerCase() === needle : item.id === nameOrId)
+      total += item.count ?? 1;
+  }
+  return total;
+}
+
+export function invCoins() {
+  let total = 0;
+  for (const item of Inventory.items()) {
+    if (item.id === COINS_ID || item.name?.toLowerCase() === "coins")
+      total += item.count ?? 1;
+  }
+  return total;
+}
+
+export function bankCount(nameOrId) {
+  if (!Bank.isOpen())
+    return 0;
+  const needle = typeof nameOrId === "string" ? nameOrId.toLowerCase() : null;
+  let total = 0;
+  for (const item of Bank.items()) {
+    if (needle ? item.name?.toLowerCase() === needle : item.id === nameOrId)
+      total += item.count ?? 1;
+  }
+  return total;
+}
+
+export function bankCoins() {
+  if (!Bank.isOpen())
+    return 0;
+  let total = 0;
+  for (const item of Bank.items()) {
+    if (item.id === COINS_ID || item.name?.toLowerCase() === "coins")
+      total += item.count ?? 1;
+  }
+  return total;
+}
+
+export function resolveItemIdFromAd(rawItem, preferredId = null) {
+  if (!rawItem)
+    return null;
+  const clean = rawItem.trim().toLowerCase().replace(/^['"]+|['"]+$/g, "");
+  const singular = clean.replace(/s$/, "");
+
+  if (preferredId !== null && ITEM_NAMES[preferredId]) {
+    const pref = ITEM_NAMES[preferredId].toLowerCase();
+    if (pref === clean || pref === singular || pref.replace(/s$/, "") === singular)
+      return preferredId;
+  }
+
+  if (ITEM_ALIASES[clean] !== undefined)
+    return ITEM_ALIASES[clean];
+  if (ITEM_ALIASES[singular] !== undefined)
+    return ITEM_ALIASES[singular];
+  for (const [idStr, name] of Object.entries(ITEM_NAMES)) {
+    const lower = name.toLowerCase();
+    if (lower === clean || lower === singular || lower.replace(/s$/, "") === singular)
+      return Number(idStr);
+  }
+  return null;
+}
+
+var _itemMentionReCache = new Map();
+
+export function findItemMentionedInText(rawText, preferredId = null) {
+  const lower = stripChatEffects(rawText).toLowerCase();
+  if (!lower)
+    return null;
+  if (preferredId !== null && ITEM_NAMES[preferredId]) {
+    const pref = ITEM_NAMES[preferredId].toLowerCase();
+    const key = `pref:${pref}`;
+    let re = _itemMentionReCache.get(key);
+    if (!re) {
+      re = new RegExp(`(?:^|[^a-z])${escapeRegex(pref)}(?:s)?(?:[^a-z]|$)`, "i");
+      _itemMentionReCache.set(key, re);
+    }
+    if (re.test(lower))
+      return preferredId;
+  }
+  for (const [phrase, id] of ITEM_SEARCH_PHRASES) {
+    if (phrase.length < 3)
+      continue;
+    let re = _itemMentionReCache.get(phrase);
+    if (!re) {
+      re = new RegExp(`(?:^|[^a-z])${escapeRegex(phrase)}(?:[^a-z]|$)`, "i");
+      _itemMentionReCache.set(phrase, re);
+    }
+    if (re.test(lower))
+      return id;
+  }
+  return null;
+}
+
+// The client stops a script by rejecting its pending waits with ScriptAborted. Every catch around a wait passes that on.
+export function rethrowStop(err) {
+  if (err?.name === "ScriptAborted")
+    throw err;
+}
+
+// Waits for a client call without letting it run past timeoutMs. The call itself cannot be cancelled, so `done` tells the
+// caller whether it is still running and flips to true whenever it does end.
+export async function settleWithin(promise, timeoutMs) {
+  const call = { done: false, value: undefined, error: null };
+  Promise.resolve(promise).then(
+    (value) => { call.value = value; call.done = true; },
+    (err) => { call.error = err ?? new Error("unknown error"); call.done = true; }
+  );
+  await Execution.delayUntil(() => call.done, timeoutMs);
+  return call;
+}
+
+// Tells the client's stuck-bot watchdog that the bot is working or waiting on purpose. The docs allow this only after
+// checking that it is true: calling it on every loop turns the watchdog off. Jobs use noteObservedProgress() instead.
+export function noteAlive() {
+  Execution.noteProgress();
+}
+
+// legMs: only a stretch of the way, so that the bot can listen in between
+export async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
+  if (!dest)
+    return false;
+  if (isWithinTile(dest, radius) && canReachTile(dest))
+    return true;
+  const blockWwm = isWwmWalkBlocked();
+  const here = localTile();
+  const hereInPass = isInWhiteWolfPass(here);
+  if (blockWwm) {
+    if (isInWhiteWolfPass(dest))
+      return false;
+    const isSpecial = (t) => isKaramjaTile(t) || isCrandorTile(t) || isEntranaTile(t) || isZanarisTile(t) || isHeroesBasementTile(t) || isAltarPlaneTile(t);
+    if (here && !hereInPass && !isSpecial(here) && !isSpecial(dest) && !isSameSideOfMountain(here, dest))
+      return false;
+  }
+  const avoidWolves = !blockWwm && wolvesAttack && !hereInPass && !isInWhiteWolfPass(dest);
+  const zones = [...(avoidWolves || (blockWwm && !hereInPass) ? WWM_AVOID_ZONES : []), ...wildernessToAvoid(dest, here)];
+  const avoidOpts = zones.length > 0 ? { avoidZones: zones } : {};
+  // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
+  const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
+  const resilientOpts = { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts, ...teleOpts };
+  try {
+    if (legMs > 0)
+      return await Traversal.walkTo(dest, { radius, timeoutMs: legMs, ...avoidOpts });
+    return await Traversal.walkResilient(dest, resilientOpts);
+  } catch (err) {
+    rethrowStop(err);
+    return await Traversal.walkResilient(dest, { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts });
+  }
+}
+
+function isInRect(tile, minX, maxX, minZ, maxZ) {
+  const c = getTileCoords(tile);
+  return !!c && c.x >= minX && c.x <= maxX && c.z >= minZ && c.z <= maxZ;
+}
+
+export function isKaramjaTile(tile) {
+  // Split along the authentic 2004 coastline so mainland Rimmington (2930..2965, 3200..3250),
+  // Melzar's Maze (2925..2945, 3240..3255), and Crandor (2814..2875, 3238..3312) are NEVER misclassified as Karamja!
+  return isInRect(tile, 2680, 2865, 2880, 3236) || isInRect(tile, 2865, 2962, 2880, 3188)
+    || isInRect(tile, 2963, 3010, 3005, 3070); // east end of the Grand Tree shipyard only
+}
+
+export function isCrandorTile(tile) {
+  return isInRect(tile, 2814, 2875, 3238, 3312);
+}
+
+export function isEntranaTile(tile) {
+  return isInRect(tile, 2800, 2880, 3325, 3400);
+}
+
+export function isZanarisTile(tile) {
+  return isInRect(tile, 3136, 3263, 9472, 9607);
+}
+
+export function isHeroesBasementTile(tile) {
+  return isInRect(tile, 2880, 2945, 9880, 9925);
+}
+
+export function isAltarPlaneTile(tile) {
+  const c = getTileCoords(tile);
+  return !!c && c.z >= 4700 && c.z <= 5000;
+}
+
+export function isBrimhavenArenaTile(tile) {
+  const b = BRIMHAVEN_AGILITY.bounds;
+  return isInRect(tile, b.minX, b.maxX, b.minZ, b.maxZ);
+}
+
+export function isGnomeCourseTile(tile) {
+  const b = GNOME_AGILITY.bounds;
+  return isInRect(tile, b.minX, b.maxX, b.minZ, b.maxZ);
+}
+
+export function isGnomeStrongholdTile(tile) {
+  return isInRect(tile, 2365, 2505, 3384, 3535);
+}
+
+export function isGrandTreeTile(tile) {
+  return isInRect(tile, 2430, 2500, 3465, 3525);
+}
+
+// Bank.depositAllMatching does the depositing; the ABI's depositAllExcept only builds the filter for it.
+export async function safeDepositAllExcept(keepNames = []) {
+  if (!Bank.isOpen())
+    return false;
+  const keep = new Set(keepNames.map((k) => String(k).toLowerCase()));
+  for (let pass = 0; pass < 3; pass++) {
+    await Bank.depositAllMatching(depositAllExcept(keepNames));
+    await Execution.delayTicks(1);
+    const left = Inventory.items().filter((i) => i.name && !keep.has(i.name.toLowerCase()));
+    if (left.length === 0)
+      return true;
+  }
+  return false;
+}
+
+// Withdraws up to qty and confirms the pack really gained it.
+export async function safeWithdrawByName(name, qty) {
+  if (!Bank.isOpen() || !name || qty <= 0)
+    return false;
+  const wanted = String(name).toLowerCase();
+  const exact = Bank.items().find((i) => i.name?.toLowerCase() === wanted);
+  if (!exact)
+    return false;
+  const held = () => (Inventory.items())
+    .filter((i) => i.name?.toLowerCase() === wanted)
+    .reduce((sum, i) => sum + (i.count ?? 1), 0);
+  const before = held();
+  const available = exact.count ?? 1;
+  const want = Math.min(qty, available);
+  const allOp = withdrawOp(exact.ops ?? [], "all");
+  if (want >= available && want > 10) {
+    try {
+      await Bank.withdraw(exact.name, allOp ?? "Withdraw-All");
+      await Execution.delayUntil(() => held() > before, 3000);
+      if (held() > before)
+        return true;
+    } catch (err) { rethrowStop(err); }
+  }
+  try {
+    await Bank.withdrawX(exact.name, want);
+    await Execution.delayUntil(() => held() > before, 3000);
+    if (held() > before)
+      return true;
+  } catch (err) { rethrowStop(err); }
+  if (want === 1 || want === 5 || want === 10) {
+    const fixedOp = withdrawOp(exact.ops ?? [], String(want));
+    if (fixedOp) {
+      try {
+        await Bank.withdraw(exact.name, fixedOp);
+        await Execution.delayUntil(() => held() > before, 3000);
+      } catch (err) { rethrowStop(err); }
+    }
+  }
+  return held() > before;
+}
+
+// Withdraws up to qty matching by exact item ID first so 2004 server names
+// ("Maple longbow", "Dragon leather", "Herb", "Unfinished potion", "Nails", etc.) always work.
+export async function safeWithdrawById(id, qty) {
+  if (!Bank.isOpen() || id === undefined || id === null || qty <= 0)
+    return false;
+  const bankItems = Bank.items();
+  const exact = bankItems.find((i) => i && i.id === id);
+  if (!exact)
+    return false;
+  const before = invCountById(id);
+  const available = exact.count ?? 1;
+  const want = Math.min(qty, available);
+  const sameNameSlots = bankItems.filter((i) => i && i.name?.toLowerCase() === exact.name?.toLowerCase());
+
+  // Exact ID-based withdrawal first so same-name 2004 items (unid herbs, unf potions, d'hide tiers, bows) never collide.
+  const allOp = withdrawOp(exact.ops ?? [], "all");
+  if (want >= available && want > 10 && allOp) {
+    try {
+      await Bank.withdrawById(id, allOp);
+      await Execution.delayUntil(() => invCountById(id) > before, 3000);
+      if (invCountById(id) > before)
+        return true;
+    } catch (err) { rethrowStop(err); }
+  }
+  try {
+    await Bank.withdrawXById(id, want);
+    await Execution.delayUntil(() => invCountById(id) > before, 3000);
+    if (invCountById(id) > before)
+      return true;
+  } catch (err) { rethrowStop(err); }
+  if (want === 1 || want === 5 || want === 10) {
+    const fixedOp = withdrawOp(exact.ops ?? [], String(want));
+    if (fixedOp) {
+      try {
+        await Bank.withdrawById(id, fixedOp);
+        await Execution.delayUntil(() => invCountById(id) > before, 3000);
+        if (invCountById(id) > before)
+          return true;
+      } catch (err) { rethrowStop(err); }
+    }
+  }
+
+  // Name-based fallback ONLY when this slot is the unique or first bank entry with exact.name.
+  if (sameNameSlots.length === 1 || sameNameSlots[0]?.id === id) {
+    try {
+      if (want >= available && want > 10)
+        await Bank.withdraw(exact.name, allOp ?? "Withdraw-All");
+      else
+        await Bank.withdrawX(exact.name, want);
+    } catch (err) { rethrowStop(err); }
+    await Execution.delayUntil(() => invCountById(id) > before, 3000);
+  }
+  return invCountById(id) > before;
+}
+
+// Shop.buy(name, count) clicks the right buy option itself and returns how many it bought.
+export async function safeShopBuy(itemNameStr, qty, matchIds = null) {
+  if (!Shop.isOpen() || !itemNameStr || qty <= 0)
+    return 0;
+  const ids = Array.isArray(matchIds) ? matchIds.filter((x) => typeof x === "number" && x > 0) : [];
+  const countNow = () => {
+    const byName = invCount(itemNameStr);
+    if (!ids.length)
+      return byName;
+    let byIds = 0;
+    for (const id of new Set(ids))
+      byIds += invCountById(id);
+    return Math.max(byName, byIds);
+  };
+  const before = countNow();
+  let got = 0;
+  try {
+    // Two items can share a name (both halves of the Priest gown), and buying by name always takes the first.
+    const sameName = Shop.stock().filter((s) => s?.name?.toLowerCase() === String(itemNameStr).toLowerCase()).length;
+    if (sameName > 1 && ids.length) {
+      for (const id of new Set(ids))
+        got ||= Number(await Shop.buyById(id, qty)) || 0;
+    } else {
+      got = Number(await Shop.buy(itemNameStr, qty)) || 0;
+    }
+  } catch (err) {
+    rethrowStop(err);
+  }
+  await Execution.delayUntil(() => countNow() > before, 2500);
+  return Math.max(got, countNow() - before);
+}
+
+export function hasNonCoinItemsInPack() {
+  return Inventory.items().some((i) => i && i.id !== COINS_ID && i.name?.toLowerCase() !== "coins");
+}
+
+export async function waitForShopStock(timeoutMs = 2500) {
+  if (!Shop.isOpen())
+    return [];
+  const hasStock = () => Shop.stock().length > 0;
+  if (!hasStock())
+    await Execution.delayUntil(() => !Shop.isOpen() || hasStock(), timeoutMs);
+  if (!Shop.isOpen())
+    return [];
+  return Shop.stock();
+}
+
+export function findShopStockEntry(stockList, itemNameStr, shop = null) {
+  const list = stockList ?? [];
+  const candidates = [];
+  if (itemNameStr)
+    candidates.push(String(itemNameStr).toLowerCase().trim());
+  if (Array.isArray(shop?.shopItemAliases)) {
+    for (const alias of shop.shopItemAliases) {
+      const norm = String(alias ?? "").toLowerCase().trim();
+      if (norm && !candidates.includes(norm))
+        candidates.push(norm);
+    }
+  }
+  for (const cand of candidates) {
+    const named = list.filter((s) => s?.name?.toLowerCase().trim() === cand);
+    const exact = named.find((s) => s.count > 0) ?? named[0];
+    if (exact)
+      return exact;
+  }
+  if (Array.isArray(shop?.shopItemIds) && shop.shopItemIds.length > 0) {
+    const idHit = list.find((s) => typeof s?.id === "number" && shop.shopItemIds.includes(s.id));
+    if (idHit)
+      return idHit;
+  }
+  const stripPunct = (str) => String(str ?? "").toLowerCase().replace(/['.]/g, "").replace(/\s+/g, " ").trim();
+  const normCands = candidates.map(stripPunct).filter(Boolean);
+  for (const nc of normCands) {
+    const fuzzy = list.find((s) => stripPunct(s?.name) === nc);
+    if (fuzzy)
+      return fuzzy;
+  }
+  return null;
+}
+
+export function bestOwnedToolName(tierList, skillLevel) {
+  const heldNames = new Set([
+    ...Inventory.items().map((i) => i.name?.toLowerCase()),
+    ...Equipment.items().map((i) => i.name?.toLowerCase())
+  ]);
+  if (!Array.isArray(tierList))
+    return null;
+  let best = null;
+  let bestReq = -1;
+  for (const tier of tierList) {
+    const name = typeof tier === "string" ? tier : tier?.name;
+    const req = typeof tier === "object" ? (tier.level ?? tier.req ?? 1) : 1;
+    if (name && heldNames.has(name.toLowerCase()) && req <= skillLevel && req >= bestReq) {
+      best = name;
+      bestReq = req;
+    }
+  }
+  return best;
+}

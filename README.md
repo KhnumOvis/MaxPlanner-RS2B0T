@@ -1,29 +1,67 @@
-**MaxPlanner** is a self-contained, 44-module JavaScript/TypeScript automation script built for the `rs2b0t` browser bot client on 2004-era `rs2b2t` (rev 289) private servers. Rather than acting as a single-skill grinder, it audits an account's bank, inventory, stats, and quest log, then orchestrates long-horizon progression, resource supply, and multi-account coordination.
+# MaxPlanner
 
-## Core Capabilities
+MaxPlanner is a modular planner for rs2b0t. Quest execution is native only, including Barcrawl. Quests without native implementations must wait.
 
-* **Planning & Auditing:** Scans cached/live banks, equipment, quest points, and skill XP to rank milestones, reserve quest items, track GP budgets, and persist progress in `localStorage`.
+## Quick Start
 
+1. Open the project root with Node.js and Bun 1.4.5 installed.
+2. Install dependencies (uses the bundled `./packages/rs2b0t-api`):
+   ```bash
+   bun install
+   ```
+3. Type-check and compile to a single drop-in ESM script:
+   ```bash
+   bun run check
+   ```
+   Or auto-rebuild while editing modules:
+   ```bash
+   bun run watch
+   ```
+   `bun run build` alone joins the modules in `src/` into the readable `dist/maxplanner.js`; `bun run build:min` makes the smaller `dist/maxplanner.min.js`. `bun run watch` writes an equivalent file in Bun's own layout.
 
-* **Skilling & Processing:** Covers gathering (woodcutting, fishing, mining, flax spinning, essence runs), bankstanding (cooking, fletching, crafting, herblore cleaning/mixing, prayer burying, firemaking), smithing/smelting/superheating, jewelry enchanting, high alchemy, thieving ladders, agility (Gnome Stronghold and Brimhaven Arena), and runecrafting routes.
+4. Load `dist/maxplanner.js` into the `rs2b0t` client (a pre-built `dist/maxplanner.js` is already included).
 
+## Offline checks
 
-* **Combat & Navigation:** Supports melee training tiers, PvM camps, Dwarf Multi-Cannon operation, weapon special attacks, food sustain, teleport jewelry/spellbook routing, boat bridges, and White Wolf Mountain guards.
+Run `node scripts/check-all.mjs quick` for the readable build, audits, type checks and offline suites. For trade simulations, set `CONTENT_ROOT` to the root of LostCityRS/Content at revision `a922d42` and run `node scripts/check-all.mjs`. Run `bun run build:min` separately to regenerate the minified script.
 
+## Where things are
 
-* **Quests & Utilities:** Evaluates catalog quests, supports built-in clue solving, caskets, crystal chests, barcrawl, and bank sorting, and delegates eligible quests to `AIOQuester` with per-quest cooldown isolation and a configurable `skipQuests` list (defaulting to `priestperil`).
+| Folder | What is in it |
+| :--- | :--- |
+| `src/core` | running, upkeep, saving, client helpers, chat |
+| `src/planner` | what the bot sees, and what it does next |
+| `src/quests` | one file per quest, with shared helpers and safe spots |
+| `src/mesh/quartermaster` | the Quartermaster: stock, orders, what he has made, deliveries, his trace |
+| `src/activities/skills` | training and processing |
+| `src/activities/combat` | training camps, cannon, gear checks before a fight, hunting for drops |
+| `src/activities/utilities` | shopping, tools, caskets, chests and other side jobs |
+| `src/services/navigation` | teleports, banks, routes, the boat to Karamja and the tunnel under White Wolf Mountain |
+| `src/mesh` | the link between the bots: who is there, trades and their record, shared places, who may shop |
+| `src/activities/quests` | starting quests, their supplies and training, quests for two bots |
+| `src/trading` | trades with other players |
+| `src/delegates` | client scripts we hand over to |
+| `src/data` | items, places, recipes, quest order |
+| `tests` | Offline regression tests, simulations and fixtures |
 
+## Native activity modules
 
-* **MultiBox Mesh & Quartermaster:** Coordinates peers over `BroadcastChannel` and `localStorage` with world-scoped spot spreading, shared shop/price intelligence, bank-cache syncing, and Quartermaster supply runs.
+| Module | Native Loops |
+| :--- | :--- |
+| `src/activities/utilities/lootAndSkilling.js` | Ordinary Caskets (`405`), Crystal Key Combiner + Taverley Crystal Chest, High/Low Alchemy (5-tick noted), Falador Vial Filler, Gnome Stronghold Magic Trees (WC 75+ + fletch) |
+| `src/activities/skills/herblorePipeline.js` | All 8 Herblore Secondary Collectors (Red spiders' eggs, Snape grass, Eye of newt, Toad's legs, Chocolate dust, Unicorn horn dust, Blue dragon scale, White berries) + Fast 5/tick Potion Maker |
+| `src/activities/combat/pvmCamps.js` | Rellekka Rock Crabs (wake + aggro reset), Chaos Druids (Tower picklock + Swarm flee, Yanille ledge, Edgeville), Edgeville Hill Giants (Brass key + 5 pit spots), Waterfall Fire Giants (raft/rope/amulet entry + barrel exit) |
+| `src/activities/skills/agility.js`, `runecraft.js`, `smithing.js`, `jewelryMagic.js`, `thievingFiremaking.js`, `bankstanding.js`, `src/activities/combat/combatCannon.js`, `gatheringEconomy.js` | Full 19-skill self-sufficient maxing loops, Superheat Item, Law/Nature Runecrafting, Gnome + Brimhaven Agility, Thieving, Firemaking, Cannon, Gathering & Economy |
 
+## External delegates
 
-* **Advanced Tick Engine:** Tracks tick timing/jitter, enforces a per-tick action mutex, auto-throttles under lag, and provides optional zero-time/tick-synced helpers (journal stalling, fletching/magic carries, tick eating, prayer flicking, 3-tick gathering, and 1-tick cooking).
+The non-quest delegates include ClueSolver, BankSorter, RangingGuild and JiveDragons. Shared quest helpers also depend on specific client interfaces. Check the supplied client before changing these calls.
 
+## Rules for changes
 
+- Wait only with `Execution`. For a client call that needs a time limit, use `settleWithin()` in `src/core/abiHelpers.js`.
+- Start every `catch` around an `await` with `rethrowStop(err)`, so pressing Stop works at once.
+- Report progress with `noteObservedProgress()`. Call `noteAlive()` only after checking that the bot is waiting on purpose; an unconditional call turns the client's stuck-bot detection off.
+- Run every bot in the mesh on the same version.
 
-## Packaging & Safeguards
-
-* **Build Targets:** Distributed as a modular 44-file source archive (`maxplanner-v10.16.5-project.zip`), a readable single-file bundle, and a minified bundle for MultiBox walls.
-
-
-* **Stall & Failure Controls:** Includes dual-timer `AIOQuester` progress checks (120s frozen / 180s tile-independent real-progress) and watchdog recovery to keep a single stuck quest or activity from halting the profile.
+The version number lives in `package.json`, `src/MaxPlanner.js` and `src/index.ts`. See `CHANGELOG.md` for history.
