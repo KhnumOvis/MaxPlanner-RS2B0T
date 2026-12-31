@@ -1,4 +1,4 @@
-// MaxPlanner v10.38.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
+// MaxPlanner v10.38.21 — single-file bundle built from src/ by scripts/build-bundle.mjs
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -1040,19 +1040,50 @@ var ITEM_SEARCH_PHRASES = (() => {
   return pairs;
 })();
 
-var UNNOTABLE_IDS = new Set([3135, 3136, 3137, 2, 6, 8, 10, 12, 30, 31, 32, 35, 38, 74, 75, 76, 77, 90, 271, 272, 273, 274, 275, 276, 277, 286, 287, 300, 415, 416, 417, 418, 419, 420, 422, 423, 424, 425, 429, 431, 432, 433, 552, 553, 587, 588, 594, 596, 666, 667, 668, 753, 755, 756, 1467, 1468, 1469, 1506, 1507, 1508, 1509, 1510, 1525, 1526, 1527, 1528, 1529, 1530, 1531, 1532, 1533, 1534, 1549, 1550, 1552, 1554, 1561, 1808, 1809, 1810, 1811, 1812, 1813, 1984, 2405, 2406, 2407, 2408, 2418, 2419, 2421, 2422, 2424, 290, 291, 292, 293, 294, 296, 298, 446, 522, 523, 524, 525, 771, 773, 774, 779, 780, 781, 782, 1535, 1536, 1537, 1538, 1542, 1543, 1544, 1545, 1546, 1547, 1548, 2365, 2944, 2945, 2953, 2954, 3102, 3103, 3104, 3105, 3107, 3109, 3110, 3111, 3112, 3113, 3114, 3269, 3270, 3271, 39, 40, 41, 42, 43, 44, 52, 53, 314, 554, 555, 556, 557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 772, 776, 778, 806, 807, 808, 809, 810, 811, 819, 820, 821, 822, 823, 824, 882, 884, 886, 888, 890, 892, 1438, 1440, 1442, 1444, 1446, 1448, 1452, 1454, 1456, 1458, 1462, 1539, 1704, 1706, 1708, 1710, 1712, 1733, 1734, 2550, 2552, 2554, 2556, 2558, 2560, 2562, 2564, 2566, 2568, 2570, 2572, 2996, 2997, 3853, 3855, 3857, 3859, 3861, 3863, 3865, 3867, 295, 405, 954, 983, 985, 987, 989, 1540, 1590, 2150]);
-
-// Everything that stacks in rev289 and can be traded (stackable=yes in the server's obj files), as [first, last]. Such an item
-// has no note, so id + 1 is another item: bait and feathers, or swamp tar and raw swamp paste, were taken for one another.
-var STACKABLE_RANGES = [
-  [2, 2], [39, 47], [52, 53], [313, 314], [554, 566], [800, 817], [819, 836], [863, 942], [995, 995], [1464, 1464], [1539, 1539],
-  [1733, 1734], [1793, 1793], [1854, 1854], [1939, 1941], [2532, 2541], [2861, 2861], [2864, 2866], [3093, 3094], [3827, 3838]
+// Every item that has a bank note in rev289 (cert_... in the server's obj.pack). Most notes have the next id: in a run [first, last]
+// each second id is an item and the one after it its note. The others are listed one by one. Anything else has no note at all.
+var NOTE_RUNS = [
+  [6, 12], [28, 30], [33, 33], [36, 36], [48, 50], [54, 72], [91, 269], [288, 288], [301, 311], [315, 335], [339, 413], [426, 428],
+  [434, 444], [447, 453], [464, 520], [526, 550], [567, 585], [590, 596], [619, 621], [626, 664], [727, 727], [733, 733], [751, 753],
+  [759, 769], [837, 861], [943, 943], [946, 970], [973, 993], [1005, 1035], [1038, 1050], [1053, 1407], [1411, 1417], [1420, 1456],
+  [1460, 1462], [1470, 1478], [1511, 1523], [1540, 1540], [1550, 1552], [1573, 1577], [1586, 1586], [1592, 1592], [1595, 1647],
+  [1654, 1666], [1673, 1685], [1692, 1722], [1725, 1731], [1735, 1791], [1794, 1794], [1823, 1837], [1859, 1937], [1942, 1944],
+  [1947, 1975], [1978, 1982], [1985, 2023], [2026, 2146], [2150, 2162], [2167, 2175], [2179, 2199], [2203, 2247], [2251, 2363],
+  [2366, 2370], [2391, 2391], [2426, 2476], [2481, 2509], [2514, 2526], [2530, 2530], [2550, 2572], [2577, 2675], [2859, 2859],
+  [2862, 2862], [2876, 2880], [2884, 2884], [2890, 2890], [2894, 2942], [2955, 2955], [2959, 2961], [2964, 2964], [2970, 2976],
+  [2998, 3046], [3049, 3051], [3063, 3091], [3105, 3107], [3123, 3125], [3138, 3148], [3157, 3159], [3162, 3162], [3177, 3177],
+  [3183, 3183], [3188, 3204], [3209, 3211], [3216, 3216], [3224, 3228], [3231, 3259], [3271, 3271], [3325, 3393], [3396, 3414],
+  [3420, 3448], [3470, 3470], [3481, 3483], [3486, 3488], [3678, 3678], [3686, 3686], [3746, 3746], [3749, 3755], [3759, 3805],
+  [3850, 3850], [3853, 3867], [3899, 3899], [3902, 3998], [4002, 4002], [4008, 4018], [4037, 4039], [4043, 4053], [4073, 4073],
+  [4087, 4087]
 ];
-for (const [first, last] of STACKABLE_RANGES) {
-  for (let id = first; id <= last; id++)
-    UNNOTABLE_IDS.add(id);
+var NOTE_ELSEWHERE = [
+  [272, 2478], [273, 2479], [1724, 3852], [2997, 3048], [3053, 3055], [3054, 3056], [3095, 3115], [3096, 3116], [3097, 3117], [3098, 3118],
+  [3099, 3119], [3100, 3120], [3101, 3121], [3122, 3134], [3472, 3668], [3473, 3669], [3474, 3670], [3475, 3671], [3476, 3672],
+  [3477, 3673], [3478, 3674], [3479, 3675], [3480, 3676], [3485, 3677], [4032, 4036]
+];
+var NOTE_OF = new Map(NOTE_ELSEWHERE);
+for (const [first, last] of NOTE_RUNS) {
+  for (let id = first; id <= last; id += 2)
+    NOTE_OF.set(id, id + 1);
+}
+var ITEM_OF_NOTE = new Map([...NOTE_OF].map(([id, note]) => [note, id]));
+
+// The id of the item's bank note, 0 without one.
+function noteOf(id) {
+  return NOTE_OF.get(id) ?? 0;
 }
 
+// The item that `id` is the bank note of, 0 when it is no note.
+function itemOfNote(id) {
+  return ITEM_OF_NOTE.get(id) ?? 0;
+}
+
+// Everything that stacks in rev289 and can be traded (stackable=yes in the server's obj files), as [first, last].
+var STACKABLE_RANGES = [
+  [2, 2], [39, 47], [52, 53], [299, 299], [313, 314], [554, 566], [800, 817], [819, 836], [863, 942], [995, 995], [1464, 1464], [1539, 1539],
+  [1733, 1734], [1793, 1793], [1854, 1854], [1939, 1941], [2532, 2541], [2861, 2861], [2864, 2866], [3093, 3094], [3827, 3838]
+];
 var TRAIN_TOOLS = { 590: "Tinderbox", 946: "Knife", 1755: "Chisel", 1733: "Needle", 1734: "Thread" };
 
 // Cooked food, best healing first. Anything with an Eat option in the pack is also eaten.
@@ -1066,7 +1097,7 @@ var FOOD_PREF = [
 
 var RAW_FOOD = [
   "Raw shark", "Raw swordfish", "Raw lobster", "Raw bass", "Raw tuna", "Raw salmon", "Raw cod", "Raw pike", "Raw trout",
-  "Raw herring", "Raw mackerel", "Raw sardine", "Raw anchovies", "Raw shrimps", "Raw beef", "Raw chicken"
+  "Raw herring", "Raw mackerel", "Raw manta ray", "Raw sea turtle", "Raw sardine", "Raw anchovies", "Raw shrimps", "Raw beef", "Raw chicken"
 ];
 
 var lcName = (name) => String(name ?? "").toLowerCase().trim();
@@ -1108,6 +1139,7 @@ var TRADING_HUB_RADIUS = 10;
 // Canonical 2004-era (Lost City r289 / Jan 2005) verified bank registry.
 // NOTE: Lumbridge Castle had NO bank in 2004 (roof added Sep 2006; cellar added Mar 2006).
 //       Duel Arena had NO bank chest in 2004; Port Phasmatys was Feb 2005.
+// The one list: whoever walks to a bank takes the tile from here. tests/r32-bank-list.mjs checks that nothing stands on them.
 var BANKS_2004 = {
   draynor: { key: "draynor", name: "Draynor Village bank", tile: new Tile(3093, 3243, 0), side: "east" },
   alKharid: { key: "alKharid", name: "Al Kharid bank", tile: new Tile(3269, 3167, 0), side: "east" },
@@ -1123,7 +1155,7 @@ var BANKS_2004 = {
   ardougneNorth: { key: "ardougneNorth", name: "Ardougne North bank", tile: new Tile(2616, 3332, 0), side: "west" },
   ardougneSouth: { key: "ardougneSouth", name: "Ardougne South bank", tile: new Tile(2655, 3283, 0), side: "west" },
   yanille: { key: "yanille", name: "Yanille bank", tile: new Tile(2612, 3093, 0), side: "west" },
-  castleWars: { key: "castleWars", name: "Castle Wars bank", tile: new Tile(2445, 3082, 0), side: "west" },
+  castleWars: { key: "castleWars", name: "Castle Wars bank", tile: new Tile(2443, 3083, 0), side: "west" },
   gnomeSouth: { key: "gnomeSouth", name: "Tree Gnome Stronghold bank", tile: new Tile(2445, 3424, 1), side: "west" },
   grandTree: { key: "grandTree", name: "Grand Tree bank", tile: new Tile(2449, 3482, 1), side: "west" },
   fishingGuild: { key: "fishingGuild", name: "Fishing Guild bank", tile: new Tile(2586, 3420, 0), side: "west", reqSkill: { skill: "fishing", level: 68 } },
@@ -1150,33 +1182,33 @@ var NON_2004_SHOP_NPC_RE = /trader crewmember|trader stan|culinaromancer|charter
 
 // Verified tanners from r289 monstermap.html.
 var TANNER_VENDORS = [
-  { npc: "Tanner", label: "Al Kharid Tanner", tile: new Tile(3276, 3193, 0), bankTile: new Tile(3269, 3167, 0), reqSkill: null, reqQuest: null },
-  { npc: "Leatherworker", label: "Ranging Guild Leatherworker", tile: new Tile(2678, 3434, 0), bankTile: new Tile(2726, 3492, 0), reqSkill: { skill: "ranged", level: 40 }, reqQuest: null },
-  { npc: "Sbott", label: "Canifis Tanner (Sbott)", tile: new Tile(3490, 3503, 0), bankTile: new Tile(3511, 3480, 0), reqSkill: null, reqQuest: "priest in peril" }
+  { npc: "Tanner", label: "Al Kharid Tanner", tile: new Tile(3276, 3193, 0), bankTile: BANKS_2004.alKharid.tile, reqSkill: null, reqQuest: null },
+  { npc: "Leatherworker", label: "Ranging Guild Leatherworker", tile: new Tile(2678, 3434, 0), bankTile: BANKS_2004.seers.tile, reqSkill: { skill: "ranged", level: 40 }, reqQuest: null },
+  { npc: "Sbott", label: "Canifis Tanner (Sbott)", tile: new Tile(3490, 3503, 0), bankTile: BANKS_2004.canifis.tile, reqSkill: null, reqQuest: "priest in peril" }
 ];
 
 // Verified spinning wheels on both sides of White Wolf Mountain (r289 monstermap.html).
 var SPIN_WHEELS = [
-  { label: "Seers' spinning wheel", tile: new Tile(2711, 3471, 1), bankTile: new Tile(2726, 3492, 0) },
-  { label: "Gnome Stronghold wheel", tile: new Tile(2487, 3409, 1), bankTile: new Tile(2445, 3424, 1), route: "alternative" },
+  { label: "Seers' spinning wheel", tile: new Tile(2711, 3471, 1), bankTile: BANKS_2004.seers.tile },
+  { label: "Gnome Stronghold wheel", tile: new Tile(2487, 3409, 1), bankTile: BANKS_2004.gnomeSouth.tile, route: "alternative" },
   { label: "Lumbridge Castle wheel", tile: new Tile(3209, 3213, 1), bankTile: BANKS_2004.draynor.tile, preferAlt: true },
-  { label: "Barbarian Village wheel", tile: new Tile(3081, 3430, 0), bankTile: new Tile(3094, 3494, 0), preferAlt: true }
+  { label: "Barbarian Village wheel", tile: new Tile(3081, 3430, 0), bankTile: BANKS_2004.edgeville.tile, preferAlt: true }
 ];
 
 // Verified walkable furnace stand tiles on both sides of White Wolf Mountain (r289 / rs2b0t).
 var FURNACE_SPOTS = [
-  { label: "East Ardougne furnace", tile: new Tile(2600, 3310, 0), bankTile: new Tile(2616, 3332, 0), reqQuest: null, preferAlt: true },
-  { label: "Shilo Village furnace", tile: new Tile(2857, 2967, 0), bankTile: new Tile(2852, 2954, 0), reqQuest: "shilo village", preferAlt: true },
-  { label: "Al Kharid furnace", tile: new Tile(3275, 3185, 0), bankTile: new Tile(3269, 3167, 0), reqQuest: null },
-  { label: "Falador furnace", tile: new Tile(2975, 3368, 0), bankTile: new Tile(2946, 3369, 0), reqQuest: null, preferAlt: true }
+  { label: "East Ardougne furnace", tile: new Tile(2600, 3310, 0), bankTile: BANKS_2004.ardougneNorth.tile, reqQuest: null, preferAlt: true },
+  { label: "Shilo Village furnace", tile: new Tile(2857, 2967, 0), bankTile: BANKS_2004.shiloVillage.tile, reqQuest: "shilo village", preferAlt: true },
+  { label: "Al Kharid furnace", tile: new Tile(3275, 3185, 0), bankTile: BANKS_2004.alKharid.tile, reqQuest: null },
+  { label: "Falador furnace", tile: new Tile(2975, 3368, 0), bankTile: BANKS_2004.faladorWest.tile, reqQuest: null, preferAlt: true }
 ];
 
 // Verified anvils on both sides of White Wolf Mountain (r289 monstermap.html).
 var ANVIL_SPOTS = [
-  { label: "Seers' anvil", tile: new Tile(2709, 3491, 0), bankTile: new Tile(2726, 3492, 0) },
-  { label: "Yanille anvil", tile: new Tile(2613, 3080, 0), bankTile: new Tile(2612, 3093, 0), preferAlt: true },
-  { label: "Varrock West anvil", tile: new Tile(3188, 3425, 0), bankTile: new Tile(3184, 3440, 0) },
-  { label: "Varrock East anvil", tile: new Tile(3247, 3404, 0), bankTile: new Tile(3254, 3420, 0), preferAlt: true }
+  { label: "Seers' anvil", tile: new Tile(2709, 3491, 0), bankTile: BANKS_2004.seers.tile },
+  { label: "Yanille anvil", tile: new Tile(2613, 3080, 0), bankTile: BANKS_2004.yanille.tile, preferAlt: true },
+  { label: "Varrock West anvil", tile: new Tile(3188, 3425, 0), bankTile: BANKS_2004.varrockWest.tile },
+  { label: "Varrock East anvil", tile: new Tile(3247, 3404, 0), bankTile: BANKS_2004.varrockEast.tile, preferAlt: true }
 ];
 
 // Server-verified teleport jewelry (r289 teleports.tsv & items.tsv).
@@ -1188,10 +1220,10 @@ var TELEPORT_JEWELRY = {
     slot: "amulet",
     ids: [1706, 1708, 1710, 1712],
     dests: {
-      edgeville: { key: "edgeville", label: "Edgeville", tile: new Tile(3087, 3496, 0), optionMatch: ["edgeville"], side: "east", bankTile: new Tile(3094, 3494, 0) },
+      edgeville: { key: "edgeville", label: "Edgeville", tile: new Tile(3087, 3496, 0), optionMatch: ["edgeville"], side: "east", bankTile: BANKS_2004.edgeville.tile },
       karamja: { key: "karamja", label: "Karamja", tile: new Tile(2918, 3176, 0), optionMatch: ["karamja"], side: "karamja", bankTile: null },
-      draynor: { key: "draynor", label: "Draynor Village", tile: new Tile(3105, 3251, 0), optionMatch: ["draynor"], side: "east", bankTile: new Tile(3094, 3243, 0) },
-      al_kharid: { key: "al_kharid", label: "Al Kharid", tile: new Tile(3293, 3163, 0), optionMatch: ["al kharid", "alkharid"], side: "east", bankTile: new Tile(3269, 3167, 0) }
+      draynor: { key: "draynor", label: "Draynor Village", tile: new Tile(3105, 3251, 0), optionMatch: ["draynor"], side: "east", bankTile: BANKS_2004.draynor.tile },
+      al_kharid: { key: "al_kharid", label: "Al Kharid", tile: new Tile(3293, 3163, 0), optionMatch: ["al kharid", "alkharid"], side: "east", bankTile: BANKS_2004.alKharid.tile }
     }
   },
   dueling: {
@@ -1201,7 +1233,7 @@ var TELEPORT_JEWELRY = {
     ids: [2566, 2564, 2562, 2560, 2558, 2556, 2554, 2552],
     dests: {
       duel_arena: { key: "duel_arena", label: "Al Kharid Duel Arena", tile: new Tile(3315, 3235, 0), optionMatch: ["duel arena", "al kharid"], side: "east", bankTile: BANKS_2004.alKharid.tile },
-      castle_wars: { key: "castle_wars", label: "Castle Wars Arena", tile: new Tile(2440, 3090, 0), optionMatch: ["castle wars", "castle"], side: "west", bankTile: new Tile(2445, 3082, 0) }
+      castle_wars: { key: "castle_wars", label: "Castle Wars Arena", tile: new Tile(2440, 3090, 0), optionMatch: ["castle wars", "castle"], side: "west", bankTile: BANKS_2004.castleWars.tile }
     }
   },
   games: {
@@ -1210,7 +1242,7 @@ var TELEPORT_JEWELRY = {
     slot: "amulet",
     ids: [3867, 3865, 3863, 3861, 3859, 3857, 3855, 3853],
     dests: {
-      burthorpe: { key: "burthorpe", label: "Burthorpe Games Room", tile: new Tile(2207, 4940, 0), surfaceTile: new Tile(2897, 3565, 0), optionMatch: ["burthorpe", "games"], side: "east", bankTile: new Tile(2947, 3368, 0) }
+      burthorpe: { key: "burthorpe", label: "Burthorpe Games Room", tile: new Tile(2207, 4940, 0), surfaceTile: new Tile(2897, 3565, 0), optionMatch: ["burthorpe", "games"], side: "east", bankTile: BANKS_2004.faladorWest.tile }
     }
   }
 };
@@ -1227,7 +1259,7 @@ var SPELLBOOK_TELEPORTS = {
     level: 45,
     side: "west",
     tile: new Tile(2757, 3477, 0),
-    bankTile: new Tile(2726, 3492, 0),
+    bankTile: BANKS_2004.seers.tile,
     runes: [{ id: 563, qty: 1 }, { id: 556, qty: 5, staffId: 1381 }]
   },
   ardougne: {
@@ -1238,7 +1270,7 @@ var SPELLBOOK_TELEPORTS = {
     reqQuest: "plague city",
     side: "west",
     tile: new Tile(2662, 3305, 0),
-    bankTile: new Tile(2655, 3283, 0),
+    bankTile: BANKS_2004.ardougneSouth.tile,
     runes: [{ id: 563, qty: 2 }, { id: 555, qty: 2, staffId: 1383 }]
   },
   watchtower: {
@@ -1250,7 +1282,7 @@ var SPELLBOOK_TELEPORTS = {
     side: "west",
     tile: new Tile(2549, 3113, 2),
     surfaceTile: new Tile(2549, 3113, 0),
-    bankTile: new Tile(2612, 3093, 0),
+    bankTile: BANKS_2004.yanille.tile,
     runes: [{ id: 563, qty: 2 }, { id: 557, qty: 2, staffId: 1385 }]
   },
   varrock: {
@@ -1260,7 +1292,7 @@ var SPELLBOOK_TELEPORTS = {
     level: 25,
     side: "east",
     tile: new Tile(3212, 3424, 0),
-    bankTile: new Tile(3185, 3440, 0),
+    bankTile: BANKS_2004.varrockWest.tile,
     runes: [{ id: 563, qty: 1 }, { id: 556, qty: 3, staffId: 1381 }, { id: 554, qty: 1, staffId: 1387 }]
   },
   lumbridge: {
@@ -1280,7 +1312,7 @@ var SPELLBOOK_TELEPORTS = {
     level: 37,
     side: "east",
     tile: new Tile(2965, 3379, 0),
-    bankTile: new Tile(2946, 3369, 0),
+    bankTile: BANKS_2004.faladorWest.tile,
     runes: [{ id: 563, qty: 1 }, { id: 556, qty: 3, staffId: 1381 }, { id: 555, qty: 1, staffId: 1383 }]
   }
 };
@@ -1291,15 +1323,15 @@ var RC_ALTARS = {
     key: "law", label: "Law altar", runeId: 563, talismanId: 1458, level: 54, xp: 9.5, rate: 26000,
     ruinsId: 2459, ruinsTile: new Tile(2857, 3380, 0), altarId: 2485, altarTile: new Tile(2463, 4831, 0),
     entrana: true, monkTile: new Tile(3048, 3235, 0), entranaDock: new Tile(2834, 3335, 0),
-    bankTile: new Tile(3094, 3243, 0), bankName: "Draynor bank",
+    bankTile: BANKS_2004.draynor.tile, bankName: "Draynor bank",
     teleOut: { family: "glory", dest: "draynor" },
     teleBack: [{ family: "glory", dest: "draynor" }, { family: "dueling", dest: "castle_wars" }]
   },
   nature: {
     key: "nature", label: "Nature altar", runeId: 561, talismanId: 1462, level: 44, xp: 9.0, rate: 25000,
     ruinsId: 2460, ruinsTile: new Tile(2868, 3018, 0), altarId: 2486, altarTile: new Tile(2399, 4840, 0),
-    karamja: true, shiloBankTile: new Tile(2852, 2954, 0),
-    bankTile: new Tile(3094, 3243, 0), bankName: "Draynor / Castle Wars bank",
+    karamja: true, shiloBankTile: BANKS_2004.shiloVillage.tile,
+    bankTile: BANKS_2004.draynor.tile, bankName: "Draynor / Castle Wars bank",
     teleOut: { family: "glory", dest: "karamja" },
     teleBack: [{ family: "dueling", dest: "castle_wars" }, { family: "glory", dest: "draynor" }, { family: "glory", dest: "edgeville" }]
   },
@@ -1308,50 +1340,50 @@ var RC_ALTARS = {
     ruinsId: 2458, ruinsTile: new Tile(3175, 9496, 0), altarId: 2484, altarTile: new Tile(2142, 4833, 0),
     zanaris: true, reqQuest: "lost city", dramenStaffId: 772,
     shedTile: new Tile(3202, 3169, 0), zanarisLandingTile: new Tile(3220, 9592, 0),
-    bankTile: new Tile(3152, 9579, 0), bankName: "Zanaris bank",
-    prepBankTile: new Tile(3094, 3243, 0), prepBankName: "Draynor bank",
+    bankTile: BANKS_2004.zanaris.tile, bankName: "Zanaris bank",
+    prepBankTile: BANKS_2004.draynor.tile, prepBankName: "Draynor bank",
     teleOut: { family: "glory", dest: "draynor" },
     teleBack: []
   },
   fire: {
     key: "fire", label: "Fire altar", runeId: 554, talismanId: 1442, level: 14, xp: 7.0, rate: 23000,
     ruinsId: 2456, ruinsTile: new Tile(3312, 3254, 0), altarId: 2482, altarTile: new Tile(2584, 4837, 0),
-    bankTile: new Tile(3269, 3167, 0), bankName: "Al Kharid / Castle Wars bank",
+    bankTile: BANKS_2004.alKharid.tile, bankName: "Al Kharid / Castle Wars bank",
     teleOut: { family: "dueling", dest: "duel_arena" },
     teleBack: [{ family: "dueling", dest: "castle_wars" }, { family: "glory", dest: "al_kharid" }]
   },
   body: {
     key: "body", label: "Body altar", runeId: 559, talismanId: 1446, level: 20, xp: 7.5, rate: 19500,
     ruinsId: 2457, ruinsTile: new Tile(3052, 3444, 0), altarId: 2483, altarTile: new Tile(2524, 4831, 0),
-    bankTile: new Tile(3094, 3494, 0), bankName: "Edgeville bank",
+    bankTile: BANKS_2004.edgeville.tile, bankName: "Edgeville bank",
     teleOut: { family: "glory", dest: "edgeville" },
     teleBack: [{ family: "glory", dest: "edgeville" }]
   },
   earth: {
     key: "earth", label: "Earth altar", runeId: 557, talismanId: 1440, level: 9, xp: 6.5, rate: 18000,
     ruinsId: 2455, ruinsTile: new Tile(3305, 3473, 0), altarId: 2481, altarTile: new Tile(2657, 4840, 0),
-    bankTile: new Tile(3254, 3420, 0), bankName: "Varrock East bank",
+    bankTile: BANKS_2004.varrockEast.tile, bankName: "Varrock East bank",
     teleOut: null,
     teleBack: []
   },
   water: {
     key: "water", label: "Water altar", runeId: 555, talismanId: 1444, level: 5, xp: 6.0, rate: 16500,
     ruinsId: 2454, ruinsTile: new Tile(3184, 3164, 0), altarId: 2480, altarTile: new Tile(2715, 4835, 0),
-    bankTile: new Tile(3094, 3243, 0), bankName: "Draynor bank",
+    bankTile: BANKS_2004.draynor.tile, bankName: "Draynor bank",
     teleOut: { family: "glory", dest: "draynor" },
     teleBack: [{ family: "glory", dest: "draynor" }]
   },
   mind: {
     key: "mind", label: "Mind altar", runeId: 558, talismanId: 1448, level: 2, xp: 5.5, rate: 16000,
     ruinsId: 2453, ruinsTile: new Tile(2981, 3513, 0), altarId: 2479, altarTile: new Tile(2785, 4840, 0),
-    bankTile: new Tile(2947, 3368, 0), bankName: "Falador West bank",
+    bankTile: BANKS_2004.faladorWest.tile, bankName: "Falador West bank",
     teleOut: null,
     teleBack: []
   },
   air: {
     key: "air", label: "Air altar", runeId: 556, talismanId: 1438, level: 1, xp: 5.0, rate: 16000,
     ruinsId: 2452, ruinsTile: new Tile(2984, 3291, 0), altarId: 2478, altarTile: new Tile(2843, 4833, 0),
-    bankTile: new Tile(3015, 3355, 0), bankName: "Falador East bank",
+    bankTile: BANKS_2004.faladorEast.tile, bankName: "Falador East bank",
     teleOut: null,
     teleBack: []
   }
@@ -1361,40 +1393,40 @@ var RC_ALTARS = {
 // Note: Law talisman (1458) has 0 monster drops in r289 and comes from Troll Stronghold quest / hub trading.
 var TALISMAN_HUNT_SPOTS = {
   1462: [
-    { npc: "Hobgoblin", tile: new Tile(2908, 3287, 0), radius: 12, bankTile: new Tile(3015, 3355, 0), minAvg: 18, food: true, label: "Hobgoblins (Crafting Guild)" },
-    { npc: "Hobgoblin", tile: new Tile(2446, 3362, 0), radius: 12, bankTile: new Tile(2445, 3082, 0), minAvg: 22, food: true, label: "Hobgoblins (West Kandarin)" },
+    { npc: "Hobgoblin", tile: new Tile(2908, 3287, 0), radius: 12, bankTile: BANKS_2004.faladorEast.tile, minAvg: 18, food: true, label: "Hobgoblins (Crafting Guild)" },
+    { npc: "Hobgoblin", tile: new Tile(2446, 3362, 0), radius: 12, bankTile: BANKS_2004.castleWars.tile, minAvg: 22, food: true, label: "Hobgoblins (West Kandarin)" },
     { npc: "Moss giant", tile: new Tile(2555, 3405, 0), radius: 12, bankTile: BANKS_2004.ardougneNorth.tile, minAvg: 35, food: true, label: "Moss giants (Sinclair)" },
-    { npc: "White Knight", tile: new Tile(2984, 3340, 0), radius: 10, bankTile: new Tile(3015, 3355, 0), minAvg: 28, food: true, label: "White Knights (Falador Castle)" }
+    { npc: "White Knight", tile: new Tile(2984, 3340, 0), radius: 10, bankTile: BANKS_2004.faladorEast.tile, minAvg: 28, food: true, label: "White Knights (Falador Castle)" }
   ],
   1442: [
-    { npc: "Dark wizard", tile: new Tile(3230, 3369, 0), radius: 10, bankTile: new Tile(3254, 3420, 0), minAvg: 10, food: true, label: "Dark wizards (Varrock South)" }
+    { npc: "Dark wizard", tile: new Tile(3230, 3369, 0), radius: 10, bankTile: BANKS_2004.varrockEast.tile, minAvg: 10, food: true, label: "Dark wizards (Varrock South)" }
   ],
   1438: [
     { npc: "Goblin", tile: new Tile(3256, 3238, 0), radius: 12, bankTile: BANKS_2004.draynor.tile, minAvg: 1, food: false, label: "Goblins (Lumbridge East)" },
-    { npc: "Goblin", tile: new Tile(2464, 3183, 0), radius: 12, bankTile: new Tile(2612, 3093, 0), minAvg: 1, food: false, label: "Goblins (Observatory)" }
+    { npc: "Goblin", tile: new Tile(2464, 3183, 0), radius: 12, bankTile: BANKS_2004.yanille.tile, minAvg: 1, food: false, label: "Goblins (Observatory)" }
   ],
   1446: [
-    { npc: "Guard", tile: new Tile(2660, 3308, 0), radius: 10, bankTile: new Tile(2655, 3283, 0), minAvg: 18, food: true, label: "Guards (Ardougne)" },
-    { npc: "Guard", tile: new Tile(2962, 3387, 0), radius: 10, bankTile: new Tile(2947, 3368, 0), minAvg: 18, food: true, label: "Guards (Falador)" }
+    { npc: "Guard", tile: new Tile(2660, 3308, 0), radius: 10, bankTile: BANKS_2004.ardougneSouth.tile, minAvg: 18, food: true, label: "Guards (Ardougne)" },
+    { npc: "Guard", tile: new Tile(2962, 3387, 0), radius: 10, bankTile: BANKS_2004.faladorWest.tile, minAvg: 18, food: true, label: "Guards (Falador)" }
   ],
   1440: [
-    { npc: "Man", tile: new Tile(2695, 3492, 0), radius: 10, bankTile: new Tile(2726, 3492, 0), minAvg: 1, food: false, label: "Men (Seers' Village)" },
-    { npc: "Man", tile: new Tile(3095, 3510, 0), radius: 10, bankTile: new Tile(3094, 3494, 0), minAvg: 1, food: false, label: "Men (Edgeville)" }
+    { npc: "Man", tile: new Tile(2695, 3492, 0), radius: 10, bankTile: BANKS_2004.seers.tile, minAvg: 1, food: false, label: "Men (Seers' Village)" },
+    { npc: "Man", tile: new Tile(3095, 3510, 0), radius: 10, bankTile: BANKS_2004.edgeville.tile, minAvg: 1, food: false, label: "Men (Edgeville)" }
   ],
   1444: [
-    { npc: "Dark wizard", tile: new Tile(3230, 3369, 0), radius: 10, bankTile: new Tile(3254, 3420, 0), minAvg: 10, food: true, label: "Dark wizards (Varrock South)" },
-    { npc: "Wizard", tile: new Tile(3110, 3162, 0), radius: 10, bankTile: new Tile(3094, 3243, 0), minAvg: 10, food: false, label: "Wizards (Wizards' Tower)" }
+    { npc: "Dark wizard", tile: new Tile(3230, 3369, 0), radius: 10, bankTile: BANKS_2004.varrockEast.tile, minAvg: 10, food: true, label: "Dark wizards (Varrock South)" },
+    { npc: "Wizard", tile: new Tile(3110, 3162, 0), radius: 10, bankTile: BANKS_2004.draynor.tile, minAvg: 10, food: false, label: "Wizards (Wizards' Tower)" }
   ],
   1448: [
-    { npc: "Imp", tile: new Tile(2631, 3210, 0), radius: 14, bankTile: new Tile(2655, 3283, 0), minAvg: 1, food: false, label: "Imps (Ardougne South)" },
-    { npc: "Wizard", tile: new Tile(3110, 3162, 0), radius: 10, bankTile: new Tile(3094, 3243, 0), minAvg: 10, food: false, label: "Wizards (Wizards' Tower)" }
+    { npc: "Imp", tile: new Tile(2631, 3210, 0), radius: 14, bankTile: BANKS_2004.ardougneSouth.tile, minAvg: 1, food: false, label: "Imps (Ardougne South)" },
+    { npc: "Wizard", tile: new Tile(3110, 3162, 0), radius: 10, bankTile: BANKS_2004.draynor.tile, minAvg: 10, food: false, label: "Wizards (Wizards' Tower)" }
   ]
 };
 
 // Verified Rune Essence mine teleporters on both sides of White Wolf Mountain (r289 monstermap.html).
 var ESSENCE_TELEPORTERS = [
-  { npc: "Aubury", tile: new Tile(3253, 3402, 0), bankTile: new Tile(3254, 3420, 0), label: "Aubury (Varrock East)" },
-  { npc: "Wizard Cromperty", tile: new Tile(2683, 3326, 0), bankTile: new Tile(2655, 3283, 0), label: "Wizard Cromperty (East Ardougne)" }
+  { npc: "Aubury", tile: new Tile(3253, 3402, 0), bankTile: BANKS_2004.varrockEast.tile, label: "Aubury (Varrock East)" },
+  { npc: "Wizard Cromperty", tile: new Tile(2683, 3326, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Wizard Cromperty (East Ardougne)" }
 ];
 
 // Server-verified Agility Courses: Gnome Stronghold (1-39) & Brimhaven Agility Arena (40-99) (r289 telejumps.tsv + monstermap.html).
@@ -1403,7 +1435,7 @@ var GNOME_AGILITY = {
   gateId: 190,
   gateTile: new Tile(2459, 3383, 0),
   startTile: new Tile(2474, 3436, 0),
-  bankTile: new Tile(2445, 3424, 1),
+  bankTile: BANKS_2004.gnomeSouth.tile,
   bounds: { minX: 2465, maxX: 2495, minZ: 3415, maxZ: 3442 },
   stages: [
     { key: "log", name: "Log balance", ids: [2295], action: "Walk-across", locTile: new Tile(2474, 3435, 0), stand: new Tile(2474, 3436, 0), xp: 7.5 },
@@ -1421,7 +1453,7 @@ var BRIMHAVEN_AGILITY = {
   ticketId: 2996,
   entryFee: 200,
   boatFare: 30,
-  ardyBankTile: new Tile(2655, 3283, 0),
+  ardyBankTile: BANKS_2004.ardougneSouth.tile,
   ardyDockTile: new Tile(2679, 3275, 0),
   brimhavenDockTile: new Tile(2772, 3225, 0),
   izzyTile: new Tile(2807, 3190, 0),
@@ -1464,7 +1496,25 @@ var BRIMHAVEN_OBSTACLE_RULES = [
 
 // Verified against r289 server stores.json + monstermap.html spawn data.
 // Each item lists reachable vendors on both sides of White Wolf Mountain when available.
+// Shops the Quartermaster alone goes to (`qmOnly`): two pieces on the shelf at most, and expensive. `restock` is the time in game
+// ticks until one more piece is there. Stock, prices and conditions are those of the server.
+var CHAMPIONS_STAIRS = { up: 1722, down: 1723, stand: new Tile(3189, 3356, 0) };
+var slowShop = (npc, tile, extra = {}) => (shopItem, approxCost, stock, restock) => ({ npc, shopItem, tile, approxCost, stackable: false, qmOnly: true, stock, restock, ...extra });
+var ZAFF = slowShop("Zaff", new Tile(3203, 3433, 0));
+var SCAVVO = slowShop("Scavvo", new Tile(3191, 3352, 1), { reqQp: 32, stairs: CHAMPIONS_STAIRS });
+var OZIACH = slowShop("Oziach", new Tile(3069, 3517, 0), { reqQuest: "dragon slayer", openViaTalkOptions: [/can i buy a rune plate/i] }); // he only sells after a talk
+
 var SHOP_OPTIONS = {
+  1387: [ZAFF("Staff of fire", 1500, 2, 1000)],
+  1127: [OZIACH("Rune platebody", 84500, 2, 500)],
+  1113: [SCAVVO("Rune chainbody", 50000, 1, 15000)],
+  1079: [SCAVVO("Rune platelegs", 64000, 1, 11500)],
+  1093: [SCAVVO("Rune plateskirt", 64000, 1, 12000)],
+  1303: [SCAVVO("Rune longsword", 32000, 1, 14000)],
+  1169: [
+    slowShop("Armour salesman", new Tile(2667, 3436, 0), { reqSkill: { skill: "ranged", level: 40 } })("Coif", 200, 10, 50),
+    SCAVVO("Coif", 200, 2, 1000)
+  ],
   837: [
     { npc: "Lowe", shopItem: "Crossbow", tile: new Tile(3232, 3423, 0), approxCost: 100, stackable: false },
     { npc: "Hickton", shopItem: "Crossbow", tile: new Tile(2822, 3442, 0), approxCost: 100, stackable: false }
@@ -2087,33 +2137,33 @@ var GATHER_SOURCES = {
     kind: "woodcutting", level: 1, treeNames: ["Tree"], tile: new Tile(2724, 3474, 0), bankTile: TRADING_HUB_TILE, label: "Trees (Seers)",
     altSpots: [
       { tile: new Tile(2724, 3474, 0), bankTile: TRADING_HUB_TILE, label: "Trees (Seers)" },
-      { tile: new Tile(2441, 3419, 0), bankTile: new Tile(2445, 3424, 1), label: "Trees (Gnome Stronghold)", route: "alternative" },
-      { tile: new Tile(2574, 3102, 0), bankTile: new Tile(2612, 3093, 0), label: "Trees (Yanille)", route: "alternative" },
-      { tile: new Tile(3166, 3417, 0), bankTile: new Tile(3185, 3440, 0), label: "Trees (Varrock West)" },
-      { tile: new Tile(3098, 3242, 0), bankTile: new Tile(3093, 3243, 0), label: "Trees (Draynor)" },
-      { tile: new Tile(2960, 3238, 0), bankTile: new Tile(3013, 3355, 0), label: "Trees (Rimmington)", route: "alternative" }
+      { tile: new Tile(2441, 3419, 0), bankTile: BANKS_2004.gnomeSouth.tile, label: "Trees (Gnome Stronghold)", route: "alternative" },
+      { tile: new Tile(2574, 3102, 0), bankTile: BANKS_2004.yanille.tile, label: "Trees (Yanille)", route: "alternative" },
+      { tile: new Tile(3166, 3417, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Trees (Varrock West)" },
+      { tile: new Tile(3098, 3242, 0), bankTile: BANKS_2004.draynor.tile, label: "Trees (Draynor)" },
+      { tile: new Tile(2960, 3238, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Trees (Rimmington)", route: "alternative" }
     ]
   },
   1521: {
     kind: "woodcutting", level: 15, treeNames: ["Oak"], tile: new Tile(2721, 3483, 0), bankTile: TRADING_HUB_TILE, label: "Oaks (Seers)",
     altSpots: [
       { tile: new Tile(2721, 3483, 0), bankTile: TRADING_HUB_TILE, label: "Oaks (Seers)" },
-      { tile: new Tile(2439, 3427, 0), bankTile: new Tile(2445, 3424, 1), label: "Oaks (Gnome Stronghold)", route: "alternative" },
-      { tile: new Tile(2582, 3104, 0), bankTile: new Tile(2612, 3093, 0), label: "Oaks (Yanille)", route: "alternative" },
-      { tile: new Tile(3105, 3245, 0), bankTile: new Tile(3093, 3243, 0), label: "Oaks (Draynor)" },
-      { tile: new Tile(3275, 3432, 0), bankTile: new Tile(3253, 3420, 0), label: "Oaks (Varrock East)" },
-      { tile: new Tile(2976, 3290, 0), bankTile: new Tile(2946, 3369, 0), label: "Oaks (South Falador)", preferAlt: true }
+      { tile: new Tile(2439, 3427, 0), bankTile: BANKS_2004.gnomeSouth.tile, label: "Oaks (Gnome Stronghold)", route: "alternative" },
+      { tile: new Tile(2582, 3104, 0), bankTile: BANKS_2004.yanille.tile, label: "Oaks (Yanille)", route: "alternative" },
+      { tile: new Tile(3105, 3245, 0), bankTile: BANKS_2004.draynor.tile, label: "Oaks (Draynor)" },
+      { tile: new Tile(3275, 3432, 0), bankTile: BANKS_2004.varrockEast.tile, label: "Oaks (Varrock East)" },
+      { tile: new Tile(2976, 3290, 0), bankTile: BANKS_2004.faladorWest.tile, label: "Oaks (South Falador)", preferAlt: true }
     ]
   },
   1519: {
     kind: "woodcutting", level: 30, treeNames: ["Willow"], tile: new Tile(2711, 3500, 0), bankTile: TRADING_HUB_TILE, label: "Willows (Seers)",
     altSpots: [
       { tile: new Tile(2711, 3500, 0), bankTile: TRADING_HUB_TILE, label: "Willows (Seers)" },
-      { tile: new Tile(2386, 3428, 0), bankTile: new Tile(2445, 3424, 1), label: "Willows (Gnome Stronghold)", route: "alternative" },
-      { tile: new Tile(3087, 3234, 0), bankTile: new Tile(3093, 3243, 0), label: "Willows (Draynor)" },
-      { tile: new Tile(3233, 3241, 0), bankTile: new Tile(3093, 3243, 0), label: "Willows (Lumbridge Castle)" },
-      { tile: new Tile(3221, 3290, 0), bankTile: new Tile(3093, 3243, 0), label: "Willows (Lumbridge Farmer)" },
-      { tile: new Tile(2971, 3194, 0), bankTile: new Tile(3013, 3355, 0), label: "Willows (Rimmington)", route: "alternative" }
+      { tile: new Tile(2386, 3428, 0), bankTile: BANKS_2004.gnomeSouth.tile, label: "Willows (Gnome Stronghold)", route: "alternative" },
+      { tile: new Tile(3087, 3234, 0), bankTile: BANKS_2004.draynor.tile, label: "Willows (Draynor)" },
+      { tile: new Tile(3233, 3241, 0), bankTile: BANKS_2004.draynor.tile, label: "Willows (Lumbridge Castle)" },
+      { tile: new Tile(3221, 3290, 0), bankTile: BANKS_2004.draynor.tile, label: "Willows (Lumbridge Farmer)" },
+      { tile: new Tile(2971, 3194, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Willows (Rimmington)", route: "alternative" }
     ]
   },
   1517: {
@@ -2127,17 +2177,17 @@ var GATHER_SOURCES = {
     kind: "woodcutting", level: 60, treeNames: ["Yew"], tile: new Tile(2708, 3462, 0), bankTile: TRADING_HUB_TILE, label: "Yews (Seers Cemetery)",
     altSpots: [
       { tile: new Tile(2708, 3462, 0), bankTile: TRADING_HUB_TILE, label: "Yews (Seers Cemetery)" },
-      { tile: new Tile(2433, 3433, 0), bankTile: new Tile(2445, 3424, 1), label: "Yews (Gnome Stronghold)", route: "alternative" },
-      { tile: new Tile(2935, 3233, 0), bankTile: new Tile(3013, 3355, 0), label: "Yews (Melzar's Maze)", route: "alternative" },
-      { tile: new Tile(3087, 3470, 0), bankTile: new Tile(3094, 3493, 0), label: "Yews (Edgeville)" },
-      { tile: new Tile(3214, 3502, 0), bankTile: new Tile(3185, 3440, 0), label: "Yews (Varrock Palace)" }
+      { tile: new Tile(2433, 3433, 0), bankTile: BANKS_2004.gnomeSouth.tile, label: "Yews (Gnome Stronghold)", route: "alternative" },
+      { tile: new Tile(2935, 3233, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Yews (Melzar's Maze)", route: "alternative" },
+      { tile: new Tile(3087, 3470, 0), bankTile: BANKS_2004.edgeville.tile, label: "Yews (Edgeville)" },
+      { tile: new Tile(3214, 3502, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Yews (Varrock Palace)" }
     ]
   },
   1777: {
     kind: "flax_spin", level: 10, skill: "crafting", flaxTile: new Tile(2742, 3444, 0), wheelTile: new Tile(2711, 3471, 1), bankTile: TRADING_HUB_TILE, label: "Flax -> Bow string (Seers)",
     altSpots: [
       { tile: new Tile(2742, 3444, 0), flaxTile: new Tile(2742, 3444, 0), wheelTile: new Tile(2711, 3471, 1), bankTile: TRADING_HUB_TILE, label: "Flax -> Bow string (Seers)" },
-      { tile: new Tile(2480, 3395, 0), flaxTile: new Tile(2480, 3395, 0), wheelTile: new Tile(2487, 3409, 1), bankTile: new Tile(2445, 3424, 1), label: "Flax -> Bow string (Gnome Stronghold)", route: "alternative" }
+      { tile: new Tile(2480, 3395, 0), flaxTile: new Tile(2480, 3395, 0), wheelTile: new Tile(2487, 3409, 1), bankTile: BANKS_2004.gnomeSouth.tile, label: "Flax -> Bow string (Gnome Stronghold)", route: "alternative" }
     ]
   },
   335: {
@@ -2145,10 +2195,10 @@ var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)" },
-      { tile: new Tile(2388, 3420, 0), bankTile: new Tile(2449, 3482, 1), label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
-      { tile: new Tile(3104, 3430, 0), bankTile: new Tile(3094, 3493, 0), label: "Fly fishing (Barbarian Village)" },
+      { tile: new Tile(2388, 3420, 0), bankTile: BANKS_2004.grandTree.tile, label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
+      { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Fly fishing (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Fly fishing (Lumbridge River)", route: "alternative" },
-      { tile: new Tile(2841, 2970, 0), bankTile: new Tile(2852, 2954, 0), reqQuest: "shilo village", label: "Fly fishing (Shilo Village)", preferAlt: true }
+      { tile: new Tile(2841, 2970, 0), bankTile: BANKS_2004.shiloVillage.tile, reqQuest: "shilo village", label: "Fly fishing (Shilo Village)", preferAlt: true }
     ]
   },
   331: {
@@ -2156,31 +2206,31 @@ var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)" },
-      { tile: new Tile(2388, 3420, 0), bankTile: new Tile(2449, 3482, 1), label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
-      { tile: new Tile(3104, 3430, 0), bankTile: new Tile(3094, 3493, 0), label: "Fly fishing (Barbarian Village)" },
+      { tile: new Tile(2388, 3420, 0), bankTile: BANKS_2004.grandTree.tile, label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
+      { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Fly fishing (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Fly fishing (Lumbridge River)", route: "alternative" },
-      { tile: new Tile(2841, 2970, 0), bankTile: new Tile(2852, 2954, 0), reqQuest: "shilo village", label: "Fly fishing (Shilo Village)", preferAlt: true }
+      { tile: new Tile(2841, 2970, 0), bankTile: BANKS_2004.shiloVillage.tile, reqQuest: "shilo village", label: "Fly fishing (Shilo Village)", preferAlt: true }
     ]
   },
   317: {
     kind: "fishing", level: 1, action: "Net", pairAction: "Bait", spotNames: ["Fishing spot"], gear: ["Small fishing net"],
-    tile: new Tile(2836, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Shrimps (Catherby)",
+    tile: new Tile(2836, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Shrimps (Catherby)",
     altSpots: [
-      { tile: new Tile(2836, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Shrimps (Catherby)" },
+      { tile: new Tile(2836, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Shrimps (Catherby)" },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Shrimps (Rellekka Docks)", route: "alternative" },
-      { tile: new Tile(3086, 3231, 0), bankTile: new Tile(3093, 3243, 0), label: "Shrimps (Draynor)" },
-      { tile: new Tile(3267, 3148, 0), bankTile: new Tile(3269, 3167, 0), label: "Shrimps (Al Kharid)" }
+      { tile: new Tile(3086, 3231, 0), bankTile: BANKS_2004.draynor.tile, label: "Shrimps (Draynor)" },
+      { tile: new Tile(3267, 3148, 0), bankTile: BANKS_2004.alKharid.tile, label: "Shrimps (Al Kharid)" }
     ]
   },
   315: {
     kind: "fishing", level: 1, cookLevel: 1, cookAfterCatch: true, rawId: 317,
     action: "Net", pairAction: "Bait", spotNames: ["Fishing spot"], gear: ["Small fishing net"],
-    tile: new Tile(2836, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Shrimps -> Cook (Catherby)",
+    tile: new Tile(2836, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Shrimps -> Cook (Catherby)",
     altSpots: [
-      { tile: new Tile(2836, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Shrimps -> Cook (Catherby)" },
+      { tile: new Tile(2836, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Shrimps -> Cook (Catherby)" },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Shrimps -> Cook (Rellekka Docks)", route: "alternative" },
-      { tile: new Tile(3086, 3231, 0), bankTile: new Tile(3093, 3243, 0), label: "Shrimps -> Cook (Draynor)" },
-      { tile: new Tile(3267, 3148, 0), bankTile: new Tile(3269, 3167, 0), label: "Shrimps -> Cook (Al Kharid)" }
+      { tile: new Tile(3086, 3231, 0), bankTile: BANKS_2004.draynor.tile, label: "Shrimps -> Cook (Draynor)" },
+      { tile: new Tile(3267, 3148, 0), bankTile: BANKS_2004.alKharid.tile, label: "Shrimps -> Cook (Al Kharid)" }
     ]
   },
   333: {
@@ -2189,7 +2239,7 @@ var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Trout -> Cook (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Trout -> Cook (Seers' North River)" },
-      { tile: new Tile(3104, 3430, 0), bankTile: new Tile(3094, 3493, 0), label: "Trout -> Cook (Barbarian Village)" },
+      { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Trout -> Cook (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Trout -> Cook (Lumbridge River)", route: "alternative" }
     ]
   },
@@ -2199,147 +2249,147 @@ var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Salmon -> Cook (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Salmon -> Cook (Seers' North River)" },
-      { tile: new Tile(2388, 3420, 0), bankTile: new Tile(2449, 3482, 1), label: "Salmon -> Cook (Gnome Stronghold)", preferAlt: true },
-      { tile: new Tile(3104, 3430, 0), bankTile: new Tile(3094, 3493, 0), label: "Salmon -> Cook (Barbarian Village)" },
+      { tile: new Tile(2388, 3420, 0), bankTile: BANKS_2004.grandTree.tile, label: "Salmon -> Cook (Gnome Stronghold)", preferAlt: true },
+      { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Salmon -> Cook (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Salmon -> Cook (Lumbridge River)", route: "alternative" }
     ]
   },
   359: {
     kind: "fishing", level: 35, action: "Harpoon", pairAction: "Cage", spotNames: ["Fishing spot"], gear: ["Harpoon"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Tuna (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Tuna (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Tuna (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Tuna (Fishing Guild)", preferAlt: true },
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Tuna (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Tuna (Fishing Guild)", preferAlt: true },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Tuna (Rellekka Docks)", route: "alternative" }
     ]
   },
   361: {
     kind: "fishing", level: 35, cookLevel: 30, cookAfterCatch: true, rawId: 359, action: "Harpoon", pairAction: "Cage", spotNames: ["Fishing spot"], gear: ["Harpoon"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Tuna -> Cook (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Tuna -> Cook (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Tuna -> Cook (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Tuna -> Cook (Fishing Guild)", preferAlt: true }
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Tuna -> Cook (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Tuna -> Cook (Fishing Guild)", preferAlt: true }
     ]
   },
   363: {
     kind: "fishing", level: 46, action: "Net", pairAction: "Harpoon", spotNames: ["Fishing spot"], gear: ["Big fishing net"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Bass (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Bass (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Bass (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Bass (Fishing Guild)", preferAlt: true },
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Bass (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Bass (Fishing Guild)", preferAlt: true },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Bass (Rellekka Docks)", route: "alternative" }
     ]
   },
   365: {
     kind: "fishing", level: 46, cookLevel: 43, cookAfterCatch: true, rawId: 363, action: "Net", pairAction: "Harpoon", spotNames: ["Fishing spot"], gear: ["Big fishing net"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Bass -> Cook (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Bass -> Cook (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Bass -> Cook (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Bass -> Cook (Fishing Guild)", preferAlt: true }
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Bass -> Cook (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Bass -> Cook (Fishing Guild)", preferAlt: true }
     ]
   },
   377: {
     kind: "fishing", level: 40, action: "Cage", pairAction: "Harpoon", spotNames: ["Fishing spot"], gear: ["Lobster pot"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Lobsters (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Lobsters (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Lobsters (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Lobsters (Fishing Guild)", preferAlt: true },
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Lobsters (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Lobsters (Fishing Guild)", preferAlt: true },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Lobsters (Rellekka Docks)", route: "alternative" }
     ]
   },
   371: {
     kind: "fishing", level: 50, action: "Harpoon", pairAction: "Cage", spotNames: ["Fishing spot"], gear: ["Harpoon"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Swordfish (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Swordfish (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Swordfish (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Swordfish (Fishing Guild)", preferAlt: true },
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Swordfish (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Swordfish (Fishing Guild)", preferAlt: true },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Swordfish (Rellekka Docks)", route: "alternative" }
     ]
   },
   373: {
     kind: "fishing", level: 50, cookLevel: 45, cookAfterCatch: true, rawId: 371, action: "Harpoon", pairAction: "Cage", spotNames: ["Fishing spot"], gear: ["Harpoon"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Swordfish -> Cook (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Swordfish -> Cook (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Swordfish -> Cook (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Swordfish -> Cook (Fishing Guild)", preferAlt: true }
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Swordfish -> Cook (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Swordfish -> Cook (Fishing Guild)", preferAlt: true }
     ]
   },
   383: {
     kind: "fishing", level: 76, action: "Harpoon", pairAction: "Net", spotNames: ["Fishing spot"], gear: ["Harpoon"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Sharks (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Sharks (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Sharks (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Sharks (Fishing Guild)", preferAlt: true },
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Sharks (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Sharks (Fishing Guild)", preferAlt: true },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Sharks (Rellekka Docks)", route: "alternative" }
     ]
   },
   434: {
-    kind: "mining", level: 1, rockType: "clay", tile: new Tile(2630, 3143, 0), bankTile: new Tile(2612, 3092, 0), label: "Clay (Fight Arena Mine)",
+    kind: "mining", level: 1, rockType: "clay", tile: new Tile(2630, 3143, 0), bankTile: BANKS_2004.yanille.tile, label: "Clay (Fight Arena Mine)",
     altSpots: [
-      { tile: new Tile(2630, 3143, 0), bankTile: new Tile(2612, 3092, 0), label: "Clay (Fight Arena Mine)" },
-      { tile: new Tile(3181, 3373, 0), bankTile: new Tile(3185, 3440, 0), label: "Clay (Varrock West Mine)" },
-      { tile: new Tile(2986, 3240, 0), bankTile: new Tile(3013, 3355, 0), label: "Clay (Rimmington Mine)" }
+      { tile: new Tile(2630, 3143, 0), bankTile: BANKS_2004.yanille.tile, label: "Clay (Fight Arena Mine)" },
+      { tile: new Tile(3181, 3373, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Clay (Varrock West Mine)" },
+      { tile: new Tile(2986, 3240, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Clay (Rimmington Mine)" }
     ]
   },
   442: {
-    kind: "mining", level: 20, rockType: "silver", tile: new Tile(3177, 3367, 0), bankTile: new Tile(3185, 3440, 0), label: "Silver ore (Varrock West Mine)",
+    kind: "mining", level: 20, rockType: "silver", tile: new Tile(3177, 3367, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Silver ore (Varrock West Mine)",
     altSpots: [
-      { tile: new Tile(3177, 3367, 0), bankTile: new Tile(3185, 3440, 0), label: "Silver ore (Varrock West Mine)" },
-      { tile: new Tile(3294, 3301, 0), bankTile: new Tile(3269, 3167, 0), minCombat: 29, label: "Silver ore (Al Kharid Mine)" }
+      { tile: new Tile(3177, 3367, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Silver ore (Varrock West Mine)" },
+      { tile: new Tile(3294, 3301, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Silver ore (Al Kharid Mine)" }
     ]
   },
   436: {
-    kind: "mining", level: 1, rockType: "copper", tile: new Tile(2631, 3146, 0), bankTile: new Tile(2612, 3092, 0), label: "Copper ore (Fight Arena Mine)",
+    kind: "mining", level: 1, rockType: "copper", tile: new Tile(2631, 3146, 0), bankTile: BANKS_2004.yanille.tile, label: "Copper ore (Fight Arena Mine)",
     altSpots: [
-      { tile: new Tile(2631, 3146, 0), bankTile: new Tile(2612, 3092, 0), label: "Copper ore (Fight Arena Mine)", preferAlt: true },
-      { tile: new Tile(3285, 3366, 0), bankTile: new Tile(3253, 3420, 0), label: "Copper ore (Varrock East Mine)" },
-      { tile: new Tile(2978, 3247, 0), bankTile: new Tile(3013, 3355, 0), label: "Copper ore (Rimmington Mine)" },
-      { tile: new Tile(3299, 3313, 0), bankTile: new Tile(3269, 3167, 0), minCombat: 29, label: "Copper ore (Al Kharid Mine)" }
+      { tile: new Tile(2631, 3146, 0), bankTile: BANKS_2004.yanille.tile, label: "Copper ore (Fight Arena Mine)", preferAlt: true },
+      { tile: new Tile(3285, 3366, 0), bankTile: BANKS_2004.varrockEast.tile, label: "Copper ore (Varrock East Mine)" },
+      { tile: new Tile(2978, 3247, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Copper ore (Rimmington Mine)" },
+      { tile: new Tile(3299, 3313, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Copper ore (Al Kharid Mine)" }
     ]
   },
   438: {
-    kind: "mining", level: 1, rockType: "tin", tile: new Tile(2631, 3146, 0), bankTile: new Tile(2612, 3092, 0), label: "Tin ore (Fight Arena Mine)",
+    kind: "mining", level: 1, rockType: "tin", tile: new Tile(2631, 3146, 0), bankTile: BANKS_2004.yanille.tile, label: "Tin ore (Fight Arena Mine)",
     altSpots: [
-      { tile: new Tile(2631, 3146, 0), bankTile: new Tile(2612, 3092, 0), label: "Tin ore (Fight Arena Mine)", preferAlt: true },
-      { tile: new Tile(3285, 3366, 0), bankTile: new Tile(3253, 3420, 0), label: "Tin ore (Varrock East Mine)" },
-      { tile: new Tile(2984, 3238, 0), bankTile: new Tile(3013, 3355, 0), label: "Tin ore (Rimmington Mine)" },
-      { tile: new Tile(3299, 3313, 0), bankTile: new Tile(3269, 3167, 0), minCombat: 29, label: "Tin ore (Al Kharid Mine)" }
+      { tile: new Tile(2631, 3146, 0), bankTile: BANKS_2004.yanille.tile, label: "Tin ore (Fight Arena Mine)", preferAlt: true },
+      { tile: new Tile(3285, 3366, 0), bankTile: BANKS_2004.varrockEast.tile, label: "Tin ore (Varrock East Mine)" },
+      { tile: new Tile(2984, 3238, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Tin ore (Rimmington Mine)" },
+      { tile: new Tile(3299, 3313, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Tin ore (Al Kharid Mine)" }
     ]
   },
   440: {
-    kind: "mining", level: 15, rockType: "iron", tile: new Tile(2712, 3330, 0), bankTile: new Tile(2655, 3283, 0), label: "Iron ore (Ardougne East)",
+    kind: "mining", level: 15, rockType: "iron", tile: new Tile(2712, 3330, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Iron ore (Ardougne East)",
     altSpots: [
-      { tile: new Tile(2712, 3330, 0), bankTile: new Tile(2655, 3283, 0), label: "Iron ore (Ardougne East)" },
-      { tile: new Tile(2694, 3331, 0), bankTile: new Tile(2655, 3283, 0), label: "Iron ore (Legends Guild West)" },
-      { tile: new Tile(2631, 3146, 0), bankTile: new Tile(2612, 3092, 0), label: "Iron ore (Fight Arena Mine)", preferAlt: true },
-      { tile: new Tile(2597, 3233, 0), bankTile: new Tile(2655, 3283, 0), label: "Iron ore (Ardougne Monastery)", preferAlt: true },
-      { tile: new Tile(3175, 3367, 0), bankTile: new Tile(3185, 3440, 0), label: "Iron ore (Varrock South-West Mine)", route: "alternative" },
-      { tile: new Tile(3285, 3366, 0), bankTile: new Tile(3253, 3420, 0), label: "Iron ore (Varrock East Mine)" },
-      { tile: new Tile(2978, 3247, 0), bankTile: new Tile(3013, 3355, 0), label: "Iron ore (Rimmington Mine)", preferAlt: true },
-      { tile: new Tile(3299, 3299, 0), bankTile: new Tile(3269, 3167, 0), minCombat: 29, label: "Iron ore (Al Kharid Mine)" },
-      { tile: new Tile(3040, 9775, 0), bankTile: new Tile(3013, 3355, 0), minCombat: 65, label: "Iron ore (Dwarven Mine)" }
+      { tile: new Tile(2712, 3330, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Iron ore (Ardougne East)" },
+      { tile: new Tile(2694, 3331, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Iron ore (Legends Guild West)" },
+      { tile: new Tile(2631, 3146, 0), bankTile: BANKS_2004.yanille.tile, label: "Iron ore (Fight Arena Mine)", preferAlt: true },
+      { tile: new Tile(2597, 3233, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Iron ore (Ardougne Monastery)", preferAlt: true },
+      { tile: new Tile(3175, 3367, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Iron ore (Varrock South-West Mine)", route: "alternative" },
+      { tile: new Tile(3285, 3366, 0), bankTile: BANKS_2004.varrockEast.tile, label: "Iron ore (Varrock East Mine)" },
+      { tile: new Tile(2978, 3247, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Iron ore (Rimmington Mine)", preferAlt: true },
+      { tile: new Tile(3299, 3299, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Iron ore (Al Kharid Mine)" },
+      { tile: new Tile(3040, 9775, 0), bankTile: BANKS_2004.faladorEast.tile, minCombat: 65, label: "Iron ore (Dwarven Mine)" }
     ]
   },
   453: {
     kind: "mining", level: 30, rockType: "coal",
-    tile: new Tile(2701, 3332, 0), bankTile: new Tile(2655, 3283, 0), label: "Coal (Ardougne East)",
+    tile: new Tile(2701, 3332, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Coal (Ardougne East)",
     altSpots: [
-      { tile: new Tile(2701, 3332, 0), bankTile: new Tile(2655, 3283, 0), label: "Coal (Ardougne East)" },
-      { tile: new Tile(2597, 3233, 0), bankTile: new Tile(2655, 3283, 0), label: "Coal (Ardougne Monastery)", preferAlt: true },
+      { tile: new Tile(2701, 3332, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Coal (Ardougne East)" },
+      { tile: new Tile(2597, 3233, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Coal (Ardougne Monastery)", preferAlt: true },
       { tile: new Tile(2582, 3481, 0), bankTile: TRADING_HUB_TILE, minCombat: 55, label: "Coal (Coal Trucks)", preferAlt: true },
-      { tile: new Tile(3235, 3163, 0), bankTile: new Tile(3093, 3243, 0), label: "Coal (Lumbridge Swamp)", route: "alternative" },
-      { tile: new Tile(3086, 3431, 0), bankTile: new Tile(3094, 3493, 0), label: "Coal (Barbarian Village)" },
-      { tile: new Tile(3025, 9735, 0), bankTile: new Tile(3013, 3355, 0), reqSkill: { skill: "mining", level: 60 }, label: "Coal (Mining Guild)" },
-      { tile: new Tile(3041, 9762, 0), bankTile: new Tile(3013, 3355, 0), minCombat: 65, label: "Coal (Dwarven Mine)" }
+      { tile: new Tile(3235, 3163, 0), bankTile: BANKS_2004.draynor.tile, label: "Coal (Lumbridge Swamp)", route: "alternative" },
+      { tile: new Tile(3086, 3431, 0), bankTile: BANKS_2004.edgeville.tile, label: "Coal (Barbarian Village)" },
+      { tile: new Tile(3025, 9735, 0), bankTile: BANKS_2004.faladorEast.tile, reqSkill: { skill: "mining", level: 60 }, label: "Coal (Mining Guild)" },
+      { tile: new Tile(3041, 9762, 0), bankTile: BANKS_2004.faladorEast.tile, minCombat: 65, label: "Coal (Dwarven Mine)" }
     ]
   },
   444: {
     kind: "mining", level: 40, rockType: "gold",
-    tile: new Tile(2976, 3234, 0), bankTile: new Tile(3013, 3355, 0), label: "Gold ore (Rimmington)",
+    tile: new Tile(2976, 3234, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Gold ore (Rimmington)",
     altSpots: [
-      { tile: new Tile(2976, 3234, 0), bankTile: new Tile(3013, 3355, 0), label: "Gold ore (Rimmington)" },
-      { tile: new Tile(3294, 3288, 0), bankTile: new Tile(3269, 3167, 0), minCombat: 29, label: "Gold ore (Al Kharid Mine)" },
-      { tile: new Tile(2733, 3224, 0), bankTile: new Tile(2655, 3283, 0), label: "Gold ore (North Brimhaven)", preferAlt: true }
+      { tile: new Tile(2976, 3234, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Gold ore (Rimmington)" },
+      { tile: new Tile(3294, 3288, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Gold ore (Al Kharid Mine)" },
+      { tile: new Tile(2733, 3224, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Gold ore (North Brimhaven)", preferAlt: true }
     ]
   }
 };
@@ -2382,13 +2432,13 @@ var TEA_STALL = { stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3410, 0),
 //   West side: Men (1-4) -> Ardougne Baker's stall (5-24, banks free food) -> Warriors (25-39) -> Guards (40-54) -> Ardougne Knights (55-99)
 //   East side: Men (1-4) -> Varrock Tea stall (5-24) -> Al Kharid Warriors (25-39) -> Falador Guards (40-54)
 var THIEVING_TRAINING_LADDER = [
-  { level: 55, nextLvl: 99, kind: "pickpocket", npc: "Knight of Ardougne", tile: new Tile(2654, 3308, 0), bankTile: new Tile(2655, 3283, 0), food: true, label: "Ardougne Knights" },
-  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2656, 3305, 0), bankTile: new Tile(2655, 3283, 0), food: true, label: "Ardougne Guards" },
-  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2962, 3387, 0), bankTile: new Tile(2947, 3368, 0), food: true, label: "Falador Guards" },
-  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Warrior woman", tile: new Tile(2631, 3297, 0), bankTile: new Tile(2655, 3283, 0), food: true, label: "Ardougne Warriors" },
-  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Al-Kharid warrior", tile: new Tile(3293, 3174, 0), bankTile: new Tile(3269, 3167, 0), food: true, label: "Al Kharid Warriors" },
-  { level: 5, nextLvl: 25, kind: "cake_stall", tile: new Tile(2667, 3310, 0), bankTile: new Tile(2655, 3283, 0), food: false, label: "Ardougne Baker's stall" },
-  { level: 5, nextLvl: 25, kind: "tea_stall", stallName: "Tea stall", ops: ["Steal-from", "Steal from"], stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3412, 0), bankTile: new Tile(3254, 3420, 0), food: false, label: "Varrock Tea stall" },
+  { level: 55, nextLvl: 99, kind: "pickpocket", npc: "Knight of Ardougne", tile: new Tile(2654, 3308, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Knights" },
+  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2656, 3305, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Guards" },
+  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2962, 3387, 0), bankTile: BANKS_2004.faladorWest.tile, food: true, label: "Falador Guards" },
+  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Warrior woman", tile: new Tile(2631, 3297, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Warriors" },
+  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Al-Kharid warrior", tile: new Tile(3293, 3174, 0), bankTile: BANKS_2004.alKharid.tile, food: true, label: "Al Kharid Warriors" },
+  { level: 5, nextLvl: 25, kind: "cake_stall", tile: new Tile(2667, 3310, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: false, label: "Ardougne Baker's stall" },
+  { level: 5, nextLvl: 25, kind: "tea_stall", stallName: "Tea stall", ops: ["Steal-from", "Steal from"], stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3412, 0), bankTile: BANKS_2004.varrockEast.tile, food: false, label: "Varrock Tea stall" },
   { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(2713, 3480, 0), bankTile: TRADING_HUB_TILE, food: false, label: "Seers Men" },
   { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(3222, 3218, 0), bankTile: BANKS_2004.draynor.tile, food: false, label: "Lumbridge Men" }
 ];
@@ -2398,7 +2448,7 @@ var THIEVING_TRAINING_LADDER = [
 var FIREMAKING_SPOTS = [
   {
     label: "Seers' Village lanes",
-    bankTile: new Tile(2726, 3492, 0),
+    bankTile: BANKS_2004.seers.tile,
     lanes: [
       { startX: 2730, minX: 2704, z: 3485 },
       { startX: 2730, minX: 2704, z: 3484 },
@@ -2407,7 +2457,7 @@ var FIREMAKING_SPOTS = [
   },
   {
     label: "Ardougne South lanes",
-    bankTile: new Tile(2655, 3283, 0),
+    bankTile: BANKS_2004.ardougneSouth.tile,
     lanes: [
       { startX: 2660, minX: 2640, z: 3293 },
       { startX: 2660, minX: 2640, z: 3292 }
@@ -2415,7 +2465,7 @@ var FIREMAKING_SPOTS = [
   },
   {
     label: "Varrock West lanes",
-    bankTile: new Tile(3184, 3440, 0),
+    bankTile: BANKS_2004.varrockWest.tile,
     lanes: [
       { startX: 3203, minX: 3176, z: 3429 },
       { startX: 3203, minX: 3176, z: 3428 }
@@ -2423,7 +2473,7 @@ var FIREMAKING_SPOTS = [
   },
   {
     label: "Varrock East lanes",
-    bankTile: new Tile(3254, 3420, 0),
+    bankTile: BANKS_2004.varrockEast.tile,
     lanes: [
       { startX: 3266, minX: 3242, z: 3428 },
       { startX: 3266, minX: 3242, z: 3429 }
@@ -2431,7 +2481,7 @@ var FIREMAKING_SPOTS = [
   },
   {
     label: "Falador East lanes",
-    bankTile: new Tile(3015, 3355, 0),
+    bankTile: BANKS_2004.faladorEast.tile,
     preferAlt: true,
     lanes: [
       { startX: 3026, minX: 3002, z: 3360 },
@@ -2440,7 +2490,7 @@ var FIREMAKING_SPOTS = [
   },
   {
     label: "Yanille Main Road lanes",
-    bankTile: new Tile(2612, 3093, 0),
+    bankTile: BANKS_2004.yanille.tile,
     route: "alternative",
     lanes: [
       { startX: 2612, minX: 2585, z: 3097 },
@@ -2449,7 +2499,7 @@ var FIREMAKING_SPOTS = [
   },
   {
     label: "Castle Wars Courtyard lanes",
-    bankTile: new Tile(2445, 3082, 0),
+    bankTile: BANKS_2004.castleWars.tile,
     route: "alternative",
     lanes: [
       { startX: 2444, minX: 2428, z: 3089 },
@@ -2509,8 +2559,8 @@ var COOK_SPOTS = [
   { label: "Seers' Village range", tile: new Tile(2716, 3476, 0) },
   { label: "Catherby range", tile: new Tile(2818, 3444, 0) },
   { label: "Al Kharid range", tile: new Tile(3271, 3179, 0) },
-  { label: "Grand Tree 1st-Floor range", tile: new Tile(2446, 3505, 1), bankTile: new Tile(2449, 3482, 1), route: "alternative" },
-  { label: "Yanille range", tile: new Tile(2574, 3096, 0), bankTile: new Tile(2612, 3093, 0), route: "alternative" },
+  { label: "Grand Tree 1st-Floor range", tile: new Tile(2446, 3505, 1), bankTile: BANKS_2004.grandTree.tile, route: "alternative" },
+  { label: "Yanille range", tile: new Tile(2574, 3096, 0), bankTile: BANKS_2004.yanille.tile, route: "alternative" },
   { label: "Lumbridge Castle kitchen", tile: new Tile(3212, 3215, 0), bankTile: BANKS_2004.draynor.tile, route: "alternative", reqQuest: "Cook's Assistant" } // the cook stops anyone else
 ];
 
@@ -2559,7 +2609,7 @@ var CRYSTAL_CHEST = {
 };
 
 var GNOME_MAGIC_TREES = {
-  bankTile: new Tile(2445, 3425, 1),
+  bankTile: BANKS_2004.gnomeSouth.tile,
   gateId: 190,
   gateTile: new Tile(2459, 3383, 0),
   stands: [
@@ -2574,37 +2624,37 @@ var HERBLORE_SECONDARY_SOURCES = [
   {
     id: "red_spiders_eggs_varrock_sewers", name: "Red spiders' eggs", itemId: 223, mode: "loot",
     anchor: new Tile(3183, 9884, 0), searchRadius: 14,
-    bankTile: new Tile(3254, 3420, 0), bankName: "Varrock East bank",
+    bankTile: BANKS_2004.varrockEast.tile, bankName: "Varrock East bank",
     takeFood: true, needShield: false
   },
   {
     id: "red_spiders_eggs", name: "Red spiders' eggs", itemId: 223, mode: "loot",
     anchor: new Tile(3120, 9952, 0), searchRadius: 14,
-    bankTile: new Tile(3094, 3493, 0), bankName: "Edgeville bank",
+    bankTile: BANKS_2004.edgeville.tile, bankName: "Edgeville bank",
     takeFood: true, needShield: false, wilderness: true
   },
   {
     id: "snape_grass", name: "Snape grass", itemId: 231, mode: "loot",
     anchor: new Tile(2908, 3294, 0), searchRadius: 16,
-    bankTile: new Tile(3013, 3355, 0), bankName: "Falador East bank",
+    bankTile: BANKS_2004.faladorEast.tile, bankName: "Falador East bank",
     takeFood: true, needShield: false
   },
   {
     id: "eye_of_newt", name: "Eye of newt", itemId: 221, mode: "buy",
     anchor: new Tile(3012, 3259, 0), searchRadius: 6,
-    bankTile: new Tile(3093, 3243, 0), bankName: "Draynor bank",
+    bankTile: BANKS_2004.draynor.tile, bankName: "Draynor bank",
     takeFood: false, needShield: false, shopNpc: "Betty", shopStand: new Tile(3012, 3259, 0)
   },
   {
     id: "eye_of_newt_taverley", name: "Eye of newt", itemId: 221, mode: "buy",
     anchor: new Tile(2899, 3427, 0), searchRadius: 6,
-    bankTile: new Tile(2946, 3369, 0), bankName: "Falador West bank",
+    bankTile: BANKS_2004.faladorWest.tile, bankName: "Falador West bank",
     takeFood: false, needShield: false, shopNpc: "Jatix", shopStand: new Tile(2899, 3427, 0)
   },
   {
     id: "chocolate_dust_grand_tree", name: "Chocolate dust", itemId: 1975, mode: "buy_grind",
     anchor: new Tile(2491, 3488, 1), searchRadius: 6,
-    bankTile: new Tile(2449, 3482, 1), bankName: "Grand Tree bank",
+    bankTile: BANKS_2004.grandTree.tile, bankName: "Grand Tree bank",
     takeFood: false, needShield: false,
     shopNpc: "Heckel Funch", shopStand: new Tile(2491, 3488, 1),
     toolName: "Pestle and mortar", toolId: 233, grindFromName: "Chocolate bar", grindFromId: 1973
@@ -2612,7 +2662,7 @@ var HERBLORE_SECONDARY_SOURCES = [
   {
     id: "chocolate_dust_yanille", name: "Chocolate dust", itemId: 1975, mode: "buy_grind",
     anchor: new Tile(2566, 3098, 0), searchRadius: 6,
-    bankTile: new Tile(2612, 3093, 0), bankName: "Yanille bank",
+    bankTile: BANKS_2004.yanille.tile, bankName: "Yanille bank",
     takeFood: false, needShield: false,
     shopNpc: "Frenita", shopStand: new Tile(2566, 3098, 0),
     toolName: "Pestle and mortar", toolId: 233, grindFromName: "Chocolate bar", grindFromId: 1973
@@ -2620,7 +2670,7 @@ var HERBLORE_SECONDARY_SOURCES = [
   {
     id: "chocolate_dust", name: "Chocolate dust", itemId: 1975, mode: "buy_grind",
     anchor: new Tile(3014, 3204, 0), searchRadius: 6,
-    bankTile: new Tile(3093, 3243, 0), bankName: "Draynor bank",
+    bankTile: BANKS_2004.draynor.tile, bankName: "Draynor bank",
     takeFood: false, needShield: false,
     shopNpc: "Wydin", shopStand: new Tile(3014, 3204, 0),
     toolName: "Pestle and mortar", toolId: 233, grindFromName: "Chocolate bar", grindFromId: 1973
@@ -2628,19 +2678,19 @@ var HERBLORE_SECONDARY_SOURCES = [
   {
     id: "white_berries", name: "White berries", itemId: 239, mode: "loot",
     anchor: new Tile(3216, 3812, 0), searchRadius: 12,
-    bankTile: new Tile(2616, 3332, 0), bankName: "Ardougne West bank",
+    bankTile: BANKS_2004.ardougneNorth.tile, bankName: "Ardougne West bank",
     takeFood: true, needShield: true, wilderness: true
   },
   {
     id: "toads_legs", name: "Toad's legs", itemId: 2152, mode: "loot_process",
     anchor: new Tile(2415, 3514, 0), searchRadius: 18,
-    bankTile: new Tile(2449, 3482, 1), bankName: "Grand Tree bank",
+    bankTile: BANKS_2004.grandTree.tile, bankName: "Grand Tree bank",
     takeFood: false, needShield: false, sourceName: "Swamp toad", sourceId: 2150
   },
   {
     id: "blue_dragon_scale", name: "Blue dragon scale", itemId: 243, mode: "loot",
     anchor: new Tile(2906, 9804, 0), searchRadius: 9,
-    bankTile: new Tile(2946, 3369, 0), bankName: "Falador West bank",
+    bankTile: BANKS_2004.faladorWest.tile, bankName: "Falador West bank",
     takeFood: true, needShield: true, keyName: "Dusty key", keyId: 1590,
     gate: { locId: 2623, op: "Open", outside: new Tile(2924, 9803, 0), inside: new Tile(2923, 9803, 0) }
   },
@@ -2666,7 +2716,7 @@ var PVM_CAMPS = {
       new Tile(2713, 3727, 0)
     ],
     resetTile: new Tile(2712, 3688, 0),
-    bankTile: new Tile(2725, 3491, 0),
+    bankTile: BANKS_2004.seers.tile,
     bankName: "Seers' Village bank",
     radius: 15,
     loot: ["half of a key", "tooth half of a key", "loop half of a key", "casket", "clue scroll", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "coins"]
@@ -2679,7 +2729,7 @@ var PVM_CAMPS = {
         npc: "Chaos druid",
         field: new Tile(2562, 3356, 0),
         radius: 5,
-        bankTile: new Tile(2616, 3332, 0),
+        bankTile: BANKS_2004.ardougneNorth.tile,
         bankName: "Ardougne West bank",
         towerBounds: { minX: 2560, maxX: 2564, minZ: 3352, maxZ: 3360 },
         doorStand: new Tile(2565, 3356, 0),
@@ -2689,7 +2739,7 @@ var PVM_CAMPS = {
         npc: "Chaos druid warrior",
         field: new Tile(2580, 9501, 0),
         radius: 9,
-        bankTile: new Tile(2612, 3092, 0),
+        bankTile: BANKS_2004.yanille.tile,
         bankName: "Yanille bank",
         ledgeNorth: new Tile(2580, 9520, 0),
         ledgeSouth: new Tile(2580, 9512, 0)
@@ -2698,7 +2748,7 @@ var PVM_CAMPS = {
         npc: "Chaos druid",
         field: new Tile(3110, 9936, 0),
         radius: 14,
-        bankTile: new Tile(3094, 3491, 0),
+        bankTile: BANKS_2004.edgeville.tile,
         bankName: "Edgeville bank"
       }
     },
@@ -2715,7 +2765,7 @@ var PVM_CAMPS = {
       new Tile(3113, 9841, 0),
       new Tile(3120, 9843, 0)
     ],
-    bankTile: new Tile(3185, 3440, 0),
+    bankTile: BANKS_2004.varrockWest.tile,
     bankName: "Varrock West bank",
     radius: 14,
     loot: ["big bones", "limpwurt root", "law rune", "nature rune", "cosmic rune", "chaos rune", "death rune", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "half of a key", "casket", "clue scroll"]
@@ -2726,7 +2776,7 @@ var PVM_CAMPS = {
     npc: "Fire giant",
     meleeAnchor: new Tile(2575, 9893, 0),
     radius: 11,
-    bankTile: new Tile(2616, 3332, 0),
+    bankTile: BANKS_2004.ardougneNorth.tile,
     bankName: "Ardougne West bank",
     raftStand: new Tile(2510, 3493, 0),
     ropeThrowStand: new Tile(2512, 3477, 0),
@@ -2743,8 +2793,46 @@ var PVM_CAMPS = {
       "fire battlestaff", "mithril sq shield", "steel axe", "blood rune", "chaos rune", "fire rune", "law rune", "nature rune", "death rune",
       "herb", "big bones", "coins", "half of a key", "tooth half of a key", "loop half of a key",
       "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "casket", "clue scroll"
-    ]
+    ],
+    hunters: 2
+  },
+  // Upstairs in Brimhaven Dungeon (activities/combat/dropHunt.js): seven greater demons, eight fire giants and some wild dogs.
+  brimdemon: {
+    key: "brimdemon",
+    label: "Brimhaven greater demons",
+    npc: "Greater demon",
+    meleeAnchor: new Tile(2636, 9492, 2),
+    radius: 19,
+    bankTile: BANKS_2004.ardougneSouth.tile,
+    bankName: "Ardougne East bank",
+    loot: [
+      "rune full helm", "rune kiteshield", "adamant platelegs", "mithril kiteshield", "fire rune", "chaos rune", "death rune", "nature rune", "coins", "gold bar", "herb",
+      "half of a key", "tooth half of a key", "loop half of a key", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "casket", "clue scroll"
+    ],
+    hunters: 3
+  },
+  brimfire: {
+    key: "brimfire",
+    label: "Brimhaven fire giants",
+    npc: "Fire giant",
+    meleeAnchor: new Tile(2636, 9563, 2),
+    radius: 22,
+    bankTile: BANKS_2004.ardougneSouth.tile,
+    bankName: "Ardougne East bank",
+    loot: [
+      "rune scimitar", "rune battleaxe", "rune 2h sword", "rune sq shield", "rune kiteshield", "rune arrow", "dragon med helm", "shield left half",
+      "fire battlestaff", "blood rune", "chaos rune", "fire rune", "law rune", "nature rune", "death rune",
+      "herb", "coins", "half of a key", "tooth half of a key", "loop half of a key",
+      "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "casket", "clue scroll"
+    ],
+    hunters: 3
   }
+};
+
+// Items without a shop that a bot can fight for, best camp first. One in 128 kills each.
+var DROP_HUNTS = {
+  1333: ["firegiant", "brimfire"], // rune scimitar
+  1163: ["brimdemon"] // rune full helm
 };
 
 // ============================================================================
@@ -2767,6 +2855,7 @@ var QUEST_CATALOG = [
   { name: "Rune Mysteries", aioId: "runemysteries", tier: "unlock", skills: {}, items: [], unlocks: "Runecrafting & Rune Essence mine" },
   {
     name: "Druidic Ritual", aioId: "druidicritual", tier: "unlock", skills: {}, combat: 15, food: 4, gear: false,
+    keepItems: true, // the meats stay reserved until it is complete, also once it is started
     items: [{ id: 2132, qty: 1, anyOf: [2132, 522] }, { id: 2134, qty: 1, anyOf: [2134, 523] }, { id: 2136, qty: 1, anyOf: [2136, 524] }, { id: 2138, qty: 1, anyOf: [2138, 525] }],
     unlocks: "Herblore"
   },
@@ -2823,7 +2912,7 @@ var QUEST_CATALOG = [
   // The server asks 55 points, Shield of Arrav, Lost City, Merlin's Crystal and Dragon Slayer; the skills are what the
   // journal lists and what the eel (Fishing 53 at the lava, Cooking 53 on the range), the oil (Herblore) and the rockslide
   // (Mining 50) ask. Combat is ours: the Ice Queen is level 111 and has the gloves. The armband needs two of our bots of
-  // opposite Shield of Arrav gangs (activities/questPartner.js); the Black Arm one buys black armour (Defence 10), the
+  // opposite Shield of Arrav gangs (activities/quests/questPartner.js); the Black Arm one buys black armour (Defence 10), the
   // Phoenix one a shortbow and arrows. The firebird is fought without weapon or armour on Entrana.
   {
     name: "Heroes' Quest", aioId: "heroquest", tier: "unlock", skills: { cooking: 53, fishing: 53, herblore: 25, mining: 50 }, combat: 70,
@@ -2846,7 +2935,7 @@ var QUEST_CATALOG = [
     items: [{ id: 1917, qty: 1 }, { id: 2347, qty: 1 }],
     unlocks: "3 QP + 4,825 Attack XP"
   },
-  // Two of our own bots, one in each gang (activities/questPartner.js): the server lets a member into its own hideout only,
+  // Two of our own bots, one in each gang (activities/quests/questPartner.js): the server lets a member into its own hideout only,
   // so the weapon store key, the Black Arm shield half and one of the two certificates change hands at Varrock Square.
   // Jonny the beard (2) on the Phoenix side; the weaponsmaster (23) guards the crossbows on the Black Arm side.
   {
@@ -3359,7 +3448,7 @@ var QUEST_ORDER = [
   ["romeojuliet", 5, "five points for one walk around Varrock"],
   ["sheepshearer", 1, "no fight; ten minutes in Lumbridge"],
   ["witchspotion", 1, "a rat, burnt meat and a cheap shop item"],
-  ["fishingcontest", 1, "first members quest on purpose (owner, 2026-12-27): Fishing 10, garlic, rod and spade; opens the tunnel under White Wolf Mountain, so later quests never cross the mountain"],
+  ["fishingcontest", 1, "first members quest on purpose: Fishing 10, garlic, rod and spade; opens the tunnel under White Wolf Mountain, so later quests never cross the mountain"],
   ["monksfriend", 1, "logs and water; easy start in the west"],
   ["murdermystery", 3, "one pot, no fight, three points"],
   ["sheepherder", 4, "100 coins, no fight; four points and 3,100 coins back"],
@@ -3497,8 +3586,7 @@ var RECIPES = [
   r("cooking", "Cook shrimps", 1, 30, [[317, 1]], { rate: 37500 }),
   r("cooking", "Cook chicken", 1, 30, [[2138, 1]], { rate: 37500 }),
   r("cooking", "Cook beef", 1, 30, [[2132, 1]], { rate: 37500 }),
-  r("cooking", "Cook bear meat", 1, 30, [[2136, 1]], { rate: 37500 }),
-  r("cooking", "Cook rat meat", 1, 30, [[2134, 1]], { rate: 37500 }),
+  // Raw bear and rat meat are quest items (Druidic Ritual) and never cooked.
 
   // Fletching — Darts (2004 r289 requires The Tourist Trap) & Arrows, Stringing (~2200/hr), Cutting (~1600/hr)
   r("fletching", "Fletch rune darts", 81, 18.8, [[824, 1], [314, 1]], { rate: 450000, stackable: true, reqQuest: "the tourist trap" }),
@@ -3769,31 +3857,31 @@ var JEWELRY_RECIPES = [
 var ENCHANT_SPELLS = [
   {
     tier: 5, label: "Lvl-5 Enchant", level: 68, xp: 78, rate: 105000,
-    spellNames: ["Lvl-5 Enchant", "Enchant Level-5 Jewellery", "Enchant Level 5 Jewellery", "Enchant Dragonstone"],
+    spellNames: ["Enchant Lvl-5 Jewelry", "Lvl-5 Enchant", "Enchant Level-5 Jewellery", "Enchant Level 5 Jewellery", "Enchant Dragonstone"],
     runes: [{ id: 564, qty: 1 }, { id: 555, qty: 15, staffId: 1383 }, { id: 557, qty: 15, staffId: 1385 }],
     targets: [1702, 1645]
   },
   {
     tier: 4, label: "Lvl-4 Enchant", level: 57, xp: 67, rate: 90000,
-    spellNames: ["Lvl-4 Enchant", "Enchant Level-4 Jewellery", "Enchant Level 4 Jewellery", "Enchant Diamond"],
+    spellNames: ["Enchant Lvl-4 Jewelry", "Lvl-4 Enchant", "Enchant Level-4 Jewellery", "Enchant Level 4 Jewellery", "Enchant Diamond"],
     runes: [{ id: 564, qty: 1 }, { id: 557, qty: 10, staffId: 1385 }],
     targets: [1700, 1643]
   },
   {
     tier: 3, label: "Lvl-3 Enchant", level: 49, xp: 59, rate: 79000,
-    spellNames: ["Lvl-3 Enchant", "Enchant Level-3 Jewellery", "Enchant Level 3 Jewellery", "Enchant Ruby"],
+    spellNames: ["Enchant Lvl-3 Jewelry", "Lvl-3 Enchant", "Enchant Level-3 Jewellery", "Enchant Level 3 Jewellery", "Enchant Ruby"],
     runes: [{ id: 564, qty: 1 }, { id: 554, qty: 5, staffId: 1387 }],
     targets: [1698, 1641]
   },
   {
     tier: 2, label: "Lvl-2 Enchant", level: 27, xp: 37, rate: 50000,
-    spellNames: ["Lvl-2 Enchant", "Enchant Level-2 Jewellery", "Enchant Level 2 Jewellery", "Enchant Emerald"],
+    spellNames: ["Enchant Lvl-2 Jewelry", "Lvl-2 Enchant", "Enchant Level-2 Jewellery", "Enchant Level 2 Jewellery", "Enchant Emerald"],
     runes: [{ id: 564, qty: 1 }, { id: 556, qty: 3, staffId: 1381 }],
     targets: [1696, 1639]
   },
   {
     tier: 1, label: "Lvl-1 Enchant", level: 7, xp: 17.5, rate: 24000,
-    spellNames: ["Lvl-1 Enchant", "Enchant Level-1 Jewellery", "Enchant Level 1 Jewellery", "Enchant Sapphire"],
+    spellNames: ["Enchant Lvl-1 Jewelry", "Lvl-1 Enchant", "Enchant Level-1 Jewellery", "Enchant Level 1 Jewellery", "Enchant Sapphire"],
     runes: [{ id: 564, qty: 1 }, { id: 555, qty: 1, staffId: 1383 }],
     targets: [1694, 1656, 1637]
   }
@@ -3927,17 +4015,18 @@ var SUPPLY_RECIPES = {
 // ============================================================================
 // src/data/combat.js: Full Melee & Ranged/Cannon Combat Gear Ladders
 
+
 var COMBAT_TIERS = [
-  { name: "Cows (NW of Lumbridge)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 3168, z: 3329, level: 0 }, radius: 12, bank: { x: 3093, z: 3243, level: 0 }, food: false, loot: ["Bones"] },
-  { name: "Cows (Ardougne)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 2664, z: 3348, level: 0 }, radius: 12, bank: { x: 2615, z: 3332, level: 0 }, food: false, loot: ["Bones"] },
-  { name: "Barbarian Village", minAvg: 20, maxAvg: 30, target: "Barbarian", anchor: { x: 3080, z: 3420, level: 0 }, radius: 14, bank: { x: 3094, z: 3493, level: 0 }, food: false, loot: ["Bones", "Coins"] },
-  { name: "Falador guards", minAvg: 30, maxAvg: 100, target: "Guard", anchor: { x: 2966, z: 3391, level: 0 }, radius: 10, bank: { x: 2947, z: 3368, level: 0 }, food: true, loot: ["Coins", "Bones"] },
-  { name: "Ardougne guards", minAvg: 20, maxAvg: 45, target: "Guard", anchor: { x: 2661, z: 3306, level: 0 }, radius: 8, bank: { x: 2655, z: 3286, level: 0 }, food: true, loot: ["Coins", "Bones"] },
-  { name: "Moss giants", minAvg: 45, maxAvg: 100, target: "Moss giant", anchor: { x: 2553, z: 3406, level: 0 }, radius: 10, bank: { x: 2615, z: 3332, level: 0 }, food: true, loot: ["Big bones", "Bones", "Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Clue scroll"] },
+  { name: "Cows (NW of Lumbridge)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 3168, z: 3329, level: 0 }, radius: 12, bank: BANKS_2004.draynor.tile, food: false, loot: ["Bones"] },
+  { name: "Cows (Ardougne)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 2664, z: 3348, level: 0 }, radius: 12, bank: BANKS_2004.ardougneNorth.tile, food: false, loot: ["Bones"] },
+  { name: "Barbarian Village", minAvg: 20, maxAvg: 30, target: "Barbarian", anchor: { x: 3080, z: 3420, level: 0 }, radius: 14, bank: BANKS_2004.edgeville.tile, food: false, loot: ["Bones", "Coins"] },
+  { name: "Falador guards", minAvg: 30, maxAvg: 100, target: "Guard", anchor: { x: 2966, z: 3391, level: 0 }, radius: 10, bank: BANKS_2004.faladorWest.tile, food: true, loot: ["Coins", "Bones"] },
+  { name: "Ardougne guards", minAvg: 20, maxAvg: 45, target: "Guard", anchor: { x: 2661, z: 3306, level: 0 }, radius: 8, bank: BANKS_2004.ardougneSouth.tile, food: true, loot: ["Coins", "Bones"] },
+  { name: "Moss giants", minAvg: 45, maxAvg: 100, target: "Moss giant", anchor: { x: 2553, z: 3406, level: 0 }, radius: 10, bank: BANKS_2004.ardougneNorth.tile, food: true, loot: ["Big bones", "Bones", "Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Clue scroll"] },
   // Alternative low-traffic melee progression (enabled when levelingRoute === "alternative")
-  { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: { x: 3094, z: 3494, level: 0 }, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
-  { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: { x: 2612, z: 3093, level: 0 }, food: true, route: "alternative", loot: ["Bones", "Coins"] },
-  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: { x: 3152, z: 9579, level: 0 }, prepBank: { x: 3094, z: 3243, level: 0 }, shedTile: { x: 3202, z: 3169, level: 0 }, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
+  { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: BANKS_2004.edgeville.tile, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
+  { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: BANKS_2004.yanille.tile, food: true, route: "alternative", loot: ["Bones", "Coins"] },
+  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, shedTile: { x: 3202, z: 3169, level: 0 }, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
 ];
 
 
@@ -4124,7 +4213,7 @@ var SETTINGS = {
   // ---- Core & Navigation (5) -----------------------------------------------------------------
   allowCrossWhiteWolf: {
     type: "boolean", default: false, group: "Core & Navigation",
-    label: "Allow crossing White Wolf Mountain (OFF = stay on your side)"
+    label: "Work on both sides of White Wolf Mountain (OFF = stay on your side). Below combat 77 bots always cross by boat"
   },
   useTeleports: {
     type: "boolean", default: true, group: "Core & Navigation",
@@ -4292,7 +4381,7 @@ var SETTINGS = {
     label: "Highest price each, e.g. yew logs:300, dragon bones:3k"
   },
 
-  // ---- Bot Mesh & Quartermaster (6) ----------------------------------------------------------
+  // ---- Bot Mesh & Quartermaster (9) ----------------------------------------------------------
   enableBotMesh: {
     type: "boolean", default: true, group: "Bot Mesh & Quartermaster",
     label: "Enable Bot Mesh (Quartermaster fleet supply, shared intel & spot spreading)"
@@ -4311,6 +4400,35 @@ var SETTINGS = {
     },
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
     label: "Bot Mesh fleet role (ignored when Quartermaster character name is set)"
+  },
+  supplyMode: {
+    type: "string", default: "quartermaster", group: "Bot Mesh & Quartermaster",
+    options: ["quartermaster", "independent"],
+    optionLabels: {
+      quartermaster: "Quartermaster only (bots ask him and never buy or gather supplies themselves)",
+      independent: "Independent (no Quartermaster: every bot supplies itself)"
+    },
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Who gets the supplies"
+  },
+  fleetSize: {
+    type: "number", default: 29, min: 0, max: 60, group: "Bot Mesh & Quartermaster",
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Quartermaster: number of bots he waits for at his start (without himself)"
+  },
+  fleetWaitMinutes: {
+    type: "string", default: "10", group: "Bot Mesh & Quartermaster",
+    options: ["5", "10", "15", "20", "30"],
+    optionLabels: { 5: "5 minutes", 10: "10 minutes", 15: "15 minutes", 20: "20 minutes", 30: "30 minutes" },
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Quartermaster: longest wait for missing bots at his start"
+  },
+  qmFightWaitSeconds: {
+    type: "string", default: "60", group: "Bot Mesh & Quartermaster",
+    options: ["30", "40", "50", "60"],
+    optionLabels: { 30: "30 seconds", 40: "40 seconds", 50: "50 seconds", 60: "60 seconds" },
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Quartermaster: longest wait per round for bots that are only fighting or talking (30 seconds more for one already on its way out)"
   },
   meshQuartermasterUseHub: {
     type: "boolean", default: false, group: "Bot Mesh & Quartermaster",
@@ -4451,10 +4569,31 @@ var WWM_AVOID_ZONES = Object.freeze([
   { minX: 2838, maxX: 2888, minZ: 3448, maxZ: 3532, level: 0 }
 ]);
 
+// The Wilderness above ground, by the server's own border. The shortest way from Falador, the Monastery, Ice Mountain or Goblin
+// Village to Edgeville cuts through its edge, where other players may attack.
+var WILDERNESS_ZONE = Object.freeze({ minX: 2944, maxX: 3391, minZ: 3520, maxZ: 3967, level: 0 });
+
+function isWildernessTile(tile) {
+  const { minX, maxX, minZ, maxZ } = WILDERNESS_ZONE;
+  return isInRect(tile, minX, maxX, minZ, maxZ);
+}
+
+// The zone to walk round, or nothing for a walk that is meant to end in there or has to get out of there.
+function wildernessToAvoid(dest, from = localTile()) {
+  return isWildernessTile(dest) || isWildernessTile(from) ? [] : [WILDERNESS_ZONE];
+}
+
 var _wwmWalkBlocked = true;
 
 function setWwmWalkBlocked(blocked) {
   _wwmWalkBlocked = !!blocked;
+}
+
+let wolvesAttack = true;
+
+// Whether the wolves up there attack this bot: then no walk may lead over the slopes, only to a place on them.
+function setWolvesAttack(attack) {
+  wolvesAttack = !!attack;
 }
 
 function isWwmWalkBlocked() {
@@ -4576,9 +4715,10 @@ function isAtReachableTile(dest, radius = 2) {
   return isWithinTile(dest, radius) && canReachTile(dest);
 }
 
-// Items that are not notable have no note form, so id+1 is a different item.
+// The item and its bank note, if it has one.
 function idsForItem(id) {
-  return UNNOTABLE_IDS.has(id) ? [id] : [id, id + 1];
+  const note = noteOf(id);
+  return note ? [id, note] : [id];
 }
 
 // Exact check of one trade panel. `ids` are the only items allowed in it.
@@ -4774,7 +4914,8 @@ function noteAlive() {
   Execution.noteProgress();
 }
 
-async function walkNear(dest, radius = 2, useTeles = false) {
+// legMs: only a stretch of the way, so that the bot can listen in between
+async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   if (!dest)
     return false;
   if (isWithinTile(dest, radius) && canReachTile(dest))
@@ -4789,11 +4930,15 @@ async function walkNear(dest, radius = 2, useTeles = false) {
     if (here && !hereInPass && !isSpecial(here) && !isSpecial(dest) && !isSameSideOfMountain(here, dest))
       return false;
   }
-  const avoidOpts = blockWwm && !hereInPass ? { avoidZones: WWM_AVOID_ZONES } : {};
+  const avoidWolves = !blockWwm && wolvesAttack && !hereInPass && !isInWhiteWolfPass(dest);
+  const zones = [...(avoidWolves || (blockWwm && !hereInPass) ? WWM_AVOID_ZONES : []), ...wildernessToAvoid(dest, here)];
+  const avoidOpts = zones.length > 0 ? { avoidZones: zones } : {};
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
   const resilientOpts = { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts, ...teleOpts };
   try {
+    if (legMs > 0)
+      return await Traversal.walkTo(dest, { radius, timeoutMs: legMs, ...avoidOpts });
     return await Traversal.walkResilient(dest, resilientOpts);
   } catch (err) {
     rethrowStop(err);
@@ -5379,6 +5524,27 @@ function storeRead(key) {
   }
 }
 
+// For what must never be taken for empty by mistake: "none" only when there really is nothing. A failed read is "unreadable",
+// anything that is not what we wrote is "damaged". The caller then leaves it as it is.
+function storeReadStrict(key, isValid) {
+  let raw;
+  try {
+    raw = globalThis.localStorage.getItem(key);
+  } catch {
+    return { state: "unreadable" };
+  }
+  if (raw === null)
+    return { state: "none" };
+  if (typeof raw !== "string")
+    return { state: "unreadable" };
+  try {
+    const value = JSON.parse(raw);
+    return isValid(value) ? { state: "ok", value } : { state: "damaged" };
+  } catch {
+    return { state: "damaged" };
+  }
+}
+
 function reapStaleMeshStorage() {
   const now = Date.now();
   let removed = 0;
@@ -5543,9 +5709,9 @@ function fmtHours(h) {
 }
 
 // ============================================================================
-// Module: src/core/mesh.js
+// Module: src/mesh/mesh.js
 // ============================================================================
-// src/core/mesh.js: Bot Mesh v3.8: Shared Ready-Quest Item Needs + Full 19-Skill Peer Telemetry
+// src/mesh/mesh.js: Bot Mesh v3.8: Shared Ready-Quest Item Needs + Full 19-Skill Peer Telemetry
 
 var MESH_PROTOCOL_VERSION = 2;
 var MESH_HEARTBEAT_MS = 5000;
@@ -5630,6 +5796,10 @@ function meshHashJitter(str, spreadMs) {
   }
   return Math.abs(h) % Math.max(1, spreadMs);
 }
+
+var BREAK_TRY_MS = 60000;
+var BREAK_WALK_MS = 600000; // it has left the fight and is on its way to a bank
+var BREAK_PAUSE_MS = 300000;
 
 var meshMethods = {
   isMeshEnabled() {
@@ -5737,6 +5907,8 @@ var meshMethods = {
     if (this.mode === "shop" && job?.shop) {
       return `shop:${lcName(job.shop.npc)}:${job.id}`;
     }
+    if (this.mode === "agility" && typeof job?.pipeLane === "number")
+      return `gnome_pipe:${job.pipeLane}`;
     if (this.mode === "thieving" && job?.target) {
       if (job.target.kind === "cake_stall" || job.target.kind === "tea_stall")
         return `stall:${job.target.kind}`;
@@ -5781,7 +5953,9 @@ var meshMethods = {
 
   // Live missing item shortfalls ONLY for quests whose skill & Quest Point requirements are ALREADY met!
   buildMeshReadyQuestNeeds(liveBankItems = null) {
-    if (!this.shouldPrepQuests() || !this.questMap || this.questMap.size === 0)
+    // With quests switched off, what it asked for is still on the list
+    const quests = this.shouldPrepQuests() && this.questMap?.size > 0;
+    if (!quests && !this.supplyAsks?.size)
       return [];
     if (!this.hasAuditedBankOnce && !Array.isArray(liveBankItems) && !Bank.isOpen())
       return [];
@@ -5822,11 +5996,14 @@ var meshMethods = {
         currentQp = val;
     } catch (err) { this.recordError("mesh:buildMeshReadyQuestNeeds", err); }
 
-    const { readyQuestNeeds } = evaluateQuests(xp, stock, this.questMap, true, currentQp, this.getQuestMode(), this.questItemsShort, this.suppliedQuestIds());
+    const readyQuestNeeds = quests ? evaluateQuests(xp, stock, this.questMap, true, currentQp, this.getQuestMode(), this.questItemsShort, this.suppliedQuestIds()).readyQuestNeeds : new Map();
     // The bow, arrows or runes of a fight are in no item list; one quest ahead is enough.
-    const next = (this.questStatuses ?? []).filter((qs) => ["READY_FOR_AIOQUESTER", "NEEDS_ITEMS"].includes(qs.state)).sort((a, b) => this.questTurn(a) - this.questTurn(b))
+    const next = (quests ? this.questStatuses ?? [] : []).filter((qs) => ["READY_FOR_AIOQUESTER", "NEEDS_ITEMS"].includes(qs.state)).sort((a, b) => this.questTurn(a) - this.questTurn(b))
       .map((qs) => this.questFightShortfall(qs.quest)).find((short) => short?.kind === "ammo");
     for (const { id, qty } of next?.missing ?? [])
+      readyQuestNeeds.set(id, Math.max(readyQuestNeeds.get(id) ?? 0, qty));
+    // What it could not train with, asked for in askQm
+    for (const [id, qty] of this.mustAskQm?.(null) ? this.openSupplyAsks(stock) : [])
       readyQuestNeeds.set(id, Math.max(readyQuestNeeds.get(id) ?? 0, qty));
     const out = [];
     for (const [id, qty] of readyQuestNeeds.entries()) {
@@ -5866,17 +6043,23 @@ var meshMethods = {
       meshRole: this.getMeshRole(),
       qmActive: !!this.qmSession,
       qmEnabled: this.isMeshEnabled(),
-      qmBusy: this.qmBusyReason(),
+      qmBusy: this.qmDeferReason(),
       txId: this.currentMeshTxId(),
       resupply: this.meshResupplyRequest(),
       jobFree: this.isFreeForQmJob(),
+      working: this.currentQmWork?.() ?? null,
+      hunts: this.huntCamps(),
+      huntFree: !this.qmBusyReason() && this.isFreeForHunt(),
+      hunting: this.activeJob?.hunt?.camp ?? "",
       jobNo: [...(this.mesh.qmJobNo ?? new Map())].filter(([, until]) => until > now).map(([id]) => id),
       qmJobs: this.isActiveQuartermasterLeader(now) ? (this.mesh.qmJobs ?? null) : null,
       getting: this.currentMeshGetting(),
       qmPlan: this.qmSession?.plan ?? null,
+      qmAcks: this.isActiveQuartermasterLeader(now) ? (this.mesh.qmAcks ?? null) : null,
       qmOwed: this.isActiveQuartermasterLeader(now) ? (this.mesh.qmOwed ?? null) : null,
       waitsForQm: this.qmHold?.at ?? 0,
-      partner: this.questPartnerAdsForPresence?.() ?? null, // two-bot quests (activities/questPartner.js)
+      tunnel: this.isMountainTunnelOpen(), // it may come through the dwarves' tunnel for a delivery
+      partner: this.questPartnerAdsForPresence?.() ?? null, // two-bot quests (activities/quests/questPartner.js)
       at: now
     };
   },
@@ -6139,6 +6322,7 @@ var meshMethods = {
   writeMeshBankCache(now = Date.now()) {
     if (!this.isMeshEnabled() || !this.mesh.channelName || !this.mesh.peerId || !this.hasAuditedBankOnce)
       return false;
+    const needs = this.buildMeshReadyQuestNeeds();
     const bankEntries = [...this.cachedBankOnly.entries()].filter(([, q]) => q > 0);
     const invEntries = Inventory.items().filter(Boolean).map((i) => [this.normalizeItemId(i), i.count ?? 1, i.name || ""]);
     const eqEntries = Equipment.items().filter(Boolean).map((i) => [this.normalizeItemId(i), i.count ?? 1, i.name || ""]);
@@ -6164,7 +6348,8 @@ var meshMethods = {
       combatLevel: this.combatLevel(),
       levels: this.buildMeshSkillsSnapshot(),
       quests: this.buildMeshQuestsSnapshot(),
-      readyQuestNeeds: this.buildMeshReadyQuestNeeds(),
+      readyQuestNeeds: needs,
+      order: this.meshOrder?.(needs, now) ?? null,
       spare: this.meshSurplus(),
       next: this.meshNextNeeds(),
       coinNeed: this.meshCoinNeed(),
@@ -6455,7 +6640,8 @@ var meshMethods = {
   },
 
   // Eagerly claim a spot/shop/camp immediately on selection so peers see it before the next heartbeat!
-  meshClaimSpot(spotKey) {
+  // `since` keeps a place in line that was earned earlier.
+  meshClaimSpot(spotKey, since = 0) {
     if (!this.isMeshEnabled() || !this.mesh.peerId)
       return;
     const now = Date.now();
@@ -6463,7 +6649,7 @@ var meshMethods = {
     if (nextKey === this.mesh.lastSpotKey && nextKey !== null)
       return;
     this.mesh.lastSpotKey = nextKey;
-    this.mesh.spotClaimedAt = nextKey ? now : 0;
+    this.mesh.spotClaimedAt = nextKey ? since || now : 0;
     const presence = this.buildMeshPresence(now);
     presence.spotKey = nextKey;
     presence.spotClaimedAt = this.mesh.spotClaimedAt;
@@ -6603,6 +6789,7 @@ var meshMethods = {
 
     // Process all queued BroadcastChannel / localStorage packets safely between loop() ticks (zero mid-await re-entrancy!)
     await this.drainMeshInboundQueue();
+    await this.runOwedAudit?.(now);
     this.flushPendingSnapshots(now);
 
     const curRole = this.getMeshRole();
@@ -6659,6 +6846,7 @@ var meshMethods = {
 
     if (this.isActiveQuartermasterLeader(now) && this.mesh.qmInitialSyncDone)
       this.refreshQmJobs(now);
+    this.noteQmAnswer?.(now);
 
     if (this.isMeshEnabled() && this.hasAuditedBankOnce) {
       // Event-driven milestone refresh: crossing a tool/gear level unlock immediately updates QM bank cache & digest!
@@ -6901,6 +7089,8 @@ var meshMethods = {
           this.log(`mesh qm [standby]: ${ep.peerName} canceled en route (${pkt.reason || "unknown"}) — advancing to next peer`);
           this.qmSession.servicedPeers?.add(ep.peerId);
           this.noteQmPeerResult(ep.peerName, pkt.reason === "receiver_already_owns_all" ? "owned" : "failed");
+          if (pkt.reason === "cannot_reach_bank" && !ep.meet?.inPlace)
+            this.noteMeetingFailed(ep.peerName, ep.meet?.tile);
           if (this.qmSession.activeOneByOnePeerId === ep.peerId)
             this.qmSession.activeOneByOnePeerId = null;
           this.qmSession.enRoutePeer = null;
@@ -6975,7 +7165,44 @@ var meshMethods = {
   },
 
   canAcceptQmPreempt(incomingTxId = "") {
-    return !this.qmBusyReason(incomingTxId);
+    return !this.qmDeferReason(incomingTxId);
+  },
+
+  // What he is told: busy for the reasons below, and also during a fight or a talk, however long that takes. A bot that trains
+  // by fighting makes a break for him (qmBreakWanted). A delivery it is already on its way to is not given up for a fight.
+  qmDeferReason(incomingTxId = "") {
+    const reason = this.qmBusyReason(incomingTxId);
+    if (reason || (incomingTxId && this.meshTransfer?.txId === incomingTxId))
+      return reason;
+    if (this.isStorageReady && !this.isStorageReady())
+      return "storage_refused";
+    return this.momentReason();
+  },
+
+  // A bad moment, over by itself.
+  momentReason() {
+    return ChatDialog.isOpen() ? "in_dialogue" : Game.inCombat() ? "in_combat" : "";
+  },
+
+  // He has something for this bot, or a look into the bank is owed: no new target, so the fight ends. Not for ever, though:
+  // when something keeps attacking, training goes on after a minute and the next try is five minutes later.
+  qmBreakWanted(now = Date.now()) {
+    const m = this.mesh;
+    if (!m || this.activeJob?.hunt || !(m.auditOwed || this.canHoldForQuartermaster(now)) || this.qmBusyReason()) {
+      if (m)
+        m.breakSince = 0;
+      return false;
+    }
+    if (now < (m.breakAfter ?? 0))
+      return false;
+    m.breakSince ||= now;
+    if (now - m.breakSince < (this.activeJob?.qmLeave ? BREAK_WALK_MS : BREAK_TRY_MS))
+      return true;
+    if (this.activeJob)
+      this.activeJob.qmLeave = 0;
+    m.breakSince = 0;
+    m.breakAfter = now + BREAK_PAUSE_MS;
+    return false;
   },
 
   // Why this bot can't come to the Quartermaster now, or "" when it is free.
@@ -6990,6 +7217,8 @@ var meshMethods = {
     // Allow re-ping for the exact same QM transfer; only decline if already in a DIFFERENT active QM bundle handoff!
     if (this.meshTransfer?.isQmBundle && (!incomingTxId || this.meshTransfer.txId !== incomingTxId))
       return "other_delivery";
+    if (inHuntingDungeon(this))
+      return "in_dungeon"; // free again at the bank between two trips
     if (Skills.hpFraction() < 0.3)
       return "low_hp";
     if ((this.cannon?.placedAt ?? 0) > 0)
@@ -7012,6 +7241,8 @@ var meshMethods = {
       return "qm_bundle_active";
     if (this.mesh.pendingBankSync)
       return "sync_already_pending";
+    if (this.resupply)
+      return "waiting_here"; // he is bringing something to this spot
     if (this.isMidQuestStep())
       return "mid_quest";
     if (Skills.hpFraction() < 0.3)
@@ -7027,7 +7258,9 @@ var meshMethods = {
       return "in_rc_altar";
     if (isEntranaTile(here))
       return "on_entrana";
-    return null;
+    if (inHuntingDungeon(this))
+      return "in_dungeon";
+    return this.momentReason() || null;
   },
 
   // Quartermaster-only supply digest: publishes gear/tool needs for the designated Quartermaster (zero peer-to-peer matching).
@@ -7036,6 +7269,7 @@ var meshMethods = {
     const tile = getTileCoords(localTile());
     const side = meshRegionForTile(tile);
     const isQmLeader = this.isActiveQuartermasterLeader(now);
+    const needs = isQmLeader ? [] : this.buildMeshReadyQuestNeeds();
     return {
       peerId: this.mesh.peerId,
       name,
@@ -7048,7 +7282,8 @@ var meshMethods = {
       levels: this.buildMeshSkillsSnapshot(),
       quests: this.buildMeshQuestsSnapshot(),
       gearNeeds: isQmLeader ? [] : this.buildFleetGearNeeds(),
-      readyQuestNeeds: isQmLeader ? [] : this.buildMeshReadyQuestNeeds(),
+      readyQuestNeeds: needs,
+      order: isQmLeader ? null : this.meshOrder?.(needs, now) ?? null,
       coins: this.coins,
       at: now
     };
@@ -7173,9 +7408,9 @@ var meshMethods = {
 };
 
 // ============================================================================
-// Module: src/core/navigation.js
+// Module: src/services/navigation/navigation.js
 // ============================================================================
-// src/core/navigation.js: Standard Spellbook + Jewelry Teleports, White Wolf Mountain Fence, Upper-Floor Descent, Banking & Live Stock
+// src/services/navigation/navigation.js: Standard Spellbook + Jewelry Teleports, White Wolf Mountain Fence, Upper-Floor Descent, Banking & Live Stock
 
 var GRAND_TREE_HUB_X = 2466;
 var GRAND_TREE_HUB_Z = 3495;
@@ -7205,6 +7440,7 @@ function hasTeleportedFrom(before) {
 }
 
 var BANK_ROUTE_HOLD_MS = 30 * 60000;
+var tileOfKey = (key) => { const [x, z, level] = key.split(",").map(Number); return { x, z, level }; };
 
 var navigationMethods = {
   // ---- Teleport Jewelry Navigation Engine ------------------------------------------------------
@@ -7535,6 +7771,12 @@ var navigationMethods = {
     return false;
   },
 
+  needsMountainCrossing(from, to) {
+    const special = (t) => isKaramjaTile(t) || isCrandorTile(t) || isEntranaTile(t) || isZanarisTile(t) || isHeroesBasementTile(t) || isAltarPlaneTile(t);
+    const above = (t) => (getTileCoords(t)?.z ?? 9999) < 6400;
+    return !!from && !!to && above(from) && above(to) && !isInWhiteWolfPass(to) && !special(from) && !special(to) && !isSameSideOfMountain(from, to);
+  },
+
   syncWwmWalkBlock() {
     const here = localTile();
     if (here && !isKaramjaTile(here) && !isCrandorTile(here) && !isEntranaTile(here) && !isZanarisTile(here) && !isHeroesBasementTile(here) && !isAltarPlaneTile(here) && !isInWhiteWolfPass(here)) {
@@ -7542,6 +7784,7 @@ var navigationMethods = {
     }
     const allowCross = this.settings.bool("allowCrossWhiteWolf", false) || this.isQuestCrossWwmAllowed();
     setWwmWalkBlocked(!allowCross);
+    setWolvesAttack(!this.canWalkOverMountain?.());
     return !allowCross;
   },
 
@@ -7778,6 +8021,11 @@ var navigationMethods = {
         await this.descendUpperFloorIfNeeded(dest, false);
       }
     }
+    if (!await this.leaveCampDungeonIfNeeded(dest))
+      return false;
+    // Upstairs in the Champions' Guild, where only the Quartermaster goes: down first.
+    if (curPos && (curPos.level ?? 0) > 0 && (dest.level ?? 0) < curPos.level && curPos.x >= 3178 && curPos.x <= 3200 && curPos.z >= 3344 && curPos.z <= 3368)
+      await this.descendUpperFloorIfNeeded(dest, true);
     if (isKaramjaTile(localTile()) && !isKaramjaTile(dest)) {
       if (!await this.leaveKaramjaIfNeeded(dest))
         return false;
@@ -7837,6 +8085,9 @@ var navigationMethods = {
       if (!await this.passMountainTunnel(mountainSideOfTile(dest)) && !allowCross)
         return false;
     }
+    // Nobody wanders over the mountain on the way to somewhere else: the boat for the weak, the pass for the strong.
+    if (allowCross && this.needsMountainCrossing?.(localTile(), dest) && !await this.passMountain(mountainSideOfTile(dest)))
+      return false;
     // HARD WWM FENCE: when allowCrossWhiteWolf is OFF (and no cross-WWM quest is active), NEVER walk across or onto White Wolf Mountain!
     if (!allowCross) {
       const preWalk = localTile();
@@ -7983,6 +8234,10 @@ var navigationMethods = {
       : (typeof entry.x === "number" && typeof entry.z === "number" ? new Tile(entry.x, entry.z, entry.level ?? entry.plane ?? 0) : null);
     if (!tile)
       return null;
+    // The client's list and some jobs name another tile of the same bank
+    const known = BANKS_2004_LIST.find((b) => (b.tile.level ?? 0) === (tile.level ?? 0) && chebyshevDist(tile, b.tile) <= 8);
+    if (known)
+      return { name: known.name, tile: known.tile };
     const name = entry.name ? String(entry.name) : `bank (${tile.x}, ${tile.z})`;
     return { name, tile };
   },
@@ -8168,17 +8423,22 @@ var navigationMethods = {
 
   // A bank we could not walk to is left alone for a while, whatever job asks for it, and the next nearest is used.
   isBankRouteHeld(tile) {
-    return Date.now() < (this.bankRouteFails.get(`${tile.x},${tile.z}`)?.until ?? 0);
+    const now = Date.now();
+    // Some lists name another tile of the same bank
+    return [...this.bankRouteFails].some(([key, f]) => now < f.until && planarDist(tile, tileOfKey(key)) <= 8);
   },
 
-  noteBankRoute(bank, arrived) {
-    const key = `${bank.tile.x},${bank.tile.z}`;
+  // `tries`: how often this walk has failed, when somebody else has counted (the way to a delivery).
+  noteBankRoute(bank, arrived, tries = 1) {
+    const key = `${bank.tile.x},${bank.tile.z},${bank.tile.level ?? 0}`;
     if (arrived) {
-      this.bankRouteFails.delete(key);
+      for (const other of [...this.bankRouteFails.keys()])
+        if (planarDist(bank.tile, tileOfKey(other)) <= 8)
+          this.bankRouteFails.delete(other);
       this.banksOutOfReach = 0;
       return;
     }
-    const count = (this.bankRouteFails.get(key)?.count ?? 0) + 1;
+    const count = (this.bankRouteFails.get(key)?.count ?? 0) + tries;
     const held = count >= 3;
     this.bankRouteFails.set(key, { count: held ? 0 : count, until: held ? Date.now() + BANK_ROUTE_HOLD_MS : 0 });
     if (held)
@@ -8220,10 +8480,11 @@ var navigationMethods = {
 
   normalizeItemId(item) {
     let id = item.id;
-    if (!ITEM_NAMES[id] && ITEM_NAMES[id - 1] && !UNNOTABLE_IDS.has(id - 1)) {
+    const real = itemOfNote(id);
+    if (!ITEM_NAMES[id] && ITEM_NAMES[real]) {
       const nm = item.name ? lcName(item.name) : "";
-      if (!nm || nm === lcName(ITEM_NAMES[id - 1]))
-        id = id - 1;
+      if (!nm || nm === lcName(ITEM_NAMES[real]))
+        id = real;
     }
     return id;
   },
@@ -8241,9 +8502,13 @@ var navigationMethods = {
         this.idNames.set(id, item.name);
     }
     this.cachedBankOnly = bankMap;
+    if (this.mesh)
+      this.mesh.bankLookAt = Date.now();
     if (markAudited)
       this.hasAuditedBankOnce = true;
     this.syncLiveStockFromCache();
+    if (bankMap.size > 0)
+      this.settleLedger?.(); // with fresh counts of everything we have
     if (this.hasAuditedBankOnce)
       this.writeMeshBankCache();
     return bankMap;
@@ -8340,9 +8605,9 @@ var navigationMethods = {
 };
 
 // ============================================================================
-// Module: src/core/boatBridge.js
+// Module: src/services/navigation/boatBridge.js
 // ============================================================================
-// src/core/boatBridge.js: Hardened 28/28 Karamja Softlock Recovery + Multi-Candidate Drop & General Store Fallback
+// src/services/navigation/boatBridge.js: Hardened 28/28 Karamja Softlock Recovery + Multi-Candidate Drop & General Store Fallback
 
 var PORT_SARIM_KARAMJA_DOCK_TILE = new Tile(3027, 3218, 0);
 var MUSA_POINT_DOCK_TILE = new Tile(2954, 3146, 0);
@@ -8363,6 +8628,7 @@ var BANANA_ID = 1963;
 var BOAT_FARE_ONE_WAY = 30;
 var BOAT_FARE_BRIDGE = 60;
 var BOAT_FARE_BRIDGE_BUFFER = 90;
+var WOLF_SAFE_LEVEL = 77;
 // Man/Woman spawns, checked against the 289 server.
 var BOAT_THIEVE_MEN_SPOTS = {
   east: [
@@ -9313,6 +9579,10 @@ var boatBridgeMethods = {
       return "in_progress";
     }
 
+    // Strong enough for the wolves: over the mountain, free of charge.
+    if (this.canWalkOverMountain())
+      return await this.walkOverMountain(targetSide);
+
     // 3. On opposite mainland side -> guarantee 60gp minimum (90gp buffer when bank has it) BEFORE boarding any ship to Karamja!
     const fareState = await this.ensureBoatFareCoins(BOAT_FARE_BRIDGE, true, BOAT_FARE_BRIDGE_BUFFER);
     if (fareState !== "ready")
@@ -9321,6 +9591,50 @@ var boatBridgeMethods = {
     // Never board with less than both legs: the second one has to be paid on Karamja.
     await this.boardKaramjaShip(curSide === "east" ? SHIPS.sarim : SHIPS.ardougne, BOAT_FARE_BRIDGE);
     return "in_progress";
+  },
+
+  // White wolves (level 38) leave anyone above twice their level alone. Only the one Big Wolf at the top still bites.
+  canWalkOverMountain() {
+    return typeof this.combatLevel === "function" && this.combatLevel() >= WOLF_SAFE_LEVEL;
+  },
+
+  async walkOverMountain(targetSide) {
+    this.status = `walking over White Wolf Mountain to the ${targetSide} side`;
+    this.wolfWalkUntil = Date.now() + 240000; // no retreat meanwhile
+    setWwmWalkBlocked(false);
+    try {
+      await walkNear(targetSide === "west" ? new Tile(2809, 3441, 0) : new Tile(2915, 3425, 0), 3, false);
+      if (isInWhiteWolfPass(localTile()) || mountainSideOfTile(localTile()) !== targetSide)
+        return "in_progress";
+      this.lastMainlandSide = targetSide;
+      this.wolfWalkUntil = 0;
+      return "arrived";
+    } finally {
+      this.syncWwmWalkBlock();
+    }
+  },
+
+  // The whole crossing for a walk that needs the other side. True once there.
+  async passMountain(targetSide) {
+    if (this.passingMountain) // the bridge walks to banks and docks itself
+      return false;
+    this.passingMountain = true;
+    const until = Date.now() + 900000;
+    try {
+      for (let leg = 0, fails = 0; leg < 60 && fails < 3 && Date.now() < until; leg++) {
+        const state = await this.crossMountainViaBoatBridge(targetSide);
+        if (this.wd) // minutes on the way are not a standstill
+          this.wd.at = Date.now();
+        if (state === "arrived")
+          return true;
+        if (state === "failed")
+          fails++;
+        await Execution.delayTicks(1);
+      }
+      return false;
+    } finally {
+      this.passingMountain = false;
+    }
   },
 
   // Step-wise travel to Seers' Village bank with optional Port Sarim->Karamja->Brimhaven->Ardougne boat bridge!
@@ -9348,7 +9662,7 @@ var boatBridgeMethods = {
     }
 
     const needWestBridge = isKaramjaTile(here) || isEntranaTile(here) || isZanarisTile(here) || isHeroesBasementTile(here)
-      || (!this.settings.bool("allowCrossWhiteWolf", false) && !isSameSideOfMountain(here, TRADING_HUB_TILE));
+      || !isSameSideOfMountain(here, TRADING_HUB_TILE);
 
     if (needWestBridge) {
       if (!allowBoatBridge && !this.canTravelTo(TRADING_HUB_TILE))
@@ -9439,9 +9753,9 @@ var boatBridgeMethods = {
 };
 
 // ============================================================================
-// Module: src/core/mountainTunnel.js
+// Module: src/services/navigation/mountainTunnel.js
 // ============================================================================
-// src/core/mountainTunnel.js: The dwarves' tunnel under White Wolf Mountain, open to anyone who finished Fishing Contest
+// src/services/navigation/mountainTunnel.js: The dwarves' tunnel under White Wolf Mountain, open to anyone who finished Fishing Contest
 
 var TUNNEL = {
   west: { top: new Tile(2820, 3486, 0), bottom: new Tile(2820, 9882, 0), out: new Tile(2820, 3486, 0) },
@@ -9597,9 +9911,14 @@ var upkeepMethods = {
     return Inventory.items().filter((i) => RAW_SET.has(lcName(i.name)));
   },
 
+  // Raw food in the pack that a quest wants, as far as the bank does not hold it already.
+  rawKeptForQuest(id) {
+    return Math.max(0, (this.questReserved?.get(id) ?? 0) - (this.cachedBankOnly?.get(id) ?? 0));
+  },
+
   heldCookableRaw(preferredRawId = null) {
     const cookLvl = Skills.level("cooking");
-    const cookable = this.heldRaw().filter((i) => cookLvl >= (RAW_COOK_LEVEL[i.id] ?? 1));
+    const cookable = this.heldRaw().filter((i) => cookLvl >= (RAW_COOK_LEVEL[i.id] ?? 1) && invCountById(i.id) > this.rawKeptForQuest(i.id));
     if (preferredRawId !== null) {
       const pref = cookable.filter((i) => i.id === preferredRawId);
       if (pref.length)
@@ -9780,6 +10099,7 @@ var upkeepMethods = {
       return true;
     }
     const before = invCountById(item.id);
+    const keep = this.rawKeptForQuest(item.id);
     const freshRaw = Inventory.items().find((i) => i && i.id === item.id) ?? item;
     await freshRaw.useOn(range);
     await Execution.delayUntil(() => ChatDialog.isMakeMenu() || ChatDialog.canContinue() || invCountById(item.id) < before, 4000);
@@ -9788,12 +10108,12 @@ var upkeepMethods = {
       openedMenu = true;
       const first = ChatDialog.makeProducts()[0];
       if (first)
-        await ChatDialog.makeX(first, 28) || await ChatDialog.make(first);
+        await ChatDialog.makeX(first, Math.min(28, before - keep)) || await ChatDialog.make(first);
     }
     if (openedMenu) {
       let idle = 0;
       let mark = invCountById(item.id);
-      for (let guard = 0; guard < 200 && idle < 8 && mark > 0; guard++) {
+      for (let guard = 0; guard < 200 && idle < 8 && mark > keep; guard++) {
         if (this.hasUrgentQmInterrupt())
           break;
         if (ChatDialog.canContinue()) {
@@ -9812,7 +10132,7 @@ var upkeepMethods = {
     } else if (invCountById(item.id) < before) {
       // 2004 r289 has no Cook-X menu: immediately loop 1-by-1 without 8-tick idle stalls!
       let misses = 0;
-      for (let step = 0; step < 28 && invCountById(item.id) > 0 && Game.ingame(); step++) {
+      for (let step = 0; step < 28 && invCountById(item.id) > keep && Game.ingame(); step++) {
         if (this.hasUrgentQmInterrupt())
           break;
         if (ChatDialog.canContinue()) {
@@ -9855,8 +10175,9 @@ var upkeepMethods = {
         if (id === undefined || id === null)
           return;
         keep.add(id);
-        if (!UNNOTABLE_IDS.has(id))
-          keep.add(id + 1);
+        keep.add(id + 1); // often the note; a neighbour kept by mistake does no harm here
+        if (noteOf(id))
+          keep.add(noteOf(id));
       };
       Object.keys(ITEM_NAMES).forEach((id) => add(Number(id)));
       Object.keys(SHOP_OPTIONS).forEach((id) => add(Number(id)));
@@ -9978,6 +10299,39 @@ var upkeepMethods = {
 
 var XP_IDLE_MS = 180000;
 var SEEN_PROGRESS_LIMIT = 300;
+var STATE_RETRY_MS = 30000;
+var STATE_WARN_MS = 600000;
+
+var isId = (v) => /^\d+$/.test(String(v)) && Number(v) > 0;
+var isAmount = (v) => Number.isSafeInteger(v) && v >= 0;
+var isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var isPair = (r) => Array.isArray(r) && r.length === 2;
+// What decides who gets what. One wrong entry here, and the whole state is left alone.
+var STATE_STRICT = {
+  fleetStock: (r) => isPair(r) && isId(r[0]) && isAmount(r[1]),
+  appliedTx: (id) => typeof id === "string" && !!id,
+  supplyAsks: (r) => isPair(r) && isId(r[0]) && isAmount(r[1]?.qty) && isAmount(r[1].at),
+  qmJobBook: (j) => isObj(j) && typeof j.name === "string" && isId(j.id) && (j.qty === undefined || isAmount(j.qty)),
+  qmJobItems: (r) => isPair(r) && isId(r[0]) && Number.isSafeInteger(r[1]?.own)
+};
+// Memories that only cost a detour when they are gone: a wrong entry is skipped.
+var STATE_LOOSE = {
+  priceHistory: (r) => isPair(r) && isId(r[0]) && isObj(r[1]),
+  extraWanted: (r) => isPair(r) && isId(r[0]) && isAmount(r[1]),
+  knownFleet: (name) => typeof name === "string" && !!name,
+  sourceFails: (r) => isPair(r) && isObj(r[1]),
+  collectedQuests: (id) => typeof id === "string",
+  questDeaths: (r) => isPair(r) && typeof r[0] === "string",
+  huntDeaths: (r) => isPair(r) && typeof r[0] === "string",
+  gearAsked: (r) => isPair(r) && isId(r[0]) && typeof r[1] === "number",
+  toolUpgradeAsked: (r) => isPair(r) && isId(r[0]) && typeof r[1] === "number"
+};
+
+function isSavedState(s) {
+  const absent = (v) => v === undefined || v === null; // written by an older version
+  return s?.v === 1 && Object.entries(STATE_STRICT).every(([k, ok]) => absent(s[k]) || (Array.isArray(s[k]) && s[k].every(ok)))
+    && (absent(s.order) || (isObj(s.order) && isAmount(s.order.rev))) && (absent(s.assignedQm) || typeof s.assignedQm === "string");
+}
 
 var runtimeMethods = {
   // ---- Throttled Error Telemetry ------------------------------------------------------------
@@ -10116,19 +10470,46 @@ var runtimeMethods = {
   },
 
   // ---- Saved state -------------------------------------------------------------------------
-  loadState() {
-    const s = storeRead(storeKey(this.getMyName()));
-    if (!s || s.v !== 1) {
+  // Until it was read, stateUnread says why ("name", "unreadable", "damaged"), and nothing is written over it.
+  loadState(now = Date.now()) {
+    const name = this.getMyName();
+    const { state, value: s } = name ? storeReadStrict(storeKey(name), isSavedState) : { state: "name" };
+    const before = this.stateUnread;
+    this.stateUnread = state === "ok" || state === "none" ? "" : state;
+    this.stateRetryAt = now + STATE_RETRY_MS;
+    if (this.stateUnread) {
+      if (before !== state || now - (this.stateWarnedAt ?? 0) > STATE_WARN_MS) {
+        this.stateWarnedAt = now;
+        this.log(state === "name" ? "saved state: waiting for the character's name"
+          : state === "damaged" ? `STORAGE ERROR: my saved state is damaged (${storeKey(name)}). I leave it as it is, save nothing and trade with nobody until somebody has looked at it`
+            : "STORAGE ERROR: my saved state can't be read right now. I save nothing and trade with nobody until it can", "warn");
+      }
+      return;
+    }
+    if (state === "none") {
       this.log("saved state: none found - starting fresh");
       return;
     }
-    const now = Date.now();
+    for (const [k, ok] of Object.entries(STATE_LOOSE)) {
+      const all = Array.isArray(s[k]) ? s[k] : [];
+      s[k] = all.filter(ok);
+      if (s[k].length < all.length)
+        this.log(`saved state: ${all.length - s[k].length} wrong entries in ${k} skipped`);
+    }
     for (const [id, p] of s.priceHistory ?? [])
       this.priceHistory.set(Number(id), p);
     for (const [id, qty] of s.extraWanted ?? [])
       this.extraWanted.set(Number(id), qty);
     for (const [id, qty] of s.fleetStock ?? [])
       this.fleetStock.set(Number(id), qty);
+    this.supplyAsks = new Map(s.supplyAsks ?? []);
+    this.appliedTx = s.appliedTx ?? [];
+    this.order = s.order ?? this.order;
+    this.qmJobBook = s.qmJobBook ?? [];
+    if (s.qmJobItems)
+      this.mesh.qmJobItems = new Map(s.qmJobItems);
+    this.assignedQm = s.assignedQm ?? "";
+    this.knownFleet = s.knownFleet ?? [];
     if (typeof s.lastBankSortAt === "number" && s.lastBankSortAt > 0)
       this.lastBankSortAt = s.lastBankSortAt;
     if (s.barcrawlDone === true)
@@ -10137,6 +10518,7 @@ var runtimeMethods = {
     this.prepQuestId = s.prepQuestId ?? null;
     this.collectedQuests = s.collectedQuests ?? [];
     this.questDeaths = new Map(s.questDeaths ?? []);
+    this.huntDeaths = new Map(s.huntDeaths ?? []);
     for (const [id, t] of s.gearAsked ?? [])
       this.gearAsked.set(Number(id), t);
     for (const [id, t] of s.toolUpgradeAsked ?? [])
@@ -10190,27 +10572,46 @@ var runtimeMethods = {
     this.log(`saved state restored (${age} min old): focus ${this.focus ? `${this.focus.skill}/${this.focus.mode}` : "none"}, shopping list ${this.extraWanted.size} extra items, ${this.priceHistory.size} prices, RC Law:${this.rcRunCounts.law}/Nat:${this.rcRunCounts.nature}, brimhavenPaid=${this.agility.brimhavenPaid}`);
   },
 
+  // Called in the main loop. True while the Quartermaster has to wait: without it he does not know what belongs to the others.
+  retryLoadState(now = Date.now()) {
+    if (!this.stateUnread)
+      return false;
+    if (this.stateUnread === "name" || now >= this.stateRetryAt)
+      this.loadState(now);
+    return !!this.stateUnread && this.isDesignatedQuartermaster();
+  },
+
   saveState(force) {
-    const now = Date.now();
-    if (!force && now - this.prog.savedAt < 30000)
+    if (this.stateUnread)
       return;
-    this.prog.savedAt = now;
+    const now = Date.now();
+    // A refused save is tried again after five seconds, urgent or not, however fresh the last good one is.
+    if (this.prog.saveFailedAt ? now - this.prog.saveFailedAt < 5000 : !force && now - this.prog.savedAt < 30000)
+      return;
     const name = this.getMyName();
     if (!name)
       return;
-    storeWrite(storeKey(name), {
+    const saved = storeWrite(storeKey(name), {
       v: 1, savedAt: now,
       focus: this.focus,
       lockedTask: this.lockedTask,
       suspendedTask: this.suspendedTask,
       extraWanted: [...this.extraWanted],
       fleetStock: [...this.fleetStock],
+      supplyAsks: [...this.supplyAsks ?? []],
+      appliedTx: this.appliedTx ?? [],
+      order: this.order,
+      qmJobBook: this.qmJobBook,
+      qmJobItems: [...this.mesh?.qmJobItems ?? []],
+      assignedQm: this.assignedQm,
+      knownFleet: this.knownFleet,
       lastBankSortAt: this.lastBankSortAt,
       barcrawlDone: this.barcrawlDone,
       sourceFails: [...this.sourceFails].filter(([, f]) => now - f.until < 86400000),
       prepQuestId: this.prepQuestId,
       collectedQuests: this.collectedQuests,
       questDeaths: [...this.questDeaths],
+      huntDeaths: [...this.huntDeaths ?? []],
       gearAsked: [...this.gearAsked],
       toolUpgradeAsked: [...this.toolUpgradeAsked],
       priceHistory: [...this.priceHistory].filter(([, p]) => now - p.at < 14 * 86400000),
@@ -10223,6 +10624,17 @@ var runtimeMethods = {
       rcRunCounts: this.rcRunCounts,
       prog: { gain: this.prog.gain, ms: this.prog.ms }
     });
+    if (saved) {
+      if (this.prog.saveFailedAt)
+        this.log("state saved again");
+      this.prog.savedAt = now;
+      this.prog.saveFailedAt = 0;
+      this.closeAppliedLedger?.();
+      return;
+    }
+    if (!this.prog.saveFailedAt)
+      this.log("WARNING: the browser storage refused to save my state - trying again", "warn");
+    this.prog.saveFailedAt = now;
   },
 
   // ---- Progress ----------------------------------------------------------------------------
@@ -10645,6 +11057,23 @@ function evaluateQuests(xpBySkill, rawStock, questMap, prepQuestsEnabled, curren
 
   // Easiest first, which also decides who gets scarce items. Quests we collected for come before that,
   // so no other quest can claim their items.
+  // A quest that is started, or whose state is unreadable, asks for nothing, but it keeps what it may still need.
+  const keepHeld = (quest) => {
+    const reserved = new Map;
+    for (const req of quest.keepItems && prepQuestsEnabled ? quest.items : []) {
+      let left = req.qty;
+      for (const id of req.anyOf ?? [req.id]) {
+        const used = Math.min(left, remainingStock.get(id) ?? 0);
+        if (used <= 0)
+          continue;
+        left -= used;
+        remainingStock.set(id, remainingStock.get(id) - used);
+        reserved.set(id, used);
+        questReserved.set(id, (questReserved.get(id) ?? 0) + used);
+      }
+    }
+    return reserved;
+  };
   const turn = (quest) => (firstQuestIds.includes(quest.aioId) ? firstQuestIds.indexOf(quest.aioId) - 1000 : questRank(quest));
   const catalog = [...QUEST_CATALOG].sort((a, b) => turn(a) - turn(b));
   for (const quest of catalog) {
@@ -10657,6 +11086,7 @@ function evaluateQuests(xpBySkill, rawStock, questMap, prepQuestsEnabled, curren
     }
     // Never plan items for a quest whose status we could not read: it may already be done.
     if (rawStatus === "unknown") {
+      keepHeld(quest);
       questStatuses.push({ quest, state: "UNVERIFIED", missingSkills: [], missingItems: [], rawStatus });
       continue;
     }
@@ -10700,7 +11130,7 @@ function evaluateQuests(xpBySkill, rawStock, questMap, prepQuestsEnabled, curren
     }
 
     const missingItems = [];
-    const reserved = new Map;
+    const reserved = needsKit ? new Map : keepHeld(quest);
     for (const req of needsKit ? required.items : []) {
       const idsToCheck = Array.isArray(req.anyOf) && req.anyOf.length ? req.anyOf : [req.id];
       let remaining = req.qty;
@@ -10885,6 +11315,8 @@ var auditMethods = {
   // --------------------------------------------------------------------------
   async auditAtNearestBank() {
     await this.disembarkShipIfNeeded();
+    if (brimhavenRoom(localTile()) || inWaterfallDungeon(localTile()))
+      await this.leaveCampDungeonIfNeeded();
     const here = localTile();
     const tower = getNativeQuest("watchtower");
     if (tower?.needsTowerExit(here, this.towerExitAttempts > 0) && this.shouldAutoRunQuests()
@@ -11038,8 +11470,10 @@ var auditMethods = {
         this.questWantedIds.add(id);
       }
     }
-    this.focusQuestNeeds();
-    this.expandSupplyNeeds();
+    if (prepQuests) { // with quests off nothing is collected for them, and the jobs for it would end and start again for ever
+      this.focusQuestNeeds();
+      this.expandSupplyNeeds();
+    }
 
     // Ring of Forging (2568) requirement tracking for hub trading (never added to questWantedIds / NPC pre-buying).
     if (this.ringOfForgingCap() > 0 && (xp.smithing ?? 0) < MAX_XP && (rawStock.get(2568) ?? 0) < 1) {
@@ -11317,6 +11751,8 @@ var skillPlannerMethods = {
     if (!skill)
       return false;
     const sk = String(skill).trim().toLowerCase();
+    if (this.isSkillResting?.(sk))
+      return true;
     const cfg = this.getDisabledSkillsSet();
     if (cfg.has(sk))
       return true;
@@ -11543,7 +11979,8 @@ var skillPlannerMethods = {
 
   captureCurrentTaskState() {
     // Training for a quest is planned afresh and stops at its own level: only the task it put aside is resumed.
-    if (this.activeJob?.questGoal)
+    // The same for a fight on order: the order itself brings the bot back to it.
+    if (this.activeJob?.questGoal || this.activeJob?.hunt)
       return this.lockedTask ? { ...this.lockedTask } : null;
     if (this.mode === "pvm_camp" && this.activeJob) {
       const j = this.activeJob;
@@ -12005,8 +12442,10 @@ var skillPlannerMethods = {
     const rowOwned = stockMap.get(2572) ?? 0;
     const powerOwned = stockMap.get(1731) ?? 0;
     const strOwned = stockMap.get(1725) ?? 0;
+    const order = this.amuletOrderNeeds(stockMap);
 
     return [
+      ...(order ? [{ key: "diamond_amulet", targetId: 1700, tier: 4, label: "Amulets of power for the others", ...order }] : []),
       // #1 Solo Utility: Ring of Duelling (stock 15 charged)
       {
         key: "emerald_ring", targetId: 1639, tier: 2, label: "Ring of dueling",
@@ -12251,7 +12690,7 @@ var skillPlannerMethods = {
   },
 
   resolveTalismanHuntSpot(talismanId) {
-    if (this.isSkillDisabled("combat"))
+    if (this.isCombatOff())
       return null;
     const spots = TALISMAN_HUNT_SPOTS[talismanId];
     if (!Array.isArray(spots) || !spots.length)
@@ -12419,6 +12858,8 @@ var skillPlannerMethods = {
   hasToolOrFreeSpawn(id) {
     if ((this.bankStock.get(id) ?? 0) >= 1)
       return true;
+    if (this.mustAskQm?.() && (this.resolveGroundSpawn(id) || this.resolveShopSource(id)))
+      return !this.isAskPending(id);
     if (id !== 1734 && !!this.resolveGroundSpawn(id))
       return true;
     return this.canBuySkillSupplyNow(id, id === 1734 ? 50 : 1);
@@ -12906,7 +13347,7 @@ var skillPlannerMethods = {
         this.completeSkillGoal(goalHit, f.mode);
       } else {
       const finished = f.mode === "combat"
-        ? MELEE_SKILLS.every((s) => xpOf(s) >= MAX_XP) || this.isSkillDisabled("combat")
+        ? MELEE_SKILLS.every((s) => xpOf(s) >= MAX_XP) || this.isCombatOff()
         : f.mode === "coal_resupply"
           ? xpOf("smithing") >= MAX_XP || this.isSkillDisabled("smithing")
           : xpOf(f.skill) >= MAX_XP || this.isSkillDisabled(f.skill) || (f.foodRun && f.untilLevel && Skills.level(f.skill) >= f.untilLevel);
@@ -13127,7 +13568,7 @@ var skillPlannerMethods = {
 
     // Melee: fight when it is the weakest area (or the only thing left); fish for food first when the tier needs it.
     const meleeOpen = open.some((row) => MELEE_SKILLS.includes(row.skill));
-    if (meleeOpen && !this.isSkillDisabled("combat")) {
+    if (meleeOpen && !this.isCombatOff()) {
       const tier = this.combatTier();
       const lowestGather = gatherable.length ? Skills.level(gatherable[0]) : 99;
       const wantCombat = this.meleeAvg() <= lowestGather + 10;
@@ -13994,6 +14435,8 @@ async function withdrawQuestReq(req, countWorn = false) {
 }
 
 async function questStripGearAtBank(bot, { bankTile = null, required = [], optionalIds = [], optionalFood = 14, allowRunes = false, allowIds = [], label = "strip gear" }) {
+  if (bot.activeJob?.data)
+    bot.activeJob.data.fightKit = null; // nothing is worn on purpose from here on
   const safeAllowIds = [
     ...allowIds,
     ...required.flatMap((r) => (Array.isArray(r.anyOf) ? r.anyOf : [r.id])),
@@ -14151,12 +14594,17 @@ async function questPrepCombatAtBank(bot, { bankTile = null, required = [], opti
     notReady(true);
     return "not_ready";
   }
-  if (toWear.length > 0)
-    await bot.equipGearList(toWear, label);
+  const data = bot.activeJob?.data;
+  if (toWear.length > 0) {
+    const left = await bot.wearAndCheck(toWear, label);
+    if (left.some((e) => !forceEquipIds.includes(e.id)) && data && (data.wearTries = (data.wearTries ?? 0) + 1) <= 3)
+      return "in_progress"; // back into the bank for the next best piece
+  }
+  if (data)
+    data.wearTries = 0;
   if (missingAny)
     return "missing_items";
   // New gear passes through the pack before it is worn and takes the food's slots: a second visit fills them.
-  const data = bot.activeJob?.data;
   if (data && bot.foodInPack() < minFood && toWear.length > 0 && invFree() > 0 && !data.foodAgain) {
     data.foodAgain = true;
     return "in_progress";
@@ -14172,7 +14620,91 @@ async function questPrepCombatAtBank(bot, { bankTile = null, required = [], opti
     bot.log(`${label}: not enough food (${bot.foodInPack()}/${minFood}) or no weapon - not going in like this`);
     return "not_ready";
   }
+  if (data && !PARKED_QUESTS.has(bot.activeJob.aioId)) { // what is right now has to be right before the first blow as well: questFitForFight()
+    data.fightKit = {
+      food: minFood,
+      wear: skipSet.has("weapon") ? forceEquipIds.filter((fid) => Equipment.items().some((i) => i?.id === fid)) : [],
+      weapon: !skipSet.has("weapon") && COMBAT_MELEE_SLOTS.weapon.some((e) => bot.isWearingCombatItem(e))
+    };
+  }
   return "ready";
+}
+
+// Is the kit this quest left the bank with still there? For the moment before a fight: before the first blow, and before a step
+// that brings the monster, such as a coffin or a gate. Only what was there at the bank is asked for, so stages without a weapon
+// stay possible. `critical`: items without which the fight cannot be won. `food`: half of the bank's minimum when not given.
+// `weapon` false: the fight brings a weapon of its own, or needs none. What is in the pack is put on first.
+// `needs`: the food this fight asks for at the bank. It holds without a kit on record too, after a restart for instance, and then
+// a weapon has to be there as well. Returns "" or what is missing.
+async function questFightGap(bot, { critical = [], food = null, weapon = true, needs = null } = {}) {
+  const kit = bot.activeJob?.data?.fightKit;
+  const worn = (id) => Equipment.items().some((i) => i?.id === id);
+  const lost = critical.find((id) => !worn(id) && invCountById(id) < 1);
+  if (lost !== undefined)
+    return `${itemName(lost)} is gone`;
+  const need = food ?? Math.ceil((needs ?? kit?.food ?? 0) / 2);
+  if (bot.foodInPack() < need)
+    return `only ${bot.foodInPack()} food`;
+  if (!weapon || (!kit && needs === null))
+    return "";
+  const own = kit?.wear ?? [];
+  const melee = kit ? kit.weapon : true;
+  const armed = () => own.every(worn) && (!melee || COMBAT_MELEE_SLOTS.weapon.some((e) => bot.isWearingCombatItem(e)));
+  if (armed())
+    return "";
+  const pack = melee ? COMBAT_MELEE_SLOTS.weapon.find((e) => invCountById(e.id) > 0 && bot.canWearCombatItem(e)) : null;
+  const list = [...own.filter((id) => !worn(id) && invCountById(id) > 0).map((id) => ({ id, name: itemName(id) })), ...(pack ? [pack] : [])];
+  if (list.length > 0)
+    await bot.equipGearList(list, "before the fight");
+  return armed() ? "" : "the weapon is gone";
+}
+
+var UNFIT_MAX = 6;
+var PARKED_QUESTS = new Set(["heroquest", "shieldofarrav"]);
+var FIGHT_MEMORY_MS = 6000;
+
+// A fight that is really going on with this very monster, in this job: it was after us, or it took our attack, in the last six
+// seconds. `forms`: the ids of one monster that changes its shape in the middle of the fight.
+function isFightGoing(bot, target, forms) {
+  const on = bot.questFightOn;
+  const same = !!on && on.job === bot.activeJob && on.index === target.index
+    && (on.id === target.id || (forms.includes(on.id) && forms.includes(target.id)));
+  return same && Date.now() - on.at < FIGHT_MEMORY_MS;
+}
+
+// Only after a blow or a spell was accepted, or when it is after us. Passing a check is no fight.
+function noteQuestStrike(bot, target) {
+  bot.questFightOn = { job: bot.activeJob, index: target.index, id: target.id, at: Date.now() };
+}
+
+// What a new fight asks for: nothing against one that is already after us, no food once more in the middle of a fight. "In combat"
+// alone says only that somebody was hit in the last six seconds, not by whom.
+async function questMayStrike(bot, target, needs, forms = []) {
+  if (target.targetsMe?.()) {
+    noteQuestStrike(bot, target);
+    return true;
+  }
+  const going = isFightGoing(bot, target, forms);
+  if (!going)
+    bot.questFightOn = null;
+  const fit = needs === "nothing"
+    || await questFitForFight(bot, { ...(typeof needs === "object" ? needs : { needs }), ...(going ? { food: 0 } : {}) });
+  if (!fit)
+    bot.questFightOn = null;
+  return fit;
+}
+
+async function questFitForFight(bot, opts = {}) {
+  const gap = await questFightGap(bot, opts);
+  const data = bot.activeJob?.data;
+  if (gap)
+    bot.log(`not starting this fight: ${gap} - back for a new kit`);
+  if (data) {
+    data.unfit = gap ? (data.unfit ?? 0) + 1 : 0;
+    if (data.unfit >= UNFIT_MAX) // a new kit did not help either: the quest waits for supplies
+      Object.assign(data, { unfit: 0, fightNotReady: true });
+  }
+  return !gap;
 }
 
 async function questLootGroundItems(bot, { ids = [], nameRe = null, anchorTile = null, radius = 14 }) {
@@ -14223,7 +14755,7 @@ async function questProtect(wanted) {
     await Prayer.set(wanted, true);
 }
 
-async function questFightAndLoot(bot, { npcNames, npcIds = null, anchorTile, radius = 14, lootIds = [], lootNameRe = null, minFoodHp = 0.55, retreatHp = 0.30, dialogMatchers = [], useMagicSpell = null, safespotTile = null, protect = PROTECT_MELEE, label = "quest target" }) {
+async function questFightAndLoot(bot, { npcNames, npcIds = null, anchorTile, radius = 14, lootIds = [], lootNameRe = null, minFoodHp = 0.55, retreatHp = 0.30, dialogMatchers = [], useMagicSpell = null, safespotTile = null, protect = PROTECT_MELEE, needs = null, forms = [], label = "quest target" }) {
   if (ChatDialog.isOpen()) {
     await advanceQuestDialog(bot, dialogMatchers, { label, fallbackFirstOption: false });
     return "dialog";
@@ -14267,14 +14799,20 @@ async function questFightAndLoot(bot, { npcNames, npcIds = null, anchorTile, rad
     const bystander = foe ? null : Npcs.query().where((n) => n.targetsMe() && !isTarget(n)).action("Attack").within(3).nearest();
     if (foe || !bystander)
       bot.questFightMisses = 0;
-    const target = foe ?? (bystander && bot.questFightMisses >= 2 ? bystander : near().nearest());
+    let target = foe ?? (bystander && bot.questFightMisses >= 2 ? bystander : near().nearest());
+    if (target && !await questMayStrike(bot, target, needs, forms)) {
+      if (!bystander)
+        return "retreat_low_hp";
+      target = bystander; // no new fight like this, but we do defend ourselves
+    }
     if (((foe ?? bystander)?.level ?? 0) >= QUEST_PROTECT_NPC_LEVEL)
       await questProtect(protect);
     if (target && Date.now() - bot.questFightClickAt > (foe ? 9000 : 4500)) {
       bot.questFightClickAt = Date.now();
       if (bystander)
         bot.questFightMisses++;
-      await interactAny(target, ["Attack"]);
+      if (await interactAny(target, ["Attack"]))
+        noteQuestStrike(bot, target);
     }
     await Execution.delayTicks(2);
     return "fought";
@@ -14300,9 +14838,12 @@ async function questFightAndLoot(bot, { npcNames, npcIds = null, anchorTile, rad
     return "fought";
   }
 
+  if (!await questMayStrike(bot, target, needs, forms))
+    return "retreat_low_hp";
   bot.status = `attacking ${target.name || label}`;
   bot.questFightClickAt = Date.now();
-  await interactAny(target, ["Attack"]);
+  if (await interactAny(target, ["Attack"]))
+    noteQuestStrike(bot, target);
   await Execution.delayUntil(() => Game.inCombat() || ChatDialog.isOpen(), 3500);
   return "fought";
 }
@@ -14361,7 +14902,7 @@ async function questTravel(bot, tile, radius, label, gp = 60) {
   const here = localTile();
   if (isKaramjaTile(tile) && !isKaramjaTile(here))
     await bot.stepTravelToKaramja(gp);
-  else if (!isKaramjaTile(tile) && !isKaramjaTile(here) && mountainSideOfTile(here) !== mountainSideOfTile(tile) && !bot.settings.bool("allowCrossWhiteWolf", false))
+  else if (!isKaramjaTile(tile) && !isKaramjaTile(here) && mountainSideOfTile(here) !== mountainSideOfTile(tile))
     await bot.crossMountainViaBoatBridge(mountainSideOfTile(tile));
   else {
     bot.status = `walking to ${label}`;
@@ -14726,6 +15267,10 @@ async function questSafespotFight(bot, aioId, fight, opts, { spell = null, reser
     return "looted";
   }
 
+  if (!strict && !await questMayStrike(bot, target, opts.needs === "nothing" ? "nothing" : { ...(typeof opts.needs === "object" ? opts.needs : { needs: opts.needs }), weapon: false })) {
+    await standDown(state);
+    return "retreat_low_hp";
+  }
   if (style === "ranged" && !Equipment.items().some((i) => i?.id === pickBowKit()?.bow)) {
     state.weapon = Equipment.items().find((i) => /sword|scimitar|axe|mace|dagger|hammer|halberd|spear/i.test(String(i?.name ?? "")))?.id ?? 0;
     const shield = Equipment.items().find((i) => /shield/i.test(String(i?.name ?? "")));
@@ -14838,6 +15383,8 @@ async function questSafespotFight(bot, aioId, fight, opts, { spell = null, reser
     if (style === "magic") {
       const runesBefore = invCountById(AIR);
       const cast = await Game.castOnNpc(spell ?? bestSafespotSpell(reserve), target);
+      if (cast !== false)
+        noteQuestStrike(bot, target);
       state.castFails = cast === false ? (state.castFails ?? 0) + 1 : 0;
       if (strict && state.castFails >= 3)
         nextSafespot(bot, state, entry, "cast failed");
@@ -14850,7 +15397,8 @@ async function questSafespotFight(bot, aioId, fight, opts, { spell = null, reser
     } else {
       if (Date.now() - state.shotAt > 7000 || !inSight) {
         state.shotAt = Date.now();
-        await interactAny(target, ["Attack"]);
+        if (await interactAny(target, ["Attack"]))
+          noteQuestStrike(bot, target);
       }
       await Execution.delayTicks(3);
     }
@@ -15803,7 +16351,7 @@ var PRIEST_IN_PERIL_QUEST = {
         radius: 14,
         minFoodHp: 0.55,
         retreatHp: 0.25,
-        label: "Temple guardian"
+        needs: 6, label: "Temple guardian"
       });
       if (fight === "retreat_low_hp") {
         job.data.preppedCombat = false;
@@ -15914,7 +16462,7 @@ var PRIEST_IN_PERIL_QUEST = {
         lootNameRe: /golden key/i,
         minFoodHp: 0.55,
         retreatHp: 0.25,
-        label: "Monk of Zamorak (level 30)"
+        needs: 6, label: "Monk of Zamorak (level 30)"
       });
       if (fight === "retreat_low_hp") {
         Object.assign(job.data, { preppedCombat: false, retreating: true });
@@ -17068,7 +17616,7 @@ async function lcCutDramenBranch(bot, job) {
       useMagicSpell: spell,
       minFoodHp: 0.55,
       retreatHp: 0.25,
-      label: "Entrana Zombie (for an axe)"
+      needs: "nothing", label: "Entrana Zombie (for an axe)"
     });
     if (fight === "retreat_low_hp")
       await lcRetreat(bot, job, "against the zombies");
@@ -17083,7 +17631,7 @@ async function lcCutDramenBranch(bot, job) {
       radius: 14,
       minFoodHp: 0.60,
       retreatHp: 0.25,
-      label: "Tree spirit (lvl 101)"
+      needs: "nothing", label: "Tree spirit (lvl 101)"
     }, { spell, strict: true });
     if (fight === "retreat_low_hp")
       await lcRetreat(bot, job, "against the Tree spirit");
@@ -17103,6 +17651,10 @@ async function lcCutDramenBranch(bot, job) {
   const dramenTree = findQuestLoc(LC_DRAMEN_TREE);
   if (!dramenTree) {
     questNoteFailure(bot, job.data, "dramen tree", "Lost City: Dramen tree");
+    return;
+  }
+  if (lcProgress(job) < 3 && !await questFitForFight(bot, { food: 3, weapon: false })) { // the first cut calls the Tree spirit
+    await lcRetreat(bot, job, "too little food for the Tree spirit");
     return;
   }
   const beforeBranch = invCountById(LC_DRAMEN_BRANCH_ID);
@@ -18087,12 +18639,16 @@ async function tsRetreat(bot, job) {
 
 async function tsFightDad(bot, job) {
   if (tsZone(localTile()) !== "arena") {
+    if (!await questFitForFight(bot, { needs: 6 })) {
+      await tsRetreat(bot, job);
+      return;
+    }
     await tsTravel(bot, job, "on");
     return;
   }
   const fight = await questSafespotFight(bot, "trollstronghold", "dad", {
     npcNames: ["Dad"], npcIds: [TS_DAD_ID], anchorTile: TS_DAD_TILE, radius: 16,
-    minFoodHp: 0.65, retreatHp: 0.30, label: "Dad (lvl 101)"
+    minFoodHp: 0.65, retreatHp: 0.30, needs: 0, label: "Dad (lvl 101)"
   });
   if (fight === "retreat_low_hp")
     await tsRetreat(bot, job);
@@ -18106,7 +18662,7 @@ async function tsGetPrisonKey(bot, job) {
   const spot = (job.data.generalSpot ?? 0) % TS_GENERAL_TILES.length;
   const fight = await questSafespotFight(bot, "trollstronghold", ["general_middle", "general_north", "general_south"][spot], {
     npcNames: ["Troll General"], npcIds: TS_GENERAL_IDS, anchorTile: TS_GENERAL_TILES[spot], radius: 10,
-    lootIds: [TS_PRISON_KEY_ID], minFoodHp: 0.65, retreatHp: 0.30, label: "Troll General"
+    lootIds: [TS_PRISON_KEY_ID], minFoodHp: 0.65, retreatHp: 0.30, needs: 6, label: "Troll General"
   });
   if (fight === "retreat_low_hp")
     await tsRetreat(bot, job);
@@ -18127,7 +18683,7 @@ async function tsGetGodricKey(bot, job) {
   }
   const fight = await questSafespotFight(bot, "trollstronghold", "twig", {
     npcNames: ["Twig"], npcIds: TS_TWIG_IDS, anchorTile: TS_TWIG_TILE, radius: 14,
-    lootIds: [TS_GODRIC_KEY_ID], minFoodHp: 0.60, retreatHp: 0.25, label: "Twig (cell key)"
+    lootIds: [TS_GODRIC_KEY_ID], minFoodHp: 0.60, retreatHp: 0.25, needs: 6, label: "Twig (cell key)"
   });
   if (fight === "retreat_low_hp")
     await tsRetreat(bot, job);
@@ -18605,9 +19161,9 @@ async function fcReachSurface(bot, job) {
   return true;
 }
 
-// Crosses White Wolf Mountain by boat unless walking over it is allowed.
+// Crosses White Wolf Mountain, by boat or on foot (see crossMountainViaBoatBridge).
 async function fcReachSide(bot, tile) {
-  if (bot.settings.bool("allowCrossWhiteWolf", false) || isSameSideOfMountain(localTile(), tile))
+  if (isSameSideOfMountain(localTile(), tile))
     return true;
   await bot.crossMountainViaBoatBridge(isSameSideOfMountain(FC_CALEB_TILE, tile) ? "west" : "east");
   return false;
@@ -18859,6 +19415,10 @@ async function fcKillChronozon(bot, job) {
     return "in_progress";
   }
   if (!fcInChronozonLair(here)) {
+    if (!await questFitForFight(bot, { needs: 6, weapon: false })) {
+      Object.assign(job.data, { preppedChronozon: false, retreating: true });
+      return "in_progress";
+    }
     bot.status = "Family Crest: walking to Chronozon's lair";
     await fcPassChronozonGate(bot, job, true);
     return "in_progress";
@@ -18878,7 +19438,7 @@ async function fcKillChronozon(bot, job) {
   try {
     fight = await questSafespotFight(bot, "familycrest", "chronozon", {
       npcNames: ["Chronozon"], npcIds: [667], anchorTile: FC_CHRONOZON_TILE, radius: 16, lootIds: [FC_CREST_JOHNATHON_ID],
-      minFoodHp: 0.65, retreatHp: 0.35, label: `Chronozon (${spell ?? "melee"})`
+      minFoodHp: 0.65, retreatHp: 0.35, needs: { needs: 6, weapon: false }, label: `Chronozon (${spell ?? "melee"})`
     }, { spell });
     if (spell && fight === "fought")
       await Execution.delayUntil(() => weakened, 2400);
@@ -19262,7 +19822,7 @@ async function dsAdvanceMaze(bot, job, room) {
   }
   const fight = await questSafespotFight(bot, "dragonslayer", keyRoom.npcId === 752 ? "demon" : "", {
     npcNames: [keyRoom.npc], npcIds: [keyRoom.npcId], anchorTile: keyRoom.spawn, radius: 14,
-    lootIds: [keyRoom.keyId], minFoodHp: 0.6, retreatHp: 0.3, label: `${keyRoom.npc} (${keyRoom.label})`
+    lootIds: [keyRoom.keyId], minFoodHp: 0.6, retreatHp: 0.3, needs: 6, label: `${keyRoom.npc} (${keyRoom.label})`
   });
   if (fight === "retreat_low_hp") {
     Object.assign(job.data, { preppedMaze: false, leavingMaze: true });
@@ -19775,6 +20335,10 @@ async function dsSlayElvarg(bot, job, progress) {
     if (Game.autoRetaliateOn())
       Game.setAutoRetaliate(false);
     job.stage = "enter_lair";
+    if (!await questFitForFight(bot, { critical: [DS_SHIELD_ID], food: 4, weapon: false })) { // she attacks at once
+      Object.assign(job.data, { retreating: true, preppedElvarg: false });
+      return "in_progress";
+    }
     await dsUseLoc(bot, job, DS_LAIR_GATE_IN, (t) => dsCrandorArea(t) === "lair", "Elvarg's gate");
   } else {
     job.stage = "fight_elvarg";
@@ -20416,7 +20980,7 @@ var WITCHS_POTION_QUEST = {
       }
       await questFightAndLoot(bot, {
         npcNames: ["Rat"], npcIds: [WP_RAT_NPC_ID], anchorTile: WP_RAT_TILE, radius: 5,
-        lootIds: [WP_TAIL_ID], minFoodHp: 0.45, retreatHp: 0.20, label: "Rat (Rat's tail)"
+        lootIds: [WP_TAIL_ID], minFoodHp: 0.45, retreatHp: 0.20, needs: "nothing", label: "Rat (Rat's tail)"
       });
       return "in_progress";
     }
@@ -20478,7 +21042,7 @@ var IMP_CATCHER_QUEST = {
       }
       const fight = await questFightAndLoot(bot, {
         npcNames: ["Imp"], npcIds: [IC_IMP_NPC_ID], anchorTile: site.tile, radius: IC_IMP_RADIUS,
-        lootIds: missingBeads, minFoodHp: 0.45, retreatHp: 0.20, label: `Imps (${4 - missingBeads.length}/4 beads)`
+        lootIds: missingBeads, minFoodHp: 0.45, retreatHp: 0.20, needs: "nothing", label: `Imps (${4 - missingBeads.length}/4 beads)`
       });
       bot.noteSharedSite(job, fight !== "no_target");
       return "in_progress";
@@ -21134,13 +21698,17 @@ var VAMPIRE_SLAYER_QUEST = {
     }
     const findCount = () => Npcs.query().name("Count Draynor").within(14).nearest();
     if (!findCount()) {
+      if (!await questFitForFight(bot, { needs: 4, critical: [VS_STAKE_ID, VS_HAMMER_ID] })) { // the coffin wakes him
+        Object.assign(job.data, { preppedVampire: false, retreating: true });
+        return "in_progress";
+      }
       const coffin = findQuestLoc({ ids: VS_COFFIN_IDS, tile: VS_COFFIN_TILE, tolerance: 4 });
       if (coffin && await interactAny(coffin, ["Open"]))
         await Execution.delayUntil(() => !!findCount(), 6000);
     }
     const fight = await questFightAndLoot(bot, {
       npcNames: ["Count Draynor"], anchorTile: VS_COFFIN_TILE, radius: 14,
-      minFoodHp: 0.60, retreatHp: 0.25, label: "Count Draynor (lvl 34)"
+      minFoodHp: 0.60, retreatHp: 0.25, needs: 0, label: "Count Draynor (lvl 34)"
     });
     if (fight === "retreat_low_hp")
       Object.assign(job.data, { preppedVampire: false, retreating: true });
@@ -21222,7 +21790,7 @@ async function ptDigTreasure(bot, job) {
   }
   // A gardener within 10 tiles stops the dig and attacks, so he has to go first.
   if (Npcs.query().name("Gardener").within(10).nearest()) {
-    await questFightAndLoot(bot, { npcNames: ["Gardener"], anchorTile: PT_DIG_TILE, radius: 11, label: "Gardener (lvl 3)" });
+    await questFightAndLoot(bot, { npcNames: ["Gardener"], anchorTile: PT_DIG_TILE, radius: 11, needs: "nothing", label: "Gardener (lvl 3)" });
     return "in_progress";
   }
   bot.status = "Pirate's Treasure: digging";
@@ -22605,7 +23173,7 @@ var PRINCE_ALI_RESCUE_QUEST = {
     // A guard's blows break off every talk at the jail, so deal with him first.
     if (Npcs.query().name("Jail guard").where((n) => n.targetsMe()).within(6).nearest()) {
       job.stage = "fight_jail_guard";
-      await questFightAndLoot(bot, { npcNames: ["Jail guard"], anchorTile: PAR_JAIL_TILE, radius: 12, minFoodHp: 0.6, label: "Jail guard" });
+      await questFightAndLoot(bot, { npcNames: ["Jail guard"], anchorTile: PAR_JAIL_TILE, radius: 12, minFoodHp: 0.6, needs: "nothing", label: "Jail guard" });
       return "in_progress";
     }
 
@@ -22767,7 +23335,7 @@ var MC_JOURNAL_STAGES = [
 
 // True once on the side of White Wolf Mountain that `tile` is on; otherwise takes one step across.
 async function mcOnSideOf(bot, tile) {
-  if (bot.settings.bool("allowCrossWhiteWolf", false) || isSameSideOfMountain(localTile(), tile))
+  if (isSameSideOfMountain(localTile(), tile))
     return true;
   await bot.crossMountainViaBoatBridge(mountainSideOfTile(tile));
   return false;
@@ -22817,6 +23385,10 @@ async function mcReachMordred(bot, job) {
       job.data.preppedMordred = prep === "ready";
       return;
     }
+    if (!await questFitForFight(bot, { needs: 4 })) { // no bank in the keep
+      job.data.preppedMordred = false;
+      return;
+    }
     job.stage = "hide_in_crate";
     if (!isWithinTile(MC_CRATE_TILE, 5)) {
       await bot.safeWalkNear(MC_CRATE_TILE, 1, "Catherby crate");
@@ -22834,6 +23406,11 @@ async function mcReachMordred(bot, job) {
     return;
   }
 
+  if (job.data.preppedMordred === false) { // sent back: all the way out, not down one floor and up again
+    job.stage = "leave_keep";
+    await mcLeaveKeep(bot, job);
+    return;
+  }
   job.stage = "fight_sir_mordred";
   const level = localTile()?.level ?? 0;
   if (level < 2) {
@@ -22845,7 +23422,7 @@ async function mcReachMordred(bot, job) {
   }
   const fight = await questFightAndLoot(bot, {
     npcNames: ["Sir Mordred"], npcIds: [247], anchorTile: MC_MORDRED_TILE, radius: 10,
-    minFoodHp: 0.60, retreatHp: 0.25, label: "Sir Mordred (lvl 39)"
+    minFoodHp: 0.60, retreatHp: 0.25, needs: 4, label: "Sir Mordred (lvl 39)"
   });
   if (fight === "retreat_low_hp") {
     job.data.preppedMordred = false;
@@ -23745,7 +24322,7 @@ var TREE_GNOME_VILLAGE_QUEST = {
       }
       const fight = await questFightAndLoot(bot, {
         npcNames: ["Khazard warlord"], anchorTile: TGV_WARLORD_TILE, radius: 18,
-        lootIds: [TGV_ORBS_ID], minFoodHp: 0.65, retreatHp: 0.30, label: "Khazard warlord (lvl 112)"
+        lootIds: [TGV_ORBS_ID], minFoodHp: 0.65, retreatHp: 0.30, needs: 8, label: "Khazard warlord (lvl 112)"
       });
       if (fight === "retreat_low_hp")
         job.data.preppedWarlord = false;
@@ -24007,7 +24584,7 @@ async function faFightInArena(bot, job, progress) {
   if (boss) {
     const fight = await questSafespotFight(bot, "fightarena", boss[2], {
       npcNames: [boss[0]], npcIds: [boss[1]], anchorTile: FA_ARENA_CENTER, radius: FA_ARENA_RADIUS,
-      minFoodHp: 0.65, retreatHp: 0.25, label: `Fight Arena (${boss[0]})`
+      minFoodHp: 0.65, retreatHp: 0.25, needs: 0, label: `Fight Arena (${boss[0]})`
     });
     if (fight === "retreat_low_hp") {
       // The doors stay shut during the fights, so only a teleport gets us out to restock.
@@ -24114,9 +24691,17 @@ var FIGHT_ARENA_QUEST = {
       await faTalk(bot, job, FA_DRUNK_GUARD, [], "bored Khazard guard");
     } else if (progress === 5) {
       job.stage = "free_jeremy";
-      await faFreeJeremy(bot, job);
+      if (await questFitForFight(bot, { needs: 12 })) // he leads us straight into the arena
+        await faFreeJeremy(bot, job);
+      else if (await faLeave(bot, job, FA_WEST_DOOR))
+        job.data.prepped = false;
     } else {
       job.stage = "enter_arena";
+      if (!await questFitForFight(bot, { needs: 12 })) {
+        if (await faLeave(bot, job, FA_WEST_DOOR))
+          job.data.prepped = false;
+        return "in_progress";
+      }
       await crossQuestObstacle(bot, job, FA_ARENA_DOOR, new Tile(2607, 3151, 0), (t) => faZone(t) === "arena");
       job.journalDirty = true; // Khazard may have had us jailed on the way in
     }
@@ -24799,7 +25384,7 @@ function bhProgress(job) {
 
 // Gets onto the right side of White Wolf Mountain. True once there.
 async function bhOnSide(bot, side, tile) {
-  if (bot.settings.bool("allowCrossWhiteWolf", false) || isSameSideOfMountain(localTile(), tile))
+  if (isSameSideOfMountain(localTile(), tile))
     return true;
   await bot.crossMountainViaBoatBridge(side);
   return false;
@@ -25009,7 +25594,7 @@ async function bhStealDistillator(bot, job) {
       return "in_progress";
     }
     job.stage = "kill_sick_mourner"; // the key drops into the pack, not on the floor
-    const fight = await questSafespotFight(bot, "biohazard", "mourner", { npcNames: ["Mourner"], npcIds: [370], anchorTile: new Tile(2550, 3325, 1), radius: 8, retreatHp: 0.25, label: "sick mourner" });
+    const fight = await questSafespotFight(bot, "biohazard", "mourner", { npcNames: ["Mourner"], npcIds: [370], anchorTile: new Tile(2550, 3325, 1), radius: 8, retreatHp: 0.25, needs: 2, label: "sick mourner" });
     if (fight === "retreat_low_hp")
       job.data.retreat = true;
     return "in_progress";
@@ -25460,7 +26045,7 @@ async function hcFightAlomone(bot, job) {
   }
 
   job.stage = "defeat_alomone";
-  const fight = await questFightAndLoot(bot, { npcNames: ["Alomone"], npcIds: [891], anchorTile: HC_ALOMONE_TILE, radius: 14, lootIds: [HC_ARMOUR], retreatHp: 0.25, label: "Alomone" });
+  const fight = await questFightAndLoot(bot, { npcNames: ["Alomone"], npcIds: [891], anchorTile: HC_ALOMONE_TILE, radius: 14, lootIds: [HC_ARMOUR], retreatHp: 0.25, needs: 2, label: "Alomone" });
   if (ardHas(HC_ARMOUR))
     questSetProgress(job, 6);
   else if (fight === "retreat_low_hp") {
@@ -26930,7 +27515,7 @@ async function obFetchMould(bot, job) {
   }
   // The guard turns on us as soon as the gate moves and would block the narrow way out.
   if (Npcs.query().name("Goblin guard").within(9).nearest()) {
-    await questFightAndLoot(bot, { npcNames: ["Goblin guard"], anchorTile: OB_GATE_NORTH, radius: 9, minFoodHp: 0.55, label: "Goblin guard" });
+    await questFightAndLoot(bot, { npcNames: ["Goblin guard"], anchorTile: OB_GATE_NORTH, radius: 9, minFoodHp: 0.55, needs: 4, label: "Goblin guard" });
     return;
   }
   await obPassGate(bot, job, true);
@@ -27265,9 +27850,13 @@ async function dsFightDelrith(bot, job) {
     await Execution.delayTicks(1); // the menu comes by itself
     return "in_progress";
   }
+  if (!isWithinTile(DEM_CIRCLE_TILE, 9) && !await questFitForFight(bot, { critical: [DEM_SILVERLIGHT_ID] })) {
+    job.data.armed = false;
+    return "in_progress";
+  }
   const fight = await questFightAndLoot(bot, {
     npcNames: ["Delrith"], anchorTile: DEM_CIRCLE_TILE, radius: 9, minFoodHp: 0.5, retreatHp: 0.35,
-    dialogMatchers: [new RegExp(job.data.words, "i")], label: "Delrith"
+    dialogMatchers: [new RegExp(job.data.words, "i")], needs: { needs: 4, critical: [DEM_SILVERLIGHT_ID] }, label: "Delrith"
   });
   if (fight === "dialog") {
     job.journalDirty = true;
@@ -27580,8 +28169,12 @@ async function whReadDiary(bot, job) {
 async function whFight(bot, job) {
   if (!whInShed(localTile())) {
     job.stage = "enter_shed";
-    if (await whWalkGarden(bot, WH_SHED_STAND))
+    if (!await whWalkGarden(bot, WH_SHED_STAND))
+      return;
+    if (await questFitForFight(bot, { needs: 8 })) // four forms in a row wait in there
       await whCrossShedDoor(bot, true, false);
+    else
+      job.data.retreating = true;
     return;
   }
   job.stage = "fight_experiment";
@@ -27600,7 +28193,7 @@ async function whFight(bot, job) {
     return;
   }
   const fight = await questSafespotFight(bot, "witchshouse", form.id === WH_BEAR_NPC ? "bear" : "melee", {
-    npcNames: WH_FORMS, anchorTile: WH_SHED_TILE, radius: 8, minFoodHp: 0.5, retreatHp: 0.35, label: String(form.name)
+    npcNames: WH_FORMS, anchorTile: WH_SHED_TILE, radius: 8, minFoodHp: 0.5, retreatHp: 0.35, needs: 0, label: String(form.name)
   });
   if (fight === "retreat_low_hp")
     job.data.retreating = true;
@@ -27881,7 +28474,7 @@ async function ewMine(bot, job) {
   const mine = () => Npcs.query().where((n) => n.id === EW_ROCK_ELEMENTAL_NPC && !n.targetsAnotherPlayer()).within(12).nearest();
   if (mine()) {
     const fight = await questFightAndLoot(bot, {
-      npcNames: ["Earth elemental"], npcIds: [EW_ROCK_ELEMENTAL_NPC], anchorTile: localTile(), radius: 12, lootIds: [EW_ORE_ID], minFoodHp: 0.5, retreatHp: 0.35, label: "Earth elemental"
+      npcNames: ["Earth elemental"], npcIds: [EW_ROCK_ELEMENTAL_NPC], anchorTile: localTile(), radius: 12, lootIds: [EW_ORE_ID], minFoodHp: 0.5, retreatHp: 0.35, needs: 4, label: "Earth elemental"
     });
     if (fight === "retreat_low_hp")
       job.data.prepped = false;
@@ -28403,7 +28996,7 @@ async function nsHuntGhasts(bot, job, progress) {
     return;
   job.stage = `kill_ghasts (${3 - left}/3)`;
   if (visible() || !nsHas(NS_POUCH)) {
-    const fight = await questFightAndLoot(bot, { npcNames: ["Ghast"], npcIds: visible() ? [visible().id] : null, anchorTile: localTile(), radius: 10, minFoodHp: 0.5, retreatHp: 0.3, label: "Ghast" });
+    const fight = await questFightAndLoot(bot, { npcNames: ["Ghast"], npcIds: visible() ? [visible().id] : null, anchorTile: localTile(), radius: 10, minFoodHp: 0.5, retreatHp: 0.3, needs: 4, label: "Ghast" });
     if (fight === "retreat_low_hp")
       job.data.retreating = true;
     if (!visible())
@@ -28959,6 +29552,10 @@ async function ikFightWarrior(bot, job) {
         data.trapLever = false; // shut: the lever was searched but never pulled
       return "in_progress";
     }
+    if (!await questFitForFight(bot, { food: 3 })) { // he is there as soon as the door opens
+      data.bowKit = false;
+      return "in_progress";
+    }
     const door = ikLoc([93], 4);
     if (door && await interactAny(door, ["Open"]))
       await Execution.delayUntil(() => !!warrior() || !ikInWarriorRoom(localTile()), 12000);
@@ -29087,7 +29684,7 @@ async function ikKillLucien(bot, job) {
   job.stage = "kill_lucien";
   if (!await questTravel(bot, IK_LUCIEN_HUT, 8, "Lucien's house"))
     return "in_progress";
-  const fight = await questFightAndLoot(bot, { npcNames: ["Lucien"], npcIds: [IK_LUCIEN_NPC], anchorTile: IK_LUCIEN_HUT, radius: 12, label: "Lucien" });
+  const fight = await questFightAndLoot(bot, { npcNames: ["Lucien"], npcIds: [IK_LUCIEN_NPC], anchorTile: IK_LUCIEN_HUT, radius: 12, needs: 3, label: "Lucien" });
   if (fight === "dialog")
     job.journalDirty = true;
   else if (fight === "retreat_low_hp")
@@ -29608,7 +30205,7 @@ async function tbHunt(bot, job, name, anchor, lootIds) {
   job.stage = `hunt_${name.toLowerCase()}`;
   if (!isWithinTile(anchor, 14) && !await tbGo(bot, anchor, 5, `the ${name.toLowerCase()}s`))
     return "in_progress";
-  const res = await questFightAndLoot(bot, { npcNames: [name], anchorTile: anchor, radius: 14, lootIds, label: name });
+  const res = await questFightAndLoot(bot, { npcNames: [name], anchorTile: anchor, radius: 14, lootIds, needs: 3, label: name });
   return res === "retreat_low_hp" ? tbRepack(bot, job, "food") : "in_progress";
 }
 
@@ -29836,7 +30433,7 @@ async function bcTravel(bot, tile, label) {
   const to = bcArea(tile);
   if (to === "karamja" && from !== "karamja")
     await bot.stepTravelToKaramja(2 * BC_FARE);
-  else if (from !== "karamja" && from !== to && !bot.settings.bool("allowCrossWhiteWolf", false))
+  else if (from !== "karamja" && from !== to)
     await bot.crossMountainViaBoatBridge(to);
   else {
     bot.status = `Barcrawl: walking to ${label}`;
@@ -30663,7 +31260,7 @@ var DC_STAGES = [
 var dcInCave = (t) => !!t && t.z > 6400;
 
 async function dcOnSide(bot, side, tile) {
-  if (bot.settings.bool("allowCrossWhiteWolf", false) || isSameSideOfMountain(localTile(), tile))
+  if (isSameSideOfMountain(localTile(), tile))
     return true;
   await bot.crossMountainViaBoatBridge(side);
   return false;
@@ -30976,7 +31573,7 @@ async function scDungeonWalk(bot, tile, radius, label) {
   if (isWithinTile(tile, radius))
     return true;
   bot.status = `Scorpion Catcher: walking to ${label}`;
-  await Traversal.walkResilient(tile, { radius, attempts: 1, timeoutMs: scUnderground(localTile()) ? 7000 : 60000 });
+  await Traversal.walkResilient(tile, { radius, attempts: 1, timeoutMs: scUnderground(localTile()) ? 7000 : 60000, avoidZones: wildernessToAvoid(tile) });
   return isWithinTile(tile, radius);
 }
 
@@ -31012,7 +31609,7 @@ async function scFetchDustyKey(bot, job) {
         await scDungeonWalk(bot, SC_JAIL_DOOR, 2, "the prison");
         return "in_progress";
       }
-      const fight = await questFightAndLoot(bot, { npcNames: ["Jailer"], anchorTile: SC_JAIL_DOOR, radius: 12, lootIds: [SC_JAIL_KEY], retreatHp: 0.35, label: "Jailer" });
+      const fight = await questFightAndLoot(bot, { npcNames: ["Jailer"], anchorTile: SC_JAIL_DOOR, radius: 12, lootIds: [SC_JAIL_KEY], retreatHp: 0.35, needs: 10, label: "Jailer" });
       if (fight === "retreat_low_hp")
         job.data.packed = false;
       else if (fight === "no_target")
@@ -31155,12 +31752,12 @@ async function scFetchCage(bot, id) {
   await ensureQuestLoadout(bot, { required: [{ id, qty: 1 }], keepIds: SC_KEEP });
 }
 
-// One step towards a place on the given side of the mountain, by boat when crossing is off. True once there.
+// One step towards a place on the given side of the mountain, by boat or, for a strong bot, on foot. True once there.
 async function questGoTo(bot, side, tile, radius, label) {
   if (isWithinTile(tile, radius))
     return true;
   const here = localTile();
-  if (!bot.settings.bool("allowCrossWhiteWolf", false) && mountainSideOfTile(here) !== side) {
+  if (mountainSideOfTile(here) !== side) {
     await bot.crossMountainViaBoatBridge(side);
     return false;
   }
@@ -31508,7 +32105,7 @@ async function hgBlightedRealm(bot, job) {
     }
     if (!isWithinTile(HG_TITAN_STAND, 3) && !await hgWalk(bot, HG_TITAN_STAND, 2, "the Black Knight Titan"))
       return;
-    await questFightAndLoot(bot, { npcNames: ["Black Knight Titan"], anchorTile: HG_TITAN_STAND, radius: 8, minFoodHp: 0.6, retreatHp: 0, label: "Black Knight Titan" });
+    await questFightAndLoot(bot, { npcNames: ["Black Knight Titan"], anchorTile: HG_TITAN_STAND, radius: 8, minFoodHp: 0.6, retreatHp: 0, needs: "nothing", label: "Black Knight Titan" });
     return;
   }
   await questProtect(null);
@@ -32754,7 +33351,7 @@ async function mtPrepare(bot, job, p) {
 
 async function mtHunt(bot, job, anchor = MT_TOWN) {
   job.stage = "hunt_shade";
-  const res = await questFightAndLoot(bot, { npcNames: ["Loar Shadow", "Loar Shade"], npcIds: [1240, 1241], anchorTile: anchor, radius: 16, lootIds: [MT_REMAINS], minFoodHp: 0.55, retreatHp: 0.35, label: "Loar Shade" });
+  const res = await questFightAndLoot(bot, { npcNames: ["Loar Shadow", "Loar Shade"], npcIds: [1240, 1241], anchorTile: anchor, radius: 16, lootIds: [MT_REMAINS], minFoodHp: 0.55, retreatHp: 0.35, needs: 5, forms: [1240, 1241], label: "Loar Shade" });
   if (res === "retreat_low_hp")
     job.data.prepped = false; // Canifis has a bank
   if (res === "looted" || res === "no_target")
@@ -33417,7 +34014,7 @@ async function gtFightDemon(bot, job) {
   job.data.noDemon = 0;
   const fight = await questSafespotFight(bot, "grandtree", "demon", {
     npcNames: ["Black Demon"], npcIds: [GT_DEMON_NPC], anchorTile: GT_CAVE_LANDING, radius: 18, minFoodHp: 0.55, retreatHp: 0.35,
-    dialogMatchers: GT_ANSWERS, label: "Black Demon"
+    dialogMatchers: GT_ANSWERS, needs: 0, label: "Black Demon"
   });
   if (fight === "retreat_low_hp") {
     // More than 17 tiles away the demon is deleted; out by the ladder, eat and bank, then the trapdoor again.
@@ -33770,7 +34367,7 @@ var GRAND_TREE_QUEST = {
       job.data.kitReady = prep === "ready";
       return "in_progress";
     }
-    if (p === 130 && !inCaves && job.data.kitReady && bot.foodInPack() < 4)
+    if (p === 130 && !inCaves && job.data.kitReady && !await questFitForFight(bot, { needs: 8 }))
       job.data.kitReady = false; // came back from a death or a retreat
 
     if (p === 110) {
@@ -33943,6 +34540,7 @@ var CHOMPY_STAGES = [
 var chompyBox = (x1, x2, z1, z2) => (t) => !!t && t.level === 0 && t.x >= x1 && t.x <= x2 && t.z >= z1 && t.z <= z2;
 var chompyInCave = chompyBox(2620, 2690, 9340, 9410);
 var chompyInBaitZone = chompyBox(2631, 2639, 2962, 2971);
+var CHOMPY_WAY_OUT = new Tile(2612, 3092, 0); // Yanille bank
 var chompyInFeldip = (t) => chompyBox(2490, 2690, 2900, 3010)(t) || chompyInCave(t);
 var chompyHas = (id) => invCountById(id) > 0;
 var chompyWorn = (id) => Equipment.items().some((i) => i && i.id === id);
@@ -34094,13 +34692,22 @@ async function chompyChop(bot, job) {
   await Execution.delayUntil(() => invCountById(CHOMPY_ACHEY_LOGS) > before, 30000);
 }
 
-async function chompyWolf(bot) {
+var CHOMPY_WOLF_FOOD = 4;
+
+async function chompyWolf(bot, job) {
+  // They come at us by themselves, so this is the place to look, not beside them.
+  if (!Npcs.query().where((n) => n.targetsMe()).within(8).nearest() && !await questFitForFight(bot, { needs: CHOMPY_WOLF_FOOD })) {
+    job.data.retreat = true;
+    return;
+  }
   if (!await chompyWalk(bot, CHOMPY_WOLVES, 10, "the Feldip wolves"))
     return;
-  await questFightAndLoot(bot, {
+  const fight = await questFightAndLoot(bot, {
     npcNames: ["Wolf"], npcIds: [CHOMPY_WOLF_NPC], anchorTile: CHOMPY_WOLVES, radius: 14, lootIds: [CHOMPY_WOLF_BONES],
-    minFoodHp: 0.55, retreatHp: 0.3, label: "Wolf"
+    minFoodHp: 0.55, retreatHp: 0.3, needs: CHOMPY_WOLF_FOOD, label: "Wolf"
   });
+  if (fight === "retreat_low_hp")
+    job.data.retreat = true;
 }
 
 // Makes ogre arrows until `target` are held or worn. True when there are enough; "abort" when they cannot be made.
@@ -34134,7 +34741,7 @@ async function chompyFletch(bot, job, p, target) {
     if (n(CHOMPY_WOLF_BONES) > 0)
       await chompyUse(bot, CHOMPY_CHISEL, CHOMPY_WOLF_BONES, CHOMPY_TIPS, "chiselling wolf bones");
     else
-      await chompyWolf(bot);
+      await chompyWolf(bot, job);
     return false;
   }
   const still = target - chompyArrows();
@@ -34398,19 +35005,28 @@ var BIG_CHOMPY_QUEST = {
     const here = localTile();
 
     // Food, gear for the wolves and the arrow kit come from a bank before the walk south; again after a death.
-    if (chompyInFeldip(here))
+    if (chompyInFeldip(here)) {
       job.data.packed = false;
-    else if (!job.data.packed) {
+      if (job.data.retreat) { // all the way out: down here nothing else brings food or a weapon
+        job.stage = "retreat";
+        await chompyWalk(bot, CHOMPY_WAY_OUT, 6, "Yanille bank");
+        return "in_progress";
+      }
+    } else if (!job.data.packed) {
       job.stage = "pack";
       const required = chompyKit(bot, p);
       if (p < 10 && !required.some((r) => CHOMPY_AXES.includes(r.id)) && chompyOwned(bot, CHOMPY_ARROW) < 6)
         return "abort_missing_items"; // an achey tree gives nothing without an axe
-      const prep = await questPrepCombatAtBank(bot, { required, keepIds: CHOMPY_KEEP, optionalFood: 12, minFood: p < 10 ? 4 : 0, label: "Big Chompy Bird Hunting" });
+      // Arrows still to be made mean wolf bones, and those mean a fight.
+      const wolves = p < 10 || chompyOwned(bot, CHOMPY_ARROW) < CHOMPY_HUNT_ARROWS;
+      const prep = await questPrepCombatAtBank(bot, { required, keepIds: CHOMPY_KEEP, optionalFood: 12, minFood: wolves ? CHOMPY_WOLF_FOOD : 0, needWeapon: wolves, label: "Big Chompy Bird Hunting" });
       if (prep === "not_ready")
         return "abort_not_ready";
       if (prep === "missing_items" && (job.data.misses = (job.data.misses ?? 0) + 1) >= 2)
         return "abort_missing_items";
       job.data.packed = prep === "ready";
+      if (job.data.packed)
+        job.data.retreat = false;
       return "in_progress";
     }
 
@@ -34454,7 +35070,7 @@ var BIG_CHOMPY_QUEST = {
         if (job.data.bellowsBanked) {
           job.data.packed = false;
           job.data.bellowsBanked = false;
-          await chompyWalk(bot, new Tile(2612, 3092, 0), 6, "Yanille bank"); // banking happens on the way out
+          await chompyWalk(bot, CHOMPY_WAY_OUT, 6, "Yanille bank"); // banking happens on the way out
           return "in_progress";
         }
         await chompyGetBellows(bot, job);
@@ -35528,13 +36144,17 @@ async function trapCaptain(bot, job) {
   job.stage = "mercenary_captain";
   const captain = Npcs.query().where((n) => !!n && n.id === TRAP_CAPTAIN_ID).withinOf(TRAP_CAPTAIN, 14).nearest();
   if (Game.inCombat() || captain?.targetsMe()) {
-    const fight = await questFightAndLoot(bot, { npcNames: ["Mercenary Captain"], npcIds: [TRAP_CAPTAIN_ID], anchorTile: TRAP_CAPTAIN, radius: 14, lootIds: [TRAP_METAL_KEY], minFoodHp: 0.6, retreatHp: 0.3, dialogMatchers: TRAP_SAFE, label: "Mercenary Captain" });
+    const fight = await questFightAndLoot(bot, { npcNames: ["Mercenary Captain"], npcIds: [TRAP_CAPTAIN_ID], anchorTile: TRAP_CAPTAIN, radius: 14, lootIds: [TRAP_METAL_KEY], minFoodHp: 0.6, retreatHp: 0.3, dialogMatchers: TRAP_SAFE, needs: 4, label: "Mercenary Captain" });
     if (fight === "retreat_low_hp")
       job.data.retreat = true;
     return;
   }
   if (!captain) {
     await walkNear(TRAP_CAPTAIN, 3, false);
+    return;
+  }
+  if (!await questFitForFight(bot, { needs: 4 })) { // the talk is the challenge
+    job.data.retreat = true;
     return;
   }
   // He only fights a challenger: the duel line makes the guards stand back and watch.
@@ -36574,7 +37194,7 @@ async function erFreeEadgar(bot, job) {
     await Execution.delayUntil(() => erHas(ER_CELL_KEY) || Game.inCombat(), 3500);
     return;
   }
-  const fight = await questFightAndLoot(bot, { npcNames: ["Berry"], npcIds: ER_BERRY_IDS, anchorTile: ER_BERRY, radius: 14, lootIds: [ER_CELL_KEY], minFoodHp: 0.6, retreatHp: 0.3, label: "Berry (lvl 71)" });
+  const fight = await questFightAndLoot(bot, { npcNames: ["Berry"], npcIds: ER_BERRY_IDS, anchorTile: ER_BERRY, radius: 14, lootIds: [ER_CELL_KEY], minFoodHp: 0.6, retreatHp: 0.3, needs: 6, label: "Berry (lvl 71)" });
   if (fight === "retreat_low_hp")
     job.data.retreat = true;
 }
@@ -36762,7 +37382,7 @@ var EADGARS_RUSE_QUEST = {
   name: "Eadgar's Ruse",
   // Parroty Pete's aviary is in Ardougne; questTravel takes the boats across, and a run that dies or restarts
   // over there must be allowed to come back.
-  allowCrossWwm: false, // owner, 2026-12-27: Fishing Contest comes first, so both sides are reached by the dwarves' tunnel
+  allowCrossWwm: false, // Fishing Contest comes first, so both sides are reached by the dwarves' tunnel
   side: "both",
   noJournalAt: (t) => !t || erZone(t) === "trollheim",
   isCommitted: (t) => erTrollLand(erZone(t)) && erZone(t) !== "path",
@@ -37531,6 +38151,10 @@ async function myqIntroduce(bot, job) {
       met[name] = true; // gone or out of reach: Veliaf will tell us if anyone is still missing
     return;
   }
+  if (!await questFitForFight(bot, { needs: 8 })) { // handing him the weapons starts the ambush, and it ends with the hound on us
+    Object.assign(job.data, { retreat: true, prepped: false });
+    return;
+  }
   const said = await myqTalk(bot, job, ["Veliaf Hurtz"], MYQ_VELIAF(3), MYQ_VELIAF_TALK(), "Veliaf", 10);
   if (said && /introduced yourself to the rest of the gang/i.test(said))
     job.data.met = {}; // someone was missed: go round again
@@ -37554,13 +38178,17 @@ async function myqHound(bot, job) {
       return;
     }
     job.data.houndLookAt = 0;
+    if (!await questFitForFight(bot, { needs: 8 })) { // squeezing in calls a new one
+      Object.assign(job.data, { retreat: true, prepped: false });
+      return;
+    }
     await myqGoTo(bot, job, "corridor", 80);
     return;
   }
   job.data.houndSeenAt = Date.now();
   job.data.houndLookAt = 0;
   const res = await questFightAndLoot(bot, {
-    npcNames: ["Skeleton Hellhound"], npcIds: [1575], anchorTile: MYQ_HOUND_SPAWN, radius: 14, minFoodHp: 0.55, retreatHp: 0.3, label: "Skeleton Hellhound"
+    npcNames: ["Skeleton Hellhound"], npcIds: [1575], anchorTile: MYQ_HOUND_SPAWN, radius: 14, minFoodHp: 0.55, retreatHp: 0.3, needs: 0, label: "Skeleton Hellhound"
   });
   if (res === "retreat_low_hp")
     Object.assign(job.data, { retreat: true, prepped: false });
@@ -37636,6 +38264,10 @@ async function myqStep(bot, job, p) {
       return res;
     const level = localTile().level ?? 0;
     if (p < 65 || p >= 70) {
+      if (p >= 70 && p < 80 && !await questFitForFight(bot, { needs: 8 })) { // this talk ends with the hound on us
+        Object.assign(job.data, { retreat: true, prepped: false });
+        return "in_progress";
+      }
       const said = await myqTalk(bot, job, ["Veliaf Hurtz"], MYQ_VELIAF(level), MYQ_VELIAF_TALK(), "Veliaf", 10);
       if (said && p === 85 && /how do i get out of here/i.test(said))
         questSetProgress(job, 90);
@@ -38720,6 +39352,10 @@ async function hmMine(bot, job, p) {
   }
   // Stage 7/8: the key in the boss room.
   if (p >= 7 && !job.data.needLight) {
+    if (hmZone() !== "boss" && !await questFitForFight(bot, { needs: 4, weapon: !bestSafespotSpell() })) {
+      Object.assign(job.data, { retreat: true, prepped: false });
+      return;
+    }
     if (await hmGoTo(bot, job, "boss", p))
       await hmBossFight(bot, job, p);
     return;
@@ -38800,7 +39436,7 @@ var HAUNTED_MINE_QUEST = {
       const foe = Npcs.query().where((n) => n.targetsMe() && n.actions().some((a) => /attack/i.test(String(a ?? "")))).within(6).nearest();
       if (foe) {
         job.stage = "fight_back";
-        await questFightAndLoot(bot, { npcNames: [foe.name], npcIds: [foe.id], anchorTile: localTile(), radius: 8, minFoodHp: 0.5, retreatHp: 0.3, label: foe.name });
+        await questFightAndLoot(bot, { npcNames: [foe.name], npcIds: [foe.id], anchorTile: localTile(), radius: 8, minFoodHp: 0.5, retreatHp: 0.3, needs: "nothing", label: foe.name });
         return "in_progress";
       }
     }
@@ -39373,7 +40009,7 @@ async function vkHunt(bot, job) {
   job.stage = "hunt_draugen";
   const draugen = Npcs.query().name("The Draugen").where((n) => n.targetsMe() || (job.data.surfaced && !n.targetsAnotherPlayer())).within(14).nearest();
   if (draugen) {
-    const res = await questFightAndLoot(bot, { npcNames: ["The Draugen"], anchorTile: localTile(), radius: 14, minFoodHp: 0.55, retreatHp: 0.35, label: "the Draugen (69)" });
+    const res = await questFightAndLoot(bot, { npcNames: ["The Draugen"], anchorTile: localTile(), radius: 14, minFoodHp: 0.55, retreatHp: 0.35, needs: 6, label: "the Draugen (69)" });
     if (res === "retreat_low_hp")
       Object.assign(job.data, { hunterReady: false, surfaced: false });
     return "in_progress";
@@ -39436,6 +40072,10 @@ async function vkHunter(bot, job, F) {
     if (invFree() === 0)
       await bot.heldFood()?.interact("Eat");
     await vkTalk(bot, job, VK_SIGLI, [/what's a draugen/i, ...VK_VOTE]);
+    return "in_progress";
+  }
+  if (!job.data.surfaced && !Game.inCombat() && !await questFitForFight(bot, { needs: 6 })) { // stripped for another trial, or eaten up
+    job.data.hunterReady = false;
     return "in_progress";
   }
   return await vkHunt(bot, job);
@@ -41160,7 +41800,7 @@ async function upFight(bot, job, { names, ids, tile, loot = [], label, food = 3 
     await interactAny(potion, ["Drink"]);
     await Execution.delayTicks(2);
   }
-  const res = await questFightAndLoot(bot, { npcNames: names, npcIds: ids, anchorTile: tile, radius: 14, lootIds: loot, label });
+  const res = await questFightAndLoot(bot, { npcNames: names, npcIds: ids, anchorTile: tile, radius: 14, lootIds: loot, needs: 0, label });
   if (res === "retreat_low_hp")
     job.data.retreat = true;
   else if (res === "no_target")
@@ -42432,7 +43072,7 @@ async function regSoldier(bot, job, stage) {
       job.data.retreat = true;
       return;
     }
-    const res = await questFightAndLoot(bot, { npcNames: ["Tyras guard"], npcIds: [1200, 1203], anchorTile: localTile(), radius: 12, label: "Tyras guard" });
+    const res = await questFightAndLoot(bot, { npcNames: ["Tyras guard"], npcIds: [1200, 1203], anchorTile: localTile(), radius: 12, needs: 0, label: "Tyras guard" });
     if (res === "retreat_low_hp")
       job.data.retreat = true;
     return;
@@ -42477,7 +43117,7 @@ async function regRabbit(bot, job, stage) {
     return;
   }
   await regGatherOne(bot, job, stage, REG_AT.rabbits, "rabbit", async () => {
-    const res = await questFightAndLoot(bot, { npcNames: ["Rabbit"], npcIds: [1192, 1193, 1194], anchorTile: REG_AT.rabbits.tile, radius: 12, lootIds: [REG_RAW_RABBIT], label: "rabbit" });
+    const res = await questFightAndLoot(bot, { npcNames: ["Rabbit"], npcIds: [1192, 1193, 1194], anchorTile: REG_AT.rabbits.tile, radius: 12, lootIds: [REG_RAW_RABBIT], needs: "nothing", label: "rabbit" });
     if (res === "no_target") {
       job.data.rabbitTries = (job.data.rabbitTries ?? 0) + 1;
       await Execution.delayTicks(8); // they respawn on a short timer
@@ -43501,7 +44141,7 @@ async function wtGorad(bot, job) {
   if (!await wtRoom(bot, 1))
     return;
   const res = await questFightAndLoot(bot, {
-    npcNames: ["Gorad"], npcIds: [WT_NPC_GORAD], anchorTile: WT_GORAD, radius: 12, minFoodHp: 0.5, retreatHp: 0.3, dialogMatchers: WT_SAFE, label: "Gorad"
+    npcNames: ["Gorad"], npcIds: [WT_NPC_GORAD], anchorTile: WT_GORAD, radius: 12, minFoodHp: 0.5, retreatHp: 0.3, dialogMatchers: WT_SAFE, needs: 3, label: "Gorad"
   });
   if (res === "retreat_low_hp") {
     bot.log("Watch Tower: out of food against Gorad - back to the bank");
@@ -43527,6 +44167,11 @@ async function wtTribes(bot, job, F0) {
   const needToban = !F.helpedToban;
   const needChest = F.spokenOg && !F.helpedOg && !wtHas(WT_STOLEN_GOLD) && wtHas(WT_TOBAN_KEY);
 
+  if (job.data.kit2 === false && area === "camp") { // on the way back to the bank: out of the camp first, whatever it takes
+    job.stage = "leave_camp";
+    await wtEscape(bot, job, F);
+    return "in_progress";
+  }
   // One bank trip first: Gorad's fight gear and food, the dragon bones, the rope.
   if (!job.data.kit2 && area === "main" && (needToban || !F.helpedGrew)) {
     job.stage = "tribes_kit";
@@ -43720,10 +44365,17 @@ async function wtToLowerCity(bot, job, F) {
 async function wtToCityGuards(bot, job, F) {
   if (wtInPocket(localTile()))
     return true;
+  if (wtArea() === "main" && invCountById(COINS_ID) < 2 * WT_JUMP_TOLL) { // after a death the pack is empty
+    const banked = bot.cachedBankOnly.get(COINS_ID) ?? 0;
+    if (banked + invCountById(COINS_ID) < 2 * WT_JUMP_TOLL)
+      job.data.fightNotReady = true; // no money at all: end here instead of climbing to and fro
+    else
+      await wtFetch(bot, job, F, [{ id: COINS_ID, qty: Math.min(200, banked + invCountById(COINS_ID)) }]);
+    return false;
+  }
   if (!await wtToLowerCity(bot, job, F))
     return false;
   if (invCountById(COINS_ID) < WT_JUMP_TOLL) {
-    job.data.needCoins = true;
     await wtEscape(bot, job, F);
     return false;
   }
@@ -44951,7 +45603,7 @@ async function svFightAttacker(bot) {
   const foe = Npcs.query().where((n) => n.targetsMe()).action("Attack").within(8).nearest();
   if (!foe)
     return false;
-  const fight = await questFightAndLoot(bot, { npcNames: [foe.name], anchorTile: localTile(), radius: 8, minFoodHp: 0.5, retreatHp: 0.3, label: foe.name });
+  const fight = await questFightAndLoot(bot, { npcNames: [foe.name], anchorTile: localTile(), radius: 8, minFoodHp: 0.5, retreatHp: 0.3, needs: "nothing", label: foe.name });
   return fight !== "retreat_low_hp" && fight !== "no_target";
 }
 
@@ -45238,6 +45890,10 @@ async function svDolmenFight(bot, job) {
   job.stage = "rash_dolmen";
   if (!await svRoom(bot, 1))
     return;
+  if (!await questFitForFight(bot, { needs: 8 })) { // every search calls the next form
+    Object.assign(job.data, { retreat: true, kitP: -1 });
+    return;
+  }
   // Searching summons the next form 5 to 8 ticks later, or hands over the remains once the third is dead.
   await svLoc(bot, job, { ids: SV_LOC_RASH_DOLMEN, stand: SV_RASH_DOLMEN, op: "Search", label: "Rashiliyia's dolmen", radius: 1, tolerance: 3, waitMs: 6000, done: () => svHas(SV_CORPSE) || !!Npcs.query().where((n) => !!n && SV_NPC_NAZASTAROOL.includes(n.id)).within(10).nearest() });
   await Execution.delayUntil(() => svHas(SV_CORPSE) || !!Npcs.query().where((n) => !!n && SV_NPC_NAZASTAROOL.includes(n.id)).within(10).nearest(), 6000);
@@ -45247,7 +45903,7 @@ async function svFight(bot, job) {
   job.stage = "nazastarool";
   const res = await questFightAndLoot(bot, {
     npcNames: ["Nazastarool"], npcIds: SV_NPC_NAZASTAROOL, anchorTile: SV_RASH_DOLMEN, radius: 12, lootIds: [SV_CORPSE],
-    minFoodHp: 0.55, retreatHp: 0.3, dialogMatchers: SV_SAFE, label: "Nazastarool"
+    minFoodHp: 0.55, retreatHp: 0.3, dialogMatchers: SV_SAFE, needs: 0, label: "Nazastarool"
   });
   if (res === "retreat_low_hp") {
     bot.log("Shilo Village: out of food against Nazastarool - leaving the tomb");
@@ -45620,7 +46276,7 @@ async function trRideSled(bot, job, zone) {
     }
     const wolf = Npcs.query().where((n) => n.targetsMe()).action("Attack").within(6).nearest();
     if (wolf) {
-      await questFightAndLoot(bot, { npcNames: [wolf.name], npcIds: [wolf.id], anchorTile: localTile(), radius: 8, minFoodHp: 0.6, retreatHp: 0.2, label: wolf.name });
+      await questFightAndLoot(bot, { npcNames: [wolf.name], npcIds: [wolf.id], anchorTile: localTile(), radius: 8, minFoodHp: 0.6, retreatHp: 0.2, needs: "nothing", label: wolf.name });
       return;
     }
     await interactAny(findQuestItem(TR_WAXED_SLED), ["Ride"]);
@@ -45870,7 +46526,7 @@ async function trFightArrg(bot, job) {
   if (erZone() === "arena") {
     if (Npcs.query().where((n) => n.id === TR_ARRG_ATTACKABLE).within(20).nearest()) {
       job.data.met = true;
-      const fight = await questFightAndLoot(bot, { npcNames: ["Arrg"], npcIds: [TR_ARRG_ATTACKABLE], anchorTile: TR_ARENA, radius: 20, minFoodHp: 0.6, retreatHp: 0.35, label: "Arrg (lvl 113)" });
+      const fight = await questFightAndLoot(bot, { npcNames: ["Arrg"], npcIds: [TR_ARRG_ATTACKABLE], anchorTile: TR_ARENA, radius: 20, minFoodHp: 0.6, retreatHp: 0.35, needs: 0, label: "Arrg (lvl 113)" });
       if (fight === "retreat_low_hp")
         job.data.retreat = true;
       return;
@@ -45884,6 +46540,10 @@ async function trFightArrg(bot, job) {
   }
   if (Skills.hpFraction() < 0.8 && await sustainQuestHp(bot, 0.8))
     return;
+  if (!await questFitForFight(bot, { needs: 6 })) { // the talk ends in the arena
+    job.data.retreat = true;
+    return;
+  }
   if (await trTalkTroll(bot, job, "Arrg", TR_ARRG, TR_ARRG_TALK) !== null)
     await Execution.delayUntil(() => erZone() === "arena", 5000);
 }
@@ -46091,11 +46751,11 @@ var MKY_DUNGEON = mkyLegs([
 ]);
 var MKY_TO_RAVINE = mkyLegs([[2802, 2707], [2786, 2712], [2770, 2715], [2754, 2717], [2739, 2720], [2733, 2727], [2731, 2735], [2726, 2743], [2724, 2751], [2723, 2759], [2721, 2764]]);
 // Paths through the village that keep out of the posted archers' sight or in the long grass, where they cannot shoot.
+// Garkor is reached from the north, round the king's house. South of it stand two elder guards, whose blow always ends in the
+// jail, and Dugopul looks over from the graveyard: he calls guards who jail us too. The bridge lies behind him, see mkySneak.
 var MKY_VILLAGE = [
   [[2771, 2796], [2768, 2799], [2763, 2798], [2759, 2803], [2754, 2803], [2749, 2803], [2749, 2798], [2752, 2793], [2747, 2790], [2744, 2785], [2739, 2782], [2736, 2778],
-    [2736, 2773], [2738, 2768], [2743, 2763], [2746, 2759], [2751, 2759], [2756, 2760], [2761, 2762], [2764, 2763], [2774, 2763], [2784, 2763], [2789, 2760], [2794, 2755], [2801, 2756], [2805, 2759], [2805, 2762]],
-  [[2794, 2755], [2796, 2750], [2796, 2745], [2798, 2740], [2803, 2735]],
-  [[2805, 2759], [2805, 2752], [2806, 2742], [2803, 2735]],
+    [2736, 2773], [2738, 2768], [2743, 2763], [2746, 2759], [2751, 2759], [2756, 2760], [2761, 2762], [2764, 2763], [2774, 2763], [2784, 2761], [2788, 2764], [2793, 2767], [2799, 2769], [2805, 2768], [2806, 2764], [2805, 2762]],
   [[2749, 2803], [2746, 2801], [2746, 2797], [2743, 2794]],
   [[2759, 2803], [2763, 2804], [2772, 2805], [2777, 2803], [2781, 2798], [2783, 2793], [2784, 2788], [2789, 2786], [2794, 2784], [2799, 2783]],
   [[2784, 2788], [2779, 2785], [2777, 2777], [2776, 2770], [2774, 2763]], // away from the ravine: only its archers knock us out
@@ -46404,7 +47064,7 @@ async function mkyTunnel(bot, job, label, back = false) {
   const route = back ? [...MKY_DUNGEON].reverse() : MKY_DUNGEON;
   const here = localTile();
   // The way back is as hard as the way in, and it is made on what is left. A teleport from here saves it when that is little.
-  if (back && !mkyHas(MKY_MONKEY) && planarDist(here, MKY_DUNGEON[0]) > 25 && (mkyDoses() < 4 || bot.foodInPack() < 8) && await erTeleportOut(bot, MKY_NARNODE)) {
+  if (back && !mkyHas(MKY_MONKEY) && planarDist(here, MKY_DUNGEON[0]) > 25 && (mkyDoses() < 4 || mkyMeals(bot) < 8) && await erTeleportOut(bot, MKY_NARNODE)) {
     bot.log("Monkey Madness: supplies run low - teleporting out of the dungeon");
     job.data.retreat = true;
     return false;
@@ -46416,6 +47076,12 @@ async function mkyTunnel(bot, job, label, back = false) {
       if (Skills.hpFraction() < 0.55 && bot.heldFood())
         await sustainQuestHp(bot, 0.55);
       await mkyDrinkPrayer(bot);
+    }
+    // Before half way the ladder is nearer than Zooknock, and what is left has to last for the way out as well.
+    if (!back && i < route.length / 2 && ((mkyMeals(bot) < 6 && mkyFoodAtHome(bot, job)) || (mkyDoses() < 4 && mkyDosesAtHome(bot, job)))) {
+      bot.log(`Monkey Madness: turning back in the dungeon with ${mkyMeals(bot)} food and ${mkyDoses()} prayer doses left`);
+      Object.assign(job.data, { retreat: true, wentUnseen: true });
+      return false;
     }
     await mkyGuard("dungeon");
     bot.status = `walking to ${label}`;
@@ -46543,14 +47209,15 @@ async function mkyTempleCross(bot, out = false) {
 
 // One leg through the village towards `dest`, node by node. True once there.
 async function mkyWalkVillage(bot, dest, label) {
+  // The rope comes up beside the sleeping guard, who wakes and calls the others at once: straight to the door and on, without a stop.
   if (mkyInWarehouse(localTile())) {
     const door = findQuestLoc({ ids: [4710], tile: mkyAt(2764, 2764), tolerance: 0 });
-    if (door && isWithinTile(mkyAt(2764, 2764), 0)) {
-      await interactAny(door, ["Open"]);
-      await Execution.delayUntil(() => !mkyInWarehouse(localTile()), 4000);
-    } else
+    if (door && await interactAny(door, ["Open"]))
+      await Execution.delayUntil(() => !mkyInWarehouse(localTile()), 5000);
+    else
       await Traversal.walkResilient(mkyAt(2764, 2764), { radius: 0, attempts: 1, timeoutMs: 6000 });
-    return false;
+    if (mkyInWarehouse(localTile()) || mkyZone() !== "village")
+      return false;
   }
   if (isWithinTile(dest, 1))
     return true;
@@ -46559,16 +47226,23 @@ async function mkyWalkVillage(bot, dest, label) {
     return false;
   }
   const here = localTile();
+  const toBridge = planarDist(dest, MKY_BRIDGE) === 0;
+  if (toBridge && mkyNearGraves(here) && mkyZone() === "village")
+    return await mkySneak(bot);
   const nodes = [...MKY_NODES];
   const nearest = (t) => nodes.reduce((best, n) => (planarDist(t, n[1].tile) < planarDist(t, best[1].tile) ? n : best))[0];
   const start = nearest(here);
-  const goal = nearest(dest);
+  const goal = toBridge ? mkyKey(2784, 2761) : nearest(dest);
   bot.status = `Monkey Madness: sneaking to ${label}`;
   const go = async (tile, radius) => {
     await Traversal.walkResilient(tile, { radius, attempts: 1, timeoutMs: 9000 });
     return isWithinTile(tile, radius);
   };
-  if (start === goal)
+  // Beside two nodes at once the other one may count as the nearest: whoever stands at the last one goes on from there.
+  const last = MKY_NODES.get(goal).tile;
+  if (toBridge && start === goal)
+    return await go(last, 0) && false;
+  if (start === goal || isWithinTile(last, 1))
     return await go(dest, 1);
   if (planarDist(here, MKY_NODES.get(start).tile) > 3)
     return await go(MKY_NODES.get(start).tile, 1) && false;
@@ -46593,6 +47267,148 @@ async function mkyWalkVillage(bot, dest, label) {
       break;
   }
   return isWithinTile(dest, 1);
+}
+
+// Dugopul roams the graveyard between the village and the bridge. He sees ten tiles far, and eleven ticks after the first look his
+// guards are there. He can seldom be passed unseen, but late: we go as far as we can out of his sight, to the tile from which the
+// rest is shortest, wait there a little for him to stand better, and run. Planned anew every tick, because he moves. A step in his
+// sight counts as much as twelve out of it: from Garkor back round the king's house, if need be.
+var MKY_ELDERS = [[2798, 2760], [2801, 2757]]; // the south-west corners of the elder guards, two tiles wide
+var mkyByElder = (t) => MKY_ELDERS.some(([x, z]) => mkyIn(t, x - 1, x + 2, z - 1, z + 2));
+var mkyNearGraves = (t) => mkyIn(t, 2783, 2811, 2733, 2772);
+var mkySees = (dugopul, t) => !!dugopul && planarDist(t, dugopul) <= 10 && Reachability.lineOfSight(dugopul, t);
+
+// Every tile that can be reached from `start` over tiles that `open` accepts: its steps and the one before it.
+function mkyFlood(start, open) {
+  const seen = new Map([[mkyKey(start.x, start.z), { tile: start, steps: 0, from: null }]]);
+  for (const at of seen.values()) { // a Map goes on with what is added on the way
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const next = mkyAt(at.tile.x + dx, at.tile.z + dz);
+      const key = mkyKey(next.x, next.z);
+      if (!seen.has(key) && mkyNearGraves(next) && !mkyByElder(next) && open(next) && Reachability.canStep(at.tile, next))
+        seen.set(key, { tile: next, steps: at.steps + 1, from: at });
+    }
+  }
+  return seen;
+}
+
+// The tiles to walk to the bridge, and how many of them lie open: hidden from Dugopul as far as that pays, or straight on once
+// he `called`. The tile chosen before, `held`, keeps an edge, so that his every step does not turn us round.
+function mkySneakPath(here, dugopul, called, held = null) {
+  const rest = mkyFlood(MKY_BRIDGE, () => true);
+  const left = (key) => rest.get(key)?.steps ?? Infinity;
+  const hidden = mkyFlood(here, (t) => !called && !mkySees(dugopul, t));
+  let [best, score] = [null, Infinity];
+  for (const [key, at] of hidden) {
+    const cost = left(key) * 12 + at.steps - (key === held ? 12 : 0);
+    if (cost < score)
+      [best, score] = [at, cost];
+  }
+  if (!best)
+    return null;
+  const path = [];
+  for (let at = best; at.from; at = at.from)
+    path.unshift(at.tile);
+  const run = rest.get(mkyKey(best.tile.x, best.tile.z));
+  for (let at = run.from; at; at = at.from)
+    path.push(at.tile);
+  return { path, open: run.steps, hold: mkyKey(best.tile.x, best.tile.z) };
+}
+
+// How far along the path to click. The client takes a way of its own there, so no tile of the box around it may be by an elder
+// guard, nor in sight while we are hidden. For the sight alone two tiles are the least: that is what we run in a tick.
+function mkyFarthest(here, path, dugopul, called) {
+  const last = Math.min(7, path.length - 1);
+  let [x0, x1, z0, z1] = [here.x, here.x, here.z, here.z];
+  let end = 0;
+  for (; end < last; end++) {
+    const box = [];
+    for (const t of path.slice(0, end + 2))
+      [x0, x1, z0, z1] = [Math.min(x0, t.x), Math.max(x1, t.x), Math.min(z0, t.z), Math.max(z1, t.z)];
+    for (let x = x0; x <= x1; x++)
+      for (let z = z0; z <= z1; z++)
+        box.push(mkyAt(x, z));
+    if (box.some(mkyByElder) || (!called && end >= 1 && box.some((t) => mkySees(dugopul, t))))
+      break;
+  }
+  return end;
+}
+
+// The guards appear within ten tiles and in sight of us. Up on the bridge that is always right beside us, down here seldom. So
+// once he has called we only climb when they are there, or never came.
+var MKY_CALLED = ["Duke", "Oipuis", "Uyoro", "Ouhai", "Uodai"];
+var mkyMayClimb = (since) => since === null || Game.tick() - since > 13
+  || Npcs.query().name(...MKY_CALLED).within(14).exists();
+
+async function mkyClimbBridge() {
+  const ladder = findQuestLoc({ ids: [4743], tile: mkyAt(2803, 2734), tolerance: 1 });
+  if (!ladder || !await interactAny(ladder, ["Climb-up"]))
+    return false;
+  await Execution.delayUntil(() => mkyZone() !== "village", 5000);
+  if (mkyZone() === "bridge")
+    await mkyJumpOff();
+  return true;
+}
+
+async function mkyJumpOff() {
+  const plank = findQuestLoc({ ids: [4745], tile: mkyAt(2803, 2727, 2), tolerance: 1 });
+  if (!plank || !await interactAny(plank, ["Jump off"]) || !await Execution.delayUntil(() => mkyZone() !== "bridge", 6000))
+    await walkNear(mkyAt(2803, 2728, 2), 0, false);
+}
+
+// From the edge of the graveyard to the bridge and over it. True when it stands at its foot and could not climb.
+async function mkySneak(bot) {
+  let since = null; // the tick he first saw us
+  let waited = 0;
+  let rested = 0;
+  let held = null;
+  for (let tick = 0; tick < 100; tick++) {
+    const here = localTile();
+    if (mkyZone() !== "village" || !mkyNearGraves(here) || bot.hasUrgentQmInterrupt())
+      return false;
+    await mkyGuard("village");
+    if (Skills.hpFraction() < 0.45)
+      await sustainQuestHp(bot, 0.45);
+    bot.status = "Monkey Madness: sneaking past the graveyard";
+    const dugopul = Npcs.query().where((n) => n.id === 1429).within(25).nearest()?.tile();
+    if (since === null && mkySees(dugopul, here))
+      since = Game.tick();
+    const called = since !== null;
+    const foot = isWithinTile(MKY_BRIDGE, 1);
+    if ((foot || planarDist(here, MKY_BRIDGE) <= 7 && called) && mkyMayClimb(since)) {
+      bot.status = "Monkey Madness: climbing to the bridge";
+      if (await mkyClimbBridge())
+        return false;
+      if (foot)
+        return true;
+    }
+    if (foot) {
+      await Execution.delayTicks(1);
+      continue;
+    }
+    const { path, open, hold } = mkySneakPath(here, dugopul, called, held) ?? {};
+    held = hold;
+    // At a walk the open stretch takes twice as long as his guards do. Running costs about one point a tick, and the client turns
+    // it back on at twenty.
+    const breath = Math.ceil((path?.length ?? 0) * 0.6) + 5;
+    if (!called && Game.energy() < (Game.runEnabled() ? breath : Math.max(25, breath)) && rested++ < 240) {
+      bot.status = "Monkey Madness: catching breath before the graveyard";
+      bot.noteObservedProgress(`breath:${Math.floor(Game.energy() / 5)}`);
+      tick--;
+      await Execution.delayTicks(1);
+      continue;
+    }
+    if (!called && open > 11 && path.length === open && waited++ < 25) {
+      bot.status = "Monkey Madness: waiting for Dugopul to turn away";
+      await Execution.delayTicks(1);
+      continue;
+    }
+    if (!path?.length)
+      return await Traversal.walkResilient(MKY_BRIDGE, { radius: 1, attempts: 1, timeoutMs: 9000 }) && isWithinTile(MKY_BRIDGE, 1);
+    await DirectNavigator.walk(path[mkyFarthest(here, path, dugopul, called)]);
+    await Execution.delayTicks(1);
+  }
+  return false;
 }
 
 // ---- Jail -------------------------------------------------------------------------------------------
@@ -46707,15 +47523,9 @@ async function mkyToDock(bot, job, sail = false) {
     await mkyLoc(bot, job, [4728], mkyAt(2798, 9169), "Climb", mkyAt(2799, 9169), "climbing the warehouse rope", () => mkyZone() === "village");
   else if (zone === "crypt")
     await mkyLoc(bot, job, [4881], mkyAt(2808, 9201), "Climb", mkyAt(2807, 9201), "climbing the temple rope", () => mkyZone() !== "crypt");
-  else if (zone === "bridge") {
-    const end = mkyAt(2803, 2728, 2);
-    if (isWithinTile(end, 1)) {
-      const plank = findQuestLoc({ ids: [4745], tile: mkyAt(2803, 2727, 2), tolerance: 1 });
-      if (plank && await interactAny(plank, ["Jump off"]))
-        await Execution.delayUntil(() => mkyZone() === "south", 6000);
-    } else
-      await walkNear(end, 0, false);
-  } else if (zone === "palace") {
+  else if (zone === "bridge")
+    await mkyJumpOff();
+  else if (zone === "palace") {
     if (await mkyTalk(bot, job, 1462, mkyAt(2802, 2760), "Elder Guard") !== null)
       await Execution.delayUntil(() => mkyZone() !== "palace", 5000);
   } else if (zone === "watchtower" || zone === "kruk")
@@ -46794,6 +47604,8 @@ async function mkyToVillage(bot, job) {
   }
   if (mkyHeld(MKY_GREEGREE) && !await mkyDisguise(true))
     return false;
+  // The archers there take all our health in ten ticks when no prayer stops them.
+  await mkyDrinkPrayer(bot, 20);
   await mkyGuard(zone);
   if (!await walkRouteLeg(bot, MKY_TO_RAVINE, "the ravine"))
     return false;
@@ -46977,7 +47789,7 @@ async function mkyHuntMonkey(bot, job) {
     await walkNear(job.data.monkeyTries % 2 ? spot : mkyAt(2953, 2967), 3, false);
     return true;
   }
-  await questFightAndLoot(bot, { npcNames: ["Monkey"], npcIds: [132], anchorTile: localTile(), radius: 14, lootIds: [MKY_BONES], label: "a Karamjan monkey" });
+  await questFightAndLoot(bot, { npcNames: ["Monkey"], npcIds: [132], anchorTile: localTile(), radius: 14, lootIds: [MKY_BONES], needs: "nothing", label: "a Karamjan monkey" });
   return true;
 }
 
@@ -47078,14 +47890,25 @@ var mkyShort = (bot, f) => mkyNeeds(bot, f, "atoll").some((n) => [MKY_GOLD_BAR, 
 
 var mkyDoses = () => MKY_PRAYER_POTS.reduce((sum, id, i) => sum + invCountById(id) * (i + 1), 0);
 
-// Not enough for the next walk through village and dungeon, while the bank has more: the boat home is five minutes.
-function mkyLow(bot) {
-  if (!bot.cachedBankOnly.size) // the bank was not seen since the start: take it to have some
-    return bot.foodInPack() < 5;
-  const banked = (ids) => ids.reduce((s, id) => s + (bot.cachedBankOnly.get(id) ?? 0), 0);
-  const doses = mkyDoses();
-  return (bot.foodInPack() < 10 && bot.foodCount() - bot.foodInPack() >= 8)
-    || (Skills.level("prayer") >= 43 && doses < 8 && banked(MKY_PRAYER_POTS) > 1);
+// Food that heals: the bananas are for the monkey child and give next to nothing.
+var mkyMeals = (bot) => bot.foodInPack() - invCountById(MKY_BANANA);
+
+// More lies at home. While the bank was not seen since the start we take it to have some, but go only once on that guess.
+var mkyFoodAtHome = (bot, job) => bot.cachedBankOnly.size ? bot.foodCount() - bot.foodInPack() >= 8 : !job.data.wentUnseen;
+var mkyDosesAtHome = (bot, job) => Skills.level("prayer") >= 43
+  && (bot.cachedBankOnly.size ? MKY_PRAYER_POTS.reduce((s, id) => s + (bot.cachedBankOnly.get(id) ?? 0), 0) > 1 : !job.data.wentUnseen);
+
+// Not enough for the next part, while the bank has more: the boat home is five minutes. One way through the dungeon takes about
+// five food and eight doses, and without a teleport the way back takes the same. From the beach the dungeon is next. A fresh kit
+// goes straight on, however little fitted into the pack beside the quest items: else we would sail to and fro for ever. In the
+// village and the cell a trip is only broken off for what the way back needs.
+function mkyLow(bot, job, zone) {
+  if (zone !== "south")
+    return mkyMeals(bot) < 6 && mkyFoodAtHome(bot, job);
+  if (job.data.freshKit)
+    return false;
+  const teleport = !!bot.bestAnyTeleportFor(MKY_NARNODE, true);
+  return (mkyMeals(bot) < (teleport ? 10 : 12) && mkyFoodAtHome(bot, job)) || (mkyDoses() < (teleport ? 8 : 12) && mkyDosesAtHome(bot, job));
 }
 
 async function mkyPack(bot, job, f, leg) {
@@ -47147,11 +47970,13 @@ async function mkyPack(bot, job, f, leg) {
     bot.log("Monkey Madness: no prayer potions left - neither the dungeon nor the demon is survived without");
     return "abort_missing_items";
   }
+  const unseen = !bot.cachedBankOnly.size;
   const prep = await questPrepCombatAtBank(bot, {
     required: needs,
     skipSlots: mkyOwns(bot, MKY_AMULET) && leg !== "demon" ? ["amulet"] : [],
-    keepIds: (f.chapter ?? 1) === 1 ? [...MKY_KEEP, MKY_SEAL, MKY_ORDERS] : MKY_KEEP,
-    optionalFood: leg === "demon" ? 16 : 16,
+    // Part-drunk potions only stay when they are on the list: four full ones are what the dungeon takes there and back.
+    keepIds: [...MKY_KEEP.filter((id) => !MKY_PRAYER_POTS.includes(id)), ...((f.chapter ?? 1) === 1 ? [MKY_SEAL, MKY_ORDERS] : [])],
+    optionalFood: 16 + bot.foodInPack() - mkyMeals(bot), // the bananas are not for us
     minFood: leg === "demon" ? 10 : leg === "atoll" ? 8 : 0,
     label: `Monkey Madness (${leg})`
   });
@@ -47159,8 +47984,15 @@ async function mkyPack(bot, job, f, leg) {
     return "abort_missing_items";
   if (prep === "not_ready")
     return "abort_not_ready";
-  if (prep === "ready")
+  if (prep === "ready") {
+    if (unseen && bot.cachedBankOnly.size)
+      return "in_progress"; // the list was made before the bank had been seen: now with the potions that lie there
+    // Off with full health: what is eaten or drunk here is replaced on the next visit to the bank, a step away.
+    if (leg !== "seal" && ((mkyFoodAtHome(bot, job) && await sustainQuestHp(bot, 0.85)) || (mkyDosesAtHome(bot, job) && await mkyDrinkPrayer(bot, 20))))
+      return "in_progress";
     job.data.packedFor = leg;
+    job.data.freshKit = true;
+  }
   return "in_progress";
 }
 
@@ -47585,7 +48417,7 @@ async function mkyDemon(bot, job) {
     // from further off wins without a scratch as long as the prayer lasts; a sword costs a level 70 bot its life.
     if (pickBowKit() && Prayer.points() > 0 && await mkyDemonBow(bot))
       return "in_progress";
-    const fight = await questFightAndLoot(bot, { npcNames: ["Jungle Demon"], npcIds: [1472], anchorTile: localTile(), radius: 25, minFoodHp: 0.65, retreatHp: 0.2, protect: "Protect from Magic", label: "Jungle Demon (lvl 195)" });
+    const fight = await questFightAndLoot(bot, { npcNames: ["Jungle Demon"], npcIds: [1472], anchorTile: localTile(), radius: 25, minFoodHp: 0.65, retreatHp: 0.2, protect: "Protect from Magic", needs: 0, label: "Jungle Demon (lvl 195)" });
     if (fight === "no_target") {
       job.journalDirty = true;
       await Execution.delayTicks(3);
@@ -47611,6 +48443,10 @@ async function mkyDemon(bot, job) {
   }
   // Worn for ten ticks, the sigil takes us there from wherever we stand.
   job.stage = "wear_sigil";
+  if (!mkyWorn(MKY_SIGIL) && !await questFitForFight(bot, { needs: 10 })) { // he waits on the other side
+    job.data.packedFor = null;
+    return "in_progress";
+  }
   if (mkyWorn(MKY_SIGIL)) {
     if (await Execution.delayUntil(() => mkyZone() === "arena", 40000))
       return "in_progress";
@@ -47712,8 +48548,11 @@ var MONKEY_MADNESS_QUEST = {
       bot.log("Monkey Madness: part of the kit is missing - going home for it");
       job.data.retreat = true;
     }
-    if (zone === "south" && f.chapter === 2 && !job.data.retreat && !mkyHeld(MKY_GREEGREE) && mkyLow(bot)) {
-      bot.log("Monkey Madness: going home for food and prayer potions");
+    if (["village", "cell", "dungeon"].includes(zone))
+      job.data.freshKit = false;
+    if (["south", "village", "cell"].includes(zone) && f.chapter === 2 && !job.data.retreat && !mkyHeld(MKY_GREEGREE) && mkyLow(bot, job, zone)) {
+      bot.log(`Monkey Madness: going home for food and prayer potions (${mkyMeals(bot)} food, ${mkyDoses()} doses left)`);
+      job.data.wentUnseen = true;
       job.data.retreat = true;
     }
     // Out of food and hurt on the atoll: home for more, with whatever has been made so far.
@@ -48713,7 +49552,7 @@ var THRONE_QUEST = {
 // Facts from the 289 server scripts (quest_blackarmgang with both gangs, reldo, baraek, straven, tramp, katrine,
 // weaponsmaster, curator, king_roald) and the m50_52, m50_53, m49_52, m50_152 maps. Not yet run against a server.
 // The server keeps two varps (phoenixgang, blackarmgang) that it never sends, so the journal is the only state: a
-// joined gang is final, and the started side is kept as well. Pairing and trades: activities/questPartner.js.
+// joined gang is final, and the started side is kept as well. Pairing and trades: activities/quests/questPartner.js.
 // Hand-overs, always one item one way, at Varrock Square: the weapon store key (Phoenix -> Black Arm), the Black Arm
 // shield half (Black Arm -> Phoenix), one of the curator's two certificates (Phoenix -> Black Arm).
 
@@ -49122,7 +49961,7 @@ var SHIELD_OF_ARRAV_QUEST = {
   side: "east",
   isCommitted: (t) => soaPocket(t) !== "world",
 
-  // For the planner (activities/questPartner.js): our gang as last read, so a waiting bot pairs the right way.
+  // For the planner (activities/quests/questPartner.js): our gang as last read, so a waiting bot pairs the right way.
   partnerGang: (bot) => bot.soaGangSeen ?? null,
   partnerDone: (bot) => soaOwned(bot, SOA_CERT) === 1,
 
@@ -49225,7 +50064,7 @@ var SHIELD_OF_ARRAV_QUEST = {
 // Facts from the 289 server scripts (quest_hero, achietties, straven, katrine, alfonse, gerrant, jail_doors, velrak,
 // lavafish, white_wolf_mountain, monk_of_entrana, the grip, jailer and fire_bird drop tables) and the maps; tiles of the
 // Brimhaven pockets from the client's own quest definition (checked against the m43_49 locs). Not yet run against a server.
-// The armband needs both gangs (activities/questPartner.js): the Black Arm bot gets into Scarface Pete's mansion as
+// The armband needs both gangs (activities/quests/questPartner.js): the Black Arm bot gets into Scarface Pete's mansion as
 // Hartigen and hands Grip's spare key (tradeable) to the Phoenix bot, which shoots Grip through the arrow slit while the
 // Black Arm bot walks him there with the drinks cabinet; Grip's keyring (untradeable, dropped for both) opens the
 // treasure room, whose chest gives two candlesticks, one for each gang. Then each bot alone: a lava eel from the
@@ -50793,7 +51632,7 @@ async function legFight(bot, job, npcIds, { won, label, anchor = null, radius = 
     bot.log(`${LEG_NAME}: ${label} - no food left at ${Math.round(Skills.hpFraction() * 100)}% - retreating`);
     return "retreat";
   }
-  const res = await questFightAndLoot(bot, { npcIds: Array.isArray(npcIds) ? npcIds : [npcIds], npcNames: [foe.name ?? ""], anchorTile: anchor ?? foe.tile(), radius, protect: PROTECT_MELEE, label, minFoodHp: 0.55, retreatHp: 0.3 });
+  const res = await questFightAndLoot(bot, { npcIds: Array.isArray(npcIds) ? npcIds : [npcIds], npcNames: [foe.name ?? ""], anchorTile: anchor ?? foe.tile(), radius, protect: PROTECT_MELEE, needs: 0, label, minFoodHp: 0.55, retreatHp: 0.3 });
   if (res === "retreat_low_hp")
     return "retreat";
   return won() ? "won" : "fighting";
@@ -51419,6 +52258,8 @@ async function legSourceDemon(bot, job) {
     return "moving";
   }
   await legDrinkPrayer(bot, Math.min(30, Skills.level("prayer")));
+  if (!await questFitForFight(bot, { needs: 0 })) // the prayer carries this fight, not the food
+    return "retreat";
   job.stage = "holy_force";
   await interactAny(findQuestItem(LEG_ID.HOLY_FORCE), ["Cast Spell", "Cast spell"]);
   await Execution.delayUntil(() => !!legFindNpc(LEG_NPC.NEZIKCHENED, null, 16), 6000);
@@ -51463,6 +52304,8 @@ async function legFireDemon(bot, job) {
   }
   if (!legHas(LEG_ID.BOOK))
     return "the Book of Binding";
+  if (!await questFitForFight(bot, { needs: 0 }))
+    return "retreat";
   const res = await legAtUngadulu(bot, job, { itemId: LEG_ID.BOOK, done: () => !!legFindNpc(LEG_NPC.NEZIKCHENED, null, 16), label: "Book of Binding" });
   if (res === "done") {
     questSetProgress(job, LEG_S.SUMMONED_FIRE);
@@ -51901,6 +52744,8 @@ async function legReplaceTotem(bot, job, stage) {
     return "a free slot for the gift";
   if (await legEat(bot, 0.8))
     return "moving";
+  if (stage < LEG_S.FINAL_DEAD && !await questFitForFight(bot, { needs: 0 }))
+    return "retreat";
   job.stage = stage >= LEG_S.FINAL_DEAD ? "replace_totem" : "summon_totem_demon";
   await legUseLoc(bot, job, { ids: LEG_LOC.EVIL_TOTEM, near: at, tol: 1, itemId: LEG_ID.TOTEM,
     done: () => !legHas(LEG_ID.TOTEM) || !!legFindNpc(LEG_NPC.NEZIKCHENED, null, 16), waitMs: 6000, label: "the evil totem pole" });
@@ -53115,8 +53960,9 @@ var snapshotActivityMethods = {
     const bankStock = extra?.rawStock ?? this.bankStock;
     const usableStock = this.usableStockMap(bankStock);
     const questStatuses = extra?.questStatuses ?? this.questStatuses;
-    const urgentQuestPickup = [...this.questWantedIds].some((id) => (this.wantedMap.get(id) ?? 0) > 0 && !!this.resolveGroundSpawn(id));
-    const urgentQuestShop = [...this.questWantedIds].some((id) => (this.wantedMap.get(id) ?? 0) > 0 && this.shopFirst(id));
+    const asks = !!this.mustAskQm?.(null); // the Quartermaster gets it: no reason to put off training
+    const urgentQuestPickup = !asks && [...this.questWantedIds].some((id) => (this.wantedMap.get(id) ?? 0) > 0 && !!this.resolveGroundSpawn(id));
+    const urgentQuestShop = !asks && [...this.questWantedIds].some((id) => (this.wantedMap.get(id) ?? 0) > 0 && this.shopFirst(id));
 
     return {
       capturedAt: now,
@@ -53294,10 +54140,11 @@ var snapshotActivityMethods = {
       canRun: (snap) => {
         if (!this.settings.bool("autoSolveClues", true) || !this.getBuiltinMeta("ClueSolver"))
           return null;
-        // ClueSolver walks across both sides of White Wolf Mountain — block when WWM crossing is OFF!
-        if (!this.settings.bool("allowCrossWhiteWolf", false))
+        // The solver walks over White Wolf Mountain by itself: not for bots the wolves attack.
+        if (!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain())
           return null;
-        return snap.ownedClue ?? null;
+        const clue = snap.ownedClue;
+        return clue && Date.now() > (this.clueNoUntil?.get(clue.id) ?? 0) ? clue : null;
       },
       score: () => 900,
       start: async (_snap, clue) => await this.startClueSolver(clue)
@@ -53481,7 +54328,7 @@ var snapshotActivityMethods = {
       category: "supply",
       canRun: (snap) => {
         const qNeeds = snap.readyQuestNeeds;
-        if (!qNeeds || qNeeds.size === 0)
+        if (!qNeeds || qNeeds.size === 0 || this.mustAskQm?.(null))
           return null;
         const entries = [...qNeeds.entries()]
           .map(([id, qty]) => [id, qty, this.resolveGroundSpawn(id)])
@@ -53505,7 +54352,7 @@ var snapshotActivityMethods = {
     this.registerActivity({
       id: "quest_supply",
       category: "supply",
-      canRun: () => this.pickSupplyJob(),
+      canRun: () => (this.mustAskQm?.(null) ? null : this.pickSupplyJob()),
       score: () => 965,
       start: (_snap, plan) => this.startSupplyJob(plan)
     });
@@ -53515,7 +54362,7 @@ var snapshotActivityMethods = {
       category: "supply",
       canRun: (snap) => {
         const qNeeds = snap.readyQuestNeeds;
-        if (!qNeeds || qNeeds.size === 0)
+        if (!qNeeds || qNeeds.size === 0 || this.mustAskQm?.(null))
           return null;
         const shopEntries = [...qNeeds.entries()]
           .map(([id, qty]) => [id, qty, this.resolveShopSource(id)])
@@ -53551,7 +54398,7 @@ var snapshotActivityMethods = {
       id: "gather",
       category: "supply",
       canRun: (snap) => {
-        if (snap.wantedMap.size === 0)
+        if (snap.wantedMap.size === 0 || this.mustAskQm?.(null))
           return null;
         return this.pickBestGatherJob();
       },
@@ -53581,7 +54428,7 @@ var snapshotActivityMethods = {
       id: "earn_gold",
       category: "economy",
       canRun: (snap) => {
-        if (!this.isHubTradeEnabled() || snap.wantedMap.size === 0)
+        if (!this.isHubTradeEnabled() || snap.wantedMap.size === 0 || this.mustAskQm?.(null))
           return null;
         const goldTarget = Math.max(this.settings.num("goldTarget", 25000), this.goldShortfallTarget);
         if (snap.coins >= goldTarget)
@@ -53713,6 +54560,9 @@ var snapshotActivityMethods = {
     const s = snap ?? this.getSnapshot(true);
     const includeDelegates = opts.includeDelegates !== false;
     if (this.holdForQuartermaster())
+      return true;
+
+    if (this.tryStartQmPickup?.())
       return true;
 
     // #1 Priority: Verified Ready Quests & Ready-Quest Item Prep ALWAYS take priority over skilling/combat!
@@ -54294,7 +55144,7 @@ var delegateMethods = {
       }
     }
     // Hard WWM fence during ANY built-in delegate: abort & retreat unless running an approved cross-WWM quest!
-    if (!this.settings.bool("allowCrossWhiteWolf", false) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())) {
+    if ((!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain()) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())) {
       this.log(`WWM GUARD: ${d.scriptName} stepped onto White Wolf Mountain while crossing is OFF — aborting delegate & retreating!`);
       await this.finishBuiltinDelegate(d, "blocked: attempted White Wolf Mountain crossing", true);
       await this.retreatFromWhiteWolfMountain();
@@ -54321,7 +55171,7 @@ var delegateMethods = {
         postStop = d.stopCheck(d);
       } catch (err) { this.recordError("builtins:runBuiltinTick", err); }
     }
-    if (!this.settings.bool("allowCrossWhiteWolf", false) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())) {
+    if ((!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain()) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())) {
       this.log(`WWM GUARD: ${d.scriptName} stepped onto White Wolf Mountain — aborting delegate & retreating!`);
       await this.finishBuiltinDelegate(d, "blocked: attempted White Wolf Mountain crossing", true);
       await this.retreatFromWhiteWolfMountain();
@@ -54425,12 +55275,16 @@ var delegateMethods = {
         const stillHoldingClue = Inventory.items().some((i) => i && this.isClueLikeItem(i.id, i.name));
         if (!stillHoldingClue && d.bot?.status === "waiting for a clue")
           return "clue completed & banked";
+        if (/^hard kit/.test(d.bot?.status ?? "")) // it wants a dragon weapon, super antipoison and sharks, and waits for ever
+          return `blocked: ${d.bot.status}`;
         return null;
       },
       onComplete: (outcome) => {
         const solved = /solved|completed/i.test(outcome.reason);
-        if (!solved)
-          this.log(`ClueSolver: clue #${clue.id} did not complete (${outcome.reason}) — re-auditing`);
+        if (!solved) {
+          (this.clueNoUntil ??= new Map()).set(clue.id, Date.now() + 6 * 3600000);
+          this.log(`ClueSolver: clue #${clue.id} did not complete (${outcome.reason}) — leaving it for six hours`);
+        }
       }
     });
   },
@@ -54533,7 +55387,7 @@ var delegateMethods = {
 // ============================================================================
 // Module: src/delegates/pvm.js
 // ============================================================================
-// src/delegates/pvm.js: Opt-In Heavyweight Dragon Delegate: JiveDragons; RockCrab, ChaosDruidKiller, HillGiant & FireGiant moved to native src/activities/pvmCamps.js
+// src/delegates/pvm.js: Opt-In Heavyweight Dragon Delegate: JiveDragons; RockCrab, ChaosDruidKiller, HillGiant & FireGiant moved to native src/activities/combat/pvmCamps.js
 
 var pvmDelegateMethods = {
   pickJiveDragonsPlan(snap = null) {
@@ -54572,7 +55426,7 @@ var pvmDelegateMethods = {
       site = "taverley-blue";
     if (!site)
       return null;
-    if (!this.settings.bool("allowCrossWhiteWolf", false)) {
+    if (!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain()) {
       const siteTile = site === "gutanoth-blue" ? new Tile(2560, 3040, 0) : new Tile(2905, 3480, 0);
       const here = localTile();
       if (here && !isSameSideOfMountain(here, siteTile))
@@ -54590,7 +55444,15 @@ var pvmDelegateMethods = {
   async startJiveDragons(plan) {
     if (!plan)
       return false;
-    await this.ensureDelegateCombatGear("melee", { skipSlots: new Set(["shield"]), forceIds: [1540], label: "JiveDragons" });
+    const ready = await this.ensureDelegateCombatGear("melee", { skipSlots: new Set(["shield"]), forceIds: [1540], label: "JiveDragons" });
+    if (!ready || !Equipment.items().some((i) => i?.id === 1540)) { // no step towards a dragon without the shield on the arm
+      if ((this.dragonGearFails = (this.dragonGearFails ?? 0) + 1) >= 3) {
+        this.dragonGearFails = 0;
+        this.restSkill("combat", "no weapon or no anti-dragon shield in hand");
+      }
+      return false;
+    }
+    this.dragonGearFails = 0;
     const goal = this.computeMeleeStopTarget(plan.meleeStyle);
     const started = await this.startBuiltin("JiveDragons", {
       overrides: {
@@ -54623,7 +55485,7 @@ var pvmDelegateMethods = {
 // ============================================================================
 // Module: src/delegates/skilling.js
 // ============================================================================
-// src/delegates/skilling.js: Skilling Built-In Adapters: RangingGuild & Opt-in TickWoodcutter; HerbloreSecondaries & PotionMaker moved to native src/activities/herblorePipeline.js
+// src/delegates/skilling.js: Skilling Built-In Adapters: RangingGuild & Opt-in TickWoodcutter; HerbloreSecondaries & PotionMaker moved to native src/activities/skills/herblorePipeline.js
 
 var skillingDelegateMethods = {
   // ---- RangingGuild (Ranged 40+, self-funds Rune arrows; kept delegated due to private ifButton(4552) ticket shop) ----
@@ -54633,7 +55495,7 @@ var skillingDelegateMethods = {
     if (!this.getBuiltinMeta("RangingGuild"))
       return null;
     // Ranging Guild is on the West side (2658, 3439) — never launch from East side when White Wolf Mountain crossing is OFF!
-    if (!this.settings.bool("allowCrossWhiteWolf", false)) {
+    if (!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain()) {
       const here = localTile();
       if (here && !isSameSideOfMountain(here, new Tile(2658, 3439, 0)))
         return null;
@@ -54707,7 +55569,7 @@ var tradingHubMethods = {
   },
 
   hasHubTradeWork() {
-    if (!this.settings.bool("enableHubTrading", false) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
+    if (!this.settings.bool("enableHubTrading", false) || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
       return false;
     for (const [id, qty] of this.wantedMap.entries()) {
       if (qty <= 0)
@@ -54920,6 +55782,9 @@ var tradingHubMethods = {
 
     const cleanText = stripChatEffects(text);
     const now = Date.now();
+
+    if (type === 0)
+      this.hearPipeBusy(cleanText); // before the filter: every refusal counts
 
     // Deduplicate identical messages arriving from both chat.message events and polled chat buffers
     const msgDedupeKey = `${type}|${normalizeName(username)}|${cleanText}`;
@@ -55291,7 +56156,7 @@ var tradingHubMethods = {
   },
 
   pickDirectPlayerSeller() {
-    if (!this.isHubTradeEnabled())
+    if (!this.isHubTradeEnabled() || this.mustAskQm?.())
       return null;
     const spendable = this.spendableCoins();
     if (spendable <= 0)
@@ -56046,9 +56911,9 @@ var tradingHubMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/bankstanding.js
+// Module: src/activities/skills/bankstanding.js
 // ============================================================================
-// src/activities/bankstanding.js: Tanning, spinning and recipe training
+// src/activities/skills/bankstanding.js: Tanning, spinning and recipe training
 
 var bankstandingMethods = {
   // ---- Hide Tanning Runner ----------------------------------------------------------------------
@@ -56374,7 +57239,7 @@ var bankstandingMethods = {
     }
 
     const step = job.steps[job.stepIdx];
-    const ready = (step.kind === "interact" || step.kind === "cook")
+    const ready = step.kind === "cook" ? this.heldCookableRaw(step.a)[0]?.id === step.a : step.kind === "interact"
       ? invCountById(step.a) > 0
       : invCountById(step.a) > 0 && invCountById(step.b) > 0;
     if (ready) {
@@ -56392,6 +57257,10 @@ var bankstandingMethods = {
   async tryPickupGroundTool(id, spawn) {
     if (!spawn || !this.canTravelTo(spawn.tile))
       return false;
+    if (this.mustAskQm?.()) {
+      this.askQm(id, 1, spawn.name);
+      return false;
+    }
     this.status = `picking up free ${spawn.name} (${spawn.label})`;
     this.log(`missing ${spawn.name} in bank - picking up free spawn at ${spawn.label}`);
     if (!isWithinTile(spawn.tile, 6) || !canReachTile(spawn.tile)) {
@@ -56625,9 +57494,9 @@ var bankstandingMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/smithing.js
+// Module: src/activities/skills/smithing.js
 // ============================================================================
-// src/activities/smithing.js: Smelting, Superheat Item and anvil smithing
+// src/activities/skills/smithing.js: Smelting, Superheat Item and anvil smithing
 
 var smithingMethods = {
   // ---- Smithing: Furnace Smelting Runner (ALL ores + Gold bar pipeline) -------------------------
@@ -57161,9 +58030,9 @@ var smithingMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/jewelryMagic.js
+// Module: src/activities/skills/jewelryMagic.js
 // ============================================================================
-// src/activities/jewelryMagic.js: Jewelry Crafting, Enchanting & Batch Fountain of Heroes Glory Recharging
+// src/activities/skills/jewelryMagic.js: Jewelry Crafting, Enchanting & Batch Fountain of Heroes Glory Recharging
 
 var jewelryMagicMethods = {
   // ---- Crafting: Mixed Enchantable Jewelry Furnace Runner ---------------------------------------
@@ -57211,6 +58080,13 @@ var jewelryMagicMethods = {
         this.log(`skipping ${job.jewel.name} crafting - stock cap reached`);
         await Bank.close();
         this.syncLiveStockFromCache();
+        this.activeJob = null;
+        this.focus = null;
+        this.needsReaudit = true;
+        return;
+      }
+      if (job.qmJob && nextPick?.jewel.key !== job.jewel.key) { // the order is done as far as the material goes
+        await this.closeBankAndSync();
         this.activeJob = null;
         this.focus = null;
         this.needsReaudit = true;
@@ -57446,7 +58322,7 @@ var jewelryMagicMethods = {
 
       // Re-pick highest enchant tier available (in case Magic leveled up to unlock a higher Enchant spell!)
       const freshPick = this.pickEnchantJob();
-      if (!freshPick) {
+      if (!freshPick || (job.qmJob && freshPick.targetId !== job.targetId)) {
         this.log("enchanting finished - no more enchantable jewelry or runes");
         await Bank.close();
         this.syncLiveStockFromCache();
@@ -57747,9 +58623,9 @@ var jewelryMagicMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/runecraft.js
+// Module: src/activities/skills/runecraft.js
 // ============================================================================
-// src/activities/runecraft.js: Law, Nature, Zanaris Cosmic & Elemental Runecrafting
+// src/activities/skills/runecraft.js: Law, Nature, Zanaris Cosmic & Elemental Runecrafting
 
 var runecraftMethods = {
   // ---- Runecrafting: Talisman Hunt Runner (Nature / Fire / Air / Body / Earth / Water / Mind) ---
@@ -57805,14 +58681,15 @@ var runecraftMethods = {
       if (teleNeed)
         await this.withdrawLowestChargeJewelry(teleNeed.familyKey, false);
 
-      const { total: taken } = spot.food ? await this.withdrawFood(Math.min(18, Math.max(0, invFree() - 1))) : { total: 0 };
+      if (spot.food)
+        await this.withdrawFood(Math.min(18, Math.max(0, invFree() - 1)));
       await this.closeBankAndSync();
-      await this.equipGearList(toWear, "talisman hunt");
-      if (spot.food && taken === 0 && this.foodInPack() === 0) {
-        this.log(`talisman hunt: no cooked food for ${spot.label} - re-auditing`);
-        this.activeJob = null;
-        this.focus = null;
-        this.needsReaudit = true;
+      const left = await this.wearAndCheck(toWear, "talisman hunt");
+      if (left.length > 0 && (job.gearTries = (job.gearTries ?? 0) + 1) <= 3)
+        return; // back to the bank for the next best
+      const gap = this.fightKitGap({ tier: { food: !!spot.food } });
+      if (gap) {
+        this.restSkill("combat", `${gap} for ${spot.label}`);
         return;
       }
       job.phase = "walk";
@@ -58166,7 +59043,7 @@ var runecraftMethods = {
       } else if (altar.karamja && hasShilo && isKaramjaTile(here)) {
         prefBank = { name: "Shilo Village bank", tile: altar.shiloBankTile };
       } else if (this.settings.bool("useTeleports", true) && this.findHeldTeleportItem("dueling") && (altar.key === "fire" || altar.key === "nature" || altar.key === "law")) {
-        prefBank = { name: "Castle Wars bank", tile: new Tile(2445, 3082, 0) };
+        prefBank = { name: "Castle Wars bank", tile: BANKS_2004.castleWars.tile };
       }
 
       this.status = `banking for ${altar.label}`;
@@ -58376,9 +59253,17 @@ var runecraftMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/agility.js
+// Module: src/activities/skills/agility.js
 // ============================================================================
-// src/activities/agility.js: Gnome and Brimhaven agility
+// src/activities/skills/agility.js: Gnome and Brimhaven agility
+
+// The two gnome pipes. The server locks each for everybody for 13 ticks after someone has gone in, keeps no line, and a refused
+// try costs nothing. Skipping one costs the pipe's XP and the lap bonus: 63 XP a minute instead of 109, measured on the bench.
+// So a wait pays up to about 35 seconds.
+var GNOME_PIPES = [{ x: 2484, z: 3431 }, { x: 2487, z: 3431 }];
+var PIPE_LOCK_MS = 7800;
+var PIPE_WAIT_MS = 30000;
+var PIPE_SKIP_BONUS_MS = 600000;
 
 var agilityMethods = {
   hasGnomeStageProgressed(xp0, before) {
@@ -58402,6 +59287,11 @@ var agilityMethods = {
   // ============================================================================
   // Agility Training Engine: Gnome Stronghold (1-39) -> Brimhaven Arena (40-99)
   // ============================================================================
+  hearPipeBusy(text) {
+    if (/the pipe is being used/i.test(text))
+      this.agility.pipeBusyAt = Date.now();
+  },
+
   hearAgility(text) {
     const a = this.agility;
     if (/pay cap'?n izzy|give cap'?n izzy|you have already paid|good luck in the arena/i.test(text)) {
@@ -58557,6 +59447,27 @@ var agilityMethods = {
       return;
     }
 
+    if (stageIdx !== 6 && job.pipeSince) { // past it, however that happened: the place in line is free
+      if (stageIdx === 0 && !job.pipeSkip)
+        job.pipeMissed = false;
+      job.pipeSince = 0;
+      job.pipeLane = null;
+      this.meshClaimSpot(null);
+    }
+    if (job.pipeSkip) { // around the pipe to the start of the next lap
+      if (stageIdx !== 0) {
+        this.status = "Gnome Agility: pipe too crowded, walking round it";
+        if (!await walkNear(GNOME_AGILITY.stages[0].stand, 1))
+          job.fails++;
+        return;
+      }
+      job.pipeSkip = false;
+    }
+    if (stageIdx === 6) {
+      await this.takeGnomePipe(job);
+      return;
+    }
+
     const loc = Locs.query()
       .where((l) => stage.ids.includes(l.id) || lcName(l.name) === lcName(stage.name))
       .withinOf(stage.locTile, 7)
@@ -58586,10 +59497,112 @@ var agilityMethods = {
 
     if (movedOrXp()) {
       job.fails = 0;
-      if (stageIdx === 6 && Skills.xp("agility") > xp0)
-        this.agility.laps++;
     } else {
       job.fails++;
+    }
+  },
+
+  // One of our bots at a time tries at each pipe, in order of arrival; it goes on trying, whoever else is there. The others stay
+  // where they are. Too many ahead, or half a minute without luck: round the pipe, and first in line on the next lap.
+  async takeGnomePipe(job, now = Date.now()) {
+    const key = (lane) => `gnome_pipe:${lane}`;
+    const ahead = (lane) => (this.isMeshEnabled() ? this.sharedSiteRank(key(lane)) : 0);
+    // While somebody is inside, the client does not show the entrance at all
+    const entrance = (lane) => Locs.query().where((l) => GNOME_AGILITY.stages[6].ids.includes(l.id) && l.tile().x === GNOME_PIPES[lane].x && l.tile().z === GNOME_PIPES[lane].z).nearest();
+    const taken = (lane) => !entrance(lane) || Players.query().where((p) => {
+      const t = getTileCoords(p?.tile?.());
+      return !!t && t.x === GNOME_PIPES[lane].x && t.z >= 3431 && t.z <= 3436;
+    }).nearest() != null;
+    // Gives the lane to the next one. The half minute goes on until the bot is past the pipe, however often a try breaks off.
+    const leave = () => {
+      job.pipeLane = null;
+      this.meshClaimSpot(null);
+    };
+    const claim = (lane) => {
+      job.pipeLane = lane;
+      this.meshClaimSpot(key(lane), job.pipeMissed ? job.pipeSince - PIPE_SKIP_BONUS_MS : job.pipeSince);
+    };
+
+    if (Game.animating() && (getTileCoords(localTile())?.z ?? 0) >= 3430) { // still in there
+      await Execution.delayTicks(1);
+      return;
+    }
+    const waited = now - (job.pipeSince ||= now);
+    if (job.pipeLane == null && waited <= PIPE_WAIT_MS) {
+      const here = getTileCoords(localTile());
+      const queue = (lane) => (this.isMeshEnabled() ? this.meshPeerCountAtSpot(key(lane)) : 0);
+      claim([0, 1].sort((a, b) => queue(a) - queue(b) || taken(a) - taken(b) || Math.abs(here.x - GNOME_PIPES[a].x) - Math.abs(here.x - GNOME_PIPES[b].x))[0]);
+      await Execution.delayTicks(1); // claims made at the same moment
+      return;
+    }
+    const rank = job.pipeLane == null ? 0 : ahead(job.pipeLane);
+    if (waited + rank * PIPE_LOCK_MS > PIPE_WAIT_MS) {
+      this.log(`gnome agility: the pipe is too crowded (${Math.round(waited / 1000)}s, ${rank} of ours ahead) - skipping it this lap`);
+      job.pipeMissed = true;
+      job.pipeSkip = true;
+      this.agility.pipeSkips = (this.agility.pipeSkips ?? 0) + 1;
+      job.pipeSince = 0;
+      leave();
+      return;
+    }
+    const other = 1 - job.pipeLane;
+    if (this.isMeshEnabled() ? this.meshPeerCountAtSpot(key(other)) === 0 && (rank > 0 || (taken(job.pipeLane) && !taken(other))) : taken(job.pipeLane) && !taken(other)) {
+      claim(other); // nobody of ours is there
+      return;
+    }
+    if (rank > 0) {
+      this.status = `Gnome Agility: waiting for the pipe, ${rank} ahead`;
+      await Execution.delayTicks(1);
+      return;
+    }
+
+    // Nothing here counts as a failed obstacle: after half a minute the bot goes round the pipe anyway
+    const at = GNOME_PIPES[job.pipeLane];
+    this.status = "Gnome Agility [7/7]: Obstacle pipe";
+    const loc = entrance(job.pipeLane);
+    if (!loc) {
+      const here = getTileCoords(localTile());
+      if (here.x !== at.x || here.z !== at.z - 1)
+        await walkNear(new Tile(at.x, at.z - 1, 0), 0);
+      await Execution.delayTicks(1);
+      return;
+    }
+    const xp0 = Skills.xp("agility");
+    const tryAt = Date.now();
+    const paid = () => Skills.xp("agility") > xp0; // comes last, a moment after the bot stands on the far side
+    const atEntrance = () => {
+      const here = getTileCoords(localTile());
+      return here?.x === at.x && here.z === at.z - 1;
+    };
+    // It crawls at the entrance for nearly two seconds before its tile changes
+    const inside = () => paid() || (getTileCoords(localTile())?.z ?? 0) >= at.z || (atEntrance() && Game.animating());
+    // The client passes on the same message only once in a row, so standing at the entrance for three ticks says it too
+    let there = 0;
+    const refused = () => {
+      if ((this.agility.pipeBusyAt ?? 0) >= tryAt)
+        return true;
+      if (!atEntrance())
+        return false;
+      there ||= Date.now();
+      return Date.now() - there >= 1800;
+    };
+    if (!await loc.interact("Squeeze-through")) {
+      await Execution.delayTicks(1);
+      return;
+    }
+    await Execution.delayUntil(() => inside() || refused(), 5000);
+    if (!inside())
+      return; // walking up to it is no progress
+    leave(); // the next one may try as soon as the lock is off
+    await Execution.delayUntil(paid, 9000);
+    await Execution.delayUntil(() => !Game.animating(), 2000);
+    await Execution.delayTicks(1);
+    if (paid())
+      this.agility.laps++;
+    if (paid() || (getTileCoords(localTile())?.z ?? 0) >= 3435) {
+      job.fails = 0;
+      job.pipeSince = 0;
+      job.pipeMissed = false;
     }
   },
 
@@ -59143,9 +60156,9 @@ var agilityMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/thievingFiremaking.js
+// Module: src/activities/skills/thievingFiremaking.js
 // ============================================================================
-// src/activities/thievingFiremaking.js: Thieving and Firemaking
+// src/activities/skills/thievingFiremaking.js: Thieving and Firemaking
 
 var thievingFiremakingMethods = {
   // ============================================================================
@@ -59408,6 +60421,11 @@ var thievingFiremakingMethods = {
     // 2. Eat, restock or rest
     if (await this.recoverForThieving(job, 3))
       return;
+    if (this.qmBreakWanted()) { // every hit counts as a fight, so no new try until he has had his turn
+      this.status = "no new try: the Quartermaster has something for me";
+      await Execution.delayTicks(2);
+      return;
+    }
 
     // 3. Mode A: Baker's stall (Lvl 5-24 on West side) — steals & banks cakes/bread for free combat food!
     if (target.kind === "cake_stall") {
@@ -59767,9 +60785,9 @@ var thievingFiremakingMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/combatCannon.js
+// Module: src/activities/combat/combatCannon.js
 // ============================================================================
-// src/activities/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
+// src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
 
 var combatCannonMethods = {
   combatLevel() {
@@ -59844,8 +60862,13 @@ var combatCannonMethods = {
     return pool[0] ?? reachable[0];
   },
 
+  // Switched off in the settings, or put aside until the Quartermaster has brought something.
+  isCombatOff() {
+    return this.isSkillDisabled("combat") || !!this.isSkillResting?.("combat");
+  },
+
   combatReady() {
-    if (this.isSkillDisabled("combat"))
+    if (this.isCombatOff())
       return false;
     const tier = this.combatTier();
     if (!tier || !this.canTravelTo(tier.anchor))
@@ -59911,7 +60934,7 @@ var combatCannonMethods = {
   bestGearFor(slot, style = "melee") {
     const list = this.combatSlotCandidates(slot, style);
     for (const e of list) {
-      if (!this.canWearCombatItem(e))
+      if (!this.canWearCombatItem(e) || this.isUnwearable?.(e.id))
         continue;
       if (this.ownsCombatItem(e))
         return e;
@@ -59929,6 +60952,8 @@ var combatCannonMethods = {
   // Skill-scoped just-in-time combat NPC shop planner: only called while actively gearing for a combat task!
   // Finds the single highest-priority strictly better wearable combat upgrade available from a reachable NPC shop right now.
   planCombatShopUpgrade(style = "melee", skipSlots = null, reserve = this.settings.num("coinReserve", 2000)) {
+    if (this.mustAskQm?.())
+      return null; // he sees what each bot can wear
     const skip = skipSlots instanceof Set ? skipSlots : new Set(skipSlots ?? []);
     const totalCoins = Math.max(this.coins, (Bank.isOpen() ? bankCount(995) : (this.cachedBankOnly.get(995) ?? 0)) + invCoins());
     const spendable = Math.max(0, totalCoins - reserve);
@@ -60038,14 +61063,17 @@ var combatCannonMethods = {
                 ok = true;
                 break;
               }
-            } catch (err) { rethrowStop(err); this.recordError("combatCannon:equipBestCombatLoadout", err); }
+            } catch (err) { rethrowStop(err); this.recordError?.("combatCannon:equipBestCombatLoadout", err); }
           }
         }
       }
       if (ok) {
+        const worn = () => this.isWearingCombatItem({ id, name: nm });
+        await Execution.delayUntil(worn, 2400); // the click alone proves nothing
+        if (!worn())
+          continue;
         equipped++;
         this.log(`${contextLabel}: wearing ${nm}`);
-        await Execution.delayTicks(1);
       }
     }
     return equipped;
@@ -60078,8 +61106,8 @@ var combatCannonMethods = {
         toWear.push({ id, name: this.idNames.get(id) ?? Inventory.items().find((i) => i && i.id === id)?.name ?? "" });
     }
     await this.closeBankAndSync();
-    await this.equipGearList(toWear, opts.label ?? "delegate combat");
-    return true;
+    const left = await this.wearAndCheck(toWear, opts.label ?? "delegate combat");
+    return !left.some((e) => forceIds.includes(e.id) || COMBAT_MELEE_SLOTS.weapon.some((w) => w.id === e.id));
   },
 
   // Ask the hub (via the shopping list) for the best melee upgrade we can afford. Never more than 40% of our coins.
@@ -60138,6 +61166,8 @@ var combatCannonMethods = {
 
   async combatBank(job) {
     const tier = job.tier;
+    if (await this.walkOffForQm(job))
+      return;
     this.status = `banking near ${tier.name}`;
     const usePrepBank = !!(tier.zanaris && tier.prepBank && !isZanarisTile(localTile()));
     const bankCoord = usePrepBank ? tier.prepBank : tier.bank;
@@ -60174,7 +61204,8 @@ var combatCannonMethods = {
       if (this.startSkillShopJob(shopUpgrade.id, 1, "combat", `combat ${shopUpgrade.slot} upgrade (${shopUpgrade.name})`))
         return;
     }
-    const { total: taken } = tier.food ? await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1))) : { total: 0 };
+    if (tier.food)
+      await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)));
     if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(772) < 1) {
       if (bankCount(772) > 0)
         await safeWithdrawById(772, 1);
@@ -60185,11 +61216,20 @@ var combatCannonMethods = {
       this.endCombatJob(job, `combat: out of supplies for ${job.style} training`);
       return;
     }
-    await this.equipGearList([...toWear, ...(job.wear ?? [])], "combat");
+    const left = await this.wearAndCheck([...toWear, ...(job.wear ?? [])], "combat");
     job.gearBracketSig = this.combatGearBracketSig("melee");
-    if (tier.food && taken === 0 && this.foodInPack() === 0) {
-      this.log("combat: no cooked food in the bank - back to a food run");
-      this.endCombatJob(job);
+    if (left.length > 0 && !job.style && (job.gearTries = (job.gearTries ?? 0) + 1) <= 3)
+      return; // back to the bank for the next best
+    job.gearTries = 0;
+    job.kitSeen = false;
+    const gap = this.fightKitGap(job);
+    if (gap) {
+      if (/food$/.test(gap) && this.foodCount() < 8) {
+        this.log(`combat: ${gap} - back to a food run`);
+        this.endCombatJob(job);
+      } else {
+        this.restSkill("combat", gap);
+      }
       return;
     }
     job.phase = "walk";
@@ -60301,6 +61341,8 @@ var combatCannonMethods = {
 
   async combatFight(job) {
     const tier = job.tier;
+    if (await this.turnsBackFromFight(job))
+      return;
     const anchor = new Tile(tier.anchor.x, tier.anchor.z, tier.anchor.level);
     const now = Date.now();
     if (job.questGoal) {
@@ -60429,12 +61471,15 @@ var combatCannonMethods = {
       return;
     }
     if (job.style === "ranged" && invCountById(job.arrowId) > 0 && !Equipment.items().some((i) => i?.id === job.arrowId)) {
-      await Equipment.equip(itemName(job.arrowId)); // the quiver is empty, but some were picked up
-      await Execution.delayTicks(1);
+      await this.equipGearList([{ id: job.arrowId, name: itemName(job.arrowId) }], "fight"); // the quiver is empty, but some were picked up
     }
+    if (this.leaveFightForQm(job))
+      return;
     if (job.style === "magic") {
       const prey = this.combatTarget(job);
       if (prey) {
+        if (!await this.readyToStrike(job))
+          return;
         this.status = `casting ${job.spell} on ${tier.target}`;
         const xpBefore = Skills.xp("magic");
         await Game.castOnNpc(job.spell, prey);
@@ -60462,6 +61507,8 @@ var combatCannonMethods = {
       await Execution.delayTicks(3);
       return;
     }
+    if (!await this.readyToStrike(job))
+      return;
     this.status = `attacking ${tier.target}`;
     job.idle = 0;
     if (await target.interact("Attack"))
@@ -60518,6 +61565,8 @@ var combatCannonMethods = {
       this.log("3 deaths in 30 min - re-gearing from bank (check gear, food and spot settings)");
     }
     this.noteQuestDeath();
+    if (this.activeJob?.hunt)
+      this.noteHuntDeath();
     if (this.activeJob?.type === "pickpocket" && this.activeJob.target)
       this.blockCoinSpot(this.activeJob.target.label, "died there");
     this.activeJob = null;
@@ -60632,7 +61681,7 @@ var combatCannonMethods = {
     await safeWithdrawByName(CANNON.ball.name, Math.min(balls, 500));
     await this.withdrawFood(Math.min(12, Math.max(0, invFree() - 1)), { perItemCap: 10 });
     await this.closeBankAndSync();
-    await this.equipGearList(toWear, "cannon");
+    await this.wearAndCheck(toWear, "cannon"); // the cannon does the fighting: a piece less is no reason to stay
     job.gearBracketSig = this.combatGearBracketSig("ranged");
     this.cannon.tile = null;
     this.cannon.ammo = 0;
@@ -60925,9 +61974,142 @@ var combatCannonMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/gatheringEconomy.js
+// Module: src/activities/combat/fightKit.js
 // ============================================================================
-// src/activities/gatheringEconomy.js: Woodcutting, Fishing, Mining & Flax Spinning; Crowd Avoidance Removed
+// src/activities/combat/fightKit.js: before a training fight, what is really worn and carried counts, not what was clicked (C4)
+
+var UNWEARABLE_MS = 1800000;
+var TIER_FOOD = 8; // as combatReady() asks for before the job starts
+var CAMP_FOOD = { firegiant: 12, brimfire: 12, brimdemon: 12, chaosdruid: 8, hillgiant: 8, rockcrab: 0 }; // as pvmCamps.js asks for
+
+var fightKitMethods = {
+  isUnwearable(id) {
+    return Date.now() < (this.unwearable?.get(id) ?? 0);
+  },
+
+  // Puts everything on and looks. A piece that still is not worn after a second try is left out for half an hour, so that the
+  // next best one gets its turn. Returns those pieces.
+  async wearAndCheck(toWear, label) {
+    const missing = () => toWear.filter((e) => !this.isWearingCombatItem(e));
+    await this.equipGearList(toWear, label);
+    if (missing().length > 0) {
+      await Execution.delayTicks(2);
+      if (missing().length > 0)
+        await this.equipGearList(missing(), label);
+    }
+    const left = missing();
+    for (const e of left) {
+      (this.unwearable ??= new Map()).set(e.id, Date.now() + UNWEARABLE_MS);
+      this.log(`${label}: ${e.name} does not go on - using something else for half an hour`);
+    }
+    return left;
+  },
+
+  fightFoodMin(job) {
+    return job.campKey ? CAMP_FOOD[job.campKey] ?? TIER_FOOD : job.tier?.food ? TIER_FOOD : 0;
+  },
+
+  // Why this job must not go into its fight now, "" when all is well. On arrival some food may be gone.
+  fightKitGap(job, arrived = false) {
+    const food = this.fightFoodMin(job);
+    const have = this.foodInPack();
+    if (have < (arrived ? Math.ceil(food / 2) : food))
+      return `only ${have} of ${food} food`;
+    return this.weaponGap(job, arrived);
+  },
+
+  // The same without food: what has to be in hand for a blow, a shot or a spell. Away from the bank any proper weapon will do.
+  weaponGap(job, arrived = false) {
+    if (job.style === "magic")
+      return this.trainingKitHeld(job) ? "" : "no runes";
+    if (job.style === "ranged") {
+      const [bow, arrows] = job.wear ?? [];
+      if (bow && !this.isWearingCombatItem(bow))
+        return `${bow.name} is not worn`;
+      if (!arrows || this.isWearingCombatItem(arrows))
+        return this.trainingKitHeld(job) ? "" : "no arrows";
+      return invCountById(arrows.id) > 0 ? `${arrows.name} is not worn` : "no arrows";
+    }
+    const best = this.bestGearFor("weapon", "melee");
+    if (best && this.isWearingCombatItem(best))
+      return "";
+    if (job.tier?.zanaris && !isZanarisTile(localTile())) // the Dramen staff is in hand until he is inside
+      return best && invCountById(best.id) > 0 ? "" : "no weapon in the pack for Zanaris";
+    if (arrived && !(best && invCountById(best.id) > 0) && COMBAT_MELEE_SLOTS.weapon.some((e) => this.isWearingCombatItem(e)))
+      return "";
+    if (best)
+      return `${best.name} is not worn`;
+    return job.campKey || job.tier?.food ? "no weapon" : ""; // cows and the like go without one
+  },
+
+  gapItem(job) {
+    return job.style === "ranged" ? job.wear.find((e) => !this.isWearingCombatItem(e)) : this.bestGearFor("weapon", "melee");
+  },
+
+  // Puts on what the gap is about, when it is in the pack. Returns the gap that is left.
+  async closeWeaponGap(job, label) {
+    const gap = this.weaponGap(job, true);
+    if (!/ is not worn$/.test(gap))
+      return gap;
+    const entry = this.gapItem(job);
+    if (invCountById(entry.id) < 1)
+      return gap;
+    await this.equipGearList([entry], label); // waits until it is in the slot
+    return this.weaponGap(job, true);
+  },
+
+  // On arrival, once per trip. True when the bot has to go back to the bank.
+  async turnsBackFromFight(job) {
+    if (job.kitSeen)
+      return false;
+    let gap = this.fightKitGap(job, true);
+    if (/ is not worn$/.test(gap)) {
+      await this.closeWeaponGap(job, "before the fight");
+      gap = this.fightKitGap(job, true);
+    }
+    if (!gap) {
+      job.kitSeen = true;
+      job.kitTurns = 0;
+      return false;
+    }
+    job.kitTurns = (job.kitTurns ?? 0) + 1;
+    this.leaveUnarmed(job, gap, job.kitTurns);
+    return true;
+  },
+
+  // Before every new attack: arrows run out, and a weapon can be lost while the bot waits for an opponent. A few tries, then the
+  // bank. Food does not count here.
+  async readyToStrike(job) {
+    const gap = await this.closeWeaponGap(job, "fight");
+    if (!gap) {
+      job.strikeFails = 0;
+      job.strikeTurns = 0;
+      return true;
+    }
+    job.strikeFails = (job.strikeFails ?? 0) + 1;
+    if (/ is not worn$/.test(gap) && invCountById(this.gapItem(job).id) > 0 && job.strikeFails < 3) { // it is here, only not on yet
+      await Execution.delayTicks(1);
+      return false;
+    }
+    job.strikeFails = 0;
+    job.strikeTurns = (job.strikeTurns ?? 0) + 1;
+    this.leaveUnarmed(job, gap, job.strikeTurns);
+    return false;
+  },
+
+  leaveUnarmed(job, gap, turns) {
+    this.log(`not starting this fight: ${gap} - back to the bank`);
+    job.phase = "bank";
+    job.walkTries = 0;
+    if (turns >= 3)
+      this.restSkill("combat", `${gap}, three times in a row`);
+  }
+};
+
+// ============================================================================
+// Module: src/activities/skills/gatheringEconomy.js
+// ============================================================================
+// src/activities/skills/gatheringEconomy.js: Woodcutting, Fishing, Mining & Flax Spinning; Crowd Avoidance Removed
 
 var gatheringEconomyMethods = {
   gatherSpotKey(id, tile) {
@@ -60945,7 +62127,9 @@ var gatheringEconomyMethods = {
     if (!base)
       return null;
     // No spot is any use without the gear: Fly fishing rods, for one, are only sold east of White Wolf Mountain.
-    if (base.kind === "fishing" && base.gear.some((g) => !(this.bankStock.get(FISHING_GEAR_IDS[lcName(g)]) > 0) && !this.findFishingVendorFor(g)))
+    if (base.kind === "fishing" && !this.mustAskQm?.(null) && base.gear.some((g) => !(this.bankStock.get(FISHING_GEAR_IDS[lcName(g)]) > 0) && !this.findFishingVendorFor(g)))
+      return null;
+    if (this.mustAskQm?.(null) && !this.hasGearFor(base))
       return null;
     const myCb = this.combatLevel();
     const spotAllowed = (sp) => {
@@ -61108,6 +62292,8 @@ var gatheringEconomyMethods = {
   // --------------------------------------------------------------------------
   async runGatherJob() {
     const job = this.activeJob;
+    if (job?.isQuest && this.refuseOwnSupply?.(job))
+      return;
     const totalCoalNow = (this.cachedBankOnly.get(453) ?? 0) + invCountById(453);
     const coalTargetMet = !!(job?.coalResupply && invCountById(453) === 0 && totalCoalNow >= (job.coalTarget ?? 28));
     const foodRunMet = !!(this.focus?.foodRun && this.foodCount() >= 40);
@@ -61205,7 +62391,12 @@ var gatheringEconomyMethods = {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
       job.toolFails = (job.toolFails ?? 0) + 1;
-      if (this.coins < 500) {
+      if (this.mustAskQm?.(null)) {
+        if (job.toolFails >= 3)
+          this.restWithoutTool("axe");
+        else
+          await Execution.delayTicks(4);
+      } else if (this.coins < 500) {
         this.startEarnGoldJob(600, "buy woodcutting axe");
       } else if (job.toolFails >= 3) {
         this.log(`woodcutting: no usable axe available after ${job.toolFails} checks - re-auditing`);
@@ -61565,7 +62756,12 @@ var gatheringEconomyMethods = {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
       job.toolFails = (job.toolFails ?? 0) + 1;
-      if (this.coins < 500) {
+      if (this.mustAskQm?.(null)) {
+        if (job.toolFails >= 3)
+          this.restWithoutTool("pickaxe");
+        else
+          await Execution.delayTicks(4);
+      } else if (this.coins < 500) {
         this.startEarnGoldJob(600, "buy mining pickaxe");
       } else if (job.toolFails >= 3) {
         this.log(`mining: no usable pickaxe available after ${job.toolFails} checks - re-auditing`);
@@ -61665,9 +62861,9 @@ var gatheringEconomyMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/questSupplies.js
+// Module: src/activities/quests/questSupplies.js
 // ============================================================================
-// src/activities/questSupplies.js: Makes or hunts quest items that cannot simply be bought, picked up or gathered
+// src/activities/quests/questSupplies.js: Makes or hunts quest items that cannot simply be bought, picked up or gathered
 
 var SUPPLY_HOLD_MS = 30 * 60000;
 var EASIER_QUEST_WAIT_MS = 60 * 60000;
@@ -61678,7 +62874,7 @@ var MAX_ROUNDS_PER_TRIP = 12;
 var questSupplyMethods = {
   // True when a shop, a ground spawn or a gathering spot can give us this item now.
   hasDirectSource(id) {
-    if (this.resolveGroundSpawn(id) || this.shopFirst(id))
+    if (this.resolveGroundSpawn(id) || this.resolveShopSource(id))
       return true;
     const gather = this.resolveGatherSource(id);
     return !!gather && gather.kind !== "flax_spin" && this.canGatherNow(gather);
@@ -61839,6 +63035,8 @@ var questSupplyMethods = {
   // Adds the ingredients of missing quest items to the shopping list, so the usual jobs fetch them.
   expandSupplyNeeds() {
     this.supplyBlocked = new Map;
+    if (this.mustAskQm?.(null))
+      return; // he, or the bot he gives the job, sees to the ingredients
     const used = new Map; // spare stock already promised to another ingredient list in this round
     const add = (part, missing, depth) => {
       const total = (this.readyQuestNeeds.get(part) ?? 0) + missing;
@@ -61939,6 +63137,8 @@ var questSupplyMethods = {
 
   async runSupplyJob() {
     const job = this.activeJob;
+    if (this.refuseOwnSupply?.(job))
+      return;
     const stock = invCountById(job.id);
     if (stock !== job.lastStock || job.phase === "bank") {
       job.lastStock = stock;
@@ -62158,9 +63358,9 @@ var questSupplyMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/questTraining.js
+// Module: src/activities/quests/questTraining.js
 // ============================================================================
-// src/activities/questTraining.js: Trains only as far as the next quest needs, in the style that gets there soonest,
+// src/activities/quests/questTraining.js: Trains only as far as the next quest needs, in the style that gets there soonest,
 // and keeps the runes, arrows and bow for safe-spotted quest fights in stock
 
 var MAX_TRAINING_HOURS = 12; // longer gaps are left to the ordinary skill plan
@@ -62270,7 +63470,7 @@ var questTrainingMethods = {
   },
 
   planQuestLevelUp(snap) {
-    if (this.isSkillDisabled("combat") || !this.settings.bool("autoTrain", true))
+    if (this.isCombatOff() || !this.settings.bool("autoTrain", true))
       return null;
     const plans = [];
     for (const qs of snap.questStatuses ?? []) {
@@ -62324,9 +63524,9 @@ var questTrainingMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/sharedSites.js
+// Module: src/mesh/sharedSites.js
 // ============================================================================
-// src/activities/sharedSites.js: Spreads our own bots over the places where the same monsters or items spawn.
+// src/mesh/sharedSites.js: Spreads our own bots over the places where the same monsters or items spawn.
 // A place is { tile, capacity }. Without other bots around every place has room, so a lone bot simply takes the nearest.
 
 var SITE_SETTLE_MS = 20000; // claims of bots that started together need a heartbeat or two to arrive
@@ -62401,9 +63601,9 @@ var sharedSiteMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/questPartner.js
+// Module: src/activities/quests/questPartner.js
 // ============================================================================
-// src/activities/questPartner.js: two of the owner's own bots doing one quest together (Shield of Arrav, Heroes' Quest)
+// src/activities/quests/questPartner.js: two of the owner's own bots doing one quest together (Shield of Arrav, Heroes' Quest)
 // Pairing and hand-overs go through the mesh only: a partner is a bot in our own mesh (same browser, same owner) on
 // our world, and a trade is accepted only from that bot's name. Every hand-over moves one item one way; the R4
 // settlement checks of meshTransfer.js (meshAgreement, meshSettlementState) decide whether it moved.
@@ -62879,9 +64079,9 @@ var questPartnerMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/shopAndTools.js
+// Module: src/activities/utilities/shopAndTools.js
 // ============================================================================
-// src/activities/shopAndTools.js: Skill-Scoped Just-in-Time NPC Shopping, Tool Upgrades & Gold Earning
+// src/activities/utilities/shopAndTools.js: Skill-Scoped Just-in-Time NPC Shopping, Tool Upgrades & Gold Earning
 
 var shopAndToolsMethods = {
   // ---- Sources that let us down ---------------------------------------------------------------
@@ -62947,7 +64147,7 @@ var shopAndToolsMethods = {
       return null;
     const here = localTile();
     const eligible = list.filter((s) => {
-      if (!s || !s.npc || NON_2004_SHOP_NPC_RE.test(s.npc))
+      if (!s || !s.npc || s.qmOnly || NON_2004_SHOP_NPC_RE.test(s.npc))
         return false;
       if (!this.canTravelTo(s.tile) || this.isSourceBlocked(s, id))
         return false;
@@ -62984,8 +64184,7 @@ var shopAndToolsMethods = {
 
   // True when an NPC shop should supply this item (shop enabled, reachable vendor, not recently empty/blocked).
   shopFirst(id) {
-    const shop = this.resolveShopSource(id);
-    return !!shop;
+    return !!this.resolveShopSource(id) && !(this.mustAskQm?.() && this.isAskPending(id));
   },
 
   canBuySkillSupplyNow(id, qty = 1) {
@@ -62994,6 +64193,8 @@ var shopAndToolsMethods = {
     const shop = this.resolveShopSource(id);
     if (!shop)
       return false;
+    if (this.mustAskQm?.())
+      return true; // he pays
     const unitCost = Math.max(1, shop.approxCost ?? 5);
     const minBatch = shop.stackable ? Math.min(Math.max(1, qty), 50) : Math.min(Math.max(1, qty), 14);
     const minCoins = Math.max(unitCost + 15, Math.min(250, minBatch * unitCost + 25));
@@ -63001,6 +64202,10 @@ var shopAndToolsMethods = {
   },
 
   startSkillShopJob(id, qty, skill, reason = "") {
+    if (this.mustAskQm?.()) {
+      this.askQm(id, qty, reason || skill);
+      return false;
+    }
     const shop = this.shopFirst(id) ? this.resolveShopSource(id) : null;
     if (!shop)
       return false;
@@ -63025,6 +64230,8 @@ var shopAndToolsMethods = {
   // Only ready quests (meeting all skill & QP requirements) trigger global NPC shop work;
   // skill-specific tools & consumables (Herblore, Crafting, Firemaking, Smithing, etc.) are bought just-in-time by that skill!
   hasShopWork() {
+    if (this.mustAskQm?.(null))
+      return false;
     for (const [id, qty] of this.readyQuestNeeds ?? []) {
       if (qty > 0 && this.shopFirst(id))
         return true;
@@ -63065,6 +64272,8 @@ var shopAndToolsMethods = {
   // --------------------------------------------------------------------------
   async runPickupJob() {
     const job = this.activeJob;
+    if (this.refuseOwnSupply?.(job))
+      return;
     if (!job || !job.spawn) {
       this.activeJob = null;
       this.needsReaudit = true;
@@ -63288,6 +64497,11 @@ var shopAndToolsMethods = {
   // --------------------------------------------------------------------------
   async runShopJob() {
     const job = this.activeJob;
+    if (this.refuseOwnSupply?.(job)) {
+      if (Shop.isOpen())
+        await Shop.close();
+      return;
+    }
     if (!job) {
       if (Shop.isOpen())
         await Shop.close();
@@ -63623,6 +64837,9 @@ var shopAndToolsMethods = {
     if (banked && banked.rank > (held?.rank ?? 0) && !(quickJob && held))
       return { action: "bank", tier: banked, held };
 
+    if (this.settings.str && this.mustAskQm?.(this.activeJob?.type === "native_quest" ? this.activeJob : null))
+      return null; // better ones come from the Quartermaster, who sees what each bot can use
+
     // 2. On a quick job any tool will do.
     if (held && quickJob)
       return null;
@@ -63837,7 +65054,8 @@ var shopAndToolsMethods = {
     if (missing.length === 0)
       return true;
 
-    const autoShop = true;
+    const asks = !!this.mustAskQm?.(this.activeJob?.type === "native_quest" ? this.activeJob : null);
+    const autoShop = !asks;
     const canBuyAny = autoShop && missing.some((g) => !!this.findFishingVendorFor(g));
     const estCostInitial = missing.reduce((s, g) => s + (FISHING_GEAR_EST_COST[lcName(g)] ?? 50), 0);
     const alreadyReadyToShop = canBuyAny && invCoins() >= Math.max(20, estCostInitial) && invFree() >= missing.length;
@@ -63870,6 +65088,15 @@ var shopAndToolsMethods = {
     const stillMissing = gearList.filter((g) => invCount(g) === 0);
     if (stillMissing.length === 0)
       return true;
+    if (asks) {
+      for (const g of stillMissing)
+        this.askQm(FISHING_GEAR_IDS[lcName(g)], /feather|bait/i.test(g) ? 200 : 1, "fishing");
+      this.activeJob = null;
+      this.focus = null;
+      this.clearLockedTask?.();
+      this.needsReaudit = true;
+      return false;
+    }
     if (!autoShop || !canBuyAny)
       return false;
 
@@ -64002,9 +65229,9 @@ var shopAndToolsMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/lootAndSkilling.js
+// Module: src/activities/utilities/lootAndSkilling.js
 // ============================================================================
-// src/activities/lootAndSkilling.js: Phase 2 Native Runners + Bot Mesh v2.1 Magic Grove Yield & Spreading
+// src/activities/utilities/lootAndSkilling.js: Phase 2 Native Runners + Bot Mesh v2.1 Magic Grove Yield & Spreading
 
 var CRYSTAL_REWARD_RANK = new Map(CRYSTAL_CHEST.rewardOrder.map((name, idx) => [name, idx]));
 var CRYSTAL_JUNK_SET = new Set(CRYSTAL_CHEST.junk.map(lcName));
@@ -64451,7 +65678,7 @@ var lootAndSkillingMethods = {
         return hit;
     }
     for (const entry of ALCH_FODDER_CATALOG) {
-      const ids = UNNOTABLE_IDS.has(entry.id) ? [entry.id] : [entry.id + 1, entry.id];
+      const ids = idsForItem(entry.id);
       const hit = items.find((i) => i && ids.includes(i.id));
       if (hit) {
         job.targetItem = entry;
@@ -64547,11 +65774,11 @@ var lootAndSkillingMethods = {
       }
 
       // Withdraw fodder as noted stack whenever notable so a full trip fits in 1 slot!
-      const isNotable = !UNNOTABLE_IDS.has(nextEntry.id);
+      const noteId = noteOf(nextEntry.id);
+      const isNotable = noteId > 0;
       let withdrew = false;
       if (isNotable) {
         try { await Bank.setNoteMode(true); } catch (err) { rethrowStop(err); this.recordError("lootAndSkilling:runAlchJob", err); }
-        const noteId = nextEntry.id + 1;
         try {
           withdrew = await Bank.withdrawXById(nextEntry.id, drawQty, noteId);
         } catch (err) { rethrowStop(err); withdrew = false; }
@@ -64589,7 +65816,7 @@ var lootAndSkillingMethods = {
       }
 
       job.targetItem = nextEntry;
-      job.targetCastId = (isNotable && invCountById(nextEntry.id + 1) > 0) ? nextEntry.id + 1 : nextEntry.id;
+      job.targetCastId = (isNotable && invCountById(noteId) > 0) ? noteId : nextEntry.id;
       if (!withdrew || !this.findHeldAlchTarget(job)) {
         job.fails++;
         return;
@@ -65007,13 +66234,18 @@ var lootAndSkillingMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/herblorePipeline.js
+// Module: src/activities/skills/herblorePipeline.js
 // ============================================================================
-// src/activities/herblorePipeline.js: Skill-Scoped Herblore Vials, Brewable-Only Secondary Collector & Fast Potion Maker
+// src/activities/skills/herblorePipeline.js: Skill-Scoped Herblore Vials, Brewable-Only Secondary Collector & Fast Potion Maker
 
 var SHOP_COIN_CAP = 5000;
 var MIXES_PER_TICK = 5;
 var POTION_BATCH = 14;
+
+// The name of an ingredient that lies on the ground outside the Wilderness and can be collected in numbers, or "".
+function groundSecondaryName(id) {
+  return HERBLORE_SECONDARY_SOURCES.find((s) => s.itemId === id && !s.wilderness && ["loot", "loot_process"].includes(s.mode))?.name ?? "";
+}
 
 var herblorePipelineMethods = {
   herbloreSupplies(s) {
@@ -65124,6 +66356,13 @@ var herblorePipelineMethods = {
         continue;
       if (def.keyId && !hasDustyKey)
         continue;
+      if (def.mode !== "bank_grind" && this.mustAskQm?.(null)) {
+        // He gets them, or orders a bot to collect them: as many as there are herbs for
+        const herbs = (s.usableStock.get(pair.herbId) ?? 0) + (s.usableStock.get(pair.unfId) ?? 0);
+        if (herbs >= 14 && (s.usableStock.get(pair.secId) ?? 0) < 14 && !this.isAskPending(pair.secId))
+          this.askQm(pair.secId, Math.min(280, herbs), "herblore");
+        continue;
+      }
       if ((pair.needsFood || def.takeFood) && s.foodCount < minFood)
         continue;
       if (pair.requiresBankItem && (s.usableStock.get(pair.requiresBankItem) ?? 0) < 10)
@@ -65155,6 +66394,22 @@ var herblorePipelineMethods = {
     return null;
   },
 
+  // Snape grass, spiders' eggs and the like, on order for the Quartermaster. Returns "" or why not.
+  startHerbOrder(id, qty) {
+    const def = this.findSecondarySourceDef(groundSecondaryName(id));
+    const { hasShield, hasDustyKey } = this.herbloreSupplies(this.getSnapshot());
+    const food = this.getSnapshot().foodCount;
+    if (!def || (def.anchor && !this.canTravelTo(def.anchor)))
+      return "out of reach";
+    if ((def.needShield && !hasShield) || (def.keyId && !hasDustyKey))
+      return "no shield or key for that place";
+    if (def.takeFood && food < 8)
+      return "too little food";
+    this.startNativeHerbSecondary({ def, pair: null, targetCollect: Math.min(280, qty), foodWithdraw: def.takeFood ? Math.min(10, food) : 0, reason: `${n(qty)} x ${def.name} for the Quartermaster` });
+    this.activeJob.qmJob = true;
+    return "";
+  },
+
   startNativeHerbSecondary(plan) {
     if (!plan)
       return false;
@@ -65180,6 +66435,13 @@ var herblorePipelineMethods = {
     if (!job || !job.def)
       return;
     const def = job.def;
+    // A trip of our own from before: no further, only home with what is in the pack.
+    if (!job.qmJob && !job.stopped && def.mode !== "bank_grind" && this.mustAskQm?.(null)) {
+      job.stopped = true;
+      this.askQm(def.itemId, Math.max(1, job.targetCollect - job.gathered), "herblore");
+      job.targetCollect = 0;
+      job.banking = true;
+    }
     const reachedGoal = job.gathered >= job.targetCollect && invCountById(def.itemId) === 0;
 
     if (reachedGoal || job.fails >= 6) {
@@ -65685,9 +66947,981 @@ var herblorePipelineMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/pvmCamps.js
+// Module: src/mesh/quartermaster/amuletOrder.js
 // ============================================================================
-// src/activities/pvmCamps.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping & Auto Tier Re-Gearing
+// src/mesh/quartermaster/amuletOrder.js: Amulets of power on order. No shop has them, and diamonds only drop: the Quartermaster gathers
+// what the bots have and passes it on to one that can craft, string and enchant.
+
+var AMULET_OF_POWER = 1731;
+var UNCUT = 1617, DIAMOND = 1601, GOLD_BAR = 2357, WOOL = 1759, COSMIC = 564, EARTH = 557, EARTH_STAFF = 1385, UNSTRUNG = 1681, STRUNG = 1700;
+var DIAMOND_IDS = [UNCUT, DIAMOND];
+var AMULET_PARTS = new Set([UNCUT, DIAMOND, GOLD_BAR, WOOL, COSMIC, EARTH]);
+var EARTH_PER_AMULET = 10;
+var ORDER_MAX = 10;
+var ORDER_MAX_MS = 14400000;
+var CRAFT_LEVEL = 70;
+var MAGIC_LEVEL = 57;
+
+var amuletOrderMethods = {
+  // ---- Quartermaster ----------------------------------------------------------------------------------
+  // One bot at a time gets the order, for as many as there are diamonds.
+  assignAmulets(jobs, need, peers, givers, now = Date.now()) {
+    if (!(need > 0))
+      return;
+    const old = this.mesh.qmJobs ?? {};
+    const able = (p) => (p.levels?.crafting ?? 0) >= CRAFT_LEVEL && (p.levels?.magic ?? 0) >= MAGIC_LEVEL && !p.jobNo?.includes(AMULET_OF_POWER);
+    const has = (p) => {
+      const bank = new Map(this.readPeerBankCache(p.peerId, now)?.bank ?? []);
+      return [UNCUT, DIAMOND, UNSTRUNG, STRUNG].reduce((sum, id) => sum + (bank.get(id) ?? 0), 0);
+    };
+    const pick = peers.find((p) => old[p.peerId]?.make && !jobs[p.peerId] && able(p) && now - old[p.peerId].since < ORDER_MAX_MS)
+      ?? peers.filter((p) => able(p) && p.huntFree && !jobs[p.peerId]).sort((a, b) => has(b) - has(a))[0];
+    if (!pick)
+      return;
+    const loose = DIAMOND_IDS.reduce((sum, id) => sum + this.qmSpareBankCount(id, false) + givers.reduce((s, g) => s + (g.peer?.peerId === pick.peerId ? 0 : g.spare.get(id) ?? 0), 0), 0); // its own count is in has()
+    const was = old[pick.peerId]?.make ? old[pick.peerId] : null;
+    const qty = Math.min(need, ORDER_MAX, has(pick) + loose);
+    if (qty > 0)
+      jobs[pick.peerId] = { id: AMULET_OF_POWER, qty, since: was?.since ?? now, make: true };
+  },
+
+  // What the crafter still lacks for its order. Diamonds only as far as there are any.
+  amuletParts(peerId, bank) {
+    const order = this.mesh.qmJobs?.[peerId];
+    if (!order?.make)
+      return [];
+    const have = (id) => bank.get(id) ?? 0;
+    const strung = Math.min(order.qty, have(STRUNG));
+    const toString = Math.min(order.qty - strung, have(UNSTRUNG));
+    const toCraft = order.qty - strung - toString;
+    const rows = [];
+    let gems = toCraft - have(DIAMOND) - have(UNCUT);
+    for (const id of DIAMOND_IDS) {
+      const part = Math.min(gems, this.fleetHas(id, peerId));
+      if (part > 0)
+        rows.push([id, part]);
+      gems -= Math.max(0, part);
+    }
+    const lack = (id, qty) => qty > have(id) && rows.push([id, qty - have(id)]);
+    lack(GOLD_BAR, toCraft);
+    lack(WOOL, toCraft + toString);
+    lack(COSMIC, order.qty);
+    if (have(EARTH_STAFF) < 1)
+      lack(EARTH, order.qty * EARTH_PER_AMULET);
+    return rows;
+  },
+
+  fleetHas(id, exceptPeerId, now = Date.now()) {
+    return this.qmSpareBankCount(id, false) + this.qmGivers(now).reduce((sum, g) => sum + (g.peer.peerId === exceptPeerId ? 0 : g.spare.get(id) ?? 0), 0);
+  },
+
+  // ---- The crafter --------------------------------------------------------------------------------------
+  amuletOrder() {
+    const order = this.isMeshEnabled?.() ? this.myQmJob() : null;
+    return order?.make && order.id === AMULET_OF_POWER ? order : null;
+  },
+
+  // Ahead of the bot's own jewellery while it has the order: { craftNeed, enchantNeed } or null.
+  amuletOrderNeeds(stock) {
+    const order = this.amuletOrder();
+    if (!order)
+      return null;
+    const enchantNeed = Math.min(order.qty, stock.get(STRUNG) ?? 0);
+    return { craftNeed: Math.max(0, order.qty - (stock.get(STRUNG) ?? 0) - (stock.get(UNSTRUNG) ?? 0)), enchantNeed };
+  },
+
+  // The next step there is material for: enchant, string, craft, cut. False when it has to wait for a delivery.
+  startAmuletStep(order) {
+    const stock = this.usableStockMap();
+    // Three starts with nothing changed: something is wrong with this bot, so another one gets the order.
+    const sig = [UNCUT, DIAMOND, GOLD_BAR, UNSTRUNG, STRUNG, AMULET_OF_POWER].map((id) => this.bankStock.get(id) ?? 0).join();
+    const last = this.mesh.lastAmuletStep;
+    this.mesh.lastAmuletStep = { sig, tries: last?.sig === sig ? last.tries : 0 };
+    const have = (id) => stock.get(id) ?? 0;
+    const spell = ENCHANT_SPELLS.find((s) => s.targets.includes(STRUNG));
+    const recipe = (name, skill) => {
+      const rc = RECIPES.find((r) => r.name === name);
+      const plan = rc && this.trainSteps(rc);
+      if (!plan || plan.tools.some((t) => !this.hasToolOrFreeSpawn(t)))
+        return false;
+      this.focus = { skill, mode: "bank" };
+      this.mode = "train";
+      this.activeJob = { type: "train", skill, skillGoal: null, recipe: rc, steps: plan.steps, per: plan.per, tools: plan.tools, sets: Math.min(order.qty, this.recipeSetsPerTrip(plan)), trips: 0, stepIdx: 0, stuck: 0 };
+      return true;
+    };
+    let step = "";
+    if (have(STRUNG) > 0 && have(COSMIC) > 0 && this.canCastEnchantSpell(spell, stock, Skills.level("magic")) && this.launchFocusMode("enchant", null) === true)
+      step = "enchanting";
+    else if (have(UNSTRUNG) > 0 && have(WOOL) > 0 && recipe("String diamond amulet", "crafting"))
+      step = "stringing";
+    else if (have(DIAMOND) > 0 && have(GOLD_BAR) > 0 && this.pickJewelryJob()?.jewel.key === "diamond_amulet" && this.launchFocusMode("jewelry", null) === true)
+      step = "crafting";
+    else if (have(UNCUT) > 0 && recipe("Cut diamond", "crafting"))
+      step = "cutting";
+    if (!step)
+      return false;
+    if (++this.mesh.lastAmuletStep.tries > 3) {
+      (this.mesh.qmJobNo ??= new Map()).set(AMULET_OF_POWER, Date.now() + 1800000);
+      this.log(`job from the Quartermaster: ${step} the amulets brought nothing three times - leaving it`);
+      this.activeJob = null;
+      this.focus = null;
+      this.mode = "waiting";
+      return false;
+    }
+    this.activeJob.qmJob = true;
+    this.log(`job from the Quartermaster: ${n(order.qty)} x ${itemName(order.id)} for the others - ${step}`);
+    return true;
+  }
+};
+
+// ============================================================================
+// Module: src/mesh/supplyPolicy.js
+// ============================================================================
+// src/mesh/supplyPolicy.js: only the Quartermaster gets supplies; a bot asks him and trains meanwhile
+
+var ASK_WAIT_MS = 1800000; // so long a bot plans without the item it asked for
+var ASK_KEEP_MS = 7200000; // so long the Quartermaster hears of it after the last time it was missed
+var ASK_MAX = 40;
+var SKILL_REST_MS = 1200000;
+var ROSTER_LOG_MS = 60000;
+
+var supplyPolicyMethods = {
+  // ---- Who may get supplies ---------------------------------------------------------------------------
+  // True for every bot with a Quartermaster, whether he is there or not. An outage changes nothing: only the setting does.
+  // Not for a step of a quest that is under way. Work he has given out may be gathered and made, but not bought.
+  // With the bot mesh switched off, a bot that has a Quartermaster still waits for him. One that never had any supplies itself.
+  // While its saved state can't be read, it does not know that.
+  mustAskQm(job = this.activeJob) {
+    if (!this.isMeshEnabled || this.settings.str?.("supplyMode", "quartermaster") === "independent" || this.isActiveQuartermasterLeader())
+      return false;
+    if (!this.isMeshEnabled() && ((!this.assignedQmName() && !this.stateUnread) || this.getMeshRole() === "quartermaster"))
+      return false;
+    return job?.type !== "native_quest";
+  },
+
+  // ---- What this bot asks for --------------------------------------------------------------------------
+  // `supplyAsks`: item id -> { qty, at }. Published with the quest needs, taken off once it is in stock.
+  askQm(id, qty = 1, why = "") {
+    if (typeof id !== "number")
+      return false;
+    const want = Math.max(1, Math.floor(qty));
+    const old = this.supplyAsks.get(id);
+    this.supplyAsks.delete(id);
+    this.supplyAsks.set(id, { qty: old && Date.now() - old.at < ASK_KEEP_MS ? Math.max(old.qty, want) : want, at: Date.now() });
+    if (this.supplyAsks.size > ASK_MAX)
+      this.supplyAsks.delete(this.supplyAsks.keys().next().value);
+    if (!this.isMeshEnabled() && !this.meshOffWarned) {
+      this.meshOffWarned = true;
+      this.log("I need things from the Quartermaster, but the bot mesh is switched off in the settings. Switch it on, or choose \"Independent\"", "warn");
+    }
+    if (!old)
+      this.log(`asking the Quartermaster for ${n(want)} x ${itemName(id)}${why ? ` (${why})` : ""}`);
+    this.saveState(true);
+    this.meshPublishSupplyDigest?.(true);
+    return true;
+  },
+
+  // Asked not long ago and still without any: plan something that does without.
+  isAskPending(id) {
+    const ask = this.supplyAsks?.get(id);
+    return !!ask && Date.now() - ask.at < ASK_WAIT_MS && !((this.bankStock.get(id) ?? 0) > 0);
+  },
+
+  // [[id, qty]] still open, against the stock handed in.
+  openSupplyAsks(stock = this.bankStock, now = Date.now()) {
+    const open = [];
+    for (const [id, ask] of [...(this.supplyAsks ?? [])]) {
+      const short = ask.qty - (stock.get(id) ?? 0);
+      if (short <= 0 || now - ask.at > ASK_KEEP_MS)
+        this.supplyAsks.delete(id);
+      else
+        open.push([id, short]);
+    }
+    return open;
+  },
+
+  // The shop, pickup, supply or gathering job of a bot that has to ask: ends here, whatever started it (a saved task,
+  // a switched setting). Returns true when it did.
+  // Shopping is refused even on order: he sends nobody to a shop.
+  refuseOwnSupply(job) {
+    if (!job || job.training || (job.qmJob && job.type !== "shop") || !this.mustAskQm?.(job))
+      return false;
+    if (typeof job.id === "number" && !job.qmJob)
+      this.askQm(job.id, job.qty, job.reason);
+    this.activeJob = null;
+    this.needsReaudit = true;
+    return true;
+  },
+
+  // Nothing to train a skill with: the other skills have their turn until something was delivered.
+  restSkill(skill, why) {
+    (this.skillRests ??= new Map()).set(skill, Date.now() + SKILL_REST_MS);
+    this.log(`${skill}: ${why} - training something else until the Quartermaster has been here`);
+    this.activeJob = null;
+    this.focus = null;
+    this.clearLockedTask?.();
+    this.needsReaudit = true;
+  },
+
+  isSkillResting(skill) {
+    return Date.now() < (this.skillRests?.get(skill) ?? 0);
+  },
+
+  // Fishing gear, an axe or a pickaxe that has to be brought first.
+  hasGearFor(source) {
+    const owns = (id) => (this.bankStock.get(id) ?? 0) > 0;
+    if (source.kind === "fishing")
+      return source.gear.every((g) => owns(FISHING_GEAR_IDS[lcName(g)]) || !this.isAskPending(FISHING_GEAR_IDS[lcName(g)]));
+    return true;
+  },
+
+  restWithoutTool(kind) {
+    const skill = kind === "axe" ? "woodcutting" : "mining";
+    const worst = (kind === "axe" ? AXES : PICKAXES).filter((t) => Skills.level(skill) >= (t.level ?? 1)).length;
+    this.restSkill(skill, worst > 0 ? `no usable ${kind}` : `no ${kind} for this level`);
+  },
+
+  // ---- Which Quartermaster -------------------------------------------------------------------------------
+  // Without a name in the settings a bot stays with the first one it met. Another account with the same role never
+  // takes over while he is away; to change him, type the new name into the settings.
+  assignedQmName() {
+    return this.getConfiguredQuartermasterName() || this.assignedQm || "";
+  },
+
+  noteAssignedQm(name) {
+    const norm = normalizeName(name || "");
+    if (!norm || this.getConfiguredQuartermasterName() || this.assignedQm || this.stateUnread)
+      return;
+    this.assignedQm = norm;
+    this.log(`${norm} is the Quartermaster from now on. To change him, set the Quartermaster name in the settings`);
+    this.saveState(true);
+  },
+
+  // ---- Quartermaster: is everybody there? ----------------------------------------------------------------
+  // At his start he waits for the expected number of bots, then goes on with those who came. Decided once per start.
+  fleetReady(now = Date.now()) {
+    const m = this.mesh;
+    const here = new Set(this.meshSameWorldPeers(now).filter((p) => this.isPeerEligibleForQm(p)).map((p) => p.normName || p.peerId));
+    if (m.rosterDone)
+      return true;
+    m.rosterSince ??= now;
+    const expected = Math.max(0, Math.floor(this.settings.num("fleetSize", 29)));
+    const wait = Math.max(5, Number(this.settings.str?.("fleetWaitMinutes", "10")) || 10) * 60000;
+    if (here.size < expected && now - m.rosterSince < wait) {
+      if (now - (m.rosterLogAt ?? 0) > ROSTER_LOG_MS) {
+        m.rosterLogAt = now;
+        this.log(`mesh qm: ${here.size} of ${expected} bots are here - waiting ${Math.ceil((wait - (now - m.rosterSince)) / 60000)} min more for the others`);
+      }
+      return false;
+    }
+    m.rosterDone = true;
+    m.rosterMissing = (this.knownFleet ?? []).filter((name) => !here.has(name));
+    this.log(here.size >= expected ? `mesh qm: all ${here.size} bots are here`
+      : `mesh qm: starting with ${here.size} of ${expected} bots${m.rosterMissing.length ? `, missing: ${m.rosterMissing.join(", ")}` : ""}. Nothing is kept for the missing ones`);
+    this.knownFleet = [...new Set([...here, ...(this.knownFleet ?? [])])].slice(0, 60);
+    this.saveState(true);
+    return true;
+  }
+};
+
+// ============================================================================
+// Module: src/mesh/tradeLedger.js
+// ============================================================================
+// src/mesh/tradeLedger.js: the record of every delivery, kept apart from the saved state, so that a restart in the
+// middle of a trade neither loses nor repeats it
+
+var DONE_MAX = 80;
+var APPLIED_MAX = 120;
+var DONE_KEEP_MS = 172800000;
+var WARN_MS = 600000;
+var STORAGE_RETRY_MS = 30000;
+
+function ledgerKey(name) {
+  return `maxplanner:ledger:${normalizeName(name || "")}`;
+}
+
+function rowsText(items) {
+  return items.map(([id, qty]) => `${n(qty)} x ${itemName(id)}`).join(", ");
+}
+
+var isCount = (v, min) => Number.isSafeInteger(v) && v >= min;
+var isRows = (rows, min) => Array.isArray(rows) && rows.every((r) => Array.isArray(r) && isCount(r[0], 1) && isCount(r[1], min));
+var isRecord = (r, states) => !!r && typeof r.txId === "string" && !!r.txId && ["donor", "receiver"].includes(r.role) && typeof r.peer === "string"
+  && states.includes(r.state) && (r.at === undefined || isCount(r.at, 0)) && isRows(r.items, 1);
+// An open one is only worth something with what there was of every item before the trade. Nothing there is a zero, not a gap.
+var isOpenRecord = (r) => isRecord(r, ["confirming", "uncertain"]) && r.items.length > 0 && isRows(r.before, 0)
+  && r.items.every(([id]) => r.before.some((b) => b[0] === id));
+
+function isLedger(v) {
+  return v?.v === 1 && Array.isArray(v.open) && Array.isArray(v.done) && v.open.every(isOpenRecord) && v.done.every((r) => isRecord(r, ["traded", "canceled"]));
+}
+
+// { open: [record], done: [record] }. A record: { txId, role, peer, world, rev, collect, at, state, items: [[id, qty]], before: [[id, total]] }.
+// state: "confirming" | "uncertain" while open, "traded" | "canceled" once closed.
+var tradeLedgerMethods = {
+  // Kept in memory only when it was really read, or when there really is none yet. Until then this is an empty list that nobody
+  // writes down (ledgerUnread says why), and no trade begins.
+  readLedger(now = Date.now()) {
+    if (this.ledger)
+      return this.ledger;
+    const name = this.getMyName();
+    const nothing = { open: [], done: [] };
+    if (!name) {
+      this.ledgerUnread = "name";
+      return nothing;
+    }
+    if (this.ledgerUnread && this.ledgerUnread !== "name" && now < this.ledgerReadAt)
+      return nothing;
+    const { state, value } = storeReadStrict(ledgerKey(name), isLedger);
+    const before = this.ledgerUnread;
+    if (state === "ok" || state === "none") {
+      if (before && before !== "name")
+        this.log("my delivery record can be read again - trades go on");
+      this.ledgerUnread = "";
+      this.ledger = { open: value?.open ?? [], done: value?.done ?? [] };
+      return this.ledger;
+    }
+    this.ledgerUnread = state;
+    this.ledgerReadAt = now + STORAGE_RETRY_MS;
+    if (before !== state || now - (this.ledgerWarnedAt ?? 0) > WARN_MS) {
+      this.ledgerWarnedAt = now;
+      this.log(state === "damaged"
+        ? `STORAGE ERROR: my delivery record is damaged (${ledgerKey(name)}). I leave it as it is and trade with nobody until somebody has looked at it`
+        : "STORAGE ERROR: my delivery record can't be read right now. No trades with the other bots until it can", "warn");
+    }
+    return nothing;
+  },
+
+  writeLedger() {
+    const { open, done } = this.readLedger();
+    if (!this.ledger)
+      return false; // never over something that was not read
+    const ok = !!this.getMyName() && storeWrite(ledgerKey(this.getMyName()), { v: 1, at: Date.now(), open: open.map((rec) => ({ ...rec, applied: undefined, late: undefined })), done });
+    if (!ok && !this.ledgerRefused)
+      this.log("STORAGE ERROR: the browser storage refused the delivery record. No trades with the other bots until it works again", "warn");
+    if (ok && this.ledgerRefused)
+      this.log("the browser storage takes the delivery record again - trades go on");
+    this.ledgerRefused = !ok;
+    if (!ok)
+      this.ledgerRetryAt = Date.now() + STORAGE_RETRY_MS;
+    return ok;
+  },
+
+  // Whether a trade may begin: record and saved state were read, the record is on disk and nothing booked is still waiting to be saved.
+  isStorageReady(now = Date.now()) {
+    const book = this.readLedger(now);
+    if (!this.ledger || this.stateUnread)
+      return false;
+    if (this.ledgerRefused && now >= (this.ledgerRetryAt ?? 0))
+      this.writeLedger();
+    return !this.ledgerRefused && !book.open.some((r) => r.applied);
+  },
+
+  // Everything this bot has of an item, bank and pack, notes included.
+  ledgerTotal(id) {
+    return (this.cachedBankOnly.get(id) ?? 0) + countHeld(idsForItem(id));
+  },
+
+  // Written before the last click of a trade: from here on it may go through without us seeing it. False when it could not be
+  // written: then there is no last click.
+  openLedger(tx) {
+    const book = this.readLedger();
+    if (!this.ledger)
+      return false;
+    const rows = tx.agreement.filter((b) => b.actualQty > 0);
+    const rec = {
+      txId: tx.txId, role: tx.role, peer: normalizeName(tx.peerName), world: this.mesh.world ?? 0, rev: tx.rev ?? 0, collect: !!tx.collect, at: Date.now(), state: "confirming",
+      items: rows.map((b) => [b.id, b.actualQty]),
+      before: rows.map((b) => [b.id, (this.cachedBankOnly.get(b.id) ?? 0) + b.preHeld]) // what is on the trade screen is out of the pack
+    };
+    if (!isOpenRecord(rec)) {
+      this.log(`trade with ${rec.peer}: no complete record of it possible - not accepted`, "warn");
+      return false; // written down like this it would count as damaged
+    }
+    book.open = book.open.filter((r) => r.txId !== tx.txId);
+    book.open.push(rec);
+    if (this.writeLedger())
+      return true;
+    book.open = book.open.filter((r) => r.txId !== tx.txId);
+    return false;
+  },
+
+  markLedgerUncertain(tx) {
+    const rec = this.readLedger().open.find((r) => r.txId === tx?.txId);
+    if (!rec)
+      return;
+    rec.state = "uncertain";
+    this.writeLedger();
+  },
+
+  closeLedger(txId, state) {
+    const book = this.readLedger();
+    const rec = book.open.find((r) => r.txId === txId);
+    if (!rec)
+      return;
+    book.open = book.open.filter((r) => r !== rec);
+    book.done = [...book.done.filter((r) => r.txId !== txId && Date.now() - r.at < DONE_KEEP_MS), { ...rec, state, at: rec.late ? rec.at : Date.now(), applied: undefined, late: undefined }].slice(-DONE_MAX);
+    this.writeLedger();
+  },
+
+  // The stock marks are changed and the trade is noted as applied in one saved state, so neither can be there without the other.
+  // Only when that is on disk is the record closed.
+  applyLedger(txId) {
+    this.appliedTx = [...(this.appliedTx ?? []).filter((id) => id !== txId), txId].slice(-APPLIED_MAX);
+    const rec = this.readLedger().open.find((r) => r.txId === txId);
+    if (rec)
+      rec.applied = true;
+  },
+
+  closeAppliedLedger() {
+    for (const rec of this.ledger?.open.filter((r) => r.applied) ?? [])
+      this.closeLedger(rec.txId, "traded");
+  },
+
+  // ---- After a restart ---------------------------------------------------------------------------------------
+  // Our own count against the one before the trade: "traded" | "canceled" | "unclear".
+  ledgerEvidence(rec) {
+    const sign = rec.role === "donor" ? -1 : 1;
+    if (!isOpenRecord(rec))
+      return "unclear";
+    const moved = rec.items.map(([id, qty]) => [sign * (this.ledgerTotal(id) - rec.before.find((b) => b[0] === id)[1]), qty]);
+    return moved.every(([d, qty]) => d === qty) ? "traded" : moved.every(([d]) => d === 0) ? "canceled" : "unclear";
+  },
+
+  // What the other bot wrote down about the same trade. All bots share one browser storage. The same transaction with another
+  // partner, world, revision or other amounts proves nothing: "conflict". A record that can't be read may say anything: "unreadable".
+  ledgerOfPeer(rec) {
+    const { state, value } = storeReadStrict(ledgerKey(rec.peer), isLedger);
+    if (state === "unreadable" || state === "damaged")
+      return "unreadable";
+    const theirs = value?.done.find((r) => r.txId === rec.txId);
+    if (!theirs)
+      return "unknown";
+    const sum = (r) => JSON.stringify([...(r.items ?? [])].sort((a, b) => a[0] - b[0]));
+    const same = theirs.peer === normalizeName(this.getMyName()) && theirs.role !== rec.role && !!theirs.collect === !!rec.collect
+      && theirs.world === rec.world && theirs.rev === rec.rev && sum(theirs) === sum(rec);
+    return same ? theirs.state : "conflict";
+  },
+
+  // With a fresh look into the bank: closes what is certain and leaves the rest open, for everybody to see.
+  settleLedger(now = Date.now()) {
+    if (this.stateUnread)
+      return; // it says which trades were booked already
+    const open = this.readLedger().open.filter((r) => r.txId !== this.meshTransfer?.txId && !r.applied);
+    if (!open.length)
+      return;
+    for (const rec of open) {
+      if (this.appliedTx?.includes(rec.txId)) {
+        this.closeLedger(rec.txId, "traded");
+        continue;
+      }
+      const mine = this.ledgerEvidence(rec);
+      const theirs = this.ledgerOfPeer(rec);
+      const result = mine === theirs || theirs === "unknown" ? mine : mine === "unclear" && theirs !== "conflict" && theirs !== "unreadable" ? theirs : "unclear";
+      if (result !== "traded" && result !== "canceled") {
+        rec.state = "uncertain";
+        if (now - (rec.warnedAt ?? 0) > WARN_MS) {
+          rec.warnedAt = now;
+          this.log(`UNRESOLVED trade with ${rec.peer}: ${rowsText(rec.items)} (my count says ${mine}, its record says ${theirs}). Nothing of it is sent again or given away until that is clear`, "warn");
+          this.writeLedger();
+        }
+        continue;
+      }
+      this.log(`trade with ${rec.peer} from before the restart: ${rowsText(rec.items)} ${result === "traded" ? "changed hands" : "stayed where it was"}`);
+      if (result === "canceled") {
+        this.closeLedger(rec.txId, "canceled");
+        continue;
+      }
+      rec.late = true; // it happened back then, not now
+      this.bookLedger(rec);
+      this.applyLedger(rec.txId);
+      this.saveState(true);
+    }
+  },
+
+  // The stock kept for the others after a trade that nobody booked.
+  bookLedger(rec) {
+    for (const [id, qty] of rec.items) {
+      if (id === COINS_ID)
+        continue;
+      if (rec.role === "donor") {
+        const left = (this.fleetStock.get(id) ?? 0) - qty;
+        if (left > 0)
+          this.fleetStock.set(id, left);
+        else
+          this.fleetStock.delete(id);
+      } else if (rec.collect) {
+        this.fleetStock.set(id, (this.fleetStock.get(id) ?? 0) + qty);
+      } else {
+        this.noteQmReceived([id]);
+      }
+    }
+  },
+
+  // ---- For the Quartermaster's planning ------------------------------------------------------------------------
+  // Units of these items that went to a bot since it wrote its list, whatever round or session that was in.
+  ledgerSentSince(peerName, ids, listAt) {
+    const peer = normalizeName(peerName || "");
+    return this.readLedger().done.reduce((sum, r) => sum + (r.role === "donor" && r.state === "traded" && r.peer === peer && r.at >= listAt
+      ? r.items.reduce((s, [id, qty]) => s + (ids.has(id) ? qty : 0), 0) : 0), 0);
+  },
+
+  // Items of a trade with this bot that is not cleared up: neither sent again nor promised to it.
+  isLedgerOpen(peerName, id) {
+    const peer = normalizeName(peerName || "");
+    const { open } = this.readLedger();
+    return !this.ledger || open.some((r) => !r.applied && r.role === "donor" && r.peer === peer && r.txId !== this.meshTransfer?.txId && r.items.some(([other]) => other === id));
+  },
+
+  // Set aside until it is clear whether they have gone.
+  ledgerHeldQty(id) {
+    const { open } = this.readLedger();
+    if (!this.ledger)
+      return Infinity; // who knows
+    return open.reduce((sum, r) => sum + (!r.applied && r.state === "uncertain" && r.role === "donor" ? r.items.reduce((s, [other, qty]) => s + (other === id ? qty : 0), 0) : 0), 0);
+  }
+};
+
+// ============================================================================
+// Module: src/mesh/quartermaster/qmOrders.js
+// ============================================================================
+// src/mesh/quartermaster/qmOrders.js: a bot's request with its revision, and what the Quartermaster answers
+
+var ANSWER_LOG_MS = 300000;
+var STEP_DETOUR_MS = 300000;
+var LONG_TRIP_SHOPS = 2;
+var LINES_SHOWN = 8;
+
+var qmOrderMethods = {
+  // ---- The bot ----------------------------------------------------------------------------------------
+  // The quest these things are for now: the one under way, else the one being prepared.
+  orderQuest() {
+    const running = this.activeJob?.type === "native_quest" ? this.activeJob.aioId : "";
+    const started = this.questStatuses.find((qs) => normalizeQuestStatus(qs.rawStatus) === "in_progress" && qs.missingItems?.length > 0)?.quest.aioId;
+    return running || started || this.prepQuestId || "";
+  },
+
+  // Published with the list of needs: { rev, since, quest, stage, now: [[id, qty]] }. `now` is what the quest lacks to go on:
+  // while a bot waits on the spot, what it asked for there, else what is still missing for that quest. The rest can wait.
+  // A new revision when the quest, those amounts or the list change, not with every step.
+  meshOrder(rows, now = Date.now()) {
+    const quest = this.orderQuest();
+    const total = new Map(rows);
+    const lacks = this.resupply?.items ?? (this.questStatuses.find((qs) => qs.quest.aioId === quest)?.missingItems ?? []).map((m) => [m.id, m.qty ?? 1]);
+    const urgent = lacks.filter(([id]) => total.has(id)).map(([id, qty]) => [id, Math.min(qty, total.get(id))]).sort((a, b) => a[0] - b[0]);
+    const sig = JSON.stringify([quest, !!this.resupply, urgent, [...rows].sort((a, b) => a[0] - b[0])]);
+    if (sig !== this.order.sig) {
+      this.order = { rev: this.order.rev + 1, since: now, sig };
+      this.saveState(true);
+    }
+    return { rev: this.order.rev, since: this.order.since, quest, stage: this.activeJob?.type === "native_quest" ? String(this.activeJob.stage ?? "") : "", now: urgent };
+  },
+
+  // His answer to our present list: { rev, state, ready, lines: [[id, there, short now, short later]] }. It only informs: a quest starts when the things are here.
+  qmAnswer() {
+    const ack = this.onlineQuartermaster()?.qmAcks?.[this.mesh.peerId];
+    return ack && ack.rev === this.order.rev ? ack : null;
+  },
+
+  qmAnswerText(ack = this.qmAnswer()) {
+    if (!ack)
+      return "";
+    const list = (col) => (ack.lines ?? []).filter((l) => l[col] > 0).map((l) => `${n(l[col])} x ${itemName(l[0])}`).join(", ");
+    const missing = list(2);
+    const later = list(3);
+    const lead = { ready: "has everything I need now", partial: `has ${n(ack.ready)} thing(s) for me`, shopping: "is getting my things", waiting: "has nothing for me yet", unclear: "is checking an unfinished trade with me" }[ack.state];
+    return `Quartermaster ${lead}${missing ? `, missing: ${missing}` : ""}${later ? `, later: ${later}` : ""}`;
+  },
+
+  noteQmAnswer(now = Date.now()) {
+    const ack = this.qmAnswer();
+    const key = ack ? `${ack.rev}:${ack.state}:${JSON.stringify(ack.lines)}` : "";
+    if (!ack || key === this.mesh.lastAckKey || now - (this.mesh.lastAckLogAt ?? 0) < ANSWER_LOG_MS)
+      return;
+    this.mesh.lastAckKey = key;
+    this.mesh.lastAckLogAt = now;
+    this.log(this.qmAnswerText(ack));
+  },
+
+  // ---- The Quartermaster --------------------------------------------------------------------------------
+  // One answer per bot, from the same division of the stock that he hands out by.
+  noteQmAcks(peers, share) {
+    const acks = {};
+    const queued = new Set([...(this.qmSession?.shopQueue ?? []), ...(this.qmSession?.hubQueue ?? [])].map((e) => e.forId ?? e.id));
+    for (const p of peers) {
+      if (!p.order?.rev)
+        continue;
+      const got = (id) => (share.get(p.peerId)?.get(id) ?? []).reduce((sum, [, qty]) => sum + qty, 0);
+      const step = p.items.some((it) => it.now > 0);
+      const lines = p.items.map((it) => {
+        const there = Math.min(it.qty, got(it.id));
+        const needNow = step ? it.now ?? 0 : it.qty; // no quest waits: then all of it counts
+        const shortNow = Math.max(0, needNow - there);
+        return [it.id, there, shortNow, it.qty - there - shortNow];
+      });
+      const missing = lines.filter((l) => l[2] > 0);
+      const ready = lines.reduce((sum, l) => sum + l[1], 0);
+      const unclear = this.readLedger?.().open.some((r) => r.state === "uncertain" && r.peer === (this.mesh.peers.get(p.peerId)?.normName ?? ""));
+      const state = unclear ? "unclear" : missing.length === 0 ? "ready" : missing.some(([id]) => queued.has(id)) ? "shopping" : ready > 0 ? "partial" : "waiting";
+      acks[p.peerId] = { rev: p.order.rev, state, ready, lines: [...missing, ...lines.filter((l) => l[2] === 0 && (l[1] > 0 || l[3] > 0))].slice(0, LINES_SHOWN) };
+    }
+    this.mesh.qmAcks = acks;
+  },
+
+  // Between two shops, with a long way still to go: a free bot on this side could go on with its quest if it had what is in
+  // his pack and bank now.
+  qmStepReady(qm, now = Date.now()) {
+    if (now - (qm.stepDetourAt ?? qm.startedAt) < STEP_DETOUR_MS || new Set(qm.shopQueue.map((e) => this.resolveQmShopSource(e.id)?.npc)).size < LONG_TRIP_SHOPS)
+      return false;
+    const side = this.mesh.peers.size ? this.currentQmSide() : "";
+    const left = new Map();
+    const have = (id) => left.get(id) ?? this.qmTotalSpareWithAnyOf(id, false) + countHeld(idsForItem(id));
+    for (const p of this.collectFleetGearDemand(now, true).peers) {
+      const step = p.items.filter((it) => it.now > 0);
+      if (!step.length || p.side !== side || this.mesh.peers.get(p.peerId)?.qmBusy || !step.every((it) => have(it.id) >= it.now))
+        continue;
+      qm.stepDetourAt = now;
+      this.log(`mesh qm: ${p.name} can go on with its quest now - bringing that before the other ${qm.shopQueue.length} item type(s)`);
+      return true;
+    }
+    return false;
+  }
+};
+
+// ============================================================================
+// Module: src/activities/combat/dropHunt.js
+// ============================================================================
+// src/activities/combat/dropHunt.js: fights for the items that no shop sells, on order of the Quartermaster
+
+var HUNT_MAX_BOTS = 5; // agreed: the others go on training
+var HUNT_MAX_MS = 14400000; // then somebody else may have a turn
+var HUNT_START_MS = 1800000;
+var HUNT_MAX_DEATHS = 2;
+var HUNT_MIN_FOOD = 40; // two trips in the bank
+var DUNGEON_FEE = 875;
+var TRIP_COINS = DUNGEON_FEE + 90; // the boats there and back too
+var HUNT_MIN_COINS = 5000;
+
+// Brimhaven Dungeon as far as the stairs to the upper floor. The vines take an axe and Woodcutting 27 on the way in, nothing on the way out.
+var ENTRANCE = new Tile(2744, 3152, 0);
+var FIRST_VINES = { id: 5103, inside: new Tile(2689, 9564, 0), outside: new Tile(2691, 9564, 0) };
+var SECOND_VINES = { id: 5104, inside: new Tile(2683, 9570, 0), outside: new Tile(2683, 9568, 0) };
+var STAIRS_UP = { id: 5094, stand: new Tile(2649, 9591, 0) };
+var STAIRS_DOWN = { id: 5096, stand: new Tile(2643, 9594, 2) };
+var EXIT = { id: 5084, stand: new Tile(2713, 9564, 0) };
+
+// "hall" behind the entrance, "giants" with the moss giants, "stairs", "upper", another part of the dungeon ("other") or "" outside
+function brimhavenRoom(tile) {
+  const c = getTileCoords(tile);
+  if (!c || c.x < 2624 || c.x > 2751 || c.z < 9472 || c.z > 9599)
+    return "";
+  if (c.level === 2)
+    return "upper";
+  if (c.x >= 2690 && c.z >= 9550)
+    return "hall";
+  if (c.x >= 2637 && c.x <= 2689 && c.z >= 9570)
+    return "stairs";
+  if (c.x >= 2648 && c.x <= 2689 && c.z >= 9559)
+    return "giants";
+  return "other";
+}
+
+function inWaterfallDungeon(tile) {
+  const c = getTileCoords(tile);
+  return !!c && c.x >= 2556 && c.x <= 2600 && c.z >= 9856 && c.z <= 9920;
+}
+
+// Down there on a fight: no deliveries, no rounds, until the next trip to the bank.
+function inHuntingDungeon(bot) {
+  const here = localTile();
+  return !!brimhavenRoom(here) || (bot.activeJob?.campKey === "firegiant" && inWaterfallDungeon(here));
+}
+
+var ORDER_PATIENCE_MS = 600000;
+
+var dropHuntMethods = {
+  usableAxe() {
+    return (TOOL_TIER_CATALOG.axe ?? []).find((t) => Skills.level("woodcutting") >= t.req && ((this.bankStock.get(t.id) ?? 0) > 0 || Equipment.contains(t.name))) ?? null;
+  },
+
+  // The camps this bot is fit for now, published to the Quartermaster.
+  huntCamps() {
+    if (!this.hasAuditedBankOnce || this.isSkillDisabled("combat") || this.isSkillResting?.("combat") || this.foodCount() < HUNT_MIN_FOOD || (this.cachedBankOnly.get(COINS_ID) ?? 0) + invCoins() < HUNT_MIN_COINS)
+      return [];
+    const avg = this.meleeAvg();
+    const alive = (camp) => (this.huntDeaths?.get(camp) ?? 0) < HUNT_MAX_DEATHS;
+    const armed = ["weapon", "body", "legs", "helm"].every((slot) => !!this.bestGearFor(slot));
+    if (!armed || Skills.level("hitpoints") < 55)
+      return [];
+    const camps = [];
+    if (avg >= 55 && alive("firegiant") && isQuestComplete(this.questMap.get("waterfall quest")) && ((this.bankStock.get(295) ?? 0) > 0 || Equipment.contains("Glarial's amulet")) && (this.bankStock.get(954) ?? 0) > 0)
+      camps.push("firegiant");
+    if (Skills.level("woodcutting") >= 27 && this.usableAxe()) {
+      if (avg >= 55 && alive("brimfire"))
+        camps.push("brimfire");
+      if (avg >= 60 && alive("brimdemon"))
+        camps.push("brimdemon");
+    }
+    return camps;
+  },
+
+  // Not in the middle of a quest or an errand for one. The planner asks for a hunt only when no quest of his own can go on, so
+  // quests that are ready but held back do not count here; they would keep most bots from ever helping.
+  isFreeForHunt() {
+    const job = this.activeJob;
+    return !this.qmSession && !this.resupply && !this.meshTransfer && !this.hasFareRequest() && this.hasAuditedBankOnce && !this.isMidQuestStep()
+      && !["native_quest", "supply", "mesh_transfer"].includes(job?.type) && !(job?.isQuest && !job.qmJob) && this.delegate?.canonicalName !== "AIOQuester";
+  },
+
+  // ---- Quartermaster: who fights for what -----------------------------------------------------------
+  // At most five bots, the most wanted item for its hunters first. Whoever is at it stays at it. He goes himself only when
+  // nobody else can and nothing lies ready for a bot.
+  assignQmHunts(jobs, needs, peers, now = Date.now()) {
+    const old = this.mesh.qmJobs ?? {};
+    const atCamp = new Map();
+    const forItem = new Map();
+    let total = 0;
+    const give = (peerId, id, camp, since) => {
+      jobs[peerId] = { id, qty: needs.get(id), since, hunt: camp };
+      atCamp.set(camp, (atCamp.get(camp) ?? 0) + 1);
+      forItem.set(id, (forItem.get(id) ?? 0) + 1);
+      total++;
+    };
+    // Half an hour and still not on its way: the place goes to another bot for a while.
+    const late = this.mesh.qmHuntLate ??= new Map();
+    for (const p of peers) {
+      if (old[p.peerId]?.hunt && p.hunting !== old[p.peerId].hunt && now - old[p.peerId].since > HUNT_START_MS)
+        late.set(p.peerId, now + 2 * HUNT_START_MS);
+    }
+    const room = (camp) => (atCamp.get(camp) ?? 0) < PVM_CAMPS[camp].hunters;
+    for (const p of peers) {
+      const was = old[p.peerId];
+      if (!jobs[p.peerId] && was?.hunt && p.hunting === was.hunt && needs.has(was.id) && !p.jobNo?.includes(was.id) && now - was.since < HUNT_MAX_MS && total < HUNT_MAX_BOTS)
+        give(p.peerId, was.id, was.hunt, was.since);
+    }
+    const open = (p) => [...needs.keys()].filter((id) => !p.jobNo?.includes(id)).flatMap((id) => (DROP_HUNTS[id] ?? []).filter((camp) => p.hunts?.includes(camp) && room(camp)).slice(0, 1).map((camp) => ({ id, camp })))
+      .sort((a, b) => needs.get(b.id) / ((forItem.get(b.id) ?? 0) + 1) - needs.get(a.id) / ((forItem.get(a.id) ?? 0) + 1))[0];
+    for (const p of peers) {
+      if (total >= HUNT_MAX_BOTS)
+        break;
+      const pick = !jobs[p.peerId] && p.huntFree && !(late.get(p.peerId) > now) ? open(p) : null;
+      if (pick)
+        give(p.peerId, pick.id, pick.camp, old[p.peerId]?.hunt === pick.camp ? old[p.peerId].since : now);
+    }
+    const me = this.mesh.peerId;
+    if (total === 0 && !jobs[me] && !this.mesh.qmOwed?.length && this.isFreeForHunt()) {
+      const self = { hunts: this.huntCamps(), jobNo: [...(this.mesh.qmJobNo ?? new Map())].filter(([, until]) => until > now).map(([id]) => id) };
+      const pick = open(self);
+      if (pick)
+        give(me, pick.id, pick.camp, old[me]?.hunt === pick.camp ? old[me].since : now);
+    }
+  },
+
+  // An order counts from the next visit to a bank on. A long training task would keep it waiting for hours otherwise; that
+  // task is set aside and goes on afterwards.
+  // The other orders the same way. Training that never comes near a bank gives way after ten minutes.
+  switchToHunt(now = Date.now()) {
+    const m = this.mesh;
+    const order = this.activeJob?.hunt ? null : this.myQmJob();
+    if (!order || order.pickup)
+      return false;
+    const fight = !!(order.hunt || order.make);
+    if (order.hunt ? !this.isFreeForHunt() : this.activeJob?.qmJob || !(this.activeJob || this.delegate) || now < (m.orderSwitchAt ?? 0) || !(fight ? this.isFreeForHunt() : this.isFreeForQmJob()))
+      return false;
+    if (Bank.isOpen() || Shop.isOpen() || Trade.active() || ChatDialog.isOpen() || Game.inCombat())
+      return false;
+    if (m.orderSeen?.id !== order.id)
+      m.orderSeen = { id: order.id, at: now };
+    if (!this.isNearAnyBank(8) && (order.hunt || now - m.orderSeen.at < ORDER_PATIENCE_MS))
+      return false;
+    if (!order.hunt) {
+      m.orderSwitchAt = now + ORDER_PATIENCE_MS; // not again at once when it cannot start
+      if (order.qty - this.meshSurplusOf(order.id) <= 0)
+        return false; // lies ready to be handed in
+    }
+    const why = order.hunt ? "a fight for the others" : "work for the others";
+    this.suspendTaskForQuartermaster(why);
+    if (this.delegate)
+      this.stopBuiltin(why);
+    return this.tryStartQmJob();
+  },
+
+  // ---- The hunter -------------------------------------------------------------------------------------
+  startHunt(order) {
+    const camp = PVM_CAMPS[order.hunt];
+    if (!camp || !this.huntCamps().includes(order.hunt))
+      return false;
+    this.mode = "pvm_camp";
+    const meleeStyle = this.resolveMeleeStyleForCamp();
+    this.activeJob = {
+      type: "pvm_camp", campKey: order.hunt, subSpot: null, meleeStyle, foodWithdraw: 18, spotIdx: 0, spotTile: camp.meleeAnchor, phase: "bank",
+      failedWakes: 0, idle: 0, styleAt: 0, walkTries: 0, fails: 0, xp0: this.meleeXp(), lastXp: this.meleeXp(), lastXpAt: Date.now(), noXpRounds: 0,
+      startedAt: Date.now(), skillGoal: null, reason: `${itemName(order.id)} at the ${camp.label}`, qmJob: true, hunt: { id: order.id, camp: order.hunt }
+    };
+    this.meshClaimSpot(this.currentMeshSpotKey());
+    this.log(`job from the Quartermaster: fighting for ${n(order.qty)} x ${itemName(order.id)} at the ${camp.label}`);
+    return true;
+  },
+
+  huntStillWanted(job) {
+    const order = this.myQmJob();
+    return !!order && order.hunt === job.hunt.camp && order.id === job.hunt.id;
+  },
+
+  noteHuntDeath() {
+    const camp = this.activeJob?.hunt?.camp;
+    if (!camp)
+      return;
+    const count = ((this.huntDeaths ??= new Map()).get(camp) ?? 0) + 1;
+    this.huntDeaths.set(camp, count);
+    this.log(`died at the ${PVM_CAMPS[camp].label} (${count}x)${count >= HUNT_MAX_DEATHS ? " - no more fighting there for the others" : ""}`);
+    this.saveState(true);
+  },
+
+  // Before the food: the axe for the vines, coins for the door and the boats, runes for a quick way out.
+  async packForBrimhaven() {
+    const axe = this.usableAxe();
+    if (!axe)
+      return false;
+    if (!Equipment.contains(axe.name) && invCountById(axe.id) < 1 && !(bankCount(axe.id) > 0 && await safeWithdrawById(axe.id, 1)))
+      return false;
+    if (invCoins() < TRIP_COINS && !await safeWithdrawById(COINS_ID, TRIP_COINS - invCoins()))
+      return false;
+    if (Skills.level("magic") >= 45 && this.unreservedBankCount(563) > 0 && this.unreservedBankCount(556) >= 5) {
+      if (invCountById(563) < 1)
+        await safeWithdrawById(563, 1);
+      if (invCountById(556) < 5)
+        await safeWithdrawById(556, 5);
+    }
+    return true;
+  },
+
+  async brimhavenVines(vines, inward) {
+    const stand = inward ? vines.outside : vines.inside;
+    if (!isWithinTile(stand, 0)) {
+      this.status = "walking to the vines";
+      return await this.safeWalkNear(stand, 0, "vines");
+    }
+    const room = brimhavenRoom(localTile());
+    const loc = Locs.query().where((l) => l.id === vines.id).within(4).nearest();
+    this.status = "chopping through the vines";
+    if (loc && await interactAny(loc, ["Chop-down", "Chop down"]))
+      await Execution.delayUntil(() => brimhavenRoom(localTile()) !== room || Game.inCombat(), 12000);
+    else
+      await Execution.delayTicks(3); // grown back in a moment
+    return true;
+  },
+
+  async useDungeonLoc({ id, stand }, ops, done, label) {
+    if (!isWithinTile(stand, 3)) {
+      this.status = `walking to the ${label}`;
+      return await this.safeWalkNear(stand, 1, label);
+    }
+    const loc = Locs.query().where((l) => l.id === id).within(6).nearest();
+    if (!loc || !await interactAny(loc, ops))
+      return false;
+    await Execution.delayUntil(done, 8000);
+    return true;
+  },
+
+  // One leg of the way in. True once upstairs.
+  async enterBrimhavenDungeon(job) {
+    const room = brimhavenRoom(localTile());
+    if (room === "upper")
+      return true;
+    const leg = async () => {
+      if (room === "stairs")
+        return await this.useDungeonLoc(STAIRS_UP, ["Walk-up", "Climb-up"], () => brimhavenRoom(localTile()) === "upper", "stairs");
+      if (room === "giants")
+        return await this.brimhavenVines(SECOND_VINES, true);
+      if (room === "hall")
+        return await this.brimhavenVines(FIRST_VINES, true);
+      if (room === "other") {
+        await this.leaveBrimhavenLeg();
+        return false;
+      }
+      if (!isKaramjaTile(localTile()))
+        return await this.stepTravelToKaramja(DUNGEON_FEE + 60) !== "failed";
+      if (!isWithinTile(ENTRANCE, 3)) {
+        this.status = "walking to Brimhaven Dungeon";
+        return await this.safeWalkNear(ENTRANCE, 1, "Brimhaven Dungeon");
+      }
+      if (!job.paid) {
+        const keeper = Npcs.query().name("Saniboch").within(10).nearest();
+        const before = invCoins();
+        this.status = "paying Saniboch";
+        if (!keeper || before < DUNGEON_FEE || !await interactAny(keeper, ["Pay"]))
+          return false;
+        await Execution.delayUntil(() => ChatDialog.isOpen(), 4000);
+        await driveChatDialog(null, { maxSteps: 10, requireOpen: true });
+        job.paid = true; // paid now or on an earlier try; if not, the door says so
+        return true;
+      }
+      const door = Locs.query().where((l) => l.id === 5083).within(6).nearest();
+      this.status = "entering Brimhaven Dungeon";
+      if (door && await interactAny(door, ["Enter"]))
+        await Execution.delayUntil(() => !!brimhavenRoom(localTile()) || ChatDialog.isOpen(), 6000);
+      if (brimhavenRoom(localTile()))
+        job.paid = false; // for the next trip
+      else if (ChatDialog.isOpen()) {
+        await driveChatDialog(null, { maxSteps: 4, requireOpen: true });
+        job.paid = false;
+        return false;
+      }
+      return true;
+    };
+    if (!await leg())
+      job.fails = (job.fails ?? 0) + 1;
+    else
+      job.fails = 0;
+    return false;
+  },
+
+  // One leg of the way out.
+  async leaveBrimhavenLeg() {
+    if (Skills.level("magic") >= 45 && invCountById(563) > 0 && (invCountById(556) >= 5 || Equipment.contains("Staff of air"))) {
+      this.status = "teleporting out of Brimhaven Dungeon";
+      try {
+        if (await Game.teleport("Camelot")) {
+          await Execution.delayUntil(() => !brimhavenRoom(localTile()), 5500);
+          if (!brimhavenRoom(localTile()))
+            return;
+        }
+      } catch (err) { rethrowStop(err); this.recordError("dropHunt:leaveBrimhavenLeg", err); }
+    }
+    const room = brimhavenRoom(localTile());
+    if (room === "upper")
+      await this.useDungeonLoc(STAIRS_DOWN, ["Walk-down", "Climb-down"], () => brimhavenRoom(localTile()) !== "upper", "stairs down");
+    else if (room === "stairs")
+      await this.brimhavenVines(SECOND_VINES, false);
+    else if (room === "giants")
+      await this.brimhavenVines(FIRST_VINES, false);
+    else if (room === "hall")
+      await this.useDungeonLoc(EXIT, ["leave", "Leave"], () => !brimhavenRoom(localTile()), "exit");
+  },
+
+  // A bot in one of the two hunting dungeons with something to do elsewhere: the walker does not know the way out.
+  async leaveCampDungeonIfNeeded(dest = null) {
+    const inside = () => (brimhavenRoom(localTile()) && brimhavenRoom(localTile()) !== "other" ? "brimhaven"
+      : inWaterfallDungeon(localTile()) && isQuestComplete(this.questMap?.get("waterfall quest")) ? "waterfall" : "");
+    const c = getTileCoords(dest);
+    if (!inside() || (c && c.z >= 6400))
+      return true;
+    for (let leg = 0; leg < 16 && inside(); leg++) {
+      if (inside() === "brimhaven")
+        await this.leaveBrimhavenLeg();
+      else
+        await this.pvmCampExitWaterfall();
+      await Execution.delayTicks(1);
+    }
+    return !inside();
+  }
+};
+
+// ============================================================================
+// Module: src/activities/combat/pvmCamps.js
+// ============================================================================
+// src/activities/combat/pvmCamps.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping & Auto Tier Re-Gearing
 
 function waterfallLegFor(tile) {
   const c = getTileCoords(tile);
@@ -65735,7 +67969,7 @@ var pvmCampMethods = {
   },
 
   pickNativePvMCampPlan(snap = null) {
-    if (this.isSkillDisabled("combat"))
+    if (this.isCombatOff())
       return null;
 
     const modePref = String(this.settings.str("pvmMode", "auto") ?? "auto").trim().toLowerCase();
@@ -65949,7 +68183,7 @@ var pvmCampMethods = {
     }
     if (job.campKey === "hillgiant")
       return { name: PVM_CAMPS.hillgiant.bankName, tile: PVM_CAMPS.hillgiant.bankTile };
-    return { name: PVM_CAMPS.firegiant.bankName, tile: PVM_CAMPS.firegiant.bankTile };
+    return { name: PVM_CAMPS[job.campKey].bankName, tile: PVM_CAMPS[job.campKey].bankTile };
   },
 
   pvmCampLootSet(job) {
@@ -66139,6 +68373,8 @@ var pvmCampMethods = {
   },
 
   async pvmCampEnsureSafeExit(job) {
+    if (job.campKey.startsWith("brim"))
+      return await this.leaveCampDungeonIfNeeded();
     if (job.campKey === "firegiant")
       return await this.pvmCampExitWaterfall();
     if (job.campKey === "chaosdruid" && job.subSpot === "Chaos Druid Tower")
@@ -66151,11 +68387,22 @@ var pvmCampMethods = {
   async pvmCampBank(job) {
     if (!await this.pvmCampEnsureSafeExit(job))
       return;
+    if (await this.walkOffForQm(job))
+      return;
 
     const bankInfo = this.pvmCampBankInfo(job);
     this.status = `banking for ${PVM_CAMPS[job.campKey].label} at ${bankInfo.name}`;
     if (!await this.goToOpenBank(bankInfo, job))
       return;
+
+    if (job.hunt && !this.huntStillWanted(job)) {
+      await safeDepositAllExcept([]);
+      await this.closeBankAndSync();
+      this.log(`no more fighting for ${PVM_CAMPS[job.campKey].label}: the Quartermaster has other plans`);
+      this.activeJob = null;
+      this.needsReaudit = true;
+      return;
+    }
 
     const keep = [];
     if (job.campKey === "firegiant") keep.push("Rope", "Glarial's amulet");
@@ -66164,7 +68411,7 @@ var pvmCampMethods = {
 
     // Equip best owned/buyable melee gear per slot (skipping amulet slot for Fire Giants since Glarial's amulet is required)
     const skipSlots = job.campKey === "firegiant" ? new Set(["amulet"]) : new Set();
-    const { toWear, shopUpgrade } = await this.prepareCombatGearAtBank({ style: "melee", skipSlots, allowShop: true });
+    const { toWear, shopUpgrade } = await this.prepareCombatGearAtBank({ style: "melee", skipSlots, allowShop: !job.hunt });
     if (shopUpgrade) {
       await Bank.close();
       this.syncLiveStockFromCache();
@@ -66173,8 +68420,8 @@ var pvmCampMethods = {
     }
 
     if (job.campKey === "firegiant") {
-      if (!Equipment.contains("Glarial's amulet") && invCountById(295) < 1) {
-        if (bankCount(295) > 0 && await safeWithdrawById(295, 1))
+      if (!Equipment.contains("Glarial's amulet")) {
+        if (invCountById(295) > 0 || (bankCount(295) > 0 && await safeWithdrawById(295, 1)))
           toWear.push({ id: 295, name: "Glarial's amulet" });
         else {
           await this.closeBankAndSync();
@@ -66197,20 +68444,35 @@ var pvmCampMethods = {
       await safeWithdrawById(983, 1);
     }
 
+    if (job.campKey.startsWith("brim") && !await this.packForBrimhaven()) {
+      await this.closeBankAndSync();
+      this.log(`${PVM_CAMPS[job.campKey].label}: no axe or not enough coins for the way in`);
+      this.activeJob = null;
+      this.needsReaudit = true;
+      return;
+    }
+
     // Withdraw food (leave 1 spare slot so equipping never fails on swap)
     await this.withdrawFood(Math.min(Math.max(0, (job.foodWithdraw ?? 14) - this.foodInPack()), Math.max(0, invFree() - 1)));
 
     await this.closeBankAndSync();
 
-    await this.equipGearList(toWear, "native PvM");
+    const left = await this.wearAndCheck(toWear, "native PvM");
     job.gearBracketSig = this.combatGearBracketSig("melee");
-
-    const needsFood = job.campKey !== "rockcrab";
-    if (needsFood && this.foodInPack() === 0) {
-      this.log(`native ${PVM_CAMPS[job.campKey].label}: no cooked food in bank — re-auditing`);
-      this.activeJob = null;
-      this.clearLockedTask();
-      this.needsReaudit = true;
+    if (left.length > 0 && (job.gearTries = (job.gearTries ?? 0) + 1) <= 3)
+      return; // back to the bank for the next best
+    job.gearTries = 0;
+    job.kitSeen = false;
+    const gap = job.campKey === "firegiant" && !Equipment.contains("Glarial's amulet") ? "Glarial's amulet is not worn" : this.fightKitGap(job);
+    if (gap) {
+      if (/food$/.test(gap) && this.foodCount() < this.fightFoodMin(job)) {
+        this.log(`native ${PVM_CAMPS[job.campKey].label}: ${gap} — re-auditing`);
+        this.activeJob = null;
+        this.clearLockedTask();
+        this.needsReaudit = true;
+      } else {
+        this.restSkill("combat", gap);
+      }
       return;
     }
 
@@ -66321,6 +68583,9 @@ var pvmCampMethods = {
         }
       }
 
+      if (job.campKey.startsWith("brim") && !await this.enterBrimhavenDungeon(job))
+        return;
+
       const radius = job.campKey === "chaosdruid"
         ? PVM_CAMPS.chaosdruid.spots[job.subSpot].radius
         : PVM_CAMPS[job.campKey].radius;
@@ -66370,7 +68635,9 @@ var pvmCampMethods = {
     }
 
     // ---- Fight & Loot Phase ----
-    const campGoalHit = this.checkJobSkillGoal(job, job.meleeStyle || null, true);
+    if (await this.turnsBackFromFight(job))
+      return;
+    const campGoalHit = job.hunt ? null : this.checkJobSkillGoal(job, job.meleeStyle || null, true);
     if (campGoalHit) {
       job.goalHit = campGoalHit;
       job.phase = "finish";
@@ -66500,6 +68767,8 @@ var pvmCampMethods = {
       }
     }
 
+    if (this.leaveFightForQm(job))
+      return;
     if (Game.inCombat()) {
       this.status = `fighting ${job.campKey === "chaosdruid" ? PVM_CAMPS.chaosdruid.spots[job.subSpot].npc : PVM_CAMPS[job.campKey].npc}`;
       job.idle = 0;
@@ -66543,6 +68812,8 @@ var pvmCampMethods = {
       ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
 
     if (target) {
+      if (!await this.readyToStrike(job))
+        return;
       this.status = `attacking ${npcName}`;
       job.idle = 0;
       if (await target.interact("Attack")) {
@@ -66584,7 +68855,7 @@ var pvmCampMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/qmTrace.js
+// Module: src/mesh/quartermaster/qmTrace.js
 // ============================================================================
 // Phase A. Per-instance volatile evidence only. Never used to make a game decision.
 
@@ -66680,15 +68951,18 @@ function qmTraceChange(bot, subject, key, event, data) {
 }
 
 // ============================================================================
-// Module: src/activities/meshTransfer.js
+// Module: src/mesh/meshTransfer.js
 // ============================================================================
-// src/activities/meshTransfer.js: Hardened MultiBox QM Trade + 1x1 Debug Trace
+// src/mesh/meshTransfer.js: Hardened MultiBox QM Trade + 1x1 Debug Trace
 
 var MESH_QM_TOTAL_TIMEOUT_MS = 900000;
 // Both sides give up five minutes after reaching the bank; the bot then gets the items itself
 var MESH_QM_HANDOFF_MAX_MS = 300000;
 var MESH_QM_KARAMJA_MAX_MS = 720000;
 var MESH_QM_OWN_FARE = 90;
+var MESH_QM_STUCK_TRIES = 12;
+var MESH_QM_STUCK_MS = 180000; // a walk that fails by running out of time takes minutes, so twelve of them would be too many
+var MESH_QM_STUCK_PAUSE_MS = 120000; // as long as he leaves the bot alone after it (QM_PEER_PAUSE_MS)
 var MESH_TX_MAX_TRADE_RETRIES = 5;
 var MESH_TX_MAX_PANEL_RESETS = 4;
 var MESH_READY_RETRY_MS = 8000;
@@ -66708,7 +68982,7 @@ function qmBundleEntrySlots(id, qty = 1) {
   const nQty = Math.max(1, Number(qty) || 1);
   if (isMeshTransferStackable(id))
     return 1;
-  if (nQty > 1 && !UNNOTABLE_IDS.has(id))
+  if (nQty > 1 && noteOf(id))
     return 1; // Withdrawn as bank notes -> 1 slot!
   return nQty;
 }
@@ -66860,6 +69134,18 @@ var meshTransferMethods = {
     }
     this.log(`[QM-1x1] [${tx.role}] tx=${tx.txId} w/${tx.peerName}: ${msg}`);
   },
+  // After every step of the way, failed or not: another floor, more than eight tiles from the last mark, or at least four tiles
+  // nearer than ever before is progress, and the count of failures starts again.
+  noteTravelProgress(tx, dest) {
+    const spot = getTileCoords(localTile());
+    if (!spot)
+      return;
+    const left = planarDist(spot, { ...getTileCoords(dest), level: spot.level });
+    if (tx.stuckAt && (tx.stuckAt.level ?? 0) === (spot.level ?? 0) && planarDist(tx.stuckAt, spot) <= 8 && left > tx.stuckBest - 4)
+      return;
+    Object.assign(tx, { stuckAt: spot, stuckTries: 0, stuckMs: 0, stuckBest: Math.min(left, tx.stuckBest ?? Infinity) });
+  },
+
   async abortMeshTransfer(reason = "aborted", notifyPeer = true) {
     qmTrace(this, "abort", () => ({reason}));
     const tx = this.meshTransfer;
@@ -66885,19 +69171,15 @@ var meshTransferMethods = {
       if (returnToQm) {
         this.logQm1x1(tx, `aborted (${reason}) — clearing active 1x1 peer`);
         if (reason === "receiver_already_owns_all" && tx.oneByOne && Array.isArray(tx.bundle) && tx.bundle.length > 0) {
-          let sentMap = this.qmSession.deliveredToPeer?.get(tx.peerId);
-          if (!sentMap) {
-            sentMap = new Map();
-            this.qmSession.deliveredToPeer?.set(tx.peerId, sentMap);
-          }
           for (const b of tx.bundle)
-            sentMap.set(b.id, (sentMap.get(b.id) ?? 0) + Math.max(1, b.qty || 1));
-          this.qmSession.sentAt?.set(tx.peerId, Infinity);
+            this.noteQmOwned(tx.peerId, b.id, b.qty);
         } else {
           this.qmSession.servicedPeers?.add(tx.peerId);
           if (this.qmSession.activeOneByOnePeerId === tx.peerId)
             this.qmSession.activeOneByOnePeerId = null;
           const owned = /receiver_already_owns_all/.test(reason);
+          if (reason === "walk_failed" && !tx.inPlace)
+            this.noteMeetingFailed(tx.peerName, tx.bankTile, true);
           this.noteQmPeerResult(tx.peerName, owned ? "owned" : "failed");
         }
       }
@@ -66911,6 +69193,11 @@ var meshTransferMethods = {
       this.qmSession.phase = "distribute";
       this.needsReaudit = false;
       return;
+    }
+    // The bot gets work at once instead of waiting for him, and that work uses another bank.
+    if (tx?.role === "receiver" && reason === "cannot_reach_bank" && !tx.inPlace) {
+      this.noteBankRoute({ name: tx.bankName, tile: tx.bankTile }, false, Math.max(3, tx.stuckTries ?? 0));
+      this.mesh.qmHoldAfter = Date.now() + MESH_QM_STUCK_PAUSE_MS;
     }
     if (tx?.role === "receiver" && tx.inPlace)
       this.endResupply(`${reason} - getting it myself`);
@@ -67144,10 +69431,19 @@ var meshTransferMethods = {
         await Execution.delayTicks(1);
       }
       if (!isWithinTile(prepTile, 6)) {
+        const walkedFrom = Date.now();
         const navState = await this.stepTravelToMeet(prepTile, prepName, 5);
+        if (isMandatoryQmPeer)
+          this.noteTravelProgress(tx, prepTile);
         if (navState === "failed") {
           tx.walkFails = (tx.walkFails ?? 0) + 1;
           if (isMandatoryQmPeer) {
+            // No step nearer in twelve tries, or in three minutes: say so, instead of holding him up for a quarter of an hour
+            tx.stuckMs += Date.now() - walkedFrom; // only the failed walks themselves, not a fight or a talk in between
+            if (++tx.stuckTries >= MESH_QM_STUCK_TRIES || (tx.stuckTries > 1 && tx.stuckMs >= MESH_QM_STUCK_MS)) {
+              await this.abortMeshTransfer("cannot_reach_bank", true);
+              return;
+            }
             if (tx.walkFails >= 4) {
               this.log(`mesh qm [receiver]: travel hiccup toward ${prepName} — recovering & continuing (mandatory QM task)`);
               await this.disembarkShipIfNeeded();
@@ -67250,7 +69546,7 @@ var meshTransferMethods = {
           if (reqSlots <= remSlots) {
             fitting.push(b);
             remSlots -= reqSlots;
-          } else if (!isMeshTransferStackable(b.id) && UNNOTABLE_IDS.has(b.id) && b.qty > 1) {
+          } else if (!isMeshTransferStackable(b.id) && !noteOf(b.id) && b.qty > 1) {
             fitting.push({ ...b, qty: remSlots, actualQty: remSlots });
             remSlots = 0;
           }
@@ -67296,7 +69592,7 @@ var meshTransferMethods = {
           continue;
 
         const stackable = isMeshTransferStackable(b.id);
-        const notable = !stackable && !UNNOTABLE_IDS.has(b.id);
+        const notable = !stackable && noteOf(b.id) > 0;
         const wantQty = Math.min(Math.max(1, b.qty || 1), spare);
         const wantNote = notable && wantQty > 1 && !tx.inPlace; // notes are no use without a bank
         const draw = (stackable || wantNote)
@@ -67311,7 +69607,7 @@ var meshTransferMethods = {
           try {
             await Bank.setNoteMode(true);
             await Execution.delayTicks(1);
-            await Bank.withdrawXById(b.id, draw, b.id + 1);
+            await Bank.withdrawXById(b.id, draw, noteOf(b.id));
             await Execution.delayUntil(() => countHeld(b.itemIds) > preBefore, 3000);
             ok = countHeld(b.itemIds) > preBefore;
           } catch (err) { rethrowStop(err); this.recordError("meshTransfer:runMeshTransferJob", err); }
@@ -67326,7 +69622,7 @@ var meshTransferMethods = {
         const afterHeld = countHeld(b.itemIds);
         const got = Math.max(0, afterHeld - preBefore);
         if (ok && got > 0) {
-          const actualNoted = notable && invCountById(b.id + 1) > 0;
+          const actualNoted = notable && invCountById(noteOf(b.id)) > 0;
           const slotsUsed = (stackable || actualNoted) ? 1 : got;
           peerRemSlots = Math.max(0, peerRemSlots - slotsUsed);
           withdrawn.push({
@@ -67606,6 +69902,8 @@ var meshTransferMethods = {
         }
         if (!tx.agreement || !tx.offerVerifiedSig)
           return await this.abortMeshTransfer("missing_verified_offer", true);
+        if (this.openLedger?.(tx) === false)
+          return await this.abortMeshTransfer("storage_refused", true);
         tx.confirmed = true;
         this.logQm1x1(tx, `confirm screen match: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] emptyFallback=${confirmEmptyFallback}`, `donor_confirm:${tx.offerVerifiedSig}`);
         this.status = `QM [donor]: confirming ${bundle.length} items`;
@@ -67715,6 +70013,8 @@ var meshTransferMethods = {
       }
       if (!tx.agreement || !tx.agreedBundleSig)
         return await this.abortMeshTransfer("missing_verified_offer", true);
+      if (this.openLedger?.(tx) === false)
+        return await this.abortMeshTransfer("storage_refused", true);
       tx.confirmed = true;
       this.logQm1x1(tx, `confirm screen match: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] agreed=${tx.agreedBundleSig || "none"} emptyFallback=${confirmEmptyFallback}`, `recv_confirm:${tx.agreedBundleSig}`);
       this.status = `QM [receiver]: confirming ${tx.agreedQty} item(s)`;
@@ -67757,8 +70057,11 @@ var meshTransferMethods = {
         }
       }
       if (!tx.settled) {
-        if (!changed && !Trade.active())
+        if (!changed && !Trade.active()) {
+          this.closeLedger?.(tx.txId, "canceled");
           return await this.retryMeshTrade(tx, "declined_on_confirm");
+        }
+        this.markLedgerUncertain?.(tx);
         qmTrace(this, "uncertain", () => ({reason:"inventory_mismatch_after_confirm"}), tx);
         await this.abortMeshTransfer("inventory_mismatch_after_confirm", true);
         if (this.qmSession)
@@ -67796,6 +70099,8 @@ var meshTransferMethods = {
     this.mesh.transfersCompleted++;
     this.sendMeshPacket("TX_DONE", { to: tx.peerId, txId: tx.txId });
 
+    if (tx.role === "donor" || !tx.collect)
+      this.applyLedger?.(tx.txId); // saved together with the stock below
     if (tx.role === "donor") {
       if (this.qmSession) {
         this.qmSession.deliveredPeers ??= new Set();
@@ -67815,6 +70120,7 @@ var meshTransferMethods = {
           const sentQty = b.actualQty;
           if (sentQty > 0) {
             sentMap.set(b.id, (sentMap.get(b.id) ?? 0) + sentQty);
+            this.qmSession.sentLog?.push({ peerId: tx.peerId, id: b.id, qty: sentQty, at: Date.now(), txId: tx.txId });
             if (this.qmSession.boughtCounts?.has(b.id)) {
               const rem = Math.max(0, (this.qmSession.boughtCounts.get(b.id) ?? 0) - sentQty);
               if (rem > 0) this.qmSession.boughtCounts.set(b.id, rem);
@@ -67842,6 +70148,8 @@ var meshTransferMethods = {
           }
         }
       }
+      if (!this.qmSession)
+        this.saveState(true); // handed in by a bot
       this.log(`mesh qm COMPLETE [donor]: handed ${moved} item(s) [${bundle.map(fmtBundleItemLabel).join(", ")}] to ${tx.peerName} at ${tx.bankName}`);
       this.syncLiveStockFromCache();
       this.meshTransfer = null;
@@ -67862,7 +70170,10 @@ var meshTransferMethods = {
     // Receiver: immediately deposit at Seers' Village bank (up to 3 attempts) so bank cache is 100% current
     this.log(`mesh qm COMPLETE [receiver]: received ${moved} item(s) [${bundle.map(fmtBundleItemLabel).join(", ")}] from ${tx.peerName}`);
     if (!tx.collect)
+      this.saveState(true);
+    if (!tx.collect)
       this.noteQmReceived(bundle.map((b) => b.id));
+    this.skillRests?.clear(); // there may be a tool among it
     if (!tx.collect && bundle.some((b) => b.id === COINS_ID)) {
       this.fareRequest = null;
       if (tx.kit)
@@ -67916,6 +70227,7 @@ var meshTransferMethods = {
         if (b.id !== COINS_ID)
           this.qmSession.boughtCounts.set(b.id, (this.qmSession.boughtCounts.get(b.id) ?? 0) + (b.actualQty ?? b.qty));
       }
+      this.applyLedger?.(tx.txId);
       this.saveState(true);
       this.activeJob = { type: "mesh_quartermaster" };
       this.mode = "mesh_quartermaster";
@@ -67939,12 +70251,17 @@ var meshTransferMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/meshQuartermaster.js
+// Module: src/mesh/quartermaster/meshQuartermaster.js
 // ============================================================================
-// src/activities/meshQuartermaster.js: Audit Hardening: Quest-Log Ping Guard, AnyOf Spare Pooling, Operational Floors & Shop Escalation Resilience
+// src/mesh/quartermaster/meshQuartermaster.js: Audit Hardening: Quest-Log Ping Guard, AnyOf Spare Pooling, Operational Floors & Shop Escalation Resilience
 
 var QM_PING_TIMEOUT_MS = 45000;
 var QM_PING_RETRY_MS = 10000;
+var QM_PING_MAX_MS = 180000;
+var QM_MOMENT = new Set(["in_combat", "in_dialogue"]); // over soon, unlike a quest or a delivery
+var QM_MOMENT_ASK_MS = 5000;
+var QM_EXTRA_MS = 30000; // once a round, when somebody is on its way out of a fight as his time runs out
+var QM_LEAVING_MS = 15000; // that long after the last sign of it he believes it: one answer may be missing
 var QM_BANK_SYNC_TIMEOUT_MS = 180000;
 var QM_BANK_SYNC_REBROADCAST_MS = 8000;
 var QM_ENROUTE_WEST_TIMEOUT_MS = 240000;
@@ -67953,8 +70270,12 @@ var QM_BUY_HUB_MAX_MS = 300000;
 var QM_SESSION_MAX_MS = 1800000; // from the start of the round, the end of the shopping or the last delivery
 var QM_SHOP_MAX_MS = 600000; // then he brings what he has; the rest is for the next round
 var QM_DETOUR_PAUSE_MS = 120000;
+var QM_ASK_AGAIN_MS = 1500;
+var QM_SILENT_MS = 45000; // no answer and no sign of life for so long: not called now
 var QM_BUSY_SHOP_EVERY_MS = 300000;
+var QM_SHELF_MIN_MS = 1800000; // an emptied shelf of a slow shop is not worth another trip before this
 var QM_ASK_FREE_WAIT_MS = 4000;
+var QM_NO_CROSS_MS = 1800000; // could not get over: for half an hour the bots over there that can come to him
 var QM_ASK_FREE_VALID_MS = 30000;
 var QM_BANK_SYNC_GIVE_UP_MS = 600000;
 var QM_MOVED_ON_MS = 30000;
@@ -67969,6 +70290,10 @@ var QM_PRACTICAL_AXE_RANKS = new Set([7, 6, 5, 3, 2]); // Rune(41), Addy(31), Mi
 var QM_PRACTICAL_PICK_RANKS = new Set([6, 5, 4, 3, 2]); // Rune(41), Addy(31), Mith(21), Steel(6), Iron(1)
 
 // Core skilling tools checked across full bank + inventory + equipment
+var OWED_AUDIT_WAIT_MS = 3000;
+// Not made up for: a quest ends with a look into the bank of its own, and the rest is no bad moment but a no.
+var AUDIT_NEVER = new Set(["mid_quest", "waiting_here", "qm_disabled", "is_qm_leader", "qm_session_active", "sync_already_pending"]);
+
 var QM_CORE_TOOLS = [
   { id: 590, name: "Tinderbox", skill: null, req: 1, estCost: 20, prio: 60 },
   { id: 946, name: "Knife", skill: null, req: 1, estCost: 20, prio: 60 },
@@ -68000,6 +70325,8 @@ var QM_EQUIVALENTS = {
 var QM_QUEST_ANYOF = {
   179: [179, 177, 175, 2446],
   2064: [2064, 2028],
+  1079: [1079, 1093], // rune platelegs or plateskirt
+  1333: [1333, 1303], // rune scimitar or longsword, no other stand-in
   2028: [2028, 2064]
 };
 
@@ -68013,11 +70340,19 @@ var QM_PERSONAL_KEEP_FLOOR = {
 var QM_ANTIPOISON_IDS = [179, 177, 175, 2446];
 
 // Rare/ultra-expensive drop-only Dragon pieces QM does not auto-buy (still recognized as owned if a peer has one!)
+// From rune on a bot waits for the real thing and gets nothing weaker in the meantime.
+var QM_NO_STAND_IN_TIER = 7;
 var QM_SKIP_BUY_GEAR_IDS = new Set([1187, 1149, 1377, 1434]);
 
 // Arrows and runes by the hundred are ordinary; more than 250 of anything else is a mistake in the list.
 function qmMaxQty(id) {
   return isMeshTransferStackable(id) ? 5000 : 250;
+}
+
+// The one clock of a round, for the limit and for the diagnostics.
+function qmRoundTime(qm, now = Date.now()) {
+  const elapsed = now - Math.max(qm.startedAt, qm.capFrom || 0);
+  return { elapsed, remaining: QM_SESSION_MAX_MS - elapsed };
 }
 
 function newQmSession(startedAt, phase, syncState, boughtCounts) {
@@ -68055,11 +70390,21 @@ function newQmSession(startedAt, phase, syncState, boughtCounts) {
     oneByOneNextPingAt: 0,
     busyRetries: new Map(),
     boughtCounts, // the bot's fleetStock itself: it outlives the round and a restart
-    sentAt: new Map(),
-    shopSince: 0,
+    sentAt: new Map(), // peer -> last delivery
+    sentLog: [], // every delivery of this round: { peerId, id, qty, at }
+    asked: new Map(), // peer -> item -> why, from its last list
+    owned: new Map(), // peer -> item -> how many it said it has, against its own list
+    shopMs: 0,
+    shopTickAt: 0,
     capFrom: 0,
     stockFirst: "",
     busyAt: new Map(),
+    moment: new Set(), // bots that are only fighting or talking
+    momentUntil: 0,
+    momentAskAt: 0,
+    momentLast: false, // the last question has been asked
+    momentExtra: false, // the extra time has been given
+    leavingAt: new Map(), // peer -> its last word that it is on its way out
     itemsBought: 0,
     peersDelivered: 0,
     itemsDelivered: 0,
@@ -68089,6 +70434,10 @@ var meshQuartermasterMethods = {
   },
 
   // A bot on this side that stands and waits, for something that is in the bank.
+  currentQmSide() {
+    return meshRegionForTile(localTile());
+  },
+
   qmWaitingPeer(qm, now = Date.now()) {
     if (now - (qm.waitCheckAt ?? 0) < 5000)
       return false;
@@ -68097,20 +70446,20 @@ var meshQuartermasterMethods = {
     const waits = (p) => p.waitsForQm > (qm.sentAt.get(p.peerId) ?? 0) && now - (p.at ?? 0) < 30000 && p.side === side;
     if (!this.meshSameWorldPeers(now).some(waits))
       return false;
-    return this.collectFleetGearDemand(now, true).peers.some((p) => waits(this.mesh.peers.get(p.peerId) ?? {}) && p.items.some((it) => this.qmTotalSpareWithAnyOf(it.id, false) > 0));
+    return [...this.qmShareOut(this.collectFleetGearDemand(now, true).peers).keys()].some((id) => waits(this.mesh.peers.get(id) ?? {}));
   },
 
   // ---- "Are you free?" ------------------------------------------------------------------------
   // Asked before a ping, so nobody is called away from a quest and the Quartermaster doesn't wait for a bot that can't come.
   sendQmAskFree(qm, peers, now = Date.now()) {
     const askId = `ask-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    qm.freeAsk = { askId, at: now, asked: new Set(peers.map((p) => p.peerId)), answers: new Map() };
+    qm.freeAsk = { askId, at: now, asked: new Set(peers.map((p) => p.peerId)), answers: new Map(), answeredAt: new Map() };
     this.sendMeshPacket("QM_ASK_FREE", { askId, peers: [...qm.freeAsk.asked], expiresAt: now + QM_ASK_FREE_WAIT_MS });
   },
 
   answerQmAskFree(pkt) {
     const now = Date.now();
-    if (!pkt.askId || !pkt.from || pkt.from === this.mesh.peerId || pkt.askId === this.mesh.lastAnsweredAskId)
+    if (!pkt.askId || !pkt.from || pkt.from === this.mesh.peerId)
       return;
     if (typeof pkt.expiresAt === "number" && now > pkt.expiresAt)
       return;
@@ -68118,10 +70467,19 @@ var meshQuartermasterMethods = {
       return;
     if (!this.isAuthorizedQuartermasterSender(pkt, now))
       return;
-    this.mesh.lastAnsweredAskId = pkt.askId;
-    const reason = this.qmBusyReason();
+    const reason = this.qmDeferReason ? this.qmDeferReason() : this.qmBusyReason();
     qmTrace(this, "readiness", () => ({ask:pkt.askId,peer:pkt.from,reason}));
-    this.sendMeshPacket("QM_FREE", { to: pkt.from, askId: pkt.askId, free: !reason, reason });
+    let leaving = false;
+    if (QM_MOMENT.has(reason)) { // he is here and asks for us: a break is due, however the last one went
+      this.mesh.breakAfter = 0;
+      this.mesh.qmHoldAfter = 0;
+      leaving = reason === "in_combat" && this.isLeavingFight(now);
+      if (!leaving && this.mesh.breakAfter > now) { // its minute ran out with this very question, which starts a new one
+        this.mesh.breakAfter = 0;
+        leaving = reason === "in_combat" && this.isLeavingFight(now);
+      }
+    }
+    this.sendMeshPacket("QM_FREE", { to: pkt.from, askId: pkt.askId, free: !reason, reason, leaving });
   },
 
   handleQmFree(pkt, sameWorld) {
@@ -68132,13 +70490,75 @@ var meshQuartermasterMethods = {
       return;
     }
     ask.answers.set(pkt.from, pkt.free ? "" : (pkt.reason || "busy"));
+    ask.answeredAt?.set(pkt.from, Date.now());
+    if (pkt.leaving === true)
+      this.qmSession.leavingAt?.set(pkt.from, Date.now());
+    else if (pkt.leaving === false && !pkt.free)
+      this.qmSession.leavingAt?.delete(pkt.from);
     qmTrace(this, "reply", () => ({peer:pkt.from,ask:ask.askId,ageMs:Date.now()-ask.at,free:!!pkt.free,reason:pkt.reason}));
   },
 
-  // "" = free, a reason = busy. A bot that didn't answer counts by its last heartbeat; the ping itself checks once more.
-  qmPeerBusyReason(peerId) {
-    const answer = this.qmSession?.freeAsk?.answers.get(peerId);
-    return answer !== undefined ? answer : (this.mesh.peers.get(peerId)?.qmBusy || "");
+  // "" = free, a reason = busy. Free takes an answer to the present question, and no newer heartbeat that says otherwise.
+  // The bot itself checks once more when it is called.
+  // A bot in the middle of a long walk reads its mail when it arrives. While it is alive and says it is free, he waits longer.
+  isPingWorthWaiting(ping, now = Date.now()) {
+    return now >= ping.expiresAt - QM_PING_RETRY_MS && now < ping.sentAt + QM_PING_MAX_MS && this.qmPeerBusyReason(ping.peerId, now) === "";
+  },
+
+  qmPeerBusyReason(peerId, now = Date.now()) {
+    const ask = this.qmSession?.freeAsk;
+    const peer = this.mesh.peers.get(peerId);
+    if (!peer || now - (peer.at ?? 0) > QM_SILENT_MS)
+      return "silent";
+    const answer = ask?.answers.get(peerId);
+    if (answer)
+      return answer;
+    if (peer.qmBusy && (answer === undefined || (peer.at ?? 0) > (ask.answeredAt?.get(peerId) ?? 0)))
+      return peer.qmBusy;
+    return ask && answer === undefined ? "no_answer" : "";
+  },
+
+  // Everybody who can come has been served, and nothing is left to buy. Bots on this side that are only fighting or talking get a
+  // little time, once a round. He keeps asking, and once more when the time is up: somebody may have got free
+  // since the last question, or while he served another bot. Nobody is called out of a fight. A bot that is on its way out by then
+  // gets up to thirty seconds more, once a round and only as long as it goes on saying so. True while he waits.
+  waitForMoment(qm, now = Date.now()) {
+    const side = this.currentQmSide();
+    const peers = [...qm.moment ?? []].map((id) => this.mesh.peers.get(id)).filter((p) => p && p.side === side && now - (p.at ?? 0) <= QM_SILENT_MS);
+    if (!peers.length)
+      return false;
+    const names = peers.map((p) => p.name).join(", ");
+    if (!qm.momentUntil) {
+      const seconds = Math.min(60, Math.max(30, Number(this.settings.str?.("qmFightWaitSeconds", "60")) || 60));
+      qm.momentUntil = now + seconds * 1000;
+      qm.momentAskAt = now + QM_MOMENT_ASK_MS;
+      this.log(`mesh qm: waiting up to ${seconds} seconds for ${names} to finish a fight or a talk`);
+    }
+    const leaving = peers.filter((p) => now - (qm.leavingAt?.get(p.peerId) ?? -Infinity) <= QM_LEAVING_MS);
+    let last = now >= qm.momentUntil;
+    if (last && qm.momentLast && !qm.momentExtra && leaving.length > 0) {
+      Object.assign(qm, { momentExtra: true, momentLast: false, momentUntil: now + QM_EXTRA_MS, momentAskAt: now + QM_MOMENT_ASK_MS });
+      last = false;
+      this.log(`mesh qm: up to ${QM_EXTRA_MS / 1000} more seconds for ${leaving.map((p) => p.name).join(", ")}, on the way out of a fight`);
+    }
+    if ((last && qm.momentLast) || (qm.momentExtra && !leaving.length)) {
+      this.log(`mesh qm: ${names} did not get free in time - trying again later`);
+      qm.moment.clear();
+      return false;
+    }
+    this.status = last ? `QM: asking ${names} one last time` : `QM: waiting for ${names} (${Math.ceil((qm.momentUntil - now) / 1000)}s)`;
+    if (last || now >= qm.momentAskAt) {
+      qm.momentLast = last;
+      qm.momentAskAt = now + QM_MOMENT_ASK_MS;
+      qm.freeAsk = null;
+      for (const p of peers) {
+        qm.servicedPeers.delete(p.peerId);
+        const key = normalizeName(p.name);
+        if (this.mesh.qmPeerPause?.get(key)?.busy)
+          this.mesh.qmPeerPause.delete(key);
+      }
+    }
+    return true;
   },
 
   // Without a pause a delivery that keeps failing would start a new session every few seconds.
@@ -68178,10 +70598,6 @@ var meshQuartermasterMethods = {
   // How many of an asked item an equal item (another dose of the same potion) may stand in for.
   isQmUntradeable(id) {
     return QM_UNTRADEABLE_IDS.has(id);
-  },
-
-  sameQuestItem(id, asked) {
-    return asked.find(([askId]) => QM_QUEST_ANYOF[askId]?.includes(id))?.[1] ?? 0;
   },
 
   canQuartermasterUseHub() {
@@ -68234,6 +70650,16 @@ var meshQuartermasterMethods = {
       });
     }
 
+    // Without a name in the settings: the one this bot has always had, and nobody else while he is away.
+    const mine = cfgQm ? "" : this.assignedQm;
+    if (mine) {
+      const him = designated.find((d) => d.normName === mine) ?? null;
+      if (!him && designated.length && now - (this.mesh.otherQmLogAt ?? 0) > 600000) {
+        this.mesh.otherQmLogAt = now;
+        this.log(`${designated[0].name} also has the role of Quartermaster, but ${mine} is mine. Set the Quartermaster name in the settings to change that`, "warn");
+      }
+      return him;
+    }
     if (!designated.length)
       return null;
     // Prefer an already-active QM session first, then highest bank GP, then deterministic peerId tie-break
@@ -68242,6 +70668,7 @@ var meshQuartermasterMethods = {
       || (b.bankCoins - a.bankCoins)
       || String(a.peerId).localeCompare(String(b.peerId))
     );
+    this.noteAssignedQm?.(designated[0].name === designated[0].peerId ? "" : designated[0].name);
     return designated[0];
   },
 
@@ -68448,7 +70875,7 @@ var meshQuartermasterMethods = {
         if (ownedBest >= top.rank)
           return;
         let chosen = top;
-        if (canSourceId && !canSourceId(top.id)) {
+        if (!/^Rune /.test(top.name) && canSourceId && !canSourceId(top.id)) {
           const fallback = list.find((t) => t.rank > ownedBest && canSourceId(t.id));
           if (fallback)
             chosen = fallback;
@@ -68492,7 +70919,7 @@ var meshQuartermasterMethods = {
           continue;
 
         let chosen = top;
-        if (canSourceId && !canSourceId(top.id)) {
+        if (top.tier < QM_NO_STAND_IN_TIER && canSourceId && !canSourceId(top.id)) {
           // Hub trading off & no bank spare for top tier -> pick highest wearable tier that QM CAN supply from bank spare or NPC shop!
           const fallback = list.find((e) => e.tier > ownedTier && canSourceId(e.id));
           if (fallback)
@@ -68548,22 +70975,6 @@ var meshQuartermasterMethods = {
     });
   },
 
-  // Live Bank Verification executed by the receiver AT Seers' Village bank before telling the Quartermaster what to withdraw!
-  // Accepts any wearable, strictly-upgrading melee/ranged/tool item (including NPC-shop fallbacks when hub trading is OFF)
-  // while strictly rejecting anything already owned or outclassed in live Bank + Inventory + Equipment!
-  resolveQmDeliverableId(id, liveOpenBank = false) {
-    if (this.qmSpareBankCount(id, liveOpenBank) >= 1)
-      return id;
-    const alts = QM_QUEST_ANYOF[id];
-    if (Array.isArray(alts)) {
-      for (const altId of alts) {
-        if (this.qmSpareBankCount(altId, liveOpenBank) >= 1)
-          return altId;
-      }
-    }
-    return id;
-  },
-
   // Total deliverable QM bank spares across `id` and all QM_QUEST_ANYOF alternates (e.g. mixed Antipoison doses)
   qmTotalSpareWithAnyOf(id, liveOpenBank = false) {
     const alts = QM_QUEST_ANYOF[id];
@@ -68576,6 +70987,9 @@ var meshQuartermasterMethods = {
     return total;
   },
 
+  // Live Bank Verification executed by the receiver AT Seers' Village bank before telling the Quartermaster what to withdraw!
+  // Accepts any wearable, strictly-upgrading melee/ranged/tool item (including NPC-shop fallbacks when hub trading is OFF)
+  // while strictly rejecting anything already owned or outclassed in live Bank + Inventory + Equipment!
   verifyNeededGearAgainstLiveBank(manifestItems) {
     const liveBank = Bank.isOpen() ? Bank.items() : null;
     const idx = this.buildFullOwnershipIndex(liveBank);
@@ -68620,6 +71034,11 @@ var meshQuartermasterMethods = {
           noted: false,
           preHeld: 0
         });
+        continue;
+      }
+
+      if (AMULET_PARTS.has(id) && this.amuletOrder?.()) {
+        kept.push({ id, qty, actualQty: qty, cat: "quest", name: nm, itemIds: idsForItem(id), noted: false, preHeld: 0 });
         continue;
       }
 
@@ -68705,7 +71124,7 @@ var meshQuartermasterMethods = {
     }
   },
 
-  // The others come first (owner, 2026-12-29): the Quartermaster only holds back what a quest he has already begun needs.
+  // The others come first: the Quartermaster only holds back what a quest he has already begun needs.
   qmOwnReserve(id) {
     if (!this.isDesignatedQuartermaster())
       return this.questReserved.get(id) ?? 0;
@@ -68724,7 +71143,10 @@ var meshQuartermasterMethods = {
       return 0;
     if (id === COINS_ID)
       return this.qmSpareCoins();
+    return Math.max(0, this.qmSpareBeforeHolds(id, inBank, liveOpenBank) - (this.ledgerHeldQty?.(id) ?? 0));
+  },
 
+  qmSpareBeforeHolds(id, inBank, liveOpenBank) {
     const fleetBought = (this.qmSession?.boughtCounts ?? this.fleetStock)?.get(id) ?? 0;
 
     // If QM already holds or wears 1 copy outside the bank, ALL bank copies are spare!
@@ -68792,6 +71214,8 @@ var meshQuartermasterMethods = {
       return false;
     if (this.isMidQuestStep())
       return false; // his own quest gets a safe stopping point too
+    if (inHuntingDungeon(this))
+      return false; // after this trip
 
     const leader = this.meshElectQuartermaster(now);
     if (!leader || !leader.isSelf)
@@ -68814,6 +71238,10 @@ var meshQuartermasterMethods = {
       }
     }
 
+    if (this.fleetReady && !this.fleetReady(now))
+      return false;
+    if (this.isStorageReady && !this.isStorageReady(now))
+      return false;
     const peerBots = this.meshSameWorldPeers(now).filter((p) => this.isPeerEligibleForQm(p));
     if (peerBots.length === 0)
       return false;
@@ -68867,24 +71295,34 @@ var meshQuartermasterMethods = {
     const budget = Math.max(0, bankGp - reserve);
     const someoneFree = demand.peers.some((p) => !this.mesh.peers.get(p.peerId)?.qmBusy);
     const givers = someoneFree ? this.qmGivers(now) : [];
+    const funds = budget + givers.reduce((sum, g) => sum + (g.spare.get(COINS_ID) ?? 0), 0); // short of coins he asks the others
     const allowHubBuy = this.canQuartermasterUseHub();
     const allowShopBuy = true;
     // While all are on a quest he still buys what they need, but not without a break.
-    const canCall = someoneFree || now - (this.mesh.qmBusyShopAt ?? 0) > QM_BUSY_SHOP_EVERY_MS;
-    const hasSomethingActionable = canCall && demand.totals.some((item) => {
+    const canShopForBusy = now - (this.mesh.qmBusyShopAt ?? 0) > QM_BUSY_SHOP_EVERY_MS;
+    // Item by item: what lies ready is a reason to start only if a bot that is free wants it.
+    // One that was busy a moment ago is still left alone, and a round for it would end with nothing.
+    const canServe = (p) => {
+      const seen = this.mesh.peers.get(p.peerId);
+      return !seen?.qmBusy && !this.isQmPeerPaused(p.name, now, Math.max(seen?.resupply?.at ?? 0, seen?.waitsForQm ?? 0));
+    };
+    const freeWants = new Set(demand.peers.filter(canServe).flatMap((p) => p.items.map((it) => it.id)));
+    const actionable = (item, forFree) => {
       const spare = this.qmTotalSpareWithAnyOf(item.id, false);
-      if (!someoneFree && spare >= item.totalQty)
+      if (forFree && spare > 0)
+        return true;
+      if (spare >= item.totalQty)
         return false;
-      if ((someoneFree && spare > 0) || givers.some((g) => g.spare.has(item.id)) || this.qmCraftable(item.id, 1) > 0)
+      if (givers.some((g) => g.spare.has(item.id)) || this.qmCraftable(item.id, 1) > 0)
         return true;
       if ((this.mesh.qmBuyCooldown.get(item.id) ?? 0) > now)
         return false;
-      if (item.estCost > budget)
-        return false;
       if (allowHubBuy)
-        return true;
-      return allowShopBuy && !!this.resolveQmShopSource(item.id);
-    });
+        return item.estCost <= budget;
+      return allowShopBuy && this.qmBuyOptions(item.id).some(([, shop]) => Math.min(item.estCost, shop.approxCost || Infinity) <= funds);
+    };
+    const forFreeBot = demand.totals.some((item) => freeWants.has(item.id) && actionable(item, true));
+    const hasSomethingActionable = forFreeBot || (canShopForBusy && demand.totals.some((item) => actionable(item, false)));
     const stockUp = !hasSomethingActionable && this.shouldQmStockUp(budget, now);
     if (!hasSomethingActionable && !stockUp)
       return false;
@@ -68898,7 +71336,7 @@ var meshQuartermasterMethods = {
     this.mode = "mesh_quartermaster";
     this.qmSession = newQmSession(now, "audit_hub", null, this.fleetStock);
     this.qmSession.stockUp = stockUp;
-    if (!someoneFree)
+    if (!forFreeBot)
       this.mesh.qmBusyShopAt = now;
     if (stockUp) {
       this.mesh.qmStockUpAt = now;
@@ -68909,12 +71347,35 @@ var meshQuartermasterMethods = {
     return true;
   },
 
+  // Units that went out after the bot wrote its list, so they are not on it yet. Counted delivery by delivery.
   qmSentSince(peerId, id, listAt) {
-    const qm = this.qmSession;
-    if (!qm || (qm.sentAt?.get(peerId) ?? 0) < listAt)
-      return 0;
-    const sent = qm.deliveredToPeer?.get(peerId);
-    return Math.max(0, ...[id, ...(QM_QUEST_ANYOF[id] ?? [])].map((same) => sent?.get(same) ?? 0));
+    const same = new Set([id, ...(QM_QUEST_ANYOF[id] ?? [])]);
+    const booked = new Set(this.ledger?.done.map((r) => r.txId)); // in the record, which also knows earlier rounds
+    return (this.qmSession?.sentLog ?? []).reduce((sum, d) => sum + (d.peerId === peerId && same.has(d.id) && d.at >= listAt && !booked.has(d.txId) ? d.qty : 0), 0)
+      + (this.ledgerSentSince?.(this.mesh.peers.get(peerId)?.name, same, listAt) ?? 0);
+  },
+
+  // The bot turned an item down because it has it, whatever its list says: not again in this round, unless it asks for
+  // more, or a newer list came without the item: what it asks for after that is a new request.
+  noteQmOwned(peerId, sentId, qty) {
+    const owned = this.qmSession?.owned;
+    if (!owned)
+      return;
+    if (!owned.has(peerId))
+      owned.set(peerId, new Map());
+    // What it asked for: he may have offered a substitute, another dose for example.
+    const asked = this.qmSession.asked?.get(peerId) ?? new Map();
+    const id = asked.has(sentId) ? sentId : [...asked.keys()].find((k) => QM_QUEST_ANYOF[k]?.includes(sentId)) ?? sentId;
+    owned.get(peerId).set(id, { qty: Math.max(owned.get(peerId).get(id)?.qty ?? 0, Math.max(1, qty || 1)), at: Date.now(), quest: asked.get(id) === "quest" });
+  },
+
+  // Gear can also be missing because he has no source for it now (`canSource`); that is not taken off the list.
+  forgetQmOwned(peerId, wanted, listAt, canSource) {
+    const owned = this.qmSession?.owned?.get(peerId);
+    for (const [id, no] of owned ?? []) {
+      if (listAt > no.at && !wanted.some((it) => it.id === id) && (no.quest || canSource(id)))
+        owned.delete(id);
+    }
   },
 
   // Directly reads every same-world peer's full bank + inventory + equipment cache (no distance or side restriction!).
@@ -68961,6 +71422,8 @@ var meshQuartermasterMethods = {
       const fromDigest = dg && now - (dg.at ?? 0) <= 150000 && Array.isArray(dg.readyQuestNeeds) && (dg.at ?? 0) >= (Array.isArray(cache?.readyQuestNeeds) ? cache.at : 0);
       const rawQuestRows = fromDigest ? dg.readyQuestNeeds : (cache?.readyQuestNeeds ?? []); // the newer of the two
       const listAt = Math.max(cache?.at ?? 0, fromDigest ? dg.at : 0);
+      const order = (fromDigest ? dg.order : cache?.order) ?? null;
+      const nowQty = new Map((order?.now ?? []).filter(Array.isArray)); // what the quest waits for, out of the whole amount
 
       // Shared wealth: coins a quest costs, or a new account's first coins and food
       const gift = [];
@@ -68968,8 +71431,10 @@ var meshQuartermasterMethods = {
         gift.push([COINS_ID, Math.min(15000, cache.coinNeed.gp)]);
       const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, 15000);
       const resupply = peer.resupply && peer.resupply.tile && now - (peer.at ?? 0) < 60000 ? peer.resupply : null;
-      if (!resupply && !gearRows.length && !rawQuestRows.length && !giftItems.length)
+      if (!resupply && !this.mesh.qmJobs?.[peer.peerId]?.make && !gearRows.length && !rawQuestRows.length && !giftItems.length) {
+        this.forgetQmOwned(peer.peerId, [], listAt, source === "bankcache" ? canSourceId : () => true);
         continue;
+      }
       const getting = new Set(Array.isArray(peer.getting) ? peer.getting : []);
 
       const peerItemMap = new Map();
@@ -68978,7 +71443,7 @@ var meshQuartermasterMethods = {
         if (!Array.isArray(row) || typeof row[0] !== "number")
           continue;
         const qid = row[0];
-        if (QM_UNTRADEABLE_IDS.has(qid) || getting.has(qid))
+        if (QM_UNTRADEABLE_IDS.has(qid) || getting.has(qid) || this.isLedgerOpen?.(peer.name, qid))
           continue; // it is fetching that itself
         const qQty = Math.max(1, Math.min(qmMaxQty(qid), Math.round(Number(row[1]) || 1)));
         const shop = this.resolveQmShopSource(qid);
@@ -68987,7 +71452,7 @@ var meshQuartermasterMethods = {
         if (existing) {
           existing.qty = Math.max(existing.qty, qQty);
         } else {
-          peerItemMap.set(qid, { id: qid, qty: qQty, cat: "quest", estCost, prio: 110 });
+          peerItemMap.set(qid, { id: qid, qty: qQty, cat: "quest", estCost, prio: nowQty.has(qid) ? 120 : 110 });
         }
       }
 
@@ -69005,12 +71470,32 @@ var meshQuartermasterMethods = {
         }
       }
 
+      // The bot that makes the amulets gets the material for them
+      for (const [id, qty] of this.mesh.qmJobs?.[peer.peerId]?.make ? this.amuletParts(peer.peerId, new Map(cache?.bank ?? [])) : []) {
+        const row = peerItemMap.get(id) ?? { id, qty: 0, cat: "quest", estCost: Math.max(2, this.resolveQmShopSource(id)?.approxCost ?? this.referencePrice(id) ?? 100), prio: 60 };
+        row.qty = Math.max(row.qty, qty);
+        peerItemMap.set(id, row);
+      }
+
       for (const it of giftItems)
         peerItemMap.set(it.id, it);
       const wanted = resupply ? this.resupplyItems(resupply) : [...peerItemMap.values()].sort((a, b) => (b.prio ?? 0) - (a.prio ?? 0) || a.estCost - b.estCost);
       // What we handed over after it wrote that list is not on it yet.
       const askedAt = resupply ? resupply.at ?? 0 : listAt;
-      const items = wanted.map((it) => ({ ...it, qty: it.qty - this.qmSentSince(peer.peerId, it.id, askedAt) })).filter((it) => it.qty > 0);
+      if (!resupply)
+        this.forgetQmOwned(peer.peerId, wanted, listAt, source === "bankcache" ? canSourceId : () => true);
+      if (this.qmSession)
+        (this.qmSession.asked ??= new Map()).set(peer.peerId, new Map(wanted.map((it) => [it.id, it.cat])));
+      const counted = new Map(); // an item can be on the list twice (quest item and food): each delivery counts once
+      const items = wanted.map((it) => {
+        const key = Math.min(it.id, ...(QM_QUEST_ANYOF[it.id] ?? []));
+        const used = counted.get(key) ?? 0;
+        const sent = Math.min(it.qty, Math.max(0, this.qmSentSince(peer.peerId, it.id, askedAt) - used));
+        counted.set(key, used + sent);
+        const urgent = resupply ? it.qty : Math.min(it.qty, nowQty.get(it.id) ?? 0);
+        return { ...it, qty: it.qty - sent, now: Math.max(0, urgent - sent) };
+      })
+        .filter((it) => it.qty > 0 && it.qty > (this.qmSession?.owned?.get(peer.peerId)?.get(it.id)?.qty ?? 0));
       if (items.length === 0)
         continue;
       for (const it of items) {
@@ -69027,7 +71512,7 @@ var meshQuartermasterMethods = {
         const side = peer.side || dg?.side || "unknown";
         const distToHub = peerTile ? planarDist(peerTile, myTile) : 9999; // from the Quartermaster
         const hasQuestNeeds = items.some((x) => x.cat === "quest");
-        peers.push({ peerId: peer.peerId, name: peer.name || peer.peerId, side, tile: peerTile, distToHub, source, hasQuestNeeds, items, resupply });
+        peers.push({ peerId: peer.peerId, name: peer.name || peer.peerId, side, tile: peerTile, distToHub, source, hasQuestNeeds, items, resupply, order });
       }
     }
 
@@ -69090,8 +71575,18 @@ var meshQuartermasterMethods = {
     return true;
   },
 
-  async finishQuartermasterSession(reason = "done") {
-    qmTrace(this, "round_end", () => ({reason,delivered:this.qmSession?.deliveredPeers?.size,visited:this.qmSession?.servicedPeers?.size,remaining:this.qmSession?.shopQueue?.length}));
+  // How a round of deliveries ended, bot by bot.
+  qmOutcome(qm, now = Date.now()) {
+    const short = this.collectFleetGearDemand(now, true, true).peers.map((p) => p.peerId);
+    const silent = [...(qm.freeAsk?.asked ?? [])].filter((id) => !qm.freeAsk.answers.has(id));
+    const busy = short.filter((id) => qm.busyAt.has(id)).length;
+    const partial = short.filter((id) => qm.deliveredPeers.has(id)).length;
+    const unclear = this.ledger?.open.filter((r) => r.state === "uncertain").length ?? 0;
+    return { delivered: qm.deliveredPeers.size, busy, unfilled: short.length - busy, silent: silent.length, partial, unclear };
+  },
+
+  async finishQuartermasterSession(reason = "done", outcome = null) {
+    qmTrace(this, "round_end", () => ({reason,...outcome,delivered:this.qmSession?.deliveredPeers?.size,shopRowsLeft:this.qmSession?.shopQueue?.length}));
     const qm = this.qmSession;
     if (qm?.pingPending?.peerId) {
       this.sendMeshPacket("TX_CANCEL", { to: qm.pingPending.peerId, txId: qm.pingPending.txId, reason: "qm_finished" });
@@ -69115,7 +71610,7 @@ var meshQuartermasterMethods = {
     } catch (err) { rethrowStop(err); this.recordError("meshQuartermaster:finishQuartermasterSession", err); }
 
     if (qm) {
-      this.log(`=== FLEET QUARTERMASTER FINISHED (${reason}) | Bought: ${qm.itemsBought} | Delivered: ${qm.itemsDelivered} item(s) to ${qm.peersDelivered} bot(s) ===`);
+      this.log(`=== FLEET QUARTERMASTER FINISHED (${reason}) | Bought: ${qm.itemsBought} | Delivered: ${qm.itemsDelivered} item(s) to ${qm.peersDelivered} bot(s)${outcome ? ` | Busy: ${outcome.busy} | Still short: ${outcome.unfilled}${outcome.partial ? ` (${outcome.partial} got a part)` : ""}${outcome.silent ? ` | No answer: ${outcome.silent}` : ""}${outcome.unclear ? ` | Unresolved: ${outcome.unclear}` : ""}` : ""} ===`);
     }
     this.qmSession = null;
     if (this.activeJob?.type === "mesh_quartermaster")
@@ -69140,7 +71635,9 @@ var meshQuartermasterMethods = {
         return false;
       if (s.reqSkill && Skills.level(s.reqSkill.skill) < s.reqSkill.level)
         return false;
-      return true;
+      if ((s.reqQuest && !this.isQuestConfirmedComplete(s.reqQuest)) || (s.reqQp && !(Quests.points() >= s.reqQp)))
+        return false;
+      return this.qmShelf(s, id) > 0;
     });
     if (!eligible.length)
       return null;
@@ -69154,6 +71651,41 @@ var meshQuartermasterMethods = {
       return planarDist(here, a.tile) - planarDist(here, b.tile);
     });
     return eligible[0];
+  },
+
+  // How many pieces of an item to expect in a slow shop. Nobody has looked yet: a full shelf. After a visit: what was left, and
+  // a full shelf again once there was time for it. Without this he would run to an empty shelf over and over.
+  qmShelf(shop, id, now = Date.now()) {
+    if (!shop.stock)
+      return Infinity;
+    const seen = this.mesh.qmShelves?.get(`${shop.npc}:${id}`);
+    if (!seen || now - seen.at >= Math.max(QM_SHELF_MIN_MS, (shop.stock - seen.left) * shop.restock * 600))
+      return shop.stock;
+    return seen.left;
+  },
+
+  noteQmShelf(shop, id, left) {
+    if (shop.stock)
+      (this.mesh.qmShelves ??= new Map()).set(`${shop.npc}:${id}`, { left: Math.max(0, Math.min(left, shop.stock)), at: Date.now() });
+  },
+
+  // Where he can buy an item or one that counts as the same: [[id, shop, how many are there]].
+  qmBuyOptions(id) {
+    return [...new Set([id, ...(QM_QUEST_ANYOF[id] ?? [])])].map((opt) => [opt, this.resolveQmShopSource(opt)]).filter(([, shop]) => shop).map(([opt, shop]) => [opt, shop, this.qmShelf(shop, opt)]);
+  },
+
+  // The walker finds its way through doors, not up to a shop on another floor.
+  async climbToShop(shop) {
+    const level = localTile()?.level ?? 0;
+    if (!shop.stairs || level === shop.tile.level)
+      return "there";
+    if (!isWithinTile(shop.stairs.stand, 3))
+      return await this.safeWalkNear(shop.stairs.stand, 1, `stairs to ${shop.npc}`) ? "on_the_way" : "failed";
+    const stairs = Locs.query().where((l) => l.id === shop.stairs.up).within(6).nearest();
+    if (!stairs || !await interactAny(stairs, ["Climb-up", "Walk-up"]))
+      return "failed";
+    await Execution.delayUntil(() => (localTile()?.level ?? level) !== level, 5000);
+    return (localTile()?.level ?? level) !== level ? "on_the_way" : "failed";
   },
 
   // Group & sort Quartermaster NPC shop queue by side (current side first -> single opposite-side sweep), then by vendor!
@@ -69192,7 +71724,7 @@ var meshQuartermasterMethods = {
   },
 
   async runQuartermasterJob() {
-    qmTraceChange(this, this.qmSession, this.qmSession?.phase, "phase", () => ({remainingMs:QM_SESSION_MAX_MS-(Date.now()-this.qmSession.startedAt)}));
+    qmTraceChange(this, this.qmSession, this.qmSession?.phase, "phase", () => ({remainingMs:qmRoundTime(this.qmSession).remaining}));
     const qm = this.qmSession;
     const now = Date.now();
     if (!qm || !this.isActiveQuartermasterLeader(now)) {
@@ -69208,7 +71740,7 @@ var meshQuartermasterMethods = {
       }
     }
     const qmAllowTransitCombat = qm.phase === "sync_banks" || qm.phase === "audit_hub";
-    if (now - Math.max(qm.startedAt, qm.capFrom || 0) > QM_SESSION_MAX_MS || Skills.hpFraction() < 0.30 || (Game.inCombat() && !qmAllowTransitCombat)) {
+    if (qmRoundTime(qm, now).remaining < 0 || Skills.hpFraction() < 0.30 || (Game.inCombat() && !qmAllowTransitCombat)) {
       qmTrace(this, "guard", () => ({ageMs:now-qm.startedAt,lowHp:Skills.hpFraction()<0.30,combat:Game.inCombat()}));
       await this.finishQuartermasterSession(Game.inCombat() ? "combat_interrupt" : "session_cap");
       return;
@@ -69415,7 +71947,15 @@ var meshQuartermasterMethods = {
       const short = demand.totals.map((t) => [t.id, t.totalQty - this.qmTotalSpareWithAnyOf(t.id, false)]).filter(([id, qty]) => qty > 0 && id !== COINS_ID);
       if (!qm.collectPlanned) {
         qm.collectPlanned = true;
-        const cost = short.reduce((sum, [id, qty]) => sum + (this.resolveQmShopSource(id) ? qty * (demand.totals.find((t) => t.id === id)?.estCost ?? 0) : 0), 0);
+        const cost = short.reduce((sum, [id, qty]) => {
+          let left = qty; // no more than what is on the shelves now
+          for (const [, shop, there] of this.qmBuyOptions(id)) {
+            const part = Math.min(left, there);
+            sum += part * (shop.qmOnly ? shop.approxCost : demand.totals.find((t) => t.id === id)?.estCost ?? 0);
+            left -= part;
+          }
+          return sum;
+        }, 0);
         qm.collectQueue = this.planQmCollects(short, qm.stockUp ? 0 : Math.max(0, Math.ceil(cost * 1.2) - budget), now);
         if (qm.collectQueue.length > 0) {
           qmTrace(this, "inbound_plan", () => ({peers:qm.collectQueue.map(c=>[c.peerId,c.items.map(([id,qty])=>[id,qty])])}));
@@ -69444,6 +71984,18 @@ var meshQuartermasterMethods = {
         if (shortfall <= 0)
           continue;
         if ((this.mesh.qmBuyCooldown.get(req.id) ?? 0) > now)
+          continue;
+        const slow = allowHubBuy ? [] : this.qmBuyOptions(req.id).filter(([, s]) => s.qmOnly);
+        let left = shortfall;
+        for (const [id, s, there] of slow) {
+          const qty = Math.min(left, there, Math.floor(budget / s.approxCost));
+          if (qty <= 0)
+            continue;
+          budget -= qty * s.approxCost;
+          left -= qty;
+          shopQueue.push({ id, forId: req.id, qty, cat: req.cat, estCost: s.approxCost });
+        }
+        if (slow.length > 0)
           continue;
         const shop = allowShopBuy ? this.resolveQmShopSource(req.id) : null;
         if (!allowHubBuy && !shop)
@@ -69478,7 +72030,8 @@ var meshQuartermasterMethods = {
         this.log(`mesh qm: buying ${hubQueue.length} fleet item type(s) at Seers' hub: ${hubQueue.map((x) => `${x.qty}x ${itemName(x.id)}`).join(", ")}`);
       } else if (qm.shopQueue.length > 0 && allowShopBuy) {
         qm.phase = "buy_shop";
-        qm.shopSince = now;
+        qm.shopMs = 0;
+        qm.shopTickAt = 0;
         const vendorNames = [...new Set(qm.shopQueue.map((x) => x.vendorNpc).filter(Boolean))];
         this.log(`mesh qm: bulk shopping ${qm.shopQueue.length} tool type(s) across ${vendorNames.length} vendor(s) [${vendorNames.join(" -> ")}]: ${qm.shopQueue.map((x) => `${x.qty}x ${itemName(x.id)}`).join(", ")}`);
       } else {
@@ -69568,17 +72121,26 @@ var meshQuartermasterMethods = {
 
     if (qm.phase === "buy_shop") {
       qm.shopQueue = qm.shopQueue.filter((e) => e && e.qty > 0);
+      // A random event took him away. That place is on neither side of the mountain, so no plans from there.
+      if (isAltarPlaneTile(localTile())) {
+        this.status = "QM: waiting for a random event to end";
+        qm.shopTickAt = 0;
+        await Execution.delayTicks(3);
+        return;
+      }
       if (!Shop.isOpen())
         this.trimQmShopQueue(qm, now);
-      qm.shopSince ||= now; // from the hub, or back from a delivery
-      if (!Shop.isOpen() && qm.shopQueue.length > 0 && now - qm.shopSince > QM_SHOP_MAX_MS) {
+      // Only time spent on this counts: the boats and the way to a waiting bot stop the clock.
+      qm.shopMs = (qm.shopMs ?? 0) + (qm.shopTickAt ? now - qm.shopTickAt : 0);
+      qm.shopTickAt = now;
+      if (!Shop.isOpen() && qm.shopQueue.length > 0 && qm.shopMs > QM_SHOP_MAX_MS) {
         this.log(`mesh qm: ${Math.round(QM_SHOP_MAX_MS / 60000)} minutes of shopping - bringing what I have, ${qm.shopQueue.length} item type(s) are for the next round`);
         qm.shopQueue = [];
       }
       // A bot has finished its quest and waits for things that lie in the bank: it goes before the next shop.
-      if (!Shop.isOpen() && qm.shopQueue.length > 0 && this.qmWaitingPeer(qm, now)) {
+      if (!Shop.isOpen() && qm.shopQueue.length > 0 && (this.qmWaitingPeer(qm, now) || this.qmStepReady?.(qm, now))) {
         qm.stockFirst = "buy_shop";
-        qm.shopUsed = now - qm.shopSince;
+        qm.shopTickAt = 0;
         qm.freeAsk = null;
         qm.phase = "distribute";
         return;
@@ -69646,11 +72208,9 @@ var meshQuartermasterMethods = {
               return;
           }
         }
-        qm.shopSince = now; // the boats are not shopping
+        qm.shopTickAt = 0;
         this.status = `QM: crossing safely to ${vendorSide} side for ${headShop.npc} (${vendorBatch.length} item type(s))`;
-        const crossState = vendorSide === "west"
-          ? (this.settings.bool("allowCrossWhiteWolf", false) ? await this.stepTravelToSeersHub(true) : await this.crossMountainViaBoatBridge("west"))
-          : await this.crossMountainViaBoatBridge("east");
+        const crossState = await this.crossMountainViaBoatBridge(vendorSide);
         if (crossState === "failed") {
           qm.crossFails = (qm.crossFails ?? 0) + 1;
           if (qm.crossFails >= 6) {
@@ -69698,10 +72258,28 @@ var meshQuartermasterMethods = {
         return;
       }
 
+      if (headShop.stairs && !needPackClear && !needCoinTopUp) {
+        this.status = `QM: going up to ${headShop.npc}`;
+        const climb = await this.climbToShop(headShop);
+        if (climb === "failed" && (qm.climbFails = (qm.climbFails ?? 0) + 1) >= 5) {
+          this.log(`mesh qm: can't get up to ${headShop.npc} - leaving that for later`);
+          qm.climbFails = 0;
+          for (const b of vendorBatch)
+            this.noteQmShelf(b.shop, b.entry.id, 0);
+        }
+        if (climb !== "there")
+          return;
+        qm.climbFails = 0;
+      }
+
       if (!isWithinTile(headShop.tile, 6)) {
         const batchDesc = vendorBatch.map((b) => `${b.entry.qty}x ${b.shop.shopItem}`).join(", ");
         this.status = `QM: walking to ${headShop.npc} for bulk batch (${batchDesc})`;
-        if (!await this.safeWalkNear(headShop.tile, 2, headShop.npc)) {
+        if (await this.safeWalkNear(headShop.tile, 2, headShop.npc)) {
+          qm.shopWalkFails = 0;
+        } else if ((qm.shopWalkFails = (qm.shopWalkFails ?? 0) + 1) >= 3) {
+          qm.shopWalkFails = 0;
+          this.log(`mesh qm: can't get to ${headShop.npc} - leaving that shop out`);
           const dropIds = new Set(vendorBatch.map((b) => b.entry.id));
           qm.shopQueue = qm.shopQueue.filter((e) => !dropIds.has(e.id));
           qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
@@ -69727,7 +72305,7 @@ var meshQuartermasterMethods = {
           this.status = `QM: buying ${buyAmt}x ${shop.shopItem} via dialogue @ ${shop.npc} (${entry.qty} needed)`;
           const res = await this.buyFromDialogVendor(shop, entry.id, buyAmt);
           const bought = res.bought ?? 0;
-          qmTrace(this, "purchase", () => ({id:entry.id,vendor:shop.npc,requested:buyAmt,bought,remainingMs:QM_SESSION_MAX_MS-(Date.now()-qm.startedAt)}));
+          qmTrace(this, "purchase", () => ({id:entry.id,vendor:shop.npc,requested:buyAmt,bought,remainingMs:qmRoundTime(qm).remaining}));
           if (bought > 0) {
             qm.itemsBought += bought;
             qm.boughtCounts.set(entry.id, (qm.boughtCounts.get(entry.id) ?? 0) + bought);
@@ -69760,6 +72338,9 @@ var meshQuartermasterMethods = {
             break;
           const stockEntry = findShopStockEntry(stock, shop.shopItem, shop);
           if (!stockEntry || stockEntry.count <= 0) {
+            if (shop.stock)
+              this.log(`mesh qm: ${shop.npc} has no ${shop.shopItem} now - again later`);
+            this.noteQmShelf(shop, entry.id, 0);
             entry.qty = 0;
             continue;
           }
@@ -69780,13 +72361,14 @@ var meshQuartermasterMethods = {
           const qmMatchIds = [entry.id, ...(shop.shopItemIds ?? [])];
           this.status = `QM: bulk buying ${buyAmt}x ${buyItemName} @ ${shop.npc} (${entry.qty} needed)`;
           const bought = await safeShopBuy(buyItemName, buyAmt, qmMatchIds);
-          qmTrace(this, "purchase", () => ({id:entry.id,vendor:shop.npc,requested:buyAmt,bought,remainingMs:QM_SESSION_MAX_MS-(Date.now()-qm.startedAt)}));
+          qmTrace(this, "purchase", () => ({id:entry.id,vendor:shop.npc,requested:buyAmt,bought,remainingMs:qmRoundTime(qm).remaining}));
           if (bought > 0) {
             qm.itemsBought += bought;
             qm.boughtCounts.set(entry.id, (qm.boughtCounts.get(entry.id) ?? 0) + bought);
             entry.qty = Math.max(0, entry.qty - bought);
             entry.buyFails = 0;
             this.log(`mesh qm: bulk bought ${bought} x ${shop.shopItem} from ${shop.npc} (${entry.qty} left)`);
+            this.noteQmShelf(shop, entry.id, stockEntry.count - bought);
             if (entry.qty > 0 && bought >= stockEntry.count)
               entry.qty = 0;
             try { stock = Shop.stock() ?? stock; } catch (err) { this.recordError("meshQuartermaster:runQuartermasterJob", err); }
@@ -69820,7 +72402,8 @@ var meshQuartermasterMethods = {
       const oneByOne = this.isQmTradeOneByOne();
 
       // Items left in the pack by a canceled trade are missing from the bank count and would never be offered again
-      if (!qm.pingPending && hasNonCoinItemsInPack() && qm.packClearTries < 4) {
+      // On the way to the other side the pack holds food for the trip: taking that for a leftover sent him back from the dock for good.
+      if (!qm.pingPending && !qm.crossTo && hasNonCoinItemsInPack() && qm.packClearTries < 4) {
         if (!this.isAtQmBase()) {
           if (await this.stepToQmBase() === "failed")
             qm.packClearTries++;
@@ -69838,6 +72421,8 @@ var meshQuartermasterMethods = {
 
       // If a ping is already out to 1 bot, strictly WAIT & re-ping periodically until it replies or times out!
       if (qm.pingPending) {
+        if (this.isPingWorthWaiting(qm.pingPending, now))
+          qm.pingPending.expiresAt = now + 2 * QM_PING_RETRY_MS;
         if (now >= qm.pingPending.expiresAt) {
           this.log(`mesh qm: ${qm.pingPending.peerName} did not answer ping — moving to next bot`);
           this.clearQmDirective();
@@ -69853,6 +72438,7 @@ var meshQuartermasterMethods = {
           const pingPayload = {
             to: qm.pingPending.peerId,
             txId: qm.pingPending.txId,
+            rev: qm.pingPending.rev,
             items: qm.pingPending.items,
             bankName: qm.pingPending.meet.name,
             bankTile: qm.pingPending.meet.tile,
@@ -69907,19 +72493,26 @@ var meshQuartermasterMethods = {
         }
       }
 
-      this.refreshQmPlan(demand.peers);
       for (const [peerId, at] of qm.busyAt) { // busy then, waiting for us now
         if ((this.mesh.peers.get(peerId)?.waitsForQm ?? 0) > at) {
           qm.busyAt.delete(peerId);
           qm.servicedPeers.delete(peerId);
         }
       }
-      const open = orderedPeers.filter((p) => !qm.servicedPeers.has(p.peerId));
+      // What he hands out is what he promised: one division of the stock for both.
+      const share = this.refreshQmPlan(demand.peers) ?? new Map();
+      const open = orderedPeers.filter((p) => !qm.servicedPeers.has(p.peerId) && (share.has(p.peerId) || (oneByOne && p.peerId === qm.activeOneByOnePeerId)));
       const across = qm.crossTo ? open.find((p) => p.side === qm.crossTo) : null;
       if (across && qm.sideFails < 6 && !await this.crossToQmSide(qm, this.pickQmMeeting(across)))
         return;
       if (qm.crossTo && (!across || qm.sideFails >= 6)) {
+        if (across)
+          this.mesh.qmNoCross = { side: qm.crossTo, until: now + QM_NO_CROSS_MS };
         for (const p of open.filter((o) => across && o.side === qm.crossTo)) {
+          if (this.pickQmMeeting(p).side !== p.side) {
+            this.log(`mesh qm: I can't get to the ${p.side} side - ${p.name} can come to me`);
+            continue;
+          }
           qm.servicedPeers.add(p.peerId);
           this.noteQmPeerResult(p.name, "failed", now);
         }
@@ -69937,43 +72530,66 @@ var meshQuartermasterMethods = {
           return;
         }
         if (now - ask.at < QM_ASK_FREE_WAIT_MS && open.some((p) => !ask.answers.has(p.peerId))) {
+          // A lost packet would cost the bot its turn: ask the quiet ones again
+          if (now - (ask.againAt ?? ask.at) > QM_ASK_AGAIN_MS) {
+            ask.againAt = now;
+            this.sendMeshPacket("QM_ASK_FREE", { askId: ask.askId, peers: open.map((p) => p.peerId).filter((id) => !ask.answers.has(id)), expiresAt: ask.at + QM_ASK_FREE_WAIT_MS });
+          }
           await Execution.delayTicks(1);
           return;
         }
       }
 
+      if (this.isStorageReady && !this.isStorageReady(now)) {
+        await this.finishQuartermasterSession("storage_refused");
+        return;
+      }
       let nextCandidate = null;
+      let someBusy = false;
       for (const p of open) {
         const busy = oneByOne && qm.activeOneByOnePeerId === p.peerId ? "" : this.qmPeerBusyReason(p.peerId);
         if (qm.freeAsk && !qm.freeAsk.answers.has(p.peerId))
           qmTraceChange(this, p, qm.freeAsk.askId, "missing_reply", () => ({peer:p.peerId,ask:qm.freeAsk.askId,
-            ageMs:now-qm.freeAsk.at,fallback:busy||"free"}));
+            ageMs:now-qm.freeAsk.at,result:busy}));
+        (qm.moment ??= new Set())[QM_MOMENT.has(busy) ? "add" : "delete"](p.peerId);
         if (busy) {
-          this.log(`mesh qm: ${p.name} is busy (${busy}) - trying again later`);
+          if (!qm.momentUntil || !QM_MOMENT.has(busy))
+            this.log(`mesh qm: ${p.name} is busy (${busy}) - trying again later`);
           qm.servicedPeers.add(p.peerId);
           qm.busyAt.set(p.peerId, now);
           this.noteQmPeerResult(p.name, "busy", now);
-          continue;
+          someBusy = true;
         }
+      }
+      if (someBusy) { // their part goes to the others: divide again
+        await Execution.delayTicks(1);
+        return;
+      }
+      for (const p of open) {
         const allDeliverable = [];
         let usedSlots = 0;
-        for (const it of p.items) {
-          const sendId = this.resolveQmDeliverableId(it.id, false);
-          const remNeed = Math.max(1, it.qty || 1); // less what went out already: qmSentSince
-          if (remNeed < 1)
-            continue;
-          const spare = this.qmSpareBankCount(sendId, false);
-          if (spare < 1)
-            continue;
-          let sendQty = Math.min(remNeed, spare);
-          if (!isMeshTransferStackable(sendId) && UNNOTABLE_IDS.has(sendId))
+        // An item that is on the list twice has its parts under one key: every row takes its own part from there.
+        const dealt = new Map([...share.get(p.peerId) ?? []].map(([id, parts]) => [id, [...parts]]));
+        const parts = p.items.flatMap((it) => {
+          const own = [];
+          for (let need = Math.max(1, it.qty || 1); need > 0 && dealt.get(it.id)?.length; need -= own.at(-1)[1])
+            own.push(dealt.get(it.id).shift());
+          return own;
+        });
+        for (const [sendId, part] of parts) {
+          let sendQty = part;
+          if (!isMeshTransferStackable(sendId) && !noteOf(sendId))
             sendQty = Math.min(sendQty, Math.max(1, 20 - usedSlots));
           const needSlots = qmBundleEntrySlots(sendId, sendQty);
           if (p.resupply && !isMeshTransferStackable(sendId) && usedSlots >= 24)
             continue;
           if (!oneByOne && allDeliverable.length > 0 && (allDeliverable.length >= 18 || usedSlots + needSlots > 20))
             continue;
-          allDeliverable.push([sendId, sendQty, this.idNames.get(sendId) ?? itemName(sendId)]);
+          const same = allDeliverable.find(([id]) => id === sendId);
+          if (same)
+            same[1] += sendQty;
+          else
+            allDeliverable.push([sendId, sendQty, this.idNames.get(sendId) ?? itemName(sendId)]);
           usedSlots += needSlots;
         }
         if (allDeliverable.length === 0) {
@@ -69989,6 +72605,7 @@ var meshQuartermasterMethods = {
         nextCandidate = {
           peerId: p.peerId,
           name: p.name,
+          rev: p.order?.rev ?? 0,
           side: p.side || "unknown",
           distToHub: p.distToHub ?? 9999,
           deliverable,
@@ -70010,17 +72627,22 @@ var meshQuartermasterMethods = {
         if (qm.stockFirst === "audit_hub" || (qm.stockFirst === "buy_shop" && qm.shopQueue.length > 0)) {
           qm.phase = qm.stockFirst;
           if (qm.phase === "buy_shop") {
-            qm.shopSince = now - (qm.shopUsed ?? 0); // the way to the bot was not shopping
             qm.waitCheckAt = now + QM_DETOUR_PAUSE_MS; // one shop at least before the next bot
           }
           qm.stockFirst = "done";
+          qm.crossTo = null;
           qm.servicedPeers.clear(); // everybody gets another turn once the shopping is done
           qm.busyAt.clear();
           qm.freeAsk = null;
           qm.capFrom = now;
           return;
         }
-        await this.finishQuartermasterSession(qm.deliveredPeers.size === 0 && qm.busyAt.size > 0 ? "all_peers_busy" : "all_peers_serviced");
+        if (this.waitForMoment(qm, now)) {
+          await Execution.delayTicks(1);
+          return;
+        }
+        const outcome = this.qmOutcome(qm, now);
+        await this.finishQuartermasterSession(outcome.delivered === 0 && outcome.busy > 0 && outcome.unfilled === 0 ? "all_peers_busy" : outcome.busy + outcome.unfilled > 0 ? "some_still_short" : "all_peers_serviced", outcome);
         return;
       }
 
@@ -70040,6 +72662,7 @@ var meshQuartermasterMethods = {
         oneByOne: nextCandidate.oneByOne && !meet.inPlace,
         oneByOneMore: nextCandidate.oneByOneMore,
         meet,
+        rev: nextCandidate.rev,
         sentAt: now,
         expiresAt
       };
@@ -70047,6 +72670,7 @@ var meshQuartermasterMethods = {
       const pingPayload = {
         to: nextCandidate.peerId,
         txId,
+        rev: nextCandidate.rev,
         items: nextCandidate.deliverable,
         bankName: meet.name,
         bankTile: meet.tile,
@@ -70273,6 +72897,27 @@ var meshQuartermasterMethods = {
     }
   },
 
+  // The look into the bank that did not suit us when he asked for it. Not needed any more once we have been there anyway.
+  async runOwedAudit(now = Date.now()) {
+    const owed = this.mesh.auditOwed;
+    if (!owed)
+      return;
+    if ((this.mesh.bankLookAt ?? 0) > owed.at || !this.mesh.peers.has(owed.pkt.from)) {
+      this.mesh.auditOwed = null;
+      return;
+    }
+    if (this.canAcceptQmSyncReason()) {
+      owed.freeAt = 0;
+      return;
+    }
+    owed.freeAt ||= now;
+    if (now - owed.freeAt < OWED_AUDIT_WAIT_MS)
+      return; // one swing apart is still the same fight
+    this.mesh.auditOwed = null;
+    this.mesh.lastHandledSyncId = "";
+    await this.handleQmSyncBanks(owed.pkt, true, now);
+  },
+
   // ---- One-Time Fleet Bank Sync Handlers (QM Broadcast -> Peer Nearest-Bank Cache Refresh) ----
   async handleQmSyncBanks(pkt, sameWorld, now) {
     this.mesh.qmSyncUrgent = false;
@@ -70299,6 +72944,8 @@ var meshQuartermasterMethods = {
       if (skipReason === "no_local_tile")
         return; // still logging in; retry on next tick when tile loads
       this.log(`mesh qm [peer]: skipping FORCE-BANK SYNC (${skipReason}) from ${pkt.name || pkt.from}`);
+      if (!AUDIT_NEVER.has(skipReason))
+        this.mesh.auditOwed = { pkt: { ...pkt, expiresAt: 0, doneIds: [] }, at: now }; // one at most, the newest
       this.mesh.lastHandledSyncId = pkt.syncId;
       if (this.hasAuditedBankOnce)
         this.writeMeshBankCache(now);
@@ -70497,7 +73144,7 @@ var meshQuartermasterMethods = {
         this.mesh.lastDeclinedTxId = pkt.txId;
       if (reason === "already_owned")
         this.meshPublishSupplyDigest(true); // his list is out of date
-      this.sendMeshPacket("QM_DECLINE", { to: pkt.from, txId: pkt.txId, reason });
+      this.sendMeshPacket("QM_DECLINE", { to: pkt.from, txId: pkt.txId, reason, moment: reason === "busy" ? this.momentReason?.() : "" });
     };
     if (!sameWorld || !this.isMeshEnabled() || !pkt.txId || !Array.isArray(pkt.items) || pkt.items.length === 0) {
       decline("invalid_ping");
@@ -70507,6 +73154,9 @@ var meshQuartermasterMethods = {
       decline("not_quartermaster");
       return;
     }
+    // Turned down is turned down: he has gone on, and calls again under a new number
+    if (this.mesh.lastDeclinedTxId === pkt.txId)
+      return;
     // Duplicate re-ping for the exact QM transfer we already accepted -> simply re-send QM_ACCEPT!
     if (this.meshTransfer?.isQmBundle && this.meshTransfer.txId === pkt.txId) {
       this.sendMeshPacket("QM_ACCEPT", { to: pkt.from, txId: pkt.txId });
@@ -70516,6 +73166,9 @@ var meshQuartermasterMethods = {
       decline("expired");
       return;
     }
+    // On its way out of a fight for him: he repeats the call, and by then nothing is after the bot any more
+    if (this.activeJob?.qmLeave && !this.qmSession && this.qmDeferReason(pkt.txId) === "in_combat")
+      return;
     if (!this.canAcceptQmPreempt(pkt.txId) || this.qmSession) {
       decline("busy");
       return;
@@ -70583,6 +73236,7 @@ var meshQuartermasterMethods = {
     this.mode = "mesh_transfer";
     this.meshTransfer = {
       txId: pkt.txId,
+      rev: pkt.rev ?? 0,
       isQmBundle: true,
       oneByOne: isOneByOne,
       oneByOneMore,
@@ -70645,6 +73299,7 @@ var meshQuartermasterMethods = {
     const travelLimit = ping.side === meshRegionForTile(localTile()) ? QM_ENROUTE_WEST_TIMEOUT_MS : QM_ENROUTE_FAR_TIMEOUT_MS;
     qm.enRoutePeer = {
       txId: ping.txId,
+      rev: ping.rev,
       peerId: ping.peerId,
       peerName: ping.peerName,
       side: ping.side || "unknown",
@@ -70681,13 +73336,7 @@ var meshQuartermasterMethods = {
     if (pkt.reason === "already_owned") {
       if (ping.oneByOne && Array.isArray(ping.items) && ping.items.length > 0) {
         const [ownedId, ownedQty, ownedName] = ping.items[0];
-        let sentMap = qm.deliveredToPeer?.get(ping.peerId);
-        if (!sentMap) {
-          sentMap = new Map();
-          qm.deliveredToPeer?.set(ping.peerId, sentMap);
-        }
-        sentMap.set(ownedId, (sentMap.get(ownedId) ?? 0) + Math.max(1, ownedQty || 1));
-        qm.sentAt?.set(ping.peerId, Infinity); // its own list says otherwise, the next one too: settled for this round
+        this.noteQmOwned(ping.peerId, ownedId, ownedQty);
         this.log(`[QM-1x1] [donor]: ${ping.peerName} already owns ${ownedName || itemName(ownedId)} — skipping to next item`);
       } else {
         this.log(`mesh qm: ${ping.peerName} already owns all items — moving on`);
@@ -70700,7 +73349,11 @@ var meshQuartermasterMethods = {
       this.log(`mesh qm: ${ping.peerName} answered too late - calling it once more`); // it was in the middle of a long walk
       qm.freeAsk = null;
     } else if (!ping.oneByOne) {
-      this.log(`mesh qm: ${ping.peerName} can't come now (${pkt.reason || "busy"}) - trying again later`);
+      this.log(`mesh qm: ${ping.peerName} can't come now (${pkt.moment || pkt.reason || "busy"}) - trying again later`);
+      if (pkt.reason === "busy" && QM_MOMENT.has(pkt.moment)) {
+        (qm.moment ??= new Set()).add(ping.peerId);
+        qm.busyAt.set(ping.peerId, now);
+      }
       qm.servicedPeers.add(ping.peerId);
       this.noteQmPeerResult(ping.peerName, pkt.reason === "busy" ? "busy" : "failed", now);
     } else {
@@ -70751,6 +73404,7 @@ var meshQuartermasterMethods = {
         qm.servicedPeers.add(p.peerId);
       qm.enRoutePeer = {
         txId: p.txId,
+        rev: p.rev,
         peerId: p.peerId,
         peerName: p.peerName,
         side: p.side || "unknown",
@@ -70773,13 +73427,7 @@ var meshQuartermasterMethods = {
         this.sendMeshPacket("TX_CANCEL", { to: ep.peerId, txId: ep.txId, reason: "receiver_already_owns_all" });
         if (ep.oneByOne && Array.isArray(ep.items) && ep.items.length > 0) {
           const [ownedId, ownedQty, ownedName] = ep.items[0];
-          let sentMap = qm.deliveredToPeer?.get(ep.peerId);
-          if (!sentMap) {
-            sentMap = new Map();
-            qm.deliveredToPeer?.set(ep.peerId, sentMap);
-          }
-          sentMap.set(ownedId, (sentMap.get(ownedId) ?? 0) + Math.max(1, ownedQty || 1));
-          qm.sentAt?.set(ep.peerId, Infinity); // its own list says otherwise, the next one too: settled for this round
+          this.noteQmOwned(ep.peerId, ownedId, ownedQty);
           this.log(`[QM-1x1] [donor]: ${ep.peerName} live bank scan already owns ${ownedName || itemName(ownedId)} — advancing to next item`);
         } else {
           qm.servicedPeers.add(ep.peerId);
@@ -70799,6 +73447,7 @@ var meshQuartermasterMethods = {
       this.mode = "mesh_transfer";
       this.meshTransfer = {
         txId: ep.txId,
+        rev: ep.rev,
         isQmBundle: true,
         oneByOne: isOneByOne,
         oneByOneMore: ep.oneByOneMore ?? 0,
@@ -70874,9 +73523,9 @@ var meshQuartermasterMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/qmDelivery.js
+// Module: src/mesh/quartermaster/qmDelivery.js
 // ============================================================================
-// src/activities/qmDelivery.js: where the Quartermaster meets a bot, and bots that ask for a delivery on the spot
+// src/mesh/quartermaster/qmDelivery.js: where the Quartermaster meets a bot, and bots that ask for a delivery on the spot
 
 var RESUPPLY_WAIT_MS = 300000; // agreed: wait five minutes for a delivery, then get it yourself
 var RESUPPLY_ANSWER_MS = 90000; // no sign that he has it and is coming
@@ -70887,6 +73536,8 @@ var QM_HOLD_FORGET_MS = 1800000;
 var QM_HOLD_MS = 90000;
 var QM_HOLD_COMING_MS = 240000;
 var QM_HOLD_LINE = 4;
+var QM_LEG_MS = 8000;
+var QM_CLEAR_TILES = 14;
 var QM_HOLD_PAUSE_MS = 600000;
 var QM_OWN_QUEST_MS = 1200000;
 var QM_OWN_COINS = 2000;
@@ -70894,13 +73545,22 @@ var QM_OWN_FOOD = 20;
 var RESUPPLY_MARK = -1; // in the delivery plan: "I am coming to where you stand"
 // Upstairs, or closed to some of the bots
 var NO_MEETING_BANKS = new Set(["canifis", "zanaris", "shiloVillage", "fishingGuild", "gnomeSouth", "grandTree"]);
+// When the way to the usual bank fails
+var FALLBACK_BANK = { east: "faladorEast", west: "seers" };
+var MEET_HOLD_MS = 1800000;
 // Where a boat puts you down on each side
+var BOAT_TILES = 240; // from one of them to the other by way of Karamja, 180 of them on foot. Two tiles a tick
+var TUNNEL_TILES = 64; // from stairs to stairs
+var FARE_BOTH_WAYS = 120; // a bot that sails to him has to get home again
+var CLEARLY_SOONER = 50; // tiles, about a quarter of a minute
 var DOCK_BY_SIDE = { west: { x: 2683, z: 3271 }, east: { x: 3029, z: 3217 } };
 
 var qmDeliveryMethods = {
   // ---- Meeting place -----------------------------------------------------------------------------
-  // The bank both reach soonest, on the bot's own side of White Wolf Mountain: the Quartermaster does the crossing.
-  // A bot that asked for a delivery on the spot is visited where it stands.
+  // The bank both reach soonest, on the bot's own side of White Wolf Mountain: the Quartermaster does the crossing, and looks
+  // again for the best bank once he is over. A bot comes to him, by tunnel or boat, when that is clearly sooner or he can't cross.
+  // A bot that asked for a delivery on the spot is visited where it stands. When the best bank is one that the
+  // two did not get to, they meet at the fixed one of that side, and if that one is no good either, at the next nearest.
   pickQmMeeting(peer) {
     if (peer.resupply)
       return { name: `${peer.name}'s spot`, tile: { level: 0, ...peer.resupply.tile }, side: meshRegionForTile(peer.resupply.tile), inPlace: true };
@@ -70908,6 +73568,11 @@ var qmDeliveryMethods = {
     const here = getTileCoords(localTile()) ?? getTileCoords(TRADING_HUB_TILE);
     const mySide = meshRegionForTile(here);
     const side = DOCK_BY_SIDE[peer.side] ? peer.side : (DOCK_BY_SIDE[mySide] ? mySide : "west");
+    if (side !== mySide && DOCK_BY_SIDE[mySide]) {
+      const over = this.pickBankAcross(peer, here, mySide);
+      if (over)
+        return over;
+    }
     const qmFrom = mySide === side ? surface(here) : DOCK_BY_SIDE[side];
     const botFrom = peer.side === side && peer.tile ? surface(peer.tile) : DOCK_BY_SIDE[side];
     const cost = (bank) => {
@@ -70915,8 +73580,60 @@ var qmDeliveryMethods = {
       const b = planarDist(botFrom, bank.tile);
       return Math.max(a, b) + (a + b) / 4;
     };
-    const bank = BANKS_2004_LIST.filter((b) => b.side === side && !NO_MEETING_BANKS.has(b.key)).sort((a, b) => cost(a) - cost(b))[0];
+    const banks = BANKS_2004_LIST.filter((b) => b.side === side && !NO_MEETING_BANKS.has(b.key)).sort((a, b) => cost(a) - cost(b));
+    const open = banks.filter((b) => !this.isMeetingHeld("", b.tile) && !this.isMeetingHeld(peer.name, b.tile));
+    const missed = banks[0] !== open[0]; // another bank that is closed doesn't matter
+    const bank = (missed && open.find((b) => b.key === FALLBACK_BANK[side])) || open[0] || banks[0];
     return { name: bank.name, tile: getTileCoords(bank.tile), side, inPlace: false };
+  },
+
+  // The bank on his side for a bot that comes by tunnel or boat, or null when he had better go to it. By boat only with the fare
+  // for both ways. When he can't get across it comes to any bank here that is not held. Counted in tiles: until both are there, and the time the two lose together, with the bot's way back.
+  // His own crossing serves everybody who waits over there, so each of them bears only a part of it.
+  pickBankAcross(peer, here, mySide) {
+    const seen = this.mesh?.peers?.get(peer.peerId);
+    const byTunnel = !!(peer.tunnel ?? seen?.tunnel);
+    const canSail = (peer.coins ?? seen?.coins ?? 0) >= FARE_BOTH_WAYS || (peer.combatLevel ?? seen?.combatLevel ?? 0) >= WOLF_SAFE_LEVEL;
+    if (!(byTunnel || canSail) || !peer.tile || peer.tile.z > 6400 || here.z > 6400)
+      return null;
+    const noCross = this.mesh?.qmNoCross; // his last try to get over there failed
+    const stuckHere = noCross?.side === peer.side && noCross.until > Date.now();
+    const banks = BANKS_2004_LIST.filter((b) => !NO_MEETING_BANKS.has(b.key));
+    const mine = banks.filter((b) => b.side === mySide), his = banks.filter((b) => b.side === peer.side);
+    if (!stuckHere && mine.some((b) => this.isMeetingHeld(peer.name, b.tile)))
+      return null;
+    const tunnel = this.isMountainTunnelOpen();
+    if (!stuckHere && !tunnel && this.bestAnyTeleportFor?.(DOCK_BY_SIDE[peer.side], false))
+      return null;
+    const waiting = Object.keys(this.qmSession?.plan ?? {}).filter((id) => this.mesh.peers.get(id)?.side === peer.side).length;
+    const crossing = (tunnel ? planarDist(here, TUNNEL[mySide].top) + TUNNEL_TILES : planarDist(here, DOCK_BY_SIDE[mySide]) + BOAT_TILES) / Math.max(1, waiting);
+    const landing = tunnel ? TUNNEL[peer.side].out : DOCK_BY_SIDE[peer.side];
+    const botOver = byTunnel ? planarDist(peer.tile, TUNNEL[peer.side].top) + TUNNEL_TILES : planarDist(peer.tile, DOCK_BY_SIDE[peer.side]) + BOAT_TILES;
+    const botLands = byTunnel ? TUNNEL[mySide].out : DOCK_BY_SIDE[mySide];
+    const best = (list, both, lost) => list.map((bank) => ({ bank, both: both(bank), lost: lost(bank) })).sort((a, b) => a.lost - b.lost)[0];
+    // There the bot is only called when he has crossed, until then it goes on with its work
+    const there = (b) => Math.max(planarDist(landing, b.tile), planarDist(peer.tile, b.tile));
+    const stay = best(his, (b) => crossing + there(b), (b) => crossing + 2 * there(b) + planarDist(peer.tile, b.tile));
+    const way = (b) => botOver + planarDist(botLands, b.tile);
+    const both = (b) => Math.max(planarDist(here, b.tile), way(b));
+    const over = best(mine.filter((b) => !this.isMeetingHeld("", b.tile) && !this.isMeetingHeld(peer.name, b.tile)), both, (b) => 2 * both(b) + way(b));
+    if (!over || (!stuckHere && (over.both + CLEARLY_SOONER > stay.both || over.lost + CLEARLY_SOONER > stay.lost)))
+      return null;
+    return { name: over.bank.name, tile: getTileCoords(over.bank.tile), side: mySide, inPlace: false };
+  },
+
+  // A bank that one of the two could not reach is left out for half an hour: for this bot, and for all when he is the one.
+  noteMeetingFailed(peerName, tile, his = false, now = Date.now()) {
+    if (!tile)
+      return;
+    const fails = this.mesh.qmMeetFails ??= new Map();
+    for (const who of his ? ["", normalizeName(peerName)] : [normalizeName(peerName)])
+      fails.set(`${who}@${tile.x},${tile.z}`, now + MEET_HOLD_MS);
+    this.log(`mesh qm: ${his ? "I" : peerName} can't get to the bank at ${tile.x}, ${tile.z} - meeting somewhere else next time`);
+  },
+
+  isMeetingHeld(peerName, tile, now = Date.now()) {
+    return (this.mesh?.qmMeetFails?.get(`${normalizeName(peerName)}@${tile.x},${tile.z}`) ?? 0) > now;
   },
 
   // Step-wise travel to a meeting place, by boat when the mountain is in the way. "arrived" | "in_progress" | "failed"
@@ -70936,7 +73653,7 @@ var qmDeliveryMethods = {
       if (state !== "arrived")
         return state;
     } else if (isKaramjaTile(here) || isEntranaTile(here) || isZanarisTile(here) || isHeroesBasementTile(here)
-      || (!this.settings.bool("allowCrossWhiteWolf", false) && !isSameSideOfMountain(here, tile))) {
+      || !isSameSideOfMountain(here, tile)) {
       const state = await this.crossMountainViaBoatBridge(meshRegionForTile(tile));
       if (state !== "arrived")
         return state;
@@ -70969,6 +73686,8 @@ var qmDeliveryMethods = {
     if (meet.side === "karamja" || meshRegionForTile(localTile()) === meet.side) {
       qm.crossTo = null;
       qm.sideFails = 0;
+      if (this.mesh.qmNoCross?.side === meet.side && meet.side === meshRegionForTile(localTile()))
+        this.mesh.qmNoCross = null;
       return true;
     }
     if (qm.crossTo !== meet.side) {
@@ -70976,7 +73695,7 @@ var qmDeliveryMethods = {
       this.log(`mesh qm: nobody left to serve here - going to the ${meet.side} side`);
     }
     this.status = `QM: on the way to the ${meet.side} side`;
-    const state = this.settings.bool("allowCrossWhiteWolf", false) ? await this.stepTravelToMeet(meet.tile, meet.name) : await this.crossMountainViaBoatBridge(meet.side);
+    const state = await this.crossMountainViaBoatBridge(meet.side);
     qm.sideFails = state === "failed" ? (qm.sideFails ?? 0) + 1 : 0;
     return false;
   },
@@ -70987,28 +73706,77 @@ var qmDeliveryMethods = {
     const qm = this.qmSession;
     if (!qm)
       return;
-    this.noteQmOwed(peers);
-    const queued = new Set([...qm.shopQueue, ...qm.hubQueue].map((e) => e.id));
+    const share = this.noteQmOwed(peers);
+    const queued = new Set([...qm.shopQueue, ...qm.hubQueue].map((e) => e.forId ?? e.id));
     qm.plan = {};
     for (const p of peers) {
       if (qm.servicedPeers.has(p.peerId))
         continue;
-      const ids = p.items.map((it) => it.id).filter((id) => queued.has(id) || this.qmTotalSpareWithAnyOf(id, false) > 0);
+      const ids = p.items.map((it) => it.id).filter((id) => queued.has(id) || share.get(p.peerId)?.has(id));
       if (p.resupply && ids.length > 0)
         ids.push(RESUPPLY_MARK);
       if (ids.length > 0)
         qm.plan[p.peerId] = ids;
     }
+    return share;
+  },
+
+  // Deals out what lies in his bank, each piece once: bot -> the item it wants -> [what it gets for that, how many]. First
+  // those who stand and wait, then the free ones, then the busy ones, then those who did not come before, last those who had
+  // their turn in this round.
+  qmShareOut(peers) {
+    const turn = (p) => {
+      const seen = this.mesh.peers.get(p.peerId);
+      if (this.qmSession?.servicedPeers?.has(p.peerId))
+        return 4;
+      if (p.resupply || seen?.waitsForQm > 0)
+        return 0;
+      return this.isQmPeerPaused(p.name) ? 3 : seen?.qmBusy ? 2 : 1;
+    };
+    const left = new Map();
+    const share = new Map();
+    const deal = (p, rows) => {
+      const ids = share.get(p.peerId) ?? new Map();
+      for (const it of rows) {
+        let need = Math.max(1, it.qty || 1);
+        for (const id of new Set([it.id, ...(QM_QUEST_ANYOF[it.id] ?? [])])) {
+          const take = Math.min(need, left.get(id) ?? this.qmSpareBankCount(id, false));
+          left.set(id, (left.get(id) ?? this.qmSpareBankCount(id, false)) - take);
+          need -= take;
+          if (take > 0)
+            ids.set(it.id, [...(ids.get(it.id) ?? []), [id, take]]);
+        }
+      }
+      if (ids.size > 0)
+        share.set(p.peerId, ids);
+    };
+    // Among those who can come now, what a quest is waiting for goes before everything else; the older request first.
+    const order = [...peers].map((p) => [p, turn(p)]).sort(([a, x], [b, y]) => x - y || (a.order?.since ?? 0) - (b.order?.since ?? 0));
+    const groups = [order.filter(([, t]) => t <= 1), ...[2, 3, 4].map((t) => order.filter(([, other]) => other === t))];
+    for (const group of groups) {
+      for (const [p] of group)
+        deal(p, p.items.filter((it) => it.now > 0).map((it) => ({ id: it.id, qty: it.now })));
+      for (const [p] of group)
+        deal(p, p.items.filter((it) => it.qty > (it.now ?? 0)).map((it) => ({ id: it.id, qty: it.qty - (it.now ?? 0) })));
+    }
+    return share;
   },
 
   // The bots whose things lie ready in his bank. They wait for him when their quest is done (holdForQuartermaster).
   noteQmOwed(peers) {
-    this.mesh.qmOwed = peers.filter((p) => p.items.some((it) => this.qmTotalSpareWithAnyOf(it.id, false) > 0)).map((p) => p.peerId);
+    const share = this.qmShareOut(peers);
+    this.mesh.qmOwed = [...share.keys()];
+    this.noteQmAcks?.(peers, share);
+    return share;
   },
 
   // Things for the others come before a new quest of his own, unless nobody has come for them in twenty minutes.
   qmQuestsCanWait(now = Date.now()) {
-    if (!this.isActiveQuartermasterLeader() || !this.mesh.qmOwed?.length)
+    if (!this.isActiveQuartermasterLeader())
+      return false;
+    if (this.fleetReady && !this.fleetReady(now))
+      return true; // the others are still coming
+    if (!this.mesh.qmOwed?.length)
       return false;
     this.mesh.qmOwnQuestAfter ??= now + QM_OWN_QUEST_MS;
     return now < this.mesh.qmOwnQuestAfter;
@@ -71016,6 +73784,15 @@ var qmDeliveryMethods = {
 
   // Between two jobs: the Quartermaster has things for us, so stay free for a moment instead of vanishing into the next quest.
   holdForQuartermaster(now = Date.now()) {
+    if (!this.canHoldForQuartermaster(now))
+      return false;
+    this.qmHold = { at: now, done: this.mesh.transfersCompleted };
+    this.mode = "waiting";
+    this.log("the Quartermaster has things for me - staying free for a moment");
+    return true;
+  },
+
+  canHoldForQuartermaster(now = Date.now()) {
     if (!this.isMeshEnabled() || this.isDesignatedQuartermaster() || this.meshTransfer || !this.hasAuditedBankOnce || now < (this.mesh.qmHoldAfter ?? 0) || this.qmBusyReason())
       return false;
     const qm = this.onlineQuartermaster();
@@ -71024,9 +73801,70 @@ var qmDeliveryMethods = {
     // He serves one at a time, so only a few stand in line. The others go on and ask again after their next job.
     if (this.meshSameWorldPeers(now).filter((p) => p.waitsForQm > 0).length >= QM_HOLD_LINE)
       return false;
-    this.qmHold = { at: now, done: this.mesh.transfersCompleted };
-    this.mode = "waiting";
-    this.log("the Quartermaster has things for me - staying free for a moment");
+    return true;
+  },
+
+  // Many monsters attack by themselves, so among them the fighting never stops. The bot finishes the opponent it has, takes no
+  // new one and goes to its bank, as it does without food. True when it leaves.
+  leaveFightForQm(job, now = Date.now()) {
+    if (!this.qmBreakWanted(now)) {
+      job.qmFoe = null;
+      return false;
+    }
+    const foe = Npcs.query().where((npc) => npc.valid() && npc.targetsMe() && !(npc.health === 0 && npc.snap?.totalHealth > 0));
+    job.qmFoe ??= foe.nearest()?.index ?? -1;
+    if (job.qmFoe >= 0 && foe.where((npc) => npc.index === job.qmFoe).nearest())
+      return false;
+    job.qmFoe = null;
+    job.qmLeave = now;
+    job.phase = "bank";
+    job.walkTries = 0;
+    this.log("the Quartermaster has something for me - leaving the fight for the bank");
+    return true;
+  },
+
+  // True when the bot has really begun to leave: it is finishing its last opponent, or walking away from the monsters.
+  isLeavingFight(now = Date.now()) {
+    const job = this.activeJob;
+    return ["combat", "pvm_camp"].includes(this.mode) && (job?.qmLeave > 0 || (job?.qmFoe ?? -1) >= 0) && Skills.hpFraction() > 0.5 && this.qmBreakWanted(now);
+  },
+
+  // The way out in short stretches: on a long walk the bot would not hear him. False when the usual way to the bank has to do.
+  async walkOffForQm(job) {
+    const here = localTile(), bank = this.resolveNearestBank();
+    if (!job.qmLeave || !here || !bank || isWithinTile(bank.tile, 6) || (here.level ?? 0) > 0 || !this.qmBreakWanted()
+      || [isKaramjaTile, isCrandorTile, isEntranaTile, isZanarisTile, isHeroesBasementTile, isGnomeStrongholdTile].some((f) => f(here) !== f(bank.tile)))
+      return false;
+    this.status = `going towards ${bank.name} for the Quartermaster`;
+    if (await this.leaveCampDungeonIfNeeded(bank.tile))
+      await walkNear(bank.tile, 2, false, QM_LEG_MS);
+    return true;
+  },
+
+  // Far enough from the monsters: none is after the bot, and none of their kind is near.
+  isClearOfFight(job) {
+    if (this.isNearAnyBank(8))
+      return true;
+    if (this.mode === "thieving")
+      return !Npcs.query().where((npc) => npc.valid() && npc.targetsMe()).within(QM_CLEAR_TILES).nearest(); // the victims don't come after us
+    const kind = lcName(job?.campKey === "chaosdruid" ? "Chaos druid" : PVM_CAMPS[job?.campKey]?.npc ?? job?.tier?.target ?? "");
+    return !!job?.qmLeave && !Npcs.query().where((npc) => npc.valid() && (npc.targetsMe() || lcName(npc.name) === kind)).within(QM_CLEAR_TILES).nearest();
+  },
+
+  // Out of the fight: the training is put aside for the delivery, or for the look into the bank that he asked for.
+  breakForQuartermaster(now = Date.now()) {
+    if (!["combat", "pvm_camp", "thieving"].includes(this.mode) || this.momentReason() || Bank.isOpen() || !this.qmBreakWanted(now) || !this.isClearOfFight(this.activeJob))
+      return false;
+    this.mesh.breakSince = 0;
+    if (!this.mesh.auditOwed) {
+      if (this.activeJob)
+        this.activeJob.qmLeave = 0;
+      this.suspendTaskForQuartermaster("the delivery");
+      this.activeJob = null;
+      return this.holdForQuartermaster(now);
+    }
+    this.status = "free for the Quartermaster's bank check";
+    this.mesh.breakSince = now;
     return true;
   },
 
@@ -71036,6 +73874,15 @@ var qmDeliveryMethods = {
     const qm = this.onlineQuartermaster();
     const coming = qm?.qmPlan?.[this.mesh.peerId];
     const got = this.mesh.transfersCompleted > done;
+    // Several can step into the line at the same moment. Once they see each other, all but the first few go on.
+    const ahead = this.meshSameWorldPeers(now).filter((p) => p.waitsForQm > 0 && (p.waitsForQm < at || (p.waitsForQm === at && p.peerId < this.mesh.peerId))).length;
+    if (!got && ahead >= QM_HOLD_LINE) {
+      this.qmHold = null;
+      this.mesh.qmHoldAfter = now + 60000;
+      this.log("enough bots wait for the Quartermaster - going on, he keeps my things");
+      this.needsReaudit = true;
+      return false;
+    }
     if (!got && qm && now - at < (coming ? QM_HOLD_COMING_MS : QM_HOLD_MS) && !Game.inCombat() && Skills.hpFraction() > 0.5
       && (now - at < 15000 || qm.qmOwed?.includes(this.mesh.peerId))) {
       this.status = "waiting for the Quartermaster's delivery";
@@ -71061,7 +73908,10 @@ var qmDeliveryMethods = {
     const wanted = new Map((qm.stockUp ? this.qmPlanAhead(now) : demand.totals).map((t) => [t.id, t.totalQty]));
     for (const entry of qm.shopQueue) {
       const carried = countHeld(idsForItem(entry.id));
-      const need = Math.max(0, (wanted.get(entry.id) ?? 0) - this.qmTotalSpareWithAnyOf(entry.id, false) - carried);
+      const forId = entry.forId ?? entry.id; // a plateskirt for platelegs: two rows for one wish
+      const twin = qm.shopQueue.reduce((sum, e) => sum + (e !== entry && (e.forId ?? e.id) === forId && qm.shopQueue.indexOf(e) < qm.shopQueue.indexOf(entry) ? e.qty : 0), 0);
+      const twinCarried = entry.forId ? (QM_QUEST_ANYOF[forId] ?? []).reduce((sum, id) => sum + (id !== entry.id ? countHeld(idsForItem(id)) : 0), 0) : 0;
+      const need = Math.max(0, (wanted.get(forId) ?? 0) - this.qmTotalSpareWithAnyOf(forId, false) - carried - twinCarried - twin);
       if (need < entry.qty) {
         this.log(`mesh qm: ${need > 0 ? `only ${need}` : "no more"} x ${itemName(entry.id)} to buy - the bots have the rest`);
         entry.qty = need;
@@ -71078,7 +73928,8 @@ var qmDeliveryMethods = {
   },
 
   onlineQuartermaster() {
-    return this.meshSameWorldPeers().find((p) => p.meshRole === "quartermaster") ?? null;
+    const mine = this.assignedQmName?.();
+    return this.meshSameWorldPeers().find((p) => p.meshRole === "quartermaster" && (!mine || (p.normName || normalizeName(p.name)) === mine)) ?? null;
   },
 
   // True while the Quartermaster, on our side of the mountain, is bringing this item. After five minutes we go ourselves.
@@ -71094,7 +73945,7 @@ var qmDeliveryMethods = {
       this.log(`${itemName(id)}: the Quartermaster is bringing it - not buying it myself`);
       return true;
     }
-    return now - since < RESUPPLY_WAIT_MS;
+    return !!this.mustAskQm?.() || now - since < RESUPPLY_WAIT_MS;
   },
 
   // ---- Asking for a delivery on the spot -----------------------------------------------------------
@@ -71171,13 +74022,13 @@ var qmDeliveryMethods = {
     const qm = this.onlineQuartermaster();
     let stop = "";
     if (now - r.since > RESUPPLY_WAIT_MS)
-      stop = "nobody came in 5 minutes - getting it myself";
+      stop = "nobody came in 5 minutes - going on without it";
     else if (!this.isResupplySpot(localTile()) || Skills.hpFraction() < 0.5)
-      stop = "not safe here - getting it myself";
+      stop = "not safe here - going on without it";
     else if (!qm || qm.side !== meshRegionForTile(localTile()))
-      stop = "the Quartermaster is gone or across the mountain - getting it myself";
+      stop = "the Quartermaster is gone or across the mountain - going on without it";
     else if (now - r.since > RESUPPLY_ANSWER_MS && !qm.qmPlan?.[this.mesh.peerId]?.includes(RESUPPLY_MARK))
-      stop = "the Quartermaster can't bring it - getting it myself";
+      stop = "the Quartermaster can't bring it now - going on without it";
     if (stop) {
       this.endResupply(stop);
       return false;
@@ -71189,28 +74040,40 @@ var qmDeliveryMethods = {
     return true;
   },
 
-  // The bundle of a delivery on the spot: only what we asked for, and only what fits, as notes are no use here.
+  // The bundle of a delivery on the spot: only what we asked for, and only what fits, as notes are no use here. One item
+  // can be both a quest item and food (bread): the quest's part is counted first, for all items, and food gets the rest.
   verifyResupplyItems(items) {
     const ask = this.meshResupplyRequest();
     if (!ask)
       return [];
     let room = invFree();
-    let foodLeft = ask.food;
-    const out = [];
-    for (const [id, rawQty, nm] of items) {
-      const name = nm || itemName(id);
-      const isFood = foodLeft > 0 && FOOD_RANK.has(lcName(name));
-      const want = ask.items.find(([askId]) => askId === id)?.[1] ?? (this.sameQuestItem(id, ask.items) || (isFood ? foodLeft : 0));
-      const stackable = isMeshTransferStackable(id);
-      const qty = Math.min(want, Math.max(1, rawQty || 1), stackable ? Infinity : room);
-      if (qty <= 0 || room <= 0)
-        continue;
-      room -= stackable ? 1 : qty;
-      if (isFood)
-        foodLeft -= qty;
-      out.push({ id, qty, actualQty: qty, cat: "resupply", name, itemIds: idsForItem(id), noted: false, preHeld: countHeld(idsForItem(id)) });
+    const rows = items.map(([id, rawQty, nm]) => ({ id, left: Math.max(1, rawQty || 1), qty: 0, name: nm || itemName(id) }));
+    const take = (row, want) => {
+      const stackable = isMeshTransferStackable(row.id);
+      const slots = stackable && row.qty > 0 ? 0 : 1; // a second part joins the stack
+      const qty = room < slots ? 0 : Math.min(want, row.left, stackable ? Infinity : room);
+      if (qty <= 0)
+        return 0;
+      room -= stackable ? slots : qty;
+      row.left -= qty;
+      row.qty += qty;
+      return qty;
+    };
+    const quest = ask.items.map(([id, qty]) => ({ id, qty }));
+    for (const same of [(q, id) => q.id === id, (q, id) => !!QM_QUEST_ANYOF[q.id]?.includes(id)]) {
+      for (const row of rows) {
+        for (const q of quest) {
+          if (same(q, row.id))
+            q.qty -= take(row, q.qty);
+        }
+      }
     }
-    return out;
+    let food = ask.food;
+    for (const row of rows) {
+      if (FOOD_RANK.has(lcName(row.name)))
+        food -= take(row, food);
+    }
+    return rows.filter((r) => r.qty > 0).map(({ id, qty, name }) => ({ id, qty, actualQty: qty, cat: "resupply", name, itemIds: idsForItem(id), noted: false, preHeld: countHeld(idsForItem(id)) }));
   },
 
   // ---- Quartermaster side ---------------------------------------------------------------------------
@@ -71234,9 +74097,9 @@ var qmDeliveryMethods = {
 };
 
 // ============================================================================
-// Module: src/activities/qmProduction.js
+// Module: src/mesh/quartermaster/qmProduction.js
 // ============================================================================
-// src/activities/qmProduction.js: what the fleet can spare, what the Quartermaster stocks up, and who makes it
+// src/mesh/quartermaster/qmProduction.js: what the fleet can spare, what the Quartermaster stocks up, and who makes it
 
 var BOT_KEEP_COINS = 25000; // agreed: never leave a bot with less
 var KEEP_MATERIAL = 50;
@@ -71299,10 +74162,17 @@ function sharableItemIds() {
     for (const gear of Object.values(slots).flat())
       sharableIds.add(gear.id);
   }
+  for (const id of DIAMOND_IDS)
+    sharableIds.add(id);
   for (const id of [COINS_ID, ...ALL_TELE_JEWELRY_IDS])
     sharableIds.delete(id);
   return sharableIds;
 }
+
+var QM_JOB_AWAY_MS = 600000;
+var QM_JOB_PAUSE = /^(other_delivery|low_hp|in_combat|in_dialogue)$/; // busy for a moment: it keeps its order
+var QM_ORDER_GONE_MS = 120000;
+var HERB_ORDER_MIN = 14; // fewer the Quartermaster picks up himself
 
 var qmProductionMethods = {
   // ---- What this bot can spare ----------------------------------------------------------------------
@@ -71331,7 +74201,7 @@ var qmProductionMethods = {
     const job = this.mesh.qmJobItems?.get(id);
     if (job && inBank > job.own)
       return inBank - job.own; // gathered for the others, whatever we could use ourselves
-    if (!sharableItemIds().has(id) || FOOD_SET.has(name))
+    if (!sharableItemIds().has(id) || FOOD_SET.has(name) || (DIAMOND_IDS.includes(id) && this.amuletOrder()))
       return 0;
     return Math.max(0, Math.min(this.qmSpareBankCount(id, false), inBank - this.meshOwnNeed(id, name)));
   },
@@ -71563,14 +74433,15 @@ var qmProductionMethods = {
       return false;
     if (["native_quest", "supply", "mesh_transfer"].includes(this.activeJob?.type) || this.delegate?.canonicalName === "AIOQuester")
       return !!this.activeJob?.qmJob;
-    return !this.hasObtainableQuestNeed() && this.readyForAIOQuester.length === 0;
+    // Ready quests don't count: they come before his orders anyway, and many are ready but cannot start (quests off, no partner).
+    return !this.hasObtainableQuestNeed();
   },
 
   // Shares out what nobody can buy, spare or make, one job per free bot; the Quartermaster takes one himself if he
   // has nothing better to do.
   refreshQmJobs(now = Date.now()) {
     const m = this.mesh;
-    if (now - (m.qmJobsAt ?? 0) < QM_JOB_REFRESH_MS || !this.hasAuditedBankOnce)
+    if (now - (m.qmJobsAt ?? 0) < QM_JOB_REFRESH_MS || !this.hasAuditedBankOnce || this.stateUnread)
       return;
     m.qmJobsAt = now;
     const wanted = new Map();
@@ -71580,18 +74451,31 @@ var qmProductionMethods = {
       wanted.set(t.id, Math.max(wanted.get(t.id) ?? 0, t.totalQty));
     const givers = this.qmGivers(now);
     const budget = Math.max(0, (this.cachedBankOnly.get(COINS_ID) ?? 0) - this.settings.num("meshQuartermasterReserveGp", 25000));
+    const away = this.reclaimQmJobs(now); // orders of bots that are not back yet
+    const begun = (id) => [...Object.values(m.qmJobs), ...away].some((j) => j.id === id && !j.pickup);
     const open = new Map();
     const spawnOnly = new Map();
+    const hunts = new Map();
     for (const [id, qty] of wanted) {
       const need = qty - this.qmTotalSpareWithAnyOf(id, false) - givers.reduce((s, g) => s + (g.spare.get(id) ?? 0), 0);
       const shop = this.resolveQmShopSource(id);
+      if (need > 0 && (need >= HERB_ORDER_MIN || begun(id)) && !shop && groundSecondaryName(id)) {
+        open.set(id, need); // Herblore ingredients in numbers: a bot collects them
+        continue;
+      }
+      if (need > 0 && DROP_HUNTS[id])
+        hunts.set(id, need);
       if (need > 0 && (GATHER_SOURCES[id] || SUPPLY_RECIPES[id]) && !(shop && shop.approxCost * need <= budget) && this.qmCraftable(id, need) < need)
         open.set(id, need);
       else if (need > 0 && FREE_GROUND_SPAWNS[id] && !shop)
-        spawnOnly.set(id, need); // planks and the like: only lying around, so the Quartermaster picks them up himself (owner, 2026-12-27)
+        spawnOnly.set(id, need); // planks and the like: only lying around, so the Quartermaster picks them up himself
     }
     const jobs = {};
-    const old = m.qmJobs ?? {};
+    for (const job of away.filter((j) => !j.hunt)) {
+      open.delete(job.id);
+      spawnOnly.delete(job.id);
+    }
+    const old = m.qmJobs;
     const workers = this.meshSameWorldPeers(now).filter((p) => this.isPeerEligibleForQm(p) && p.jobFree);
     if (this.isFreeForQmSelfJob())
       workers.push({ peerId: m.peerId, jobNo: [...(m.qmJobNo ?? new Map())].filter(([, until]) => until > now).map(([id]) => id) });
@@ -71599,7 +74483,13 @@ var qmProductionMethods = {
       jobs[p.peerId] = { id, qty: open.get(id), since: old[p.peerId]?.id === id ? old[p.peerId].since : now };
       open.delete(id);
     };
-    for (const p of workers) { // whoever is at it stays at it
+    const fleet = this.meshSameWorldPeers(now).filter((p) => this.isPeerEligibleForQm(p));
+    const amulets = away.some((j) => j.make) ? 0 : (wanted.get(AMULET_OF_POWER) ?? 0) - this.qmTotalSpareWithAnyOf(AMULET_OF_POWER, false) - givers.reduce((s, g) => s + (g.spare.get(AMULET_OF_POWER) ?? 0), 0);
+    // The bot at the amulets keeps its order: nobody else has the material. A new one is chosen from those left over.
+    this.assignAmulets(jobs, amulets, fleet.filter((p) => old[p.peerId]?.make), givers, now);
+    for (const p of [...workers, ...fleet.filter((f) => !workers.includes(f) && (f.working ? f.working.id === old[f.peerId]?.id : QM_JOB_PAUSE.test(f.qmBusy ?? "")))]) { // whoever is at it stays at it
+      if (jobs[p.peerId])
+        continue;
       const id = old[p.peerId]?.id;
       if (open.has(id) && !p.jobNo?.includes(id) && now - old[p.peerId].since < QM_JOB_MAX_MS)
         give(p, id);
@@ -71611,18 +74501,99 @@ var qmProductionMethods = {
       if (id !== undefined)
         give(p, id);
     }
-    // Ground spawns go to the Quartermaster alone, when he has nothing else to do.
-    const self = workers.find((p) => p.peerId === m.peerId);
-    if (self && !jobs[m.peerId]) {
-      const id = [...spawnOnly.keys()].find((o) => !self.jobNo?.includes(o));
+    // Ground spawns go to the Quartermaster alone.
+    if (!jobs[m.peerId]) {
+      const id = [...spawnOnly.keys()].find((o) => !((m.qmJobNo?.get(o) ?? 0) > now));
       if (id !== undefined)
         jobs[m.peerId] = { id, qty: spawnOnly.get(id), since: old[m.peerId]?.id === id ? old[m.peerId].since : now, pickup: true };
     }
+    if (!Object.values(jobs).some((j) => j.make))
+      this.assignAmulets(jobs, amulets, fleet, givers, now);
+    this.assignQmHunts(jobs, hunts, fleet, now);
     m.qmJobs = jobs;
+    this.bookQmJobs(jobs, away);
+  },
+
+  // ---- Orders outlive a restart --------------------------------------------------------------------------
+  // `qmJobBook`: [{ name, id, qty, since, ... }], saved. Who has which order goes by the character's name, since a restarted bot
+  // has a new mesh id. A bot that is at an order nobody has on record keeps it. Sets mesh.qmJobs for the ids of now and returns
+  // the orders of bots that are away: for ten minutes nobody else gets them.
+  reclaimQmJobs(now = Date.now()) {
+    const m = this.mesh;
+    const fleet = this.meshSameWorldPeers(now).map((p) => [p.peerId, p.normName || normalizeName(p.name), p]);
+    fleet.push([m.peerId, normalizeName(this.getMyName()), null]);
+    const book = new Map((this.qmJobBook ?? []).map(({ name, ...job }) => [name, job]));
+    const held = {};
+    const here = new Set();
+    for (const [peerId, name] of fleet) {
+      here.add(name);
+      const job = m.qmJobs?.[peerId] ?? book.get(name);
+      if (job) {
+        held[peerId] = { ...job };
+        delete held[peerId].goneAt;
+      }
+    }
+    const away = [];
+    for (const [name, job] of book) {
+      if (here.has(name) || !name)
+        continue;
+      job.goneAt ??= now;
+      if (now - job.goneAt < QM_JOB_AWAY_MS)
+        away.push({ name, ...job });
+      else
+        this.log(`mesh qm: ${name} has been away for ten minutes - its order (${itemName(job.id)}) goes to another bot`);
+    }
+    const taken = (id) => Object.values(held).some((j) => j.id === id) || away.some((j) => j.id === id);
+    for (const [peerId, , p] of fleet) {
+      const w = p?.working;
+      if (!held[peerId] && w && typeof w.id === "number" && (w.hunt || !taken(w.id)))
+        held[peerId] = { ...w };
+    }
+    m.qmJobs = held;
+    return away;
+  },
+
+  bookQmJobs(jobs, away) {
+    const nameOf = (peerId) => (peerId === this.mesh.peerId ? normalizeName(this.getMyName()) : this.mesh.peers.get(peerId)?.normName || normalizeName(this.mesh.peers.get(peerId)?.name ?? ""));
+    const book = [...Object.entries(jobs).map(([peerId, job]) => ({ name: nameOf(peerId), ...job })).filter((j) => j.name), ...away];
+    const sig = JSON.stringify(book);
+    if (sig === JSON.stringify(this.qmJobBook ?? []))
+      return;
+    this.qmJobBook = book;
+    this.saveState(true);
+  },
+
+  // Published while at an order: he reads from it who is at what when his own list is gone.
+  currentQmWork() {
+    const o = this.mesh.myOrder;
+    return o && this.activeJob?.qmJob ? o : null;
+  },
+
+  // The order was given to another bot, or nobody needs it any more: stop, and hand in what there is.
+  dropStaleQmJob(now = Date.now()) {
+    const m = this.mesh;
+    const work = this.activeJob?.hunt ? null : this.currentQmWork(); // a fight for a drop looks after that itself
+    const jobs = work && !this.isActiveQuartermasterLeader() ? this.onlineQuartermaster()?.qmJobs : null;
+    if (!jobs || jobs[m.peerId]?.id === work.id || invFull()) {
+      m.orderGoneAt = 0;
+      return false;
+    }
+    m.orderGoneAt ||= now;
+    if (now - m.orderGoneAt < QM_ORDER_GONE_MS || Bank.isOpen() || Shop.isOpen() || Game.inCombat())
+      return false;
+    m.orderGoneAt = 0;
+    this.log(`job from the Quartermaster: ${itemName(work.id)} is not mine any more - stopping`);
+    m.myOrder = null;
+    this.activeJob = null;
+    this.forceBankAudit = true;
+    this.needsReaudit = true;
+    return true;
   },
 
   // A need nothing can supply (prayer potions) must not keep a bot from helping for ever.
   hasObtainableQuestNeed() {
+    if (this.mustAskQm?.(null))
+      return false; // it cannot get anything itself, so it is free to work for him
     return [...(this.readyQuestNeeds?.keys() ?? [])].some((id) => this.hasDirectSource(id) || !this.supplyBlocker(id));
   },
 
@@ -71636,12 +74607,90 @@ var qmProductionMethods = {
     return job && typeof job.id === "number" && job.qty > 0 && (m.qmJobNo?.get(job.id) ?? 0) < Date.now() ? job : null;
   },
 
+  // What an order has brought so far, ingredients included: any change is progress.
+  orderStock(id, depth = 0) {
+    const parts = depth > 5 ? [] : (SUPPLY_RECIPES[id]?.inputs ?? []).map(([part]) => this.orderStock(part, depth + 1));
+    return [this.bankStock.get(id) ?? 0, ...parts].join();
+  },
+
+  // Gathers or makes `qty` of an item for him, ingredients first; what only a shop has is asked for.
+  // Returns "started", "waiting" or why not.
+  startOrderStep(id, qty, order, depth = 0) {
+    const source = this.resolveGatherSource(id);
+    if (source && this.canGatherNow(source)) {
+      this.mode = "gather";
+      this.jobTripsDone = 0;
+      this.activeJob = { id, qty, source, isQuest: true, qmJob: true };
+      this.meshClaimSpot(source.spotKey ?? this.gatherSpotKey(id, source.tile ?? source.flaxTile));
+      return "started";
+    }
+    if (order.pickup && this.isActiveQuartermasterLeader() && this.resolveGroundSpawn(id)) {
+      const spawn = this.resolveGroundSpawn(id);
+      this.mode = "pickup";
+      this.activeJob = { type: "pickup", id, qty: Math.min(qty, 20), spawn, fails: 0, qmJob: true };
+      this.meshClaimSpot(this.pickupSpotKey(id, spawn));
+      return "started";
+    }
+    if (depth === 0 && groundSecondaryName(id))
+      return this.startHerbOrder(id, qty) || "started";
+    const recipe = SUPPLY_RECIPES[id];
+    const why = recipe ? this.supplyBlocker(id) : source ? "level too low" : "no way to make it";
+    if (why || depth > 5)
+      return why || "too many steps";
+    if (this.coins < (recipe.coins ?? 0) * 5)
+      return "too few coins";
+    const rounds = Math.ceil(qty / (recipe.makes ?? 1) * (recipe.waste ?? 1));
+    const parts = [
+      ...(recipe.inputs ?? []).filter(([part, per]) => this.spareStock(part) < per).map(([part, per]) => [part, per * rounds]),
+      ...(recipe.tools ?? []).filter((tool) => !(this.bankStock.get(tool) > 0)).map((tool) => [tool, 1])
+    ];
+    let waiting = false;
+    for (const [part, need] of parts) {
+      if (GATHER_SOURCES[part] || SUPPLY_RECIPES[part]) {
+        const state = this.startOrderStep(part, need, {}, depth + 1);
+        if (state === "started")
+          return state;
+        if (state === "waiting") {
+          waiting = true;
+          continue;
+        }
+      }
+      if (!this.mustAskQm?.(null) || !this.isPurchasable(part))
+        return `no ${itemName(part)}`;
+      if (!this.isAskPending(part))
+        this.askQm(part, need, `to make ${itemName(id)} for him`);
+      waiting = true;
+    }
+    if (waiting)
+      return "waiting";
+    if (!this.startSupplyJob({ id, qty }))
+      return "could not start";
+    this.activeJob.qmJob = true;
+    return "started";
+  },
+
+  isPurchasable(id) {
+    return (SHOP_OPTIONS[id]?.length ?? 0) > 0 || (FREE_GROUND_SPAWNS[id]?.length ?? 0) > 0;
+  },
+
+  // Things that only lie around are his to fetch, and the bots wait for them: before his own quests, three trips at a time.
+  tryStartQmPickup() {
+    if (!this.isMeshEnabled() || !this.isActiveQuartermasterLeader() || !this.myQmJob()?.pickup || this.isMidQuestStep())
+      return false;
+    if ((this.mesh.qmPickupRun ?? 0) >= 3) {
+      this.mesh.qmPickupRun = 0;
+      return false;
+    }
+    this.mesh.qmPickupRun = (this.mesh.qmPickupRun ?? 0) + 1;
+    return this.tryStartQmJob();
+  },
+
   // Called after our own quests have had their turn and before training goes on.
   tryStartQmJob() {
     if (!this.isMeshEnabled())
       return false;
     const order = this.myQmJob();
-    if (!order || !(this.isActiveQuartermasterLeader() ? this.isFreeForQmSelfJob() : this.isFreeForQmJob()))
+    if (!order || !(order.hunt || order.make ? this.isFreeForHunt() : this.isActiveQuartermasterLeader() ? order.pickup || this.isFreeForQmSelfJob() : this.isFreeForQmJob()))
       return false;
     const { id } = order;
     const refuse = (why) => {
@@ -71649,49 +74698,44 @@ var qmProductionMethods = {
       this.log(`job from the Quartermaster: can't get ${itemName(id)} (${why})`);
       return false;
     };
-    if (this.meshOwnNeed(id, lcName(this.idNames.get(id) ?? itemName(id))) === Infinity)
+    if (!(this.mustAskQm?.(null) && (this.readyQuestNeeds?.has(id) || this.supplyAsks?.has(id))) && this.meshOwnNeed(id, lcName(this.idNames.get(id) ?? itemName(id))) === Infinity)
       return refuse("I use it up myself");
     const qty = order.qty - this.meshSurplusOf(id);
     if (qty <= 0)
       return false; // lies ready to be handed in
-    const last = this.mesh.lastQmJob;
-    if (last?.id === id && last.had === (this.bankStock.get(id) ?? 0) && ++last.tries > 2) {
+    const since = this.mesh.myOrder?.id === id ? this.mesh.myOrder.since : order.since ?? Date.now();
+    this.mesh.myOrder = { ...order, since };
+    if (order.make)
+      return this.startAmuletStep(order); // or it waits for the material
+    const last = order.hunt ? null : this.mesh.lastQmJob; // a drop may take many trips
+    const had = this.orderStock(id);
+    if (last?.id === id && last.had === had && ++last.tries > 2) {
       this.mesh.lastQmJob = null;
       return refuse("three tries brought nothing");
     }
-    if (last?.id !== id || last.had !== (this.bankStock.get(id) ?? 0))
-      this.mesh.lastQmJob = { id, had: this.bankStock.get(id) ?? 0, tries: 1 };
+    if (!order.hunt && (last?.id !== id || last.had !== had))
+      this.mesh.lastQmJob = { id, had, tries: 1 };
     const mine = this.mesh.qmJobItems ??= new Map();
     if (!mine.has(id))
       mine.set(id, { own: (this.cachedBankOnly.get(id) ?? 0) - this.meshSurplusOf(id) });
-    const source = this.resolveGatherSource(id);
-    if (source && this.canGatherNow(source)) {
-      this.mode = "gather";
-      this.jobTripsDone = 0;
-      this.activeJob = { id, qty, source, isQuest: true, qmJob: true };
-      this.meshClaimSpot(source.spotKey ?? this.gatherSpotKey(id, source.tile ?? source.flaxTile));
-    } else if (SUPPLY_RECIPES[id] && !this.supplyBlocker(id) && (SUPPLY_RECIPES[id].inputs ?? []).every(([part, per]) => this.spareStock(part) >= per)
-      && (SUPPLY_RECIPES[id].tools ?? []).every((tool) => (this.bankStock.get(tool) ?? 0) > 0) && this.coins >= (SUPPLY_RECIPES[id].coins ?? 0) * 5) {
-      if (!this.startSupplyJob({ id, qty }))
-        return refuse("could not start");
-      this.activeJob.qmJob = true;
-    } else if (order.pickup && this.isActiveQuartermasterLeader() && this.resolveGroundSpawn(id)) {
-      const spawn = this.resolveGroundSpawn(id);
-      this.mode = "pickup";
-      this.activeJob = { type: "pickup", id, qty: Math.min(qty, 20), spawn, fails: 0, qmJob: true };
-      this.meshClaimSpot(this.pickupSpotKey(id, spawn));
-    } else {
-      return refuse(source ? "level too low" : "no way to make it");
+    if (order.hunt)
+      return this.startHunt(order) || refuse("not fit for that fight");
+    const state = this.startOrderStep(id, qty, order);
+    if (state === "waiting") {
+      this.mesh.lastQmJob = null;
+      return false; // an ingredient is on its way
     }
+    if (state !== "started")
+      return refuse(state);
     this.log(`job from the Quartermaster: ${n(qty)} x ${itemName(id)} for the other bots`);
     return true;
   }
 };
 
 // ============================================================================
-// Module: src/activities/nativeQuests.js
+// Module: src/activities/quests/nativeQuests.js
 // ============================================================================
-// src/activities/nativeQuests.js: Phase 0: Native Quest Execution Loop
+// src/activities/quests/nativeQuests.js: Phase 0: Native Quest Execution Loop
 
 var QUEST_STALL_TIMEOUT_MS = 180000;
 var QUEST_JOURNAL_REFRESH_MS = 20000;
@@ -71808,7 +74852,7 @@ var nativeQuestMethods = {
         return { quest: qs.quest, short };
       if (short?.kind === "gear") {
         const buy = this.planMissingQuestGear();
-        if (buy || this.coins < QUEST_GEAR_FUND)
+        if (buy || (this.coins < QUEST_GEAR_FUND && !this.mustAskQm?.(null)))
           return { quest: qs.quest, short, buy };
       }
       if (short?.kind === "food" && !this.readyQuestNeeds.has(COOKED_MEAT_ID) && !this.isSkillDisabled("fishing") && this.bestSourceFor("fishing"))
@@ -72100,7 +75144,7 @@ var nativeQuestMethods = {
 var CHAT_OVERLAY = { x: 17, y: 357, w: 479, h: 96, row: 13 };
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
-var MAXPLANNER_VERSION = "10.38.1";
+var MAXPLANNER_VERSION = "10.38.21";
 
 class MaxPlanner extends LoopingBot {
   status = "starting";
@@ -72111,6 +75155,7 @@ class MaxPlanner extends LoopingBot {
   auditWalkFails = 0;
   questFightClickAt = 0;
   questFightMisses = 0;
+  questFightOn = null; // the monster we are really fighting: { job, index, id, at }
   questFightWalkLegs = 0;
   questsResumed = new Set;
   forceBankAudit = false;
@@ -72143,7 +75188,7 @@ class MaxPlanner extends LoopingBot {
   nativeQuestFails = new Map();
   nativeQuestHolds = new Map();
   partnerQuestHolds = new Map(); // aioId -> how often a two-bot quest was held for its partner
-  partnerAds = new Map(); // aioId -> what activities/questPartner.js tells the mesh
+  partnerAds = new Map(); // aioId -> what activities/quests/questPartner.js tells the mesh
   questItemsShort = new Set();
   readyForAIOQuester = [];
   delegate = null;
@@ -72188,6 +75233,12 @@ class MaxPlanner extends LoopingBot {
   resolvedSpellNames = new Map;
 
   extraWanted = new Map;
+  supplyAsks = new Map; // what this bot has asked the Quartermaster for: item id -> { qty, at }
+  order = { rev: 0, since: 0, sig: "" }; // the list this bot last gave him
+  stateUnread = undefined; // why the saved state could not be read; empty once it was, undefined before the start
+  assignedQm = ""; // the Quartermaster this account belongs to, when the settings name none
+  qmJobBook = []; // Quartermaster: who has which order, by name
+  knownFleet = []; // Quartermaster: every bot he has met
   fleetStock = new Map; // Quartermaster: what he holds for the other bots, item id -> count. Never his own to use.
 
   toolUpgradeAsked = new Map;
@@ -72308,7 +75359,8 @@ class MaxPlanner extends LoopingBot {
     qmTrace(this, "stop");
     this.stopBotMesh(true);
     this.stopBuiltin("MaxPlanner stopped");
-    this.saveState(true);
+    if (this.stateUnread === "")
+      this.saveState(true); // stopped before the start was through, there is nothing to save, only something to lose
   }
 
   stallDetails() {
@@ -72384,6 +75436,13 @@ class MaxPlanner extends LoopingBot {
     this.trackProgress();
     this.saveState(false);
     await this.meshTick();
+    if (this.retryLoadState()) {
+      this.status = "waiting: my saved state can't be read";
+      noteAlive();
+      this.wd.at = Date.now();
+      await Execution.delayTicks(5);
+      return;
+    }
 
     // Watchdog runs BEFORE mesh/QM/delegate early returns so stalled handoffs, bank syncs, or QM shopping self-recover cleanly!
     if (await this.watchdogTick())
@@ -72395,7 +75454,7 @@ class MaxPlanner extends LoopingBot {
     // Hard White Wolf Mountain safety fence: if crossing is OFF, NO bot may step onto White Wolf Mountain
     // UNLESS it is actively running a quest that requires both sides (e.g. Family Crest, Merlin's Crystal, Biohazard, Heroes' Quest).
     if (!this.settings.bool("allowCrossWhiteWolf", false) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())
-      && Date.now() > (this.tunnelMouthUntil ?? 0)) {
+      && Date.now() > Math.max(this.tunnelMouthUntil ?? 0, this.wolfWalkUntil ?? 0)) {
       await this.retreatFromWhiteWolfMountain();
       return;
     }
@@ -72525,6 +75584,14 @@ class MaxPlanner extends LoopingBot {
       return;
     if (this.qmHold && await this.runQmHold())
       return;
+    if (this.switchToHunt())
+      return;
+    if (this.dropStaleQmJob())
+      return;
+    if (this.breakForQuartermaster()) {
+      await Execution.delayTicks(2);
+      return;
+    }
 
     // Priority 3: One-time initial audit at nearest usable bank; thereafter scan live inventory + cached bank
     const resumingQuest = !!this.activeJob?.beforeAudit;
@@ -72724,6 +75791,7 @@ Object.assign(
   agilityMethods,
   thievingFiremakingMethods,
   combatCannonMethods,
+  fightKitMethods,
   gatheringEconomyMethods,
   questSupplyMethods,
   questTrainingMethods,
@@ -72733,6 +75801,11 @@ Object.assign(
   lootAndSkillingMethods,
   herblorePipelineMethods,
   pvmCampMethods,
+  dropHuntMethods,
+  amuletOrderMethods,
+  supplyPolicyMethods,
+  qmOrderMethods,
+  tradeLedgerMethods,
   meshTransferMethods,
   meshQuartermasterMethods,
   qmDeliveryMethods,
@@ -72746,7 +75819,7 @@ Object.assign(
 var MaxPlanner_default = defineBot({
   name: "MaxPlanner",
   description:
-    "MaxPlanner v10.38.1 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
+    "MaxPlanner v10.38.21 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
   category: "General",
   settingsSchema: SETTINGS,
   create: () => new MaxPlanner()

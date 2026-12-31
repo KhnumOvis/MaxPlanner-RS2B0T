@@ -1,0 +1,1191 @@
+// src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
+import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Reachability, Skills, Special, Tile, Trade } from "@rs2b0t/api";
+import { bankCount, driveChatDialog, interactAny, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
+import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MELEE_SKILLS } from "../../data/combat.js";
+import { itemName, lcName, n } from "../../data/items.js";
+import { isQuestComplete, normQuest } from "../../data/quests.js";
+import { CANNON, CANNON_SPOTS, TRADING_HUB_TILE } from "../../data/world.js";
+
+export const combatCannonMethods = {
+  combatLevel() {
+    const base = 0.25 * (Skills.level("defence") + Skills.level("hitpoints") + Math.floor(Skills.level("prayer") / 2));
+    const melee = 0.325 * (Skills.level("attack") + Skills.level("strength"));
+    const range = 0.325 * Math.floor(Skills.level("ranged") * 1.5);
+    const mage = 0.325 * Math.floor(Skills.level("magic") * 1.5);
+    return Math.floor(base + Math.max(melee, range, mage));
+  },
+
+  // ---- Combat ------------------------------------------------------------------------------
+  meleeAvg() {
+    return (Skills.level("attack") + Skills.level("strength") + Skills.level("defence")) / 3;
+  },
+
+  async tryArmCombatSpecial(contextLabel = "combat") {
+    if (!Game.inCombat())
+      return false;
+    const now = Date.now();
+    if (now - (this.combat.lastSpecialArmAt ?? 0) < 2000)
+      return false;
+    try {
+      const weapon = Special.wielded();
+      if (!weapon)
+        return false;
+      // Skip Dragon battleaxe special because it drains Attack/Defence/Ranged/Magic during melee training
+      if (/dragon battleaxe/i.test(weapon))
+        return false;
+      if (Special.cost(weapon) === null)
+        return false;
+      if (!Special.ready(weapon) || Special.armed())
+        return false;
+      this.combat.lastSpecialArmAt = now;
+      if (await Special.arm()) {
+        this.combat.specialsArmed = (this.combat.specialsArmed ?? 0) + 1;
+        if (this.combat.lastSpecialWeapon !== weapon) {
+          this.combat.lastSpecialWeapon = weapon;
+          const pct = Math.round(Special.energy() / 10);
+          this.log(`combat special (${contextLabel}): armed ${weapon} (${pct}% energy)`);
+        }
+        return true;
+      }
+    } catch (err) { rethrowStop(err); this.recordError("combatCannon:tryArmCombatSpecial", err); }
+    return false;
+  },
+
+  async smartCombatEat(contextLabel = "combat") {
+    const food = this.heldFood();
+    if (!food)
+      return false;
+    this.status = `eating ${food.name} (${contextLabel})`;
+    await food.interact("Eat");
+    await Execution.delayTicks(3);
+    return true;
+  },
+
+  meleeXp() {
+    return MELEE_SKILLS.reduce((sum, s) => sum + Skills.xp(s), 0);
+  },
+
+  combatTier() {
+    const avg = this.meleeAvg();
+    const reachable = COMBAT_TIERS.filter((t) => {
+      if (t.reqQuest && !isQuestComplete(this.questMap.get(normQuest(t.reqQuest))))
+        return false;
+      return this.canTravelTo(t.anchor);
+    });
+    if (!reachable.length)
+      return null;
+    const matched = reachable.filter((t) => avg >= t.minAvg && avg < t.maxAvg);
+    const pool = this.filterSpotsByRoute(matched.length ? matched : reachable);
+    return pool[0] ?? reachable[0];
+  },
+
+  // Switched off in the settings, or put aside until the Quartermaster has brought something.
+  isCombatOff() {
+    return this.isSkillDisabled("combat") || !!this.isSkillResting?.("combat");
+  },
+
+  combatReady() {
+    if (this.isCombatOff())
+      return false;
+    const tier = this.combatTier();
+    if (!tier || !this.canTravelTo(tier.anchor))
+      return false;
+    return !tier.food || this.foodCount() >= 8;
+  },
+
+  canWearCombatItem(entry) {
+    if (!entry)
+      return false;
+    if (entry.reqQuest && !this.isQuestConfirmedComplete(entry.reqQuest))
+      return false;
+    if (entry.reqs && typeof entry.reqs === "object") {
+      for (const [sk, reqLvl] of Object.entries(entry.reqs)) {
+        if (Skills.level(sk) < reqLvl)
+          return false;
+      }
+      return true;
+    }
+    if (entry.skill && entry.req)
+      return Skills.level(entry.skill) >= entry.req;
+    return true;
+  },
+
+  isWearingCombatItem(entry) {
+    if (!entry)
+      return false;
+    const eq = Equipment.items();
+    if (eq.some((i) => i && (i.id === entry.id || lcName(i.name) === lcName(entry.name))))
+      return true;
+    return Equipment.contains(entry.name);
+  },
+
+  ownsCombatItem(entry) {
+    if (!entry)
+      return false;
+    if (this.isWearingCombatItem(entry))
+      return true;
+    if (invCountById(entry.id) > 0 || !!Inventory.first(entry.name))
+      return true;
+    if (Bank.isOpen())
+      return Math.max(bankCount(entry.id), bankCount(entry.name)) > (this.fleetStock?.get(entry.id) ?? 0); // not what is kept for the others
+    return (this.bankStock.get(entry.id) ?? 0) > 0;
+  },
+
+  combatSlotCandidates(slot, style = "melee") {
+    const meleeList = COMBAT_MELEE_SLOTS[slot] ?? [];
+    if (style === "ranged") {
+      const rangedList = COMBAT_RANGED_SLOTS[slot] ?? [];
+      return rangedList.length ? [...rangedList, ...meleeList] : meleeList;
+    }
+    return meleeList;
+  },
+
+  combatGearSlotOrder(style = "melee") {
+    return style === "ranged"
+      ? ["weapon", "body", "legs", "hands", "helm", "shield", "amulet"]
+      : ["weapon", "body", "legs", "helm", "shield", "amulet"];
+  },
+
+  // Best wearable item per gear slot that we own (equipped, in pack, or banked).
+  // For style === "ranged" (Cannon / Ranged), prefers best Ranged d'hide/leather per slot and falls back to melee tank armor!
+  bestGearFor(slot, style = "melee") {
+    const list = this.combatSlotCandidates(slot, style);
+    for (const e of list) {
+      if (!this.canWearCombatItem(e) || this.isUnwearable?.(e.id))
+        continue;
+      if (this.ownsCombatItem(e))
+        return e;
+    }
+    return null;
+  },
+
+  combatGearBracketSig(style = "melee") {
+    const atk = stepBracket(Skills.level("attack"), [1, 5, 10, 20, 30, 40, 60]);
+    const def = stepBracket(Skills.level("defence"), [1, 5, 10, 20, 30, 40, 60]);
+    const rng = style === "ranged" ? stepBracket(Skills.level("ranged"), [1, 20, 40, 50, 60, 70]) : 0;
+    return `${style}:${atk}:${def}:${rng}`;
+  },
+
+  // Skill-scoped just-in-time combat NPC shop planner: only called while actively gearing for a combat task!
+  // Finds the single highest-priority strictly better wearable combat upgrade available from a reachable NPC shop right now.
+  planCombatShopUpgrade(style = "melee", skipSlots = null, reserve = this.settings.num("coinReserve", 2000)) {
+    if (this.mustAskQm?.())
+      return null; // he sees what each bot can wear
+    const skip = skipSlots instanceof Set ? skipSlots : new Set(skipSlots ?? []);
+    const totalCoins = Math.max(this.coins, (Bank.isOpen() ? bankCount(995) : (this.cachedBankOnly.get(995) ?? 0)) + invCoins());
+    const spendable = Math.max(0, totalCoins - reserve);
+    const shopOrder = ["weapon", "body", "legs", "helm", "shield"];
+
+    for (const slot of shopOrder) {
+      if (skip.has(slot))
+        continue;
+      const owned = this.bestGearFor(slot, style);
+      const ownedIsRanged = !!(owned && style === "ranged" && (COMBAT_RANGED_SLOTS[slot] ?? []).some((r) => r.id === owned.id));
+      const ownedTier = owned?.tier ?? 0;
+
+      // For ranged body/legs, check ranged shop armor (Studded body/chaps) first unless already wearing higher-tier d'hide
+      const searchLists = [];
+      if (style === "ranged" && (COMBAT_RANGED_SLOTS[slot]?.length ?? 0) > 0) {
+        if (!ownedIsRanged || ownedTier < 5)
+          searchLists.push({ list: COMBAT_RANGED_SLOTS[slot], minTier: ownedIsRanged ? ownedTier : 0 });
+      }
+      if (!ownedIsRanged) {
+        searchLists.push({ list: COMBAT_MELEE_SLOTS[slot] ?? [], minTier: ownedTier });
+      }
+
+      for (const { list, minTier } of searchLists) {
+        for (const cand of list) {
+          if (cand.tier <= minTier)
+            break;
+          if (!this.canWearCombatItem(cand))
+            continue;
+          if (!this.shopFirst(cand.id))
+            continue;
+          const shop = this.resolveShopSource(cand.id);
+          if (!shop)
+            continue;
+          const estCost = (shop.approxCost ?? cand.cost ?? 100) + 50;
+          // Always allow buying a starter weapon if completely unarmed/holding pickaxe, otherwise respect coinReserve!
+          const canAfford = (slot === "weapon" && ownedTier === 0)
+            ? totalCoins >= estCost
+            : spendable >= estCost;
+          if (!canAfford)
+            continue;
+          return { ...cand, slot, shop, estCost };
+        }
+      }
+    }
+    return null;
+  },
+
+  hasCombatGearUpgradeAvailable(style = "melee", skipSlots = null) {
+    const skip = skipSlots instanceof Set ? skipSlots : new Set(skipSlots ?? []);
+    for (const slot of this.combatGearSlotOrder(style)) {
+      if (skip.has(slot))
+        continue;
+      const best = this.bestGearFor(slot, style);
+      if (best && !this.isWearingCombatItem(best))
+        return true;
+    }
+    return !!this.planCombatShopUpgrade(style, skip);
+  },
+
+  // Unified open-bank combat gearing helper used by combatBank, pvmCampBank, cannonBank & runTalismanHuntJob.
+  // 1) Refreshes bank snapshot, 2) checks for skill-scoped NPC shop combat upgrades, 3) withdraws best wearable set per slot.
+  async prepareCombatGearAtBank(opts = {}) {
+    const style = opts.style ?? "melee";
+    const skip = opts.skipSlots instanceof Set ? opts.skipSlots : new Set(opts.skipSlots ?? []);
+    const allowShop = opts.allowShop !== false;
+
+    this.captureOpenBankSnapshot();
+    if (allowShop) {
+      const shopUpgrade = this.planCombatShopUpgrade(style, skip);
+      if (shopUpgrade)
+        return { toWear: [], shopUpgrade };
+    }
+
+    const toWear = [];
+    for (const slot of this.combatGearSlotOrder(style)) {
+      if (skip.has(slot))
+        continue;
+      const best = this.bestGearFor(slot, style);
+      if (!best || this.isWearingCombatItem(best))
+        continue;
+      const inPack = invCountById(best.id) > 0 || !!Inventory.first(best.name);
+      if (inPack || ((bankCount(best.id) > 0 || bankCount(best.name) > 0) && (await safeWithdrawById(best.id, 1) || await safeWithdrawByName(best.name, 1))))
+        toWear.push(best);
+    }
+    return { toWear, shopUpgrade: null };
+  },
+
+  async equipGearList(toWear, contextLabel = "combat") {
+    if (!Array.isArray(toWear) || toWear.length === 0)
+      return 0;
+    let equipped = 0;
+    for (const entry of toWear) {
+      const nm = typeof entry === "string" ? entry : entry?.name;
+      const id = typeof entry === "object" ? entry?.id : null;
+      if (!nm)
+        continue;
+      let ok = false;
+      try {
+        ok = await Equipment.equip(nm);
+      } catch (err) { rethrowStop(err); this.recordError("combatCannon:equipGearList", err); }
+      if (!ok) {
+        const invItem = Inventory.items().find((i) => i && ((id && i.id === id) || lcName(i.name) === lcName(nm)));
+        if (invItem) {
+          for (const op of ["Wield", "Wear", "Equip"]) {
+            try {
+              if (await invItem.interact(op)) {
+                ok = true;
+                break;
+              }
+            } catch (err) { rethrowStop(err); this.recordError?.("combatCannon:equipBestCombatLoadout", err); }
+          }
+        }
+      }
+      if (ok) {
+        const worn = () => this.isWearingCombatItem({ id, name: nm });
+        await Execution.delayUntil(worn, 2400); // the click alone proves nothing
+        if (!worn())
+          continue;
+        equipped++;
+        this.log(`${contextLabel}: wearing ${nm}`);
+      }
+    }
+    return equipped;
+  },
+
+  // Pre-gearing check before launching combat delegates (e.g. JiveDragons) so they never enter wearing a pickaxe or wrong armor!
+  async ensureDelegateCombatGear(style = "melee", opts = {}) {
+    const skip = opts.skipSlots instanceof Set ? opts.skipSlots : new Set(opts.skipSlots ?? []);
+    const forceIds = Array.isArray(opts.forceIds) ? opts.forceIds : [];
+    const needWear = this.combatGearSlotOrder(style).some((slot) => {
+      if (skip.has(slot))
+        return false;
+      const best = this.bestGearFor(slot, style);
+      return !!(best && !this.isWearingCombatItem(best));
+    }) || forceIds.some((id) => {
+      const eq = Equipment.items();
+      return !eq.some((i) => i && i.id === id) && (this.bankStock.get(id) ?? 0) > 0;
+    });
+    if (!needWear)
+      return true;
+    if (!await this.walkToNearestBank())
+      return false;
+    if (!await this.openBankReady())
+      return false;
+    await safeDepositAllExcept([]);
+    const { toWear } = await this.prepareCombatGearAtBank({ style, skipSlots: skip, allowShop: false });
+    for (const id of forceIds) {
+      const eq = Equipment.items();
+      if (!eq.some((i) => i && i.id === id) && bankCount(id) > 0 && await safeWithdrawById(id, 1))
+        toWear.push({ id, name: this.idNames.get(id) ?? Inventory.items().find((i) => i && i.id === id)?.name ?? "" });
+    }
+    await this.closeBankAndSync();
+    const left = await this.wearAndCheck(toWear, opts.label ?? "delegate combat");
+    return !left.some((e) => forceIds.includes(e.id) || COMBAT_MELEE_SLOTS.weapon.some((w) => w.id === e.id));
+  },
+
+  // Ask the hub (via the shopping list) for the best melee upgrade we can afford. Never more than 40% of our coins.
+  requestGear() {
+    if (!this.isHubTradeEnabled() || !this.canTravelTo(TRADING_HUB_TILE))
+      return;
+    let budget = Math.floor(this.spendableCoins() * 0.4);
+    let added = 0;
+    for (const slot of ["weapon", "body", "legs", "helm", "shield"]) {
+      const owned = this.bestGearFor(slot);
+      const ownedTier = owned?.tier ?? 0;
+      for (const e of COMBAT_MELEE_SLOTS[slot] ?? []) {
+        if (e.tier <= ownedTier)
+          break;
+        if (!this.canWearCombatItem(e))
+          continue;
+        const price = this.referencePrice(e.id) ?? e.cost * 3;
+        if (price > budget)
+          continue;
+        if (Date.now() - (this.gearAsked.get(e.id) ?? 0) < 3 * 3600000)
+          break;
+        this.gearAsked.set(e.id, Date.now());
+        this.extraWanted.set(e.id, 1);
+        budget -= price;
+        added++;
+        this.log(`gear upgrade wanted: ${e.name} (~${n(price)}gp) to replace ${owned ? owned.name : "nothing"}`);
+        break;
+      }
+    }
+    if (added)
+      this.needsReaudit = true;
+  },
+
+  startCombatTraining(tier, extra = {}) {
+    const xp = this.combatXp(extra);
+    this.mode = "combat";
+    this.activeJob = { type: "combat", phase: "bank", tier, startedAt: Date.now(), tries: 0, walkTries: 0, idle: 0, styleAt: 0, xp0: xp, lastXp: xp, lastXpAt: Date.now(), noXpRounds: 0, ...extra };
+  },
+
+  combatXp(job) {
+    return !job.style || job.style === "melee" ? this.meleeXp() : Skills.xp(job.style);
+  },
+
+  // Runes, or bow and arrows, for Magic and Ranged training. False when they have run out.
+  async takeTrainingKit(job) {
+    if (!job.style || job.style === "melee")
+      return true;
+    const kit = this.trainingKit(job.style);
+    for (const { id, qty } of kit.items)
+      await safeWithdrawById(id, Math.min(qty, bankCount(id)));
+    job.spell = kit.spell;
+    job.arrowId = job.style === "ranged" ? kit.items[1].id : null;
+    job.wear = job.style === "ranged" ? kit.items.map(({ id }) => ({ id, name: itemName(id) })) : [];
+    return kit.items.every(({ id }) => invCountById(id) > 0 || Equipment.items().some((i) => i?.id === id));
+  },
+
+  async combatBank(job) {
+    const tier = job.tier;
+    if (await this.walkOffForQm(job))
+      return;
+    this.status = `banking near ${tier.name}`;
+    const usePrepBank = !!(tier.zanaris && tier.prepBank && !isZanarisTile(localTile()));
+    const bankCoord = usePrepBank ? tier.prepBank : tier.bank;
+    const tierBank = bankCoord ? { name: `${tier.name} bank`, tile: new Tile(bankCoord.x, bankCoord.z, bankCoord.level) } : null;
+    const resolvedBank = (tierBank && this.isValid2004BankTile(tierBank.tile, tierBank) && this.canTravelTo(tierBank.tile)) ? tierBank : this.resolveNearestBank();
+    this.activeBankInfo = resolvedBank;
+    const bankTile = resolvedBank.tile;
+    if (!isWithinTile(bankTile, 5)) {
+      if (++job.walkTries > 15) {
+        this.log(`combat: could not reach ${resolvedBank.name} - resetting combat job`);
+        this.endCombatJob(job);
+        return;
+      }
+      if (!await this.safeWalkNear(bankTile, 3, resolvedBank.name)) {
+        this.endCombatJob(job);
+      }
+      return;
+    }
+    if (!await this.openBankReady()) {
+      job.tries++;
+      return;
+    }
+    await safeDepositAllExcept([]);
+    if (job.questGoal && this.questGoalReached(job.questGoal)) {
+      await this.closeBankAndSync();
+      this.endCombatJob(job, `ready for ${job.questGoal.quest}`);
+      return;
+    }
+    const ranged = job.style === "ranged";
+    const { toWear, shopUpgrade } = await this.prepareCombatGearAtBank({ style: ranged ? "ranged" : "melee", allowShop: !job.style || job.style === "melee", skipSlots: ranged ? ["weapon"] : [] });
+    if (shopUpgrade) {
+      await Bank.close();
+      this.syncLiveStockFromCache();
+      if (this.startSkillShopJob(shopUpgrade.id, 1, "combat", `combat ${shopUpgrade.slot} upgrade (${shopUpgrade.name})`))
+        return;
+    }
+    if (tier.food)
+      await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)));
+    if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(772) < 1) {
+      if (bankCount(772) > 0)
+        await safeWithdrawById(772, 1);
+    }
+    const supplied = await this.takeTrainingKit(job);
+    await this.closeBankAndSync();
+    if (!supplied) {
+      this.endCombatJob(job, `combat: out of supplies for ${job.style} training`);
+      return;
+    }
+    const left = await this.wearAndCheck([...toWear, ...(job.wear ?? [])], "combat");
+    job.gearBracketSig = this.combatGearBracketSig("melee");
+    if (left.length > 0 && !job.style && (job.gearTries = (job.gearTries ?? 0) + 1) <= 3)
+      return; // back to the bank for the next best
+    job.gearTries = 0;
+    job.kitSeen = false;
+    const gap = this.fightKitGap(job);
+    if (gap) {
+      if (/food$/.test(gap) && this.foodCount() < 8) {
+        this.log(`combat: ${gap} - back to a food run`);
+        this.endCombatJob(job);
+      } else {
+        this.restSkill("combat", gap);
+      }
+      return;
+    }
+    job.phase = "walk";
+    job.walkTries = 0;
+    job.styleAt = 0;
+  },
+
+  trainingKitHeld(job) {
+    if (job.style === "magic")
+      return this.trainingKit("magic").items.every(({ id }) => invCountById(id) > 0);
+    return invCountById(job.arrowId) > 0 || Equipment.items().some((i) => i?.id === job.arrowId);
+  },
+
+  combatLoot(job) {
+    const names = new Set([...(job.questGoal ? [] : job.tier.loot), ...(job.arrowId ? [itemName(job.arrowId)] : [])].map(lcName));
+    return GroundItems.query()
+      .withinOf(job.tier.anchor, job.tier.radius + 2)
+      .where((g) => names.has(lcName(g.name)) || /talisman$/i.test(lcName(g.name)))
+      .nearest();
+  },
+
+  combatTarget(job) {
+    const t = job.tier;
+    const alive = (npc) => npc.valid() && !(npc.health === 0 && npc.snap?.totalHealth > 0);
+    const q = () => Npcs.query().name(t.target).withinOf(t.anchor, t.radius);
+    return q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
+      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && Reachability.canReach(npc.tile(), { adjacentOk: true })).nearest();
+  },
+
+  async runCombatJob() {
+    const job = this.activeJob;
+    if (!job)
+      return;
+    if (job.tries > 8) {
+      this.log("combat: could not get going after several tries - resetting combat job");
+      this.endCombatJob(job);
+      return;
+    }
+    const tier = job.tier;
+    switch (job.phase) {
+      case "bank":
+        await this.combatBank(job);
+        return;
+      case "walk": {
+        if (tier.zanaris && !isZanarisTile(localTile())) {
+          if (!Equipment.contains("Dramen staff")) {
+            if (invCountById(772) > 0) {
+              this.status = "equipping Dramen staff to enter Zanaris";
+              await Equipment.equip("Dramen staff");
+              await Execution.delayTicks(2);
+              return;
+            }
+            job.phase = "bank";
+            return;
+          }
+          const shed = new Tile(tier.shedTile.x, tier.shedTile.z, tier.shedTile.level ?? 0);
+          if (!isWithinTile(shed, 5)) {
+            this.status = "walking to Lumbridge Swamp shed (Zanaris)";
+            if (!await this.safeWalkNear(shed, 2, "Lumbridge Swamp Zanaris shed"))
+              job.tries++;
+            return;
+          }
+          const door = Locs.query().name("Door").withinOf(shed, 6).nearest();
+          if (door) {
+            this.status = "entering Zanaris via Lumbridge Swamp shed";
+            await interactAny(door, ["Open"]);
+            await Execution.delayUntil(() => isZanarisTile(localTile()), 6000);
+          } else {
+            job.tries++;
+            await Execution.delayTicks(3);
+          }
+          return;
+        }
+        // Re-equip best melee weapon once inside Zanaris after entering with Dramen staff
+        if (tier.zanaris && isZanarisTile(localTile()) && Equipment.contains("Dramen staff")) {
+          const bestWep = this.bestGearFor("weapon", "melee");
+          if (bestWep && invCountById(bestWep.id) > 0) {
+            await Equipment.equip(bestWep.name);
+            await Execution.delayTicks(1);
+          }
+        }
+        this.status = `walking to ${tier.name}`;
+        const anchor = new Tile(tier.anchor.x, tier.anchor.z, tier.anchor.level);
+        if (!isWithinTile(anchor, tier.radius)) {
+          if (++job.walkTries > 15) {
+            this.log(`combat: could not reach ${tier.name} - resetting combat job`);
+            this.endCombatJob(job);
+            return;
+          }
+          if (!await this.safeWalkNear(anchor, 3, tier.name)) {
+            this.endCombatJob(job);
+          }
+          return;
+        }
+        job.phase = "fight";
+        job.idle = 0;
+        job.lastXpAt = Date.now();
+        return;
+      }
+      case "fight":
+        await this.combatFight(job);
+        return;
+      default:
+        if (job.goalHit)
+          this.completeSkillGoal(job.goalHit, "combat");
+        this.endCombatJob(job, `combat session over: +${n(this.combatXp(job) - job.xp0)} ${job.style ?? "melee"} xp`);
+    }
+  },
+
+  async combatFight(job) {
+    const tier = job.tier;
+    if (await this.turnsBackFromFight(job))
+      return;
+    const anchor = new Tile(tier.anchor.x, tier.anchor.z, tier.anchor.level);
+    const now = Date.now();
+    if (job.questGoal) {
+      if (this.questGoalReached(job.questGoal)) {
+        this.log(`trained enough for ${job.questGoal.quest}`);
+        job.phase = "finish";
+        return;
+      }
+    } else {
+      const meleeGoalHit = this.checkJobSkillGoal(job, job.meleeStyle || null, true);
+      if (meleeGoalHit)
+        job.goalHit = meleeGoalHit;
+      if (job.goalHit) {
+        job.phase = "finish";
+        return;
+      }
+    }
+    const upgradedTier = job.questGoal ? this.questTrainingTier(job.style, job.questGoal.food) : this.combatTier();
+    if (upgradedTier && upgradedTier !== tier && (!upgradedTier.food || this.foodCount() >= 8)) {
+      this.log(`combat tier upgrade: ${tier.name} -> ${upgradedTier.name} (continuing toward ${this.formatJobGoalTag(job).trim() || "goal"})`);
+      job.tier = upgradedTier;
+      job.phase = "bank";
+      job.walkTries = 0;
+      return;
+    }
+    const melee = !job.style || job.style === "melee";
+    if (!Game.inCombat() && melee) {
+      const curGearSig = this.combatGearBracketSig("melee");
+      if (job.gearBracketSig && curGearSig !== job.gearBracketSig) {
+        job.gearBracketSig = curGearSig;
+        if (this.hasCombatGearUpgradeAvailable("melee")) {
+          this.log("combat: unlocked higher weapon/armor tier — returning to bank to re-gear");
+          job.phase = "bank";
+          job.walkTries = 0;
+          return;
+        }
+      }
+    }
+    if (!isWithinTile(anchor, tier.radius + 12)) {
+      job.phase = "walk";
+      return;
+    }
+
+    // XP watch: no melee xp for 3 minutes means something is wrong with this spot.
+    const xp = this.combatXp(job);
+    if (xp !== job.lastXp) {
+      job.lastXp = xp;
+      job.lastXpAt = now;
+      job.noXpRounds = 0;
+    } else if (now - job.lastXpAt > 180000) {
+      job.noXpRounds++;
+      job.lastXpAt = now;
+      this.log(`combat: no xp for 3 min at ${tier.name} (round ${job.noXpRounds})`);
+      if (job.noXpRounds >= 3) {
+        this.endCombatJob(job, "combat: still no xp - resetting combat job");
+        return;
+      }
+      job.phase = "walk";
+      return;
+    }
+
+    // HP: eat from the pack; with no food on a tier that needs it, go and restock.
+    const hp = Skills.hpFraction();
+    if (hp < this.settings.num("eatBelowPercent", 60) / 100) {
+      if (await this.smartCombatEat(tier.name))
+        return;
+      if (tier.food && hp < 0.4) {
+        this.log("combat: out of food - going to the bank");
+        job.phase = "bank";
+        job.walkTries = 0;
+        return;
+      }
+      if (!tier.food && tier.freeHealNpc && hp < 0.55 && !Game.inCombat()) {
+        const healer = Npcs.query().name(tier.freeHealNpc).action("Talk-to").within(10).nearest();
+        if (healer) {
+          this.status = `healing at ${tier.freeHealNpc} (${tier.name})`;
+          await interactAny(healer, ["Talk-to"]);
+          await Execution.delayUntil(() => ChatDialog.isOpen(), 3500);
+          await driveChatDialog(/heal|hurt|yes|please/i, { maxSteps: 6, requireOpen: true });
+          return;
+        }
+      }
+      if (!tier.food && hp < 0.3 && !Game.inCombat()) {
+        this.status = "resting to regain HP";
+        await Execution.delayTicks(5);
+        return;
+      }
+    }
+
+    // Keep the combat style right (it resets on login and weapon changes).
+    if (melee && now - job.styleAt > 20000) {
+      job.styleAt = now;
+      try {
+        Game.setCombatStyle(this.resolveEffectiveMeleeStyle());
+      } catch (err) { this.recordError("combatCannon:combatFight", err); }
+    }
+
+    if (!Game.inCombat()) {
+      const bones = Inventory.items().find((i) => /^(big )?bones$/i.test(i.name ?? ""));
+      if (bones) {
+        this.status = `burying ${bones.name}`;
+        await bones.interact("Bury");
+        await Execution.delayTicks(2);
+        return;
+      }
+      if (!invFull()) {
+        const loot = this.combatLoot(job);
+        if (loot) {
+          this.status = `picking up ${loot.name}`;
+          await loot.interact("Take");
+          await Execution.delayTicks(2);
+          return;
+        }
+      } else {
+        this.log("combat: pack is full - banking");
+        job.phase = "bank";
+        job.walkTries = 0;
+        return;
+      }
+    }
+
+    if (!melee && !this.trainingKitHeld(job)) {
+      this.log(`combat: ${job.style === "magic" ? "runes" : "arrows"} used up - going to the bank`);
+      job.phase = "bank";
+      job.walkTries = 0;
+      return;
+    }
+    if (job.style === "ranged" && invCountById(job.arrowId) > 0 && !Equipment.items().some((i) => i?.id === job.arrowId)) {
+      await this.equipGearList([{ id: job.arrowId, name: itemName(job.arrowId) }], "fight"); // the quiver is empty, but some were picked up
+    }
+    if (this.leaveFightForQm(job))
+      return;
+    if (job.style === "magic") {
+      const prey = this.combatTarget(job);
+      if (prey) {
+        if (!await this.readyToStrike(job))
+          return;
+        this.status = `casting ${job.spell} on ${tier.target}`;
+        const xpBefore = Skills.xp("magic");
+        await Game.castOnNpc(job.spell, prey);
+        await Execution.delayUntil(() => Skills.xp("magic") > xpBefore, 4000);
+        await Execution.delayTicks(3);
+        return;
+      }
+    }
+
+    if (Game.inCombat()) {
+      if (melee)
+        await this.tryArmCombatSpecial(tier.name);
+      this.status = `fighting ${tier.target} (${tier.name})`;
+      job.idle = 0;
+      await Execution.delayTicks(2);
+      return;
+    }
+    const target = this.combatTarget(job);
+    if (!target) {
+      this.status = `waiting for a ${tier.target} to spawn`;
+      if (++job.idle > 30) {
+        job.phase = "walk";
+        job.idle = 0;
+      }
+      await Execution.delayTicks(3);
+      return;
+    }
+    if (!await this.readyToStrike(job))
+      return;
+    this.status = `attacking ${tier.target}`;
+    job.idle = 0;
+    if (await target.interact("Attack"))
+      await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
+    else
+      await Execution.delayTicks(2);
+  },
+
+  endCombatJob(job, reason) {
+    if (reason)
+      this.log(reason);
+    if (job?.questGoal)
+      this.focus = null; // or ordinary melee training would carry on past the level the quest needs
+    this.activeJob = null;
+    this.clearLockedTask();
+    this.needsReaudit = true;
+  },
+
+  onDeath() {
+    // Cleanly abort any active delegate, mesh transfer, bank sync, Quartermaster session, or open trade on death!
+    if (this.delegate) {
+      try { this.stopBuiltin("player died"); } catch (err) { this.recordError("combatCannon:onDeath", err); }
+    }
+    if (this.meshTransfer) {
+      const tx = this.meshTransfer;
+      if (tx.peerId)
+        this.sendMeshPacket("TX_CANCEL", { to: tx.peerId, txId: tx.txId, reason: "player_died" });
+      this.meshTransfer = null;
+    }
+    if (this.mesh?.pendingBankSync) {
+      const sync = this.mesh.pendingBankSync;
+      this.mesh.lastHandledSyncId = sync.syncId;
+      this.sendMeshPacket("QM_AUDIT_DONE", { to: sync.qmPeerId, syncId: sync.syncId, status: "player_died" });
+      this.mesh.pendingBankSync = null;
+    }
+    if (this.qmSession) {
+      const qm = this.qmSession;
+      if (qm.pingPending?.peerId)
+        this.sendMeshPacket("TX_CANCEL", { to: qm.pingPending.peerId, txId: qm.pingPending.txId, reason: "qm_died" });
+      if (qm.enRoutePeer?.peerId)
+        this.sendMeshPacket("TX_CANCEL", { to: qm.enRoutePeer.peerId, txId: qm.enRoutePeer.txId, reason: "qm_died" });
+      this.clearQmDirective();
+      this.qmSession = null;
+    }
+    try {
+      if (Trade.active())
+        Promise.resolve(Trade.decline()).catch(() => {});
+    } catch (err) { this.recordError("combatCannon:onDeath", err); }
+    const now = Date.now();
+    this.combat.deaths = this.combat.deaths.filter((t) => now - t < 30 * 60000);
+    this.combat.deaths.push(now);
+    this.log(`DIED (${this.combat.deaths.length} in the last 30 min) - re-gearing from the bank`);
+    if (this.combat.deaths.length >= 3) {
+      this.log("3 deaths in 30 min - re-gearing from bank (check gear, food and spot settings)");
+    }
+    this.noteQuestDeath();
+    if (this.activeJob?.hunt)
+      this.noteHuntDeath();
+    if (this.activeJob?.type === "pickpocket" && this.activeJob.target)
+      this.blockCoinSpot(this.activeJob.target.label, "died there");
+    this.activeJob = null;
+    this.activeDeal = null;
+    this.pendingOrder = null;
+    this.forceBankAudit = true;
+    this.needsReaudit = true;
+    this.mode = "audit";
+    this.status = "died - checking nearest bank";
+  },
+
+  cannonSpotInfo() {
+    const raw = String(this.settings.str("cannonSpot", "hillgiants") ?? "").trim().toLowerCase();
+    if (CANNON_SPOTS[raw])
+      return CANNON_SPOTS[raw];
+    const m = /^(-?\d+)\s*,\s*(-?\d+)(?:\s*,\s*(\d+))?$/.exec(raw);
+    if (m)
+      return { label: `custom ${m[1]},${m[2]}`, tile: new Tile(Number(m[1]), Number(m[2]), Number(m[3] ?? 0)) };
+    return null;
+  },
+
+  // Everything the cannon needs is in the bank/pack, the quest is done, and the spot is reachable.
+  cannonReady() {
+    if (!this.settings.bool("useCannon", false))
+      return false;
+    const spot = this.cannonSpotInfo();
+    if (!isQuestComplete(this.questMap.get("dwarf cannon")) || !spot || !this.canTravelTo(spot.tile))
+      return false;
+    const have = (id) => this.bankStock.get(id) ?? 0;
+    return CANNON.parts.every((p) => have(p.id) >= 1) && have(CANNON.ball.id) >= 100;
+  },
+
+  hearCannon(text, now) {
+    const c = this.cannon;
+    let m = /you load the cannon with (\d+) cannonballs?/i.exec(text);
+    if (m)
+      c.msg.load = { n: Number(m[1]), at: now };
+    if (/already full of ammo/i.test(text))
+      c.msg.full = now;
+    if (/cannon is out of ammo/i.test(text))
+      c.msg.out = now;
+    if (/you place the cannon base/i.test(text))
+      c.msg.base = now;
+    if (/you add the stand/i.test(text))
+      c.msg.stand = now;
+    if (/you add the barrels/i.test(text))
+      c.msg.barrels = now;
+    if (/you add the furnace/i.test(text))
+      c.msg.furnace = now;
+    if (/you pick up the cannon/i.test(text))
+      c.msg.pickup = now;
+    if (/cannon has (decayed|been destroyed)/i.test(text))
+      c.msg.gone = now;
+    if (/(isn't|is not) your cannon|cannot construct more than one|isn't enough space|won't be happy|can't set up a cannon|too dank|not permitted to set up/i.test(text))
+      c.msg.refused = { text, at: now };
+  },
+
+  cannonPartsHeld() {
+    return CANNON.parts.map((p) => invCountById(p.id));
+  },
+
+  findCannonLoc(name, near = 6) {
+    try {
+      let q = Locs.query().name(name).within(near);
+      if (this.cannon.tile)
+        q = Locs.query().name(name).withinOf(this.cannon.tile, 3);
+      return q.nearest();
+    } catch {
+      return null;
+    }
+  },
+
+  // Estimated cannonballs left in the cannon, from the last load message and the learned burn rate.
+  cannonAmmoLeft() {
+    const c = this.cannon;
+    if (!c.ammoAt)
+      return 0;
+    const burn = c.burn ?? CANNON.guessBurnPerSec;
+    return Math.max(0, c.ammo - burn * (Date.now() - c.ammoAt) / 1000);
+  },
+
+  // Put coins/food aside, take the cannon, balls and some food out of the bank.
+  async cannonBank(job) {
+    this.status = "banking for the cannon";
+    if (!await this.walkToNearestBank())
+      return;
+    if (!await this.openBankReady())
+      return;
+    await safeDepositAllExcept([]);
+    const { toWear, shopUpgrade } = await this.prepareCombatGearAtBank({ style: "ranged", allowShop: true });
+    if (shopUpgrade) {
+      await Bank.close();
+      this.syncLiveStockFromCache();
+      if (this.startSkillShopJob(shopUpgrade.id, 1, "ranged", `ranged/cannon ${shopUpgrade.slot} upgrade (${shopUpgrade.name})`))
+        return;
+    }
+    for (const part of CANNON.parts) {
+      if (bankCount(part.name) < 1 || !await safeWithdrawByName(part.name, 1)) {
+        this.log(`cannon: ${part.name} is missing - cannon session ended`);
+        await this.closeBankAndSync();
+        this.endCannonJob(job);
+        return;
+      }
+    }
+    const balls = bankCount(CANNON.ball.name);
+    if (balls < 30) {
+      this.log("cannon: fewer than 30 cannonballs in the bank - cannon session ended");
+      await this.closeBankAndSync();
+      this.endCannonJob(job);
+      return;
+    }
+    await safeWithdrawByName(CANNON.ball.name, Math.min(balls, 500));
+    await this.withdrawFood(Math.min(12, Math.max(0, invFree() - 1)), { perItemCap: 10 });
+    await this.closeBankAndSync();
+    await this.wearAndCheck(toWear, "cannon"); // the cannon does the fighting: a piece less is no reason to stay
+    job.gearBracketSig = this.combatGearBracketSig("ranged");
+    this.cannon.tile = null;
+    this.cannon.ammo = 0;
+    this.cannon.ammoAt = 0;
+    job.phase = "walk";
+  },
+
+  // Set the cannon up part by part. Returns true when the full cannon stands.
+  async cannonBuild(job) {
+    const c = this.cannon;
+    if (Game.inCombat())
+      return false;
+    const held = this.cannonPartsHeld();
+    this.status = "setting up the cannon";
+
+    if (held[0] > 0) {
+      const base = Inventory.items().find((i) => i.id === CANNON.parts[0].id);
+      c.msg.refused = null;
+      c.msg.base = 0;
+      await base.interact("Set-up");
+      await Execution.delayUntil(() => c.msg.base > 0 || c.msg.refused || invCountById(CANNON.parts[0].id) === 0, 7000);
+      if (c.msg.refused) {
+        this.log(`cannon: cannot set up here (${c.msg.refused.text}) - moving a few tiles`);
+        job.tries++;
+        const here = localTile();
+        if (here && job.tries <= 4)
+          await this.safeWalkNear(new Tile(here.x + (job.tries % 2 ? 4 : -4), here.z + (job.tries > 2 ? 4 : -4), here.level ?? 0), 1, "cannon offset");
+        return false;
+      }
+      c.placedAt = Date.now();
+      const here = localTile();
+      c.tile = here ? new Tile(here.x, here.z, here.level ?? 0) : null;
+      return false;
+    }
+
+    const steps = [
+      { idx: 1, locs: ["Cannon base"], flag: "stand" },
+      { idx: 2, locs: ["Cannon stand"], flag: "barrels" },
+      { idx: 3, locs: ["Cannon barrels", "Cannon stand", "Cannon base"], flag: "furnace" }
+    ];
+    for (const step of steps) {
+      if (held[step.idx] > 0) {
+        const part = Inventory.items().find((i) => i.id === CANNON.parts[step.idx].id);
+        let target = null;
+        for (const locName of step.locs) {
+          target = this.findCannonLoc(locName, 5);
+          if (target)
+            break;
+        }
+        if (!target) {
+          this.log(`cannon: no '${step.locs[0]}' next to me to add the ${CANNON.parts[step.idx].name} to`);
+          job.tries++;
+          await Execution.delayTicks(2);
+          return false;
+        }
+        c.msg[step.flag] = 0;
+        await part.useOn(target);
+        await Execution.delayUntil(() => c.msg[step.flag] > 0 || invCountById(CANNON.parts[step.idx].id) === 0, 5000);
+        return false;
+      }
+    }
+    return !!this.findCannonLoc(CANNON.fullLoc, 5);
+  },
+
+  async cannonLoad(job) {
+    const c = this.cannon;
+    const loc = this.findCannonLoc(CANNON.fullLoc, 6);
+    const ball = Inventory.items().find((i) => i.id === CANNON.ball.id);
+    if (!loc || !ball)
+      return false;
+    const packBefore = invCountById(CANNON.ball.id);
+    const estBefore = this.cannonAmmoLeft();
+    c.msg.load = null;
+    c.msg.full = 0;
+    await ball.useOn(loc);
+    await Execution.delayUntil(() => c.msg.load || c.msg.full, 4000);
+    const now = Date.now();
+    if (c.msg.full) {
+      // Full means 30 balls; measure the burn rate from the last full load.
+      this.learnBurn(CANNON.maxAmmo, now);
+      c.ammo = CANNON.maxAmmo;
+      c.ammoAt = now;
+      return true;
+    }
+    if (!c.msg.load)
+      return false;
+    const nLoaded = c.msg.load.n;
+    if (packBefore > nLoaded) {
+      // The load filled it to the brim, so what was left before is exactly 30 - nLoaded.
+      const left = CANNON.maxAmmo - nLoaded;
+      this.learnBurn(left, now);
+      c.ammo = CANNON.maxAmmo;
+    } else {
+      c.ammo = Math.min(CANNON.maxAmmo, estBefore + nLoaded);
+    }
+    c.ammoAt = now;
+    this.log(`cannon loaded +${nLoaded} (about ${Math.round(c.ammo)}/${CANNON.maxAmmo}, ${invCountById(CANNON.ball.id)} left in pack)`);
+    return true;
+  },
+
+  // Compare what was left against what we expected to learn shots per second.
+  learnBurn(leftNow, now) {
+    const c = this.cannon;
+    if (!c.ammoAt || !c.loadedFull)
+      return void (c.loadedFull = true);
+    const dt = (now - c.ammoAt) / 1000;
+    const fired = c.ammo - leftNow;
+    if (dt > 20 && fired >= 0) {
+      const rate = fired / dt;
+      c.burn = c.burn === null ? rate : c.burn * 0.5 + rate * 0.5;
+    }
+  },
+
+  async cannonFire() {
+    const loc = this.findCannonLoc(CANNON.fullLoc, 6);
+    if (!loc)
+      return false;
+    await loc.interact("Fire");
+    await Execution.delayTicks(2);
+    return true;
+  },
+
+  async cannonPickup(job) {
+    const c = this.cannon;
+    const loc = this.findCannonLoc(CANNON.fullLoc, 8) ?? this.findCannonLoc("Cannon barrels", 8) ?? this.findCannonLoc("Cannon stand", 8) ?? this.findCannonLoc("Cannon base", 8);
+    if (!loc) {
+      return true;
+    }
+    if (invFree() < 4) {
+      this.log("cannon: need 4 free slots to pick it up - dropping junk to the bank later");
+    }
+    c.msg.pickup = 0;
+    await loc.interact("Pick-up");
+    await Execution.delayUntil(() => c.msg.pickup > 0 || this.cannonPartsHeld().every((n) => n > 0), 5000);
+    c.tile = null;
+    c.ammo = 0;
+    c.ammoAt = 0;
+    return this.cannonPartsHeld().every((n) => n > 0);
+  },
+
+  endCannonJob(job) {
+    this.activeJob = null;
+    this.clearLockedTask();
+    this.needsReaudit = true;
+    this.mode = this.isHubTradeEnabled() ? "listen" : "waiting";
+  },
+
+  async runCannonJob() {
+    const job = this.activeJob;
+    if (!job)
+      return;
+    const c = this.cannon;
+    const rangedGoalHit = this.checkJobSkillGoal(job, "ranged");
+    if (rangedGoalHit)
+      job.goalHit = rangedGoalHit;
+    const sessionOver = !!job.goalHit;
+
+    if (job.tries > 6) {
+      this.log("cannon: could not set it up after several tries - resetting cannon job");
+      job.phase = "finish";
+    }
+
+    switch (job.phase) {
+      case "bank":
+        await this.cannonBank(job);
+        return;
+
+      case "walk":
+        this.status = `walking to ${job.spot.label}`;
+        if (!isWithinTile(job.spot.tile, 4)) {
+          if (!await this.safeWalkNear(job.spot.tile, 2, job.spot.label)) {
+            this.endCannonJob(job);
+          }
+          return;
+        }
+        job.phase = "build";
+        return;
+
+      case "build": {
+        if (await this.cannonBuild(job)) {
+          job.phase = "load";
+          this.log(`cannon: built at ${c.tile ? `${c.tile.x}, ${c.tile.z}` : "?"}`);
+        }
+        return;
+      }
+
+      case "load":
+        if (await this.cannonLoad(job))
+          job.phase = "fire";
+        else
+          job.tries++;
+        return;
+
+      case "fire":
+        if (await this.cannonFire()) {
+          c.xp = Skills.xp("ranged");
+          c.xpAt = Date.now();
+          job.phase = "run";
+          this.log("cannon: firing");
+        } else {
+          job.tries++;
+        }
+        return;
+
+      case "run": {
+        if (c.msg.gone && c.msg.gone > c.placedAt) {
+          this.log("cannon: it decayed or was destroyed - the parts are gone; see the Dwarf Cannon engineer (Nulodion) for a replacement");
+          job.phase = "finish";
+          return;
+        }
+        // HP: eat from the pack; with no food left, pick up cannon.
+        if (Skills.hpFraction() < this.settings.num("eatBelowPercent", 60) / 100) {
+          if (await this.smartCombatEat("cannon"))
+            return;
+          this.log("cannon: out of food - picking the cannon up");
+          job.phase = "pickup";
+          job.next = "finish";
+          return;
+        }
+        const left = this.cannonAmmoLeft();
+        const balls = invCountById(CANNON.ball.id);
+        const outNow = c.msg.out > c.ammoAt;
+        this.status = `cannon firing (~${Math.round(left)} balls left, ${balls} in pack)`;
+
+        if (outNow || left <= 8 || Date.now() - c.ammoAt > 90000) {
+          if (balls > 0) {
+            if (await this.cannonLoad(job) && (outNow || left <= 1))
+              await this.cannonFire();
+            return;
+          }
+          if (outNow || left < 1) {
+            this.log("cannon: out of cannonballs");
+            job.phase = "pickup";
+            job.next = "finish";
+            return;
+          }
+        }
+
+        // Make sure it is really firing: Ranged XP should keep rising while monsters are around.
+        const xp = Skills.xp("ranged");
+        if (xp > c.xp) {
+          c.xp = xp;
+          c.xpAt = Date.now();
+          c.noXpRounds = 0;
+        } else if (Date.now() - c.xpAt > 60000) {
+          c.xpAt = Date.now();
+          c.noXpRounds++;
+          this.log(`cannon: no Ranged xp for a minute (round ${c.noXpRounds}) - pressing Fire again`);
+          await this.cannonFire();
+          if (c.noXpRounds >= 5) {
+            this.log("cannon: still no xp - nothing in range here. Picking up and skipping this spot");
+            job.phase = "pickup";
+            job.next = "finish";
+          }
+          return;
+        }
+
+        if (sessionOver || Date.now() - c.placedAt > CANNON.lifeMs) {
+          job.phase = "pickup";
+          job.next = sessionOver ? "finish" : "build";
+          this.log(job.goalHit ? `cannon: reached Ranged ${job.goalHit.reason} - packing up cannon safely` : (sessionOver ? "cannon: session over - packing up" : "cannon: nearing its 25 minute limit - picking up and setting it down again"));
+        }
+        await Execution.delayTicks(2);
+        return;
+      }
+
+      case "pickup":
+        this.status = "picking up the cannon";
+        if (await this.cannonPickup(job)) {
+          job.phase = job.next ?? "finish";
+          job.next = null;
+          if (job.phase === "build")
+            job.tries = 0;
+        } else {
+          job.tries++;
+        }
+        return;
+
+      case "finish":
+      default:
+        if (await this.cannonPickup(job) !== true)
+          return;
+        if (job.goalHit)
+          this.completeSkillGoal(job.goalHit, "cannon");
+        this.endCannonJob(job);
+    }
+  }
+
+  // ---- What the bot will do next (for the on-screen panel) ---------------------------------------
+};
