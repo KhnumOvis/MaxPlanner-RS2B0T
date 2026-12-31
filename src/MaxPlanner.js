@@ -38,6 +38,7 @@ import { lootAndSkillingMethods } from "./activities/utilities/lootAndSkilling.j
 import { herblorePipelineMethods } from "./activities/skills/herblorePipeline.js";
 import { amuletOrderMethods } from "./mesh/quartermaster/amuletOrder.js";
 import { shopOrderMethods } from "./mesh/quartermaster/shopOrder.js";
+import { unlockAdviceMethods } from "./mesh/quartermaster/unlockAdvice.js";
 import { qmOrderMethods } from "./mesh/quartermaster/qmOrders.js";
 import { supplyPolicyMethods } from "./mesh/supplyPolicy.js";
 import { tradeLedgerMethods } from "./mesh/tradeLedger.js";
@@ -447,6 +448,7 @@ Object.assign(
   dropHuntMethods,
   amuletOrderMethods,
   shopOrderMethods,
+  unlockAdviceMethods,
   supplyPolicyMethods,
   qmOrderMethods,
   tradeLedgerMethods,
