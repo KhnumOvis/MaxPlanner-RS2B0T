@@ -370,7 +370,7 @@ export const qmProductionMethods = {
     const hunts = new Map();
     for (const [id, qty] of wanted) {
       const need = qty - this.qmTotalSpareWithAnyOf(id, false) - givers.reduce((s, g) => s + (g.spare.get(id) ?? 0), 0);
-      const shop = this.resolveQmShopSource(id);
+      const shop = this.resolveQmShopSource(id, null, false); // an empty shelf is no reason to send a bot out
       if (need > 0 && (need >= HERB_ORDER_MIN || begun(id)) && !shop && groundSecondaryName(id)) {
         open.set(id, need); // Herblore ingredients in numbers: a bot collects them
         continue;
