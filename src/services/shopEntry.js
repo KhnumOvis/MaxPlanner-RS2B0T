@@ -23,7 +23,7 @@ export function sharedAccount({ levels, quests } = {}) {
   };
 }
 
-const questTitle = (name) => name.replace(/(^|\s)(?!(?:in|of|the|and)\s)\w/g, (c) => c.toUpperCase());
+export const questTitle = (name) => name.replace(/(^|\s)(?!(?:in|of|the|and)\s)\w/g, (c) => c.toUpperCase());
 
 // May this account go in? `shop` is an entry of SHOPS or a row of a table made from it.
 // { open, known, text }: "open", "locked: needs 32 quest points" or "not known: needs 32 quest points".
