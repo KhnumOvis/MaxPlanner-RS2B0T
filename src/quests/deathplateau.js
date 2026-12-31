@@ -280,8 +280,9 @@ async function dpTypeNumber(value) {
   if (!canvas)
     return false;
   for (const key of [...String(value), "Enter"]) {
+    const code = key === "Enter" ? "Enter" : `Digit${key}`;
     for (const type of ["keydown", "keyup"])
-      canvas.dispatchEvent(new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }));
+      canvas.dispatchEvent(new KeyboardEvent(type, { key, code, bubbles: true, cancelable: true }));
     await Execution.delay(30);
   }
   return true;
@@ -421,7 +422,9 @@ async function dpSolvePuzzle(bot, job) {
     return;
   }
   // It only checks the order when a ball is put down after the combination was read: lift one and redo it.
-  await take(dpBallAt(DP_BALL_SLOTS[4]), "green stone ball");
+  const ball = dpBallAt(DP_BALL_SLOTS[4]);
+  if (ball)
+    await take(ball, "green stone ball");
 }
 
 async function dpTalkTenzing(bot, job, map) {

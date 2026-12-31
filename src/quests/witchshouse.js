@@ -1,6 +1,6 @@
 // src/quests/witchshouse.js: Native Witch's House — magnet, mouse, garden patrol, and the experiment with four forms
 import { DirectNavigator, Execution, Game, GroundItems, Inventory, Locs, Npcs, Tile } from "@rs2b0t/api";
-import { interactAny, invCountById, invFree, isWithinTile, localTile } from "../core/abiHelpers.js";
+import { interactAny, invCountById, invFree, isWithinTile, localTile, safeDepositAllExcept } from "../core/abiHelpers.js";
 import { isQuestComplete } from "../data/quests.js";
 import { FALADOR_WEST_BANK } from "../data/world.js";
 import { advanceQuestDialog, ensureQuestLoadout, findQuestItem, findQuestLoc, questFitForFight, questPrepCombatAtBank, questProgress, questSetProgress, sustainQuestHp, talkThrough } from "./helpers.js";
@@ -219,8 +219,11 @@ async function whOpenBackDoor(bot, job) {
     await advanceQuestDialog(bot);
     return "in_progress";
   }
+  const m = mouse();
   const magnet = findQuestItem(WH_MAGNET_ID);
-  await magnet.useOn(mouse());
+  if (!m || !magnet)
+    return "in_progress";
+  await magnet.useOn(m);
   await Execution.delayUntil(() => !whHeld(WH_MAGNET_ID), 3500);
   const text = whSaid(await advanceQuestDialog(bot));
   if (!whHeld(WH_MAGNET_ID))
@@ -287,6 +290,20 @@ async function whFight(bot, job) {
   });
   if (fight === "retreat_low_hp")
     job.data.retreating = true;
+}
+
+async function whMakeRoom(bot) {
+  if (!isWithinTile(FALADOR_WEST_BANK, 6)) {
+    bot.status = "Witch's House: banking for pack space";
+    await bot.safeWalkNear(FALADOR_WEST_BANK, 2, "Falador West bank");
+    return "in_progress";
+  }
+  if (await bot.openBankReady()) {
+    const keepNames = [...new Set(Inventory.items().filter((i) => i && WH_KEEP_IDS.includes(i.id)).map((i) => i.name))];
+    await safeDepositAllExcept(keepNames);
+    await bot.closeBankAndSync();
+  }
+  return "in_progress";
 }
 
 async function whLoadout(bot, job, required) {
@@ -358,7 +375,7 @@ export const WITCHS_HOUSE_QUEST = {
     if (!inside && !whHeld(WH_DOOR_KEY_ID)) {
       job.stage = "get_door_key";
       if (invFree() === 0)
-        return await whLoadout(bot, job, []);
+        return await whMakeRoom(bot);
       await whSearch(bot, { ids: [2867], tile: whAt(2900, 3474), stand: WH_POT_STAND, ops: ["Look-under", "Look under"], gain: WH_DOOR_KEY_ID });
       return "in_progress";
     }

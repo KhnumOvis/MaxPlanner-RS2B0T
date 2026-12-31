@@ -713,9 +713,10 @@ async function bhLeaveRooms(bot, job) {
     const door = findQuestLoc({ ids: [1531], tile: new Tile(2547, 3325, 0), tolerance: 1 });
     if (door) {
       bot.status = "closing the stair-room door";
-      await interactAny(door, ["Close"]);
-      await Execution.delayTicks(3);
-      return false;
+      if (await interactAny(door, ["Close"])) {
+        await Execution.delayTicks(3);
+        return false;
+      }
     }
   }
   await ardPass(bot, job, way);

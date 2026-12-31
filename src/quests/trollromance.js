@@ -160,9 +160,9 @@ async function trRideSled(bot, job, zone) {
   }
   const loc = findQuestLoc({ ids: slope.ids, tile: slope.tile, tolerance: 1 });
   bot.status = "Troll Romance: riding the sled";
-  const down = zone === "mountain" ? (t) => trZone(t) === "plateau" && t.z === 3794 : (t) => trZone(t) === "lower" && t.z <= 3720;
+  const down = zone === "mountain" ? (t) => !!t && trZone(t) === "plateau" && t.z === 3794 : (t) => !!t && trZone(t) === "lower" && t.z <= 3720;
   if (loc && await interactAny(loc, ["Slide"]) && await Execution.delayUntil(() => trZone() !== zone || down(localTile()), 6000))
-    await Execution.delayUntil(() => down(localTile()), 45000);
+    await Execution.delayUntil(() => down(localTile()) || !trWorn(TR_WAXED_SLED) || ChatDialog.isOpen(), 45000);
   else
     questNoteFailure(bot, job.data, `slide_${zone}`, "Troll Romance: the slope");
 }

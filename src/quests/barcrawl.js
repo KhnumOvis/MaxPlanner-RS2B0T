@@ -2,7 +2,7 @@
 import { ChatDialog, Execution, Npcs, Tile } from "@rs2b0t/api";
 import { invCoins, invCountById, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, planarDist, walkNear } from "../core/abiHelpers.js";
 import { COINS_ID, n } from "../data/items.js";
-import { questMainModal, questModalTexts, advanceQuestDialog, ensureQuestLoadout, findQuestItem, sustainQuestHp } from "./helpers.js";
+import { questCloseWindow, questMainModal, questModalTexts, advanceQuestDialog, ensureQuestLoadout, findQuestItem, sustainQuestHp } from "./helpers.js";
 
 const BC_CARD_ID = 455;
 const BC_GUARD_ID = 384;
@@ -44,7 +44,11 @@ export function barcrawlCoinsNeeded(remaining = BC_BARS, area = bcArea(localTile
 
 // The server keeps the progress to itself; the card is the only place to read it. Returns the bars still to visit,
 // or null when nothing opened, which is also what happens once all ten are signed ("too drunk to read").
-async function bcReadCard() {
+async function bcReadCard(bot) {
+  if (questMainModal() !== -1) {
+    questCloseWindow(bot);
+    await Execution.delayTicks(1);
+  }
   const parse = () => {
     const text = questModalTexts().join(" ").replace(/@[a-z0-9]{3}@/gi, " ").replace(/[|\s]+/g, " ").toLowerCase();
     return !text.includes("barcrawl") ? null : BC_BARS.filter((bar) => {
@@ -53,10 +57,20 @@ async function bcReadCard() {
     });
   };
   await findQuestItem(BC_CARD_ID)?.interact("Read");
-  if (!await Execution.delayUntil(() => questMainModal() !== -1 && parse() !== null, 5000))
+  if (!await Execution.delayUntil(() => questMainModal() !== -1 && parse() !== null, 5000)) {
+    if (questMainModal() !== -1) {
+      questCloseWindow(bot);
+      await Execution.delayTicks(1);
+    }
     return null;
+  }
   await Execution.delayTicks(2); // an earlier reading may still be on the page
-  return parse();
+  const res = parse();
+  if (questMainModal() !== -1) {
+    questCloseWindow(bot);
+    await Execution.delayTicks(1);
+  }
+  return res;
 }
 
 async function bcTalkGuard(bot, job) {
@@ -132,7 +146,7 @@ async function bcDrink(bot, job, bar) {
     await Execution.delayTicks(6);
     if (ChatDialog.isOpen())
       await advanceQuestDialog(bot, [], { label: bar.label });
-    const left = await bcReadCard();
+    const left = await bcReadCard(bot);
     const lastOne = !left && job.data.remaining.length === 1;
     if (lastOne || (left && !left.some((b) => b.id === bar.id))) {
       job.data.remaining = left ?? [];
@@ -164,7 +178,7 @@ export const BARCRAWL_QUEST = {
 
     if (held && !remaining) {
       job.stage = "read_card";
-      job.data.remaining = await bcReadCard();
+      job.data.remaining = await bcReadCard(bot);
       if (!job.data.remaining) {
         job.data.silentReads = (job.data.silentReads ?? 0) + 1;
         if (job.data.silentReads >= 3)

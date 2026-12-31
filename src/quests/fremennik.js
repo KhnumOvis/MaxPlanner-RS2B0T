@@ -111,6 +111,8 @@ function vkJournal(job, started) {
     flags.done[trial] = text.includes(`i now have the ${trial}'s vote`);
     flags.open[trial] = text.includes(`the ${trial} will vote for me`);
   }
+  if (flags.votes < 7 && VK_TRIALS.every((t) => flags.done[t]))
+    flags.votes = 7;
   return flags;
 }
 
@@ -285,7 +287,8 @@ async function vkMerchant(bot, job, F) {
   // The journal shows the same page before and after the Sailor's request.
   job.stage = job.data.askedSailor ? "ask_olaf" : "ask_sailor";
   const res = await vkTalk(bot, job, job.data.askedSailor ? VK_OLAF : VK_SAILOR, VK_TRADE);
-  job.data.askedSailor = !job.data.askedSailor && ardSaid(res, /love ballad|romantic ballad|terrible bard olaf/i);
+  if (!job.data.askedSailor && ardSaid(res, /love ballad|romantic ballad|terrible bard olaf/i))
+    job.data.askedSailor = true;
 }
 
 // ---- Olaf's lyre ----
@@ -302,12 +305,13 @@ async function vkFleece(bot, job) {
     if (!job.data.askedLalli) {
       job.stage = "ask_lalli"; // Askeladden has no rock for us before Lalli has named him; a cooked soup is answered with the fleece
       const res = await vkTalk(bot, job, VK_LALLI, [/other human/i]);
-      job.data.askedLalli = ardSaid(res, /askeladden|unless you got tasty food/i);
+      if (res.talked)
+        job.data.askedLalli = ardSaid(res, /askeladden|unless you got tasty food/i);
       return;
     }
     job.stage = "pet_rock";
-    await vkTalk(bot, job, VK_ASKELADDEN, VK_VOTE);
-    if (!vkHas(VK_ROCK)) {
+    const res = await vkTalk(bot, job, VK_ASKELADDEN, VK_VOTE);
+    if (res.talked && !vkHas(VK_ROCK)) {
       job.data.askedLalli = false;
       questNoteFailure(bot, job.data, "pet rock");
     }
@@ -336,8 +340,8 @@ async function vkFleece(bot, job) {
     return;
   }
   job.stage = "golden_fleece";
-  await vkTalk(bot, job, VK_LALLI, [/other human/i]);
-  if (!vkHas(VK_FLEECE)) {
+  const res = await vkTalk(bot, job, VK_LALLI, [/other human/i]);
+  if (res.talked && !vkHas(VK_FLEECE)) {
     questNoteFailure(bot, job.data, "golden fleece");
     Object.assign(job.data, { pot: {}, askedLalli: false });
   }

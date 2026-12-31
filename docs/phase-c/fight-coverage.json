@@ -1050,21 +1050,6 @@
   "stated": "shared step"
  },
  {
-  "key": "undergroundpass:upFetchBlood#2",
-  "quest": "Underground Pass",
-  "who": "Blessed spiders",
-  "start": "attack on sight",
-  "lastBank": "Ardougne North",
-  "kit": "best melee weapon and armour",
-  "minFood": 9,
-  "checkedBefore": "3 or 4 food by the quest itself; first blow",
-  "whenShort": "same",
-  "serverRule": "",
-  "open": "",
-  "bench": "log of a complete run",
-  "stated": "shared step"
- },
- {
   "key": "undergroundpass:upTemple",
   "quest": "Underground Pass",
   "who": "Iban disciple",

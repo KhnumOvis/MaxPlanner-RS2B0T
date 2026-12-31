@@ -541,8 +541,11 @@ async function tomGetCake(bot, job) {
     return "in_progress";
   }
   const bread = findQuestItem(2309); // the stall gives bread too; chocolate slices count as cake
-  if (invFree() < 2 && bread) {
-    await interactAny(bread, ["Drop"]);
+  if (invFree() < 2) {
+    if (bread)
+      await interactAny(bread, ["Drop"]);
+    else
+      await ardMakeRoom(bot, 2, BANKS_2004.ardougneSouth.tile, TOM_KEEP);
     return "in_progress";
   }
   const res = await bot.stockFromStall(bot.stallFoodCount() + 1);

@@ -2,7 +2,7 @@
 // for the Guardians of Armadyl. Their side is the safe one: Lucien is level 14, the guardians are not.
 // Stages, ids and tiles from the 289 content (quest_ikov).
 import { ChatDialog, DirectNavigator, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Skills, Tile, Traversal } from "@rs2b0t/api";
-import { interactAny, invCountById, isWithinTile, localTile } from "../core/abiHelpers.js";
+import { interactAny, invCountById, invFree, isWithinTile, localTile } from "../core/abiHelpers.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004 } from "../data/world.js";
 import { advanceQuestDialog, climbTransition, ensureQuestLoadout, findQuestItem, questFightAndLoot, questFitForFight, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, questStripGearAtBank, questTravel, sustainQuestHp, talkThrough } from "./helpers.js";
@@ -85,7 +85,7 @@ async function ikWalk(bot, tile, radius, label) {
   if (isWithinTile(tile, radius))
     return true;
   const here = localTile();
-  if (ikInTemple(here) && ikInTemple(tile) && ikInHall(here) !== ikInHall(tile) && !ikInDark(here) && !ikInDark(tile)) {
+  if (ikInTemple(here) && ikInTemple(tile) && (ikInHall(here) !== ikInHall(tile) || ikInCavern(here) !== ikInCavern(tile)) && !ikInDark(here) && !ikInDark(tile)) {
     const south = ikInCavern(here) || ikInCavern(tile);
     if (!await ikPassGate(bot, south ? [89, 90] : [94, 95], south ? IK_PAST_SOUTH_GATE : IK_PAST_FEAR_GATE, south ? IK_SOUTH_GATE : IK_FEAR_GATE))
       return false;
@@ -374,8 +374,13 @@ async function ikFightWarrior(bot, job) {
     if (prep !== "ready")
       return ikPrepResult(prep);
     if (!ardWorn(bow) || !ardWorn(IK_LUCIEN_PENDANT) || bot.foodInPack() < 5) {
-      if (bot.foodInPack() < 5 && data.secondPack) // the first round leaves room for changing weapons
+      if (bot.foodInPack() < 5 && data.secondPack) { // the first round leaves room for changing weapons
+        if (roots) {
+          Object.assign(data, { noRoots: true, secondPack: false });
+          return "in_progress";
+        }
         return "abort_not_ready";
+      }
       data.secondPack = true;
       await ardWear(bow);
       await ardWear(IK_LUCIEN_PENDANT);
@@ -493,7 +498,11 @@ async function ikTalkWinelda(bot, job, progress) {
       }
       return "in_progress";
     }
-    if (!await ikEnter(bot, job) || !await ikEscapeCorner(bot, job) || !await ikWalk(bot, IK_WINELDA, 3, "Winelda"))
+    if (!await ikEnter(bot, job) || !await ikEscapeCorner(bot, job))
+      return "in_progress";
+    if (ikInWarriorRoom(localTile()) && ikLoc([93], 8) && !await ikPassGate(bot, [93], IK_WINELDA, IK_FIRE_DOOR))
+      return "in_progress";
+    if (!await ikWalk(bot, IK_WINELDA, 3, "Winelda"))
       return "in_progress";
   }
   const res = await talkThrough(bot, "Winelda", IK_WINELDA, [/^yes i do/i], { label: "Winelda", maxPages: 40, radius: 6, noDoorOpen: true });
@@ -543,6 +552,12 @@ async function ikJoinGuardians(bot, job) {
   if (!ikWithGuardians(localTile()) && !await ikTakeKey(bot))
     return "in_progress";
   if (ardWorn(IK_LUCIEN_PENDANT)) { // they attack whoever wears it
+    if (invFree() === 0) {
+      await bot.heldFood()?.interact("Eat");
+      await Execution.delayTicks(2);
+      if (invFree() === 0)
+        return "in_progress";
+    }
     await Equipment.unequip("Pendant of lucien");
     await Execution.delayUntil(() => !ardWorn(IK_LUCIEN_PENDANT), 3000);
     return "in_progress";

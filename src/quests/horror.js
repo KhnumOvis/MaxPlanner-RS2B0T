@@ -222,8 +222,8 @@ async function hdDown(bot, job) {
   job.stage = `down_${zone}${hdFloor()}`;
   if (zone === "world")
     await hdDoor(bot, job);
-  else if (zone === "copy" && hdFloor() === 0)
-    await hdHop(bot, job, { ids: [4383], stand: new Tile(2445, 4603, 0), op: "Climb", label: "basement ladder down" });
+  else if ((zone === "copy" || zone === "real") && hdFloor() === 0)
+    await hdHop(bot, job, { ids: [4383], stand: zone === "copy" ? new Tile(2445, 4603, 0) : new Tile(2509, 3643, 0), op: "Climb", label: "basement ladder down" });
   else if (zone === "copy" || (zone === "real" && hdFloor() > 0))
     await hdStairsDown(bot, job);
   else if (zone === "wall")
@@ -503,7 +503,7 @@ export const HORROR_QUEST = {
     const zone = hdZone();
     const started = status !== "not_started";
     const F = hdJournal(job, started);
-    if (F.p === null && !job.data.progress && zone !== "cavern") {
+    if (F.p === null && !job.data.progress && zone !== "cavern" && (job.journalTimeouts ?? 0) < 3) {
       job.stage = "read_journal";
       job.journalDirty = true;
       await Execution.delayTicks(3);

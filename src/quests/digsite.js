@@ -341,7 +341,7 @@ async function dgStudy(bot, job, p) {
     return "in_progress";
   }
   if (p === 4)
-    return open[0].key === "purple" ? await dgOpal(bot, job) : dgAskAgain(job, p);
+    return open.some((s) => s.key === "purple") && !dgHas(DG_OPAL) ? await dgOpal(bot, job) : dgAskAgain(job, p);
   if (open.some((s) => s.key === "green"))
     await dgPickpocket(bot, job, DG_SAMPLE_GREEN);
   else if (open.some((s) => s.key === "purple"))
@@ -377,7 +377,11 @@ async function dgMix(bot, job, a, b, product) {
   if ((job.data.stepFails?.[`mix ${product}`] ?? 0) % 2 === 1)
     [a, b] = [b, a];
   bot.status = `Digsite: making ${product}`;
-  await findQuestItem(a).useOn(findQuestItem(b));
+  const itemA = findQuestItem(a);
+  const itemB = findQuestItem(b);
+  if (!itemA || !itemB)
+    return;
+  await itemA.useOn(itemB);
   await Execution.delayUntil(() => dgHas(product) || !dgHas(a) || !dgHas(b) || ChatDialog.isOpen(), 6000);
   if (ChatDialog.isOpen())
     await advanceQuestDialog(bot, [], { label: "mixing" });
@@ -394,8 +398,8 @@ async function dgMix(bot, job, a, b, product) {
 // The first look down a shaft shows whether a rope hangs there already.
 async function dgDescend(bot, job, main) {
   const spec = main
-    ? { ids: [2350], tile: new Tile(3352, 3417, 0), stand: new Tile(3352, 3418, 0) }
-    : { ids: [2351], tile: new Tile(3370, 3428, 0), stand: new Tile(3370, 3427, 0) };
+    ? { ids: [2351], tile: new Tile(3370, 3428, 0), stand: new Tile(3370, 3427, 0) }
+    : { ids: [2350], tile: new Tile(3352, 3417, 0), stand: new Tile(3352, 3418, 0) };
   const key = main ? "needRopeMain" : "needRopeSide";
   job.stage = main ? "winch_main" : "winch_side";
   if (job.data[key] && !dgHas(DG_ROPE)) {

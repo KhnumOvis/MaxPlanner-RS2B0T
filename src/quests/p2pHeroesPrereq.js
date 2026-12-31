@@ -1006,8 +1006,8 @@ export const TREE_GNOME_VILLAGE_QUEST = {
 
     if (status === "not_started") {
       job.stage = "start_bolren";
-      const res = await talkThrough(bot, "King Bolren", TGV_BOLREN_TILE, [/can i help/i, /glad to help/i], { label: "King Bolren (start)" });
-      if (res.talked)
+      const res = await tgvTalkBolren(bot, job, [/can i help/i, /glad to help/i], "King Bolren (start)");
+      if (res?.talked)
         job.journalDirty = true;
       return "in_progress";
     }
@@ -1146,7 +1146,7 @@ function faZone(t) {
 // 8 ogre dead, 9 jailed, 10 scorpion dead, 11 Bouncer dead, 12 Servils freed, 13 General Khazard killed too.
 const FA_JOURNAL_STAGES = [
   [12, /should go and tell lady servil the good news/],
-  [11, /wants to kill me himself/],
+  [12, /wants to kill me himself/],
   [10, /after i'?d defeated the scorpion/],
   [9, /going to have to fight in the arena/],
   [8, /should talk to jeremy in the fight arena/],
@@ -1213,18 +1213,18 @@ async function faLeave(bot, job, door) {
   return false;
 }
 
-async function faPrepare(bot, job) {
+async function faPrepare(bot, job, progress = 0) {
   if (!await faLeave(bot, job, FA_WEST_DOOR))
     return "in_progress";
+  const needBrewCoins = progress < 5 && !faHas(FA_BREW_ID) && !faHas(FA_KEYS_ID);
+  const required = needBrewCoins ? [{ id: 995, qty: FA_BREW_PRICE }] : [];
   // Helmet and body slots stay free for the disguise.
   const prep = await questPrepCombatAtBank(bot, {
-    bankTile: BANKS_2004.yanille.tile, required: [], skipSlots: ["helm", "body"],
-    optionalFood: 18, minFood: 12, keepIds: [FA_HELMET_ID, FA_ARMOUR_ID, FA_KEYS_ID, FA_BREW_ID], safespotQuest: "fightarena", label: "Fight Arena (Bouncer prep)"
+    bankTile: BANKS_2004.yanille.tile, required, skipSlots: ["helm", "body"],
+    optionalFood: 16, minFood: 12, keepIds: [FA_HELMET_ID, FA_ARMOUR_ID, FA_KEYS_ID, FA_BREW_ID, ...(needBrewCoins ? [995] : [])], safespotQuest: "fightarena", label: "Fight Arena (Bouncer prep)"
   });
   if (prep !== "ready")
     return prep;
-  if (invCoins() < FA_BREW_PRICE && !await bot.withdrawCoinsAtNearestBank(FA_BREW_PRICE * 2) && !await bot.withdrawCoinsAtNearestBank(FA_BREW_PRICE))
-    return "missing_items";
   await faBringEscape(bot);
   job.data.prepped = true;
   return "in_progress";
@@ -1377,7 +1377,7 @@ export const FIGHT_ARENA_QUEST = {
     const outOfFood = zone === "out" && bot.foodInPack() < 6 && bot.foodCount() > 6;
     if ((!job.data.prepped && zone === "out") || outOfFood) {
       job.stage = "prep_arena_combat";
-      const prep = await faPrepare(bot, job);
+      const prep = await faPrepare(bot, job, progress);
       return { missing_items: "abort_missing_items", not_ready: "abort_not_ready" }[prep] ?? "in_progress";
     }
 

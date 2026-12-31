@@ -181,6 +181,8 @@ async function ctFetchWhite(bot, job, cog) {
   }
   if (await ardPass(bot, job, { loc: { ids: [CT_RAT_GATE], tile: new Tile(2579, 9656, 0), tolerance: 3 }, stand: new Tile(2579, 9656, 0), op: "Go-through", label: "loose cage door", done: ctInWhiteRoom, gaps: 1 }))
     return;
+  if ((job.data.stepFails?.["loose cage door"] ?? 0) < 3)
+    return;
   job.data.poisoned = false; // still shut: fetch the poison
   await ctLeaveCage(bot);
 }

@@ -149,38 +149,42 @@ async function legRuneWall(bot, job) {
       return null;
     }
     if (/no way to use|perhaps you should search/.test(heard)) {
-      job.data.wallFed = false;
-      if (!LEG_WALL_RUNES.some(legHas))
+      if (job.data.wallAllTried || !LEG_WALL_RUNES.some(legHas))
         return "soul, mind, earth and law runes for the marked wall";
+      Object.assign(job.data, { wallFed: false, wallNext: 0 });
     }
     return null;
   }
-  const next = job.data.wallNext ?? 0;
+  let next = job.data.wallNext ?? 0;
+  while (next < LEG_WALL_RUNES.length && !legHas(LEG_WALL_RUNES[next]))
+    next++;
   if (next >= LEG_WALL_RUNES.length) {
-    job.data.wallFed = true;
+    Object.assign(job.data, { wallFed: true, wallAllTried: true });
     return null;
   }
+  job.data.wallNext = next;
   const runeId = LEG_WALL_RUNES[next];
   const rune = findQuestItem(runeId);
   if (!rune) {
-    job.data.wallFed = true; // try the door: the rest may be in already
+    job.data.wallNext = next + 1;
     return null;
   }
   job.stage = `rune_wall_${next}`;
   if (await legEat(bot, 0.5))
     return null;
-  const heard = await legListen(() => rune.useOn(wall), (h) => /burns red hot/.test(h) || ChatDialog.isOpen() || inGem(), 10);
+  const before = legHeld([runeId]);
+  const heard = await legListen(() => rune.useOn(wall), (h) => /burns red hot|depression/.test(h) || legHeld([runeId]) < before || ChatDialog.isOpen() || inGem(), 10);
   let said = "";
   if (ChatDialog.isOpen())
     said = (await legTalk(bot, job, [/^yes, i'll go through!?$/i], { label: "marked wall", stopWhen: inGem })).said;
   if (/burns red hot/.test(heard)) {
     await legPickUp(bot, [runeId], 3);
     job.data.wallNext = next + 1;
-  } else if (/depression/.test(said) || inGem()) {
+  } else if (/depression/.test(said) || /depression/.test(heard) || legHeld([runeId]) < before || inGem()) {
     job.data.wallNext = next + 1;
   }
   if (inGem())
-    Object.assign(job.data, { wallFed: true, wallOpen: true });
+    Object.assign(job.data, { wallFed: true, wallOpen: true, wallAllTried: false });
   return null;
 }
 

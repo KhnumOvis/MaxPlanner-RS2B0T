@@ -100,7 +100,7 @@ const TRAP_STAGES = [
   [15, /i've made a prototype dart/],
   [14, /made the prototype dart tip/],
   [13, /if i make him a prototype/],
-  [12, /stolen the plans.*if i can steal the plans/],
+  [12, /stolen the plans/],
   [11, /if i can steal the plans/],
   [10, /my way was blocked by a guard/],
   [9, /head deeper into the mine/],
@@ -507,7 +507,7 @@ async function trapEscapeCell(bot, job) {
     return;
   }
   // Each rock is an Agility roll; a slip costs 7 hitpoints, so climb with room for it.
-  if (Skills.level("hitpoints") <= 10 && !bot.heldFood()) {
+  if (Skills.effective("hitpoints") <= 10 && !bot.heldFood()) {
     bot.status = "Tourist Trap: resting in the cell before the climb";
     await Execution.delayTicks(10);
     return;
@@ -760,7 +760,7 @@ function trapWhyNorth(bot, job, progress) {
 
 // ---- The rescue (journal stages 19-26 all read the same) -------------------------------------------
 async function trapRideCart(bot, job, stand) {
-  if (Skills.level("hitpoints") <= 4 && !bot.heldFood()) {
+  if (Skills.effective("hitpoints") <= 4 && !bot.heldFood()) {
     await Execution.delayTicks(10); // a missed squeeze costs 2
     return false;
   }

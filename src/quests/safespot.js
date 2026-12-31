@@ -139,10 +139,12 @@ export function questTargetGone(before, after) {
 }
 
 // Back to normal after a fight or before a melee one: hit back again, and put on what was taken off.
-async function standDown(state) {
-  if (!Game.autoRetaliateOn())
+export async function standDown(state) {
+  if (!state)
+    return;
+  if (typeof Game.setAutoRetaliate === "function" && !Game.autoRetaliateOn?.())
     Game.setAutoRetaliate(true);
-  const wear = [state.weapon, ...state.armour].filter(Boolean);
+  const wear = [state.weapon, ...(state.armour ?? [])].filter(Boolean);
   Object.assign(state, { weapon: 0, armour: [], led: false, hp: null });
   for (const id of wear) {
     const item = Inventory.items().find((i) => i?.id === id);
@@ -160,6 +162,7 @@ export async function questSafespotFight(bot, aioId, fight, opts, { spell = null
   const key = `${aioId}:${fight}`;
   const state = bot.safespot?.key === key ? bot.safespot : (bot.safespot = { key, tile: 0, hits: 0, hp: null, waits: 0, walks: 0, led: false, shotAt: 0, intruderAt: 0, weapon: bot.safespot?.weapon ?? 0, armour: bot.safespot?.armour ?? [], meleeUntil: 0 });
   if (strict && (!entry || !spell && !oneHanded || state.exhausted)) {
+    await standDown(state);
     bot.safespot = null;
     return "retreat_low_hp";
   }
@@ -319,8 +322,11 @@ export async function questSafespotFight(bot, aioId, fight, opts, { spell = null
   }
   try {
     if (style === "magic") {
-      const runesBefore = invCountById(AIR);
-      const cast = await Game.castOnNpc(spell ?? bestSafespotSpell(reserve), target);
+      const activeSpell = spell ?? bestSafespotSpell(reserve);
+      const spellDef = [...BLAST_SPELLS, ...SAFESPOT_SPELLS].find((s) => s.name === activeSpell);
+      const probeRune = Number(Object.keys(spellDef?.runes ?? {}).find((id) => Number(id) !== AIR) ?? AIR);
+      const runesBefore = invCountById(probeRune);
+      const cast = await Game.castOnNpc(activeSpell, target);
       if (cast !== false)
         noteQuestStrike(bot, target);
       state.castFails = cast === false ? (state.castFails ?? 0) + 1 : 0;
@@ -328,7 +334,7 @@ export async function questSafespotFight(bot, aioId, fight, opts, { spell = null
         nextSafespot(bot, state, entry, "cast failed");
       await Execution.delayTicks(inSight ? 5 : 3);
       if (stepOut) { // nothing left our hands: she stands where we cannot get a line to her
-        state.misses = invCountById(AIR) < runesBefore ? 0 : (state.misses ?? 0) + 1;
+        state.misses = invCountById(probeRune) < runesBefore ? 0 : (state.misses ?? 0) + 1;
         if (state.misses >= 8)
           nextSafespot(bot, state, entry, "no clear shot from there");
       }

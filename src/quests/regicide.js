@@ -212,7 +212,14 @@ function regNextSeam(from, to, stage, job) {
   return null;
 }
 
-const regOnSide = (side) => side.pocket === REG_OUTSIDE ? !regInTir(localTile()) : isWithinTile(side.stand, 2) || regPocket() === side.pocket;
+const regOnSide = (side) => {
+  const here = localTile();
+  if (side.pocket === REG_OUTSIDE)
+    return !regInTir(here);
+  if (side.pocket === "arandar" && side.stand.z === 3333)
+    return regInTir(here) && here.z <= 3333 && (isWithinTile(side.stand, 2) || regPocket(here) === side.pocket);
+  return isWithinTile(side.stand, 2) || regPocket(here) === side.pocket;
+};
 
 // One try at one crossing. Traps roll Agility and may leave us where we stood, in a pit or on the far side.
 async function regCross(bot, job, leg) {
@@ -690,8 +697,14 @@ async function regArianwyn(bot, job) {
   if (!await regToEast(bot, job))
     return;
   job.stage = "arianwyn";
-  job.journalBlockedUntil = Date.now() + 30000;
   const elf = () => !!Npcs.query().where((n) => !!n && n.id === 1202).within(8).nearest();
+  job.data.arianwynJournalAt ??= Date.now();
+  if (!elf() && Date.now() - job.data.arianwynJournalAt > 45000 && !ChatDialog.isOpen()) {
+    Object.assign(job, { journalBlockedUntil: 0, journalDirty: true });
+    job.data.arianwynJournalAt = Date.now();
+    return;
+  }
+  job.journalBlockedUntil = Date.now() + 30000;
   if (elf()) {
     await Execution.delayTicks(2); // her talk is a queue of 16 beats that stops us walking; the dialogue reader does the rest
     return;
@@ -1048,7 +1061,7 @@ async function regToStill(bot, job) {
   return questMainModal() === REG_STILL_ROOT && await regStill(bot, job);
 }
 
-const REG_CHEM_KEEP = [...REG_QUEST_ITEMS, REG_PESTLE, REG_POT, REG_COAL];
+const REG_CHEM_KEEP = [...REG_QUEST_ITEMS, REG_PESTLE, REG_POT, REG_COAL, 995];
 
 async function regMainland(bot, job, stage) {
   if (!await regToEast(bot, job))
@@ -1077,8 +1090,11 @@ async function regMainland(bot, job, stage) {
     await regGrind(bot, job, grind[0], grind[1], grind[2]);
     return "in_progress";
   }
-  if (regHas(REG_TAR) && questMainModal() !== REG_STILL_ROOT && invCountById(REG_COAL) < REG_COAL_MIN)
-    return await regPack(bot, job, [{ id: REG_COAL, qty: REG_COAL_TRIP }], 4, 0, "coal", REG_CHEM_KEEP);
+  if (regHas(REG_TAR) && questMainModal() !== REG_STILL_ROOT && invCountById(REG_COAL) < REG_COAL_MIN) {
+    const ownedCoal = invCountById(REG_COAL) + (bot.cachedBankOnly.get(REG_COAL) ?? 0);
+    const coalQty = Math.min(REG_COAL_TRIP, Math.max(REG_COAL_MIN, ownedCoal));
+    return await regPack(bot, job, [{ id: REG_COAL, qty: coalQty }, { id: 995, qty: 60 }], 4, 0, "coal", REG_CHEM_KEEP);
+  }
   if (regHas(REG_TAR)) {
     await regToStill(bot, job);
     return "in_progress";

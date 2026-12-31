@@ -70,9 +70,13 @@ async function drEnsureOutOfTaverleyDungeon(bot) {
   if (!drIsInTaverleyDungeon(here))
     return true;
   if (drIsInsideCauldronRoom(here)) {
-    await openNearbyDoor(bot, DR_CAULDRON_DOOR_OUTSIDE, 5, { names: ["Prison door"] });
-    if (drIsInsideCauldronRoom(localTile()))
-      return false;
+    const opened = await openNearbyDoor(bot, DR_CAULDRON_DOOR_OUTSIDE, 5, { names: ["Prison door"] });
+    if (drIsInsideCauldronRoom(localTile())) {
+      if (!opened)
+        await walkNear(DR_TAVERLEY_LADDER_BOT, 2, false);
+      if (drIsInsideCauldronRoom(localTile()))
+        return false;
+    }
   }
   return await climbTransition(bot, {
     locNames: ["Ladder"],
@@ -144,8 +148,25 @@ export const DRUIDIC_RITUAL_QUEST = {
     // Low HP safety retreat inside Taverley Dungeon if out of food
     if (drIsInTaverleyDungeon(localTile()) && Skills.hpFraction() < 0.35 && !bot.heldFood()) {
       bot.log("Druidic Ritual: low HP in Taverley Dungeon with no food — retreating to surface");
-      await drEnsureOutOfTaverleyDungeon(bot);
-      return "in_progress";
+      job.data.retreating = true;
+    }
+    if (job.data.retreating) {
+      if (drIsInTaverleyDungeon(localTile())) {
+        await drEnsureOutOfTaverleyDungeon(bot);
+        return "in_progress";
+      }
+      if (!bot.heldFood() && Skills.hpFraction() < 0.65) {
+        if (!isWithinTile(FALADOR_WEST_BANK, 6))
+          await bot.safeWalkNear(FALADOR_WEST_BANK, 2, "Falador West bank");
+        else if (await bot.openBankReady()) {
+          await bot.withdrawFood(10);
+          await bot.closeBankAndSync();
+          if (bot.heldFood() || Skills.hpFraction() >= 0.65)
+            job.data.retreating = false;
+        }
+        return "in_progress";
+      }
+      job.data.retreating = false;
     }
 
     if (stage === "talk_kaqemeex_start") {

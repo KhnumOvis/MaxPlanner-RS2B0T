@@ -292,12 +292,20 @@ async function lcCutDramenBranch(bot, job) {
       questSetProgress(job, 3);
     return;
   }
+  const spirit = Npcs.query().name("Tree spirit").where((n) => !n.targetsAnotherPlayer()).within(16).nearest();
+  const checkingKill = !!job.data.spiritCheckAt && Date.now() - job.data.spiritCheckAt < 10000;
+  if (lcProgress(job) < 3 && !spirit && job.data.spiritSeen && !checkingKill) {
+    job.data.spiritSeen = false;
+    job.data.spiritCheckAt = Date.now();
+    job.journalDirty = true;
+    await Execution.delayTicks(3);
+    return;
+  }
   const spell = lcCombatSpell(!lcHeldAxe(), lcMagicLevel(), invCountById, lcTeleportReserve(bot));
-  if (!spell && (!lcHeldAxe() || lcProgress(job) < 3)) {
+  if (!spell && (!lcHeldAxe() || (lcProgress(job) < 3 && !checkingKill))) {
     await lcRetreat(bot, job, "spell supplies exhausted");
     return;
   }
-  const spirit = Npcs.query().name("Tree spirit").where((n) => !n.targetsAnotherPlayer()).within(16).nearest();
   if (Game.autoRetaliateOn())
     Game.setAutoRetaliate(false);
   if (!lcHeldAxe()) {
@@ -320,6 +328,7 @@ async function lcCutDramenBranch(bot, job) {
 
   const spiritNear = () => Npcs.query().name("Tree spirit").within(16).nearest();
   if (lcProgress(job) < 3 && spirit) {
+    job.data.spiritSeen = true;
     const fight = await questSafespotFight(bot, "lostcity", "tree_spirit", {
       npcNames: ["Tree spirit"],
       anchorTile: LC_DRAMEN_TREE_TILE,
@@ -330,6 +339,14 @@ async function lcCutDramenBranch(bot, job) {
     }, { spell, strict: true });
     if (fight === "retreat_low_hp")
       await lcRetreat(bot, job, "against the Tree spirit");
+    else if (!spiritNear()) {
+      job.data.spiritCheckAt = Date.now();
+      job.journalDirty = true;
+    }
+    return;
+  }
+  if (lcProgress(job) < 3 && checkingKill) {
+    await Execution.delayTicks(2);
     return;
   }
 

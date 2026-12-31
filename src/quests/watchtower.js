@@ -386,12 +386,11 @@ async function wtRoom(bot, slots) {
         await Execution.delayTicks(1);
       }
     }
-    if (invFree() < slots && Skills.hpFraction() < 0.9) {
+    for (let i = 0; i < slots + 4 && invFree() < slots; i++) {
       const food = wtFood();
-      if (food) {
-        await interactAny(food, ["Eat"]);
-        await Execution.delayTicks(2);
-      }
+      if (!food || !await interactAny(food, ["Eat"]))
+        break;
+      await Execution.delayTicks(2);
     }
     if (invFree() < slots)
       bot.log(`Watch Tower: full pack in a pocket (${invFree()}/${slots} free)`);
@@ -1008,7 +1007,7 @@ async function wtTakeNightshade(bot, job, cave, want) {
   if (!spot || invCountById(WT_NIGHTSHADE) >= want)
     return true;
   if (!await wtRoom(bot, 1))
-    return true;
+    return false;
   if (!isWithinTile(spot, 1)) {
     await walkNear(spot, 1, false);
     return false;
@@ -1078,7 +1077,8 @@ async function wtGetNightshade(bot, job, F, want) {
 }
 
 async function wtEnclaveKit(bot, job, F, required) {
-  if (job.data.encKit && wtFoodCount() >= 3)
+  const hasReq = (r) => (r.anyOf ?? [r.id]).some((id) => wtHas(id));
+  if (job.data.encKit && wtFoodCount() >= 3 && required.every(hasReq))
     return true;
   job.stage = "enclave_kit";
   if (!await wtGo(bot, job, F, WT_BANK, 6, "Yanille bank"))
@@ -1213,6 +1213,10 @@ async function wtBrew(bot, job, F, p) {
   }
   if (wtBanked(bot, WT_OGRE_POTION) || wtBanked(bot, WT_MAGIC_POTION)) {
     await wtFetch(bot, job, F, [{ id: WT_OGRE_POTION, qty: 1, anyOf: [WT_MAGIC_POTION, WT_OGRE_POTION] }]);
+    return "in_progress";
+  }
+  if (!wtHas(WT_GUAM_JANGER) && wtBanked(bot, WT_GUAM_JANGER)) {
+    await wtFetch(bot, job, F, [{ id: WT_GUAM_JANGER, qty: 1 }]);
     return "in_progress";
   }
   if (Skills.level("herblore") < 14)

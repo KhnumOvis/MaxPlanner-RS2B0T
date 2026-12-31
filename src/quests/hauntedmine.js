@@ -797,11 +797,13 @@ async function hmBossFight(bot, job, p) {
     }
     bot.status = `Haunted Mine: ${spell} on Treus Dayth`;
     const from = localTile();
-    const air = invCountById(HM_AIR);
+    const probeRune = spell.includes("Bolt") ? 562 : 558;
+    const probeBefore = invCountById(probeRune);
     await Game.castOnNpc(spell, boss);
-    await Execution.delayUntil(() => invCountById(HM_AIR) < air, 1800);
-    if (invCountById(HM_AIR) === air && bossNow()?.id === HM_BOSS && Skills.hpFraction() > 0) {
-      const now = bossNow().tile();
+    await Execution.delayUntil(() => invCountById(probeRune) < probeBefore, 1800);
+    const afterBoss = bossNow();
+    if (invCountById(probeRune) === probeBefore && afterBoss?.id === HM_BOSS && Skills.hpFraction() > 0) {
+      const now = afterBoss.tile();
       if (now.x === at.x && now.z === at.z) // the server sees less than the client does
         deaf[spot(from)] = true;
       return;

@@ -145,7 +145,7 @@ export const questPartnerMethods = {
       return false;
     const ad = this.partnerAds?.get(aioId);
     if (!ad?.running || Date.now() - ad.t > PARTNER_AD_TTL_MS) // a running ad left behind by an interrupted job is stale
-      this.questPartnerAd(aioId, { gang, ready: true, running: false });
+      this.questPartnerAd(aioId, { gang, ready: true, running: false, paired: false, with: null, tx: null, stage: null, token: null, attempt: null, role: null, at: 0 });
     const found = this.questPartnerFind(aioId, gang);
     if (found)
       return false;
@@ -255,8 +255,9 @@ export const questPartnerMethods = {
     if (!tr?.spec || (!tr.windowSeen && !Trade.active()))
       return false;
     const result = await this.questPartnerTrade(job, job.aioId, { name: tr.name }, tr.spec);
-    if (result === "done" || result === "mismatch") {
-      job.journalDirty = true;
+    if (result === "done" || result === "mismatch" || result === "failed") {
+      if (result !== "failed")
+        job.journalDirty = true;
       this.questPartnerAd(job.aioId, { tx: null });
     }
     if (result === "failed")
@@ -383,6 +384,8 @@ export const questPartnerMethods = {
         if (giving) {
           this.log(`quest trade: ${peer.name} offers something back - declining`);
           await Trade.decline();
+          tr.windowSeen = false;
+          tr.bundle = null;
           return "mismatch";
         }
         await Trade.removeAll();
@@ -398,6 +401,8 @@ export const questPartnerMethods = {
         }
         this.log(`quest trade: ${peer.name} offers the wrong item - declining`);
         await Trade.decline();
+        tr.windowSeen = false;
+        tr.bundle = null;
         return "mismatch";
       }
       if (!check.allMatched) {
@@ -415,11 +420,15 @@ export const questPartnerMethods = {
       }
       if (!giving && this.tradeSlotsNeeded(theirs) > invFree()) {
         await Trade.decline();
+        tr.windowSeen = false;
+        tr.bundle = null;
         return "no_room";
       }
       tr.agreement = this.meshAgreement(bundle, check.counts);
       if (!tr.agreement) {
         await Trade.decline();
+        tr.windowSeen = false;
+        tr.bundle = null;
         return "mismatch";
       }
       await this.questPartnerAccept(tr);

@@ -518,7 +518,7 @@ async function ptDigTreasure(bot, job) {
     return await hqLoadout(bot, job, { required: [{ id: PT_SPADE_ID, qty: 1 }], bankTile: FALADOR_WEST_BANK, keepIds: PT_KEEP_IDS });
   if (!await hqMakeRoom(bot, 3, FALADOR_WEST_BANK, PT_KEEP_IDS))
     return "in_progress";
-  if (!isWithinTile(PT_DIG_TILE, 1)) {
+  if (!isWithinTile(PT_DIG_TILE, 0)) {
     await bot.safeWalkNear(PT_DIG_TILE, 0, "Falador park X");
     return "in_progress";
   }

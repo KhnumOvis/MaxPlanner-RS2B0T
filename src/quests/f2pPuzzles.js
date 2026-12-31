@@ -802,13 +802,20 @@ async function parGetKit(bot, job, progress) {
   }
   if (missing.length > 0) {
     job.stage = "bank_rescue_kit";
+    const totalCoins = invCoins() + (bot.cachedBankOnly.get(PAR_COINS_ID) ?? 0);
+    const needRopeFromNed = missing.some((r) => r.id === PAR_ROPE_ID) && !fpzBanked(bot, PAR_ROPE_ID) && totalCoins >= PAR_ROPE_PRICE;
+    const bankKit = needRopeFromNed ? kit.filter((r) => r.id !== PAR_ROPE_ID) : [...kit];
     // Coins for the Al Kharid toll gate and a new rope, if there are any. Gearing up banks all that is not in the kit.
-    if (invCoins() + (bot.cachedBankOnly.get(PAR_COINS_ID) ?? 0) >= 40)
-      kit.push({ id: PAR_COINS_ID, qty: 40 });
+    if (totalCoins >= 40)
+      bankKit.push({ id: PAR_COINS_ID, qty: 40 });
+    else if (needRopeFromNed)
+      bankKit.push({ id: PAR_COINS_ID, qty: PAR_ROPE_PRICE });
     // The jail guards attack anyone below combat 53, so come dressed and fed.
-    const prep = await questPrepCombatAtBank(bot, { required: kit, bankTile: BANKS_2004.draynor.tile, keepIds: PAR_ALL_IDS, optionalFood: 10, minFood: 2, label: "Prince Ali Rescue" });
+    const prep = await questPrepCombatAtBank(bot, { required: bankKit, bankTile: BANKS_2004.draynor.tile, keepIds: PAR_ALL_IDS, optionalFood: needRopeFromNed ? 9 : 10, minFood: 2, label: "Prince Ali Rescue" });
     if (prep !== "ready")
       return prep;
+    if (needRopeFromNed)
+      return "in_progress";
   }
 
   if (!fpzHeld(PAR_BLONDE_WIG_ID)) {

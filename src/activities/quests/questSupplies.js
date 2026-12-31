@@ -283,7 +283,7 @@ export const questSupplyMethods = {
     if (this.refuseOwnSupply?.(job))
       return;
     const stock = invCountById(job.id);
-    if (stock !== job.lastStock || job.phase === "bank") {
+    if (stock !== job.lastStock) {
       job.lastStock = stock;
       job.lastGain = Date.now();
     }
@@ -300,6 +300,18 @@ export const questSupplyMethods = {
     }
     if (await sustainQuestHp(this, 0.5))
       return;
+    if (job.phase === "rest") {
+      const want = job.recipe.food ? 0.9 : 0.35;
+      if (this.heldFood() || Skills.hpFraction() >= want) {
+        job.phase = "bank";
+      } else {
+        this.noteObservedProgress(`resting:${Math.round(Skills.hpFraction() * 20)}`);
+        this.status = `resting before hunting ${job.recipe.npcs[0]}s (no food)`;
+        job.stillSince = Date.now();
+        await Execution.delayTicks(20);
+      }
+      return;
+    }
     if (job.phase === "bank") {
       await this.supplyBank(job);
       return;
@@ -326,7 +338,10 @@ export const questSupplyMethods = {
     this.status = `quest supplies: banking for ${itemName(job.id)}`;
     if (!await this.goToOpenBank())
       return;
-    job.qty -= invCountById(job.id);
+    const deposited = invCountById(job.id);
+    job.qty -= deposited;
+    if (deposited > 0)
+      job.lastGain = Date.now();
     await safeDepositAllExcept([]);
     if (job.qty <= 0) {
       await this.closeBankAndSync();
@@ -340,10 +355,7 @@ export const questSupplyMethods = {
       await this.withdrawFood(8);
       await this.closeBankAndSync();
       if (!this.heldFood() && Skills.hpFraction() < (recipe.food ? 0.9 : 0.35)) {
-        this.noteObservedProgress(`resting:${Math.round(Skills.hpFraction() * 20)}`);
-        this.status = `resting before hunting ${recipe.npcs[0]}s (no food)`;
-        job.stillSince = Date.now();
-        await Execution.delayTicks(20);
+        job.phase = "rest";
         return;
       }
       await this.equipGearList(toWear, "quest supplies");
@@ -409,7 +421,7 @@ export const questSupplyMethods = {
       return;
     }
     if (recipe.kind === "mix") {
-      await this.supplyUse(job, Inventory.items().findLast((i) => i.id === recipe.on), changed);
+      await this.supplyUse(job, Inventory.items().findLast((i) => i?.id === recipe.on), changed);
       return;
     }
     if (!await this.supplyGoTo(job.spot, recipe.kind === "burn" ? 4 : 12))
@@ -439,8 +451,11 @@ export const questSupplyMethods = {
       } else if (!Reachability.canReach(loc.tile(), { adjacentOk: true })) {
         await this.safeWalkNear(loc.tile(), 1, itemName(id)); // behind a door
       } else if (recipe.kind === "pick") {
+        const locId = loc.id;
         await interactAny(loc, [recipe.op].flat()); // a cupboard is opened first, then searched
-        await Execution.delayUntil(changed, 5000);
+        const opened = () => Array.isArray(recipe.op) && recipe.op.length > 1
+          && Locs.query().name(...recipe.locs).withinOf(job.spot, 14).nearest()?.id !== locId;
+        await Execution.delayUntil(() => changed() || opened(), 5000);
       } else {
         await this.supplyUse(job, loc, changed);
       }
@@ -450,7 +465,7 @@ export const questSupplyMethods = {
   // Uses the ingredient on its target and answers whatever the game asks.
   async supplyUse(job, target, changed) {
     const { recipe } = job;
-    const item = Inventory.items().find((i) => i.id === recipe.use);
+    const item = Inventory.items().find((i) => i?.id === recipe.use);
     if (!item || !target) {
       await Execution.delayTicks(2);
       return;
@@ -467,7 +482,9 @@ export const questSupplyMethods = {
         const products = ChatDialog.makeProducts();
         await ChatDialog.make(products.find((p) => (recipe.choose ?? new RegExp(recipe.panel ?? itemName(job.id), "i")).test(p)) ?? products[0]);
       } else if (recipe.choose && ChatDialog.options().length > 0) {
-        await ChatDialog.chooseOption(ChatDialog.options().find((o) => recipe.choose.test(o)));
+        const opt = ChatDialog.options().find((o) => recipe.choose.test(o));
+        if (opt)
+          await ChatDialog.chooseOption(opt);
       } else if (ChatDialog.canContinue()) {
         await ChatDialog.continue();
       }
@@ -480,12 +497,13 @@ export const questSupplyMethods = {
     if (!find()) {
       if (!this.activeJob.litAt || Date.now() - this.activeJob.litAt > 150000) {
         this.activeJob.litAt = 0;
-        const box = Inventory.items().find((i) => i.id === 590);
-        const log = Inventory.items().find((i) => i.id === 1511);
+        const box = Inventory.items().find((i) => i?.id === 590);
+        const log = Inventory.items().find((i) => i?.id === 1511);
         if (!box || !log)
           return;
+        const logsBefore = invCountById(1511);
         await box.useOn(log);
-        if (await Execution.delayUntil(() => invCountById(1511) === 0, 12000))
+        if (await Execution.delayUntil(() => invCountById(1511) < logsBefore, 12000))
           this.activeJob.litAt = Date.now();
         return;
       }

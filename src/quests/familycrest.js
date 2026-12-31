@@ -575,14 +575,20 @@ async function fcKillChronozon(bot, job) {
   const canCast = (b) => Object.entries(b.runes).every(([id, qty]) => invCountById(Number(id)) >= qty);
 
   if (!job.data.preppedChronozon || !todo.every(canCast)) {
-    if (job.data.retreating && await fcTeleportOut(bot))
-      return "in_progress";
+    if (Skills.level("magic") < 59) {
+      bot.log("Family Crest: Magic 59 is required for Fire Blast against Chronozon");
+      return "abort_not_ready";
+    }
+    if (job.data.retreating) {
+      if (fcInEdgeDungeon(here) && await fcTeleportOut(bot))
+        return "in_progress";
+      if (!fcInEdgeDungeon(here))
+        job.data.retreating = false;
+    }
     if (!await fcReachSurface(bot, job) || !await fcReachSide(bot, FC_EDGE_TRAPDOOR_TOP))
       return "in_progress";
-    // Metal armour makes the blasts splash. The body alone costs 30 magic attack; with Protect from Melee
-    // to rely on, the legs and shield stay home too.
-    const prays = Skills.level("prayer") >= 43;
-    const heavy = prays ? /platebody|chainbody|platelegs|plateskirt|kiteshield|sq shield/i : /platebody|chainbody/i;
+    // Metal armour makes the blasts splash. Keep body, legs, helm and shield off for the fight.
+    const heavy = /platebody|chainbody|platelegs|plateskirt|kiteshield|sq shield|full helm|med helm/i;
     for (const piece of Equipment.items().filter((i) => i && heavy.test(String(i.name ?? "")))) {
       if (invFree() === 0)
         break;
@@ -590,7 +596,7 @@ async function fcKillChronozon(bot, job) {
       await Execution.delayTicks(2);
     }
     const prep = await questPrepCombatAtBank(bot, {
-      bankTile: BANKS_2004.edgeville.tile, required: fcRunesFor(bot, todo), skipSlots: prays ? ["body", "legs", "shield"] : ["body"], optionalFood: 18, minFood: 6, needWeapon: false, label: "Family Crest (Chronozon)"
+      bankTile: BANKS_2004.edgeville.tile, required: fcRunesFor(bot, todo), skipSlots: ["body", "legs", "helm", "shield"], optionalFood: 18, minFood: 6, needWeapon: false, label: "Family Crest (Chronozon)"
     });
     if (prep === "ready")
       Object.assign(job.data, { preppedChronozon: true, retreating: false });
