@@ -620,6 +620,12 @@ export const meshQuartermasterMethods = {
     const byItem = new Map();
     const myTile = localTile() ?? TRADING_HUB_TILE;
     const mySide = meshRegionForTile(myTile);
+    const orders = new Map(); // the same answer for all bots
+    const canOrder = (id) => {
+      if (!orders.has(id))
+        orders.set(id, !!this.canQmOrderPurchase?.(id, now));
+      return orders.get(id);
+    };
 
     for (const peer of this.meshSameWorldPeers(now)) {
       if (!this.isPeerEligibleForQm(peer) || (!withPaused && this.isQmPeerPaused(peer.name, now, Math.max(peer.resupply?.at ?? 0, peer.waitsForQm ?? 0), !forDistribute)))
@@ -635,7 +641,7 @@ export const meshQuartermasterMethods = {
       let source = "none";
       const allowHubBuy = this.canQuartermasterUseHub();
       // An empty shelf fills up again: no reason to settle for something else.
-      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId, null, false);
+      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId, null, false) || canOrder(itemId);
       if (cache && Array.isArray(cache.bank)) {
         const idx = this.buildOwnershipIndexFromPeerCache(cache);
         const live = this.mergePeerSkillAndQuestTelemetry(cache, peer, dg);
@@ -664,9 +670,10 @@ export const meshQuartermasterMethods = {
 
       // Shared wealth: coins a quest costs, or a new account's first coins and food
       const gift = [];
+      const giftMax = Math.max(15000, this.mesh.qmJobs?.[peer.peerId]?.buy ? this.mesh.qmJobs[peer.peerId].gp : 0); // or coins to shop with
       if (cache?.coinNeed?.gp > 0 && this.qmSpareCoins() - this.settings.num("meshQuartermasterReserveGp", 25000) >= cache.coinNeed.gp)
-        gift.push([COINS_ID, Math.min(15000, cache.coinNeed.gp)]);
-      const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, 15000);
+        gift.push([COINS_ID, Math.min(giftMax, cache.coinNeed.gp)]);
+      const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, giftMax);
       const resupply = peer.resupply && peer.resupply.tile && now - (peer.at ?? 0) < 60000 ? peer.resupply : null;
       if (!resupply && !this.mesh.qmJobs?.[peer.peerId]?.make && !gearRows.length && !rawQuestRows.length && !giftItems.length) {
         this.forgetQmOwned(peer.peerId, [], listAt, source === "bankcache" ? canSourceId : () => true);
@@ -1577,6 +1584,20 @@ export const meshQuartermasterMethods = {
       }
 
       if (qm.collectQueue.length > 0) {
+        const giver = qm.collectQueue[0];
+        if (giver.side !== meshRegionForTile(localTile()) && this.mesh.qmBought?.has(giver.peerId)) {
+          if ((qm.sideFails ?? 0) >= 6) {
+            this.log(`mesh qm: can't get to ${giver.name} on the ${giver.side} side - leaving that for later`);
+            this.mesh.qmBought.delete(giver.peerId);
+            qm.collectQueue.shift();
+            qm.sideFails = 0;
+            qm.crossTo = null;
+            qm.collecting = true;
+            return;
+          }
+          if (!await this.crossToQmSide(qm, this.pickQmMeeting(giver)))
+            return;
+        }
         this.pingQmCollect(qm, qm.collectQueue.shift(), now);
         qm.collecting = true;
         await Execution.delayTicks(1);
