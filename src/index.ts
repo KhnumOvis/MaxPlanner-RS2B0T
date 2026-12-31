@@ -31,7 +31,7 @@ export { MaxPlanner, SETTINGS };
 export default defineBot({
   name: "MaxPlanner",
   description:
-    "MaxPlanner v10.38.17 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
+    "MaxPlanner v10.38.21 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
   category: "General",
   settingsSchema: SETTINGS as unknown as SettingsSchema,
   create: () => new MaxPlanner()

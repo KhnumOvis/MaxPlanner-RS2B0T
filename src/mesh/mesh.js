@@ -354,6 +354,7 @@ export const meshMethods = {
       qmAcks: this.isActiveQuartermasterLeader(now) ? (this.mesh.qmAcks ?? null) : null,
       qmOwed: this.isActiveQuartermasterLeader(now) ? (this.mesh.qmOwed ?? null) : null,
       waitsForQm: this.qmHold?.at ?? 0,
+      tunnel: this.isMountainTunnelOpen(), // it may come through the dwarves' tunnel for a delivery
       partner: this.questPartnerAdsForPresence?.() ?? null, // two-bot quests (activities/quests/questPartner.js)
       at: now
     };
@@ -1384,6 +1385,8 @@ export const meshMethods = {
           this.log(`mesh qm [standby]: ${ep.peerName} canceled en route (${pkt.reason || "unknown"}) — advancing to next peer`);
           this.qmSession.servicedPeers?.add(ep.peerId);
           this.noteQmPeerResult(ep.peerName, pkt.reason === "receiver_already_owns_all" ? "owned" : "failed");
+          if (pkt.reason === "cannot_reach_bank" && !ep.meet?.inPlace)
+            this.noteMeetingFailed(ep.peerName, ep.meet?.tile);
           if (this.qmSession.activeOneByOnePeerId === ep.peerId)
             this.qmSession.activeOneByOnePeerId = null;
           this.qmSession.enRoutePeer = null;

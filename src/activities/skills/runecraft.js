@@ -3,7 +3,7 @@ import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, L
 import { bankCoins, bankCount, chebyshevDist, driveChatDialog, interactAny, invCoins, invCountById, invFree, invFull, invUsed, isEntranaTile, isKaramjaTile, isWithinTile, isZanarisTile, localTile, planarDist, safeDepositAllExcept, safeWithdrawById, walkNear, safeWithdrawByName, rethrowStop } from "../../core/abiHelpers.js";
 import { itemName, lcName } from "../../data/items.js";
 import { isQuestComplete } from "../../data/quests.js";
-import { ALL_TELE_JEWELRY_IDS, TELEPORT_JEWELRY } from "../../data/world.js";
+import { BANKS_2004, ALL_TELE_JEWELRY_IDS, TELEPORT_JEWELRY } from "../../data/world.js";
 
 export const runecraftMethods = {
   // ---- Runecrafting: Talisman Hunt Runner (Nature / Fire / Air / Body / Earth / Water / Mind) ---
@@ -421,7 +421,7 @@ export const runecraftMethods = {
       } else if (altar.karamja && hasShilo && isKaramjaTile(here)) {
         prefBank = { name: "Shilo Village bank", tile: altar.shiloBankTile };
       } else if (this.settings.bool("useTeleports", true) && this.findHeldTeleportItem("dueling") && (altar.key === "fire" || altar.key === "nature" || altar.key === "law")) {
-        prefBank = { name: "Castle Wars bank", tile: new Tile(2445, 3082, 0) };
+        prefBank = { name: "Castle Wars bank", tile: BANKS_2004.castleWars.tile };
       }
 
       this.status = `banking for ${altar.label}`;

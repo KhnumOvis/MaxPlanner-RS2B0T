@@ -10,6 +10,7 @@ export var TRADING_HUB_RADIUS = 10;
 // Canonical 2004-era (Lost City r289 / Jan 2005) verified bank registry.
 // NOTE: Lumbridge Castle had NO bank in 2004 (roof added Sep 2006; cellar added Mar 2006).
 //       Duel Arena had NO bank chest in 2004; Port Phasmatys was Feb 2005.
+// The one list: whoever walks to a bank takes the tile from here. tests/r32-bank-list.mjs checks that nothing stands on them.
 export var BANKS_2004 = {
   draynor: { key: "draynor", name: "Draynor Village bank", tile: new Tile(3093, 3243, 0), side: "east" },
   alKharid: { key: "alKharid", name: "Al Kharid bank", tile: new Tile(3269, 3167, 0), side: "east" },
@@ -25,7 +26,7 @@ export var BANKS_2004 = {
   ardougneNorth: { key: "ardougneNorth", name: "Ardougne North bank", tile: new Tile(2616, 3332, 0), side: "west" },
   ardougneSouth: { key: "ardougneSouth", name: "Ardougne South bank", tile: new Tile(2655, 3283, 0), side: "west" },
   yanille: { key: "yanille", name: "Yanille bank", tile: new Tile(2612, 3093, 0), side: "west" },
-  castleWars: { key: "castleWars", name: "Castle Wars bank", tile: new Tile(2445, 3082, 0), side: "west" },
+  castleWars: { key: "castleWars", name: "Castle Wars bank", tile: new Tile(2443, 3083, 0), side: "west" },
   gnomeSouth: { key: "gnomeSouth", name: "Tree Gnome Stronghold bank", tile: new Tile(2445, 3424, 1), side: "west" },
   grandTree: { key: "grandTree", name: "Grand Tree bank", tile: new Tile(2449, 3482, 1), side: "west" },
   fishingGuild: { key: "fishingGuild", name: "Fishing Guild bank", tile: new Tile(2586, 3420, 0), side: "west", reqSkill: { skill: "fishing", level: 68 } },
@@ -52,33 +53,33 @@ export var NON_2004_SHOP_NPC_RE = /trader crewmember|trader stan|culinaromancer|
 
 // Verified tanners from r289 monstermap.html.
 export var TANNER_VENDORS = [
-  { npc: "Tanner", label: "Al Kharid Tanner", tile: new Tile(3276, 3193, 0), bankTile: new Tile(3269, 3167, 0), reqSkill: null, reqQuest: null },
-  { npc: "Leatherworker", label: "Ranging Guild Leatherworker", tile: new Tile(2678, 3434, 0), bankTile: new Tile(2726, 3492, 0), reqSkill: { skill: "ranged", level: 40 }, reqQuest: null },
-  { npc: "Sbott", label: "Canifis Tanner (Sbott)", tile: new Tile(3490, 3503, 0), bankTile: new Tile(3511, 3480, 0), reqSkill: null, reqQuest: "priest in peril" }
+  { npc: "Tanner", label: "Al Kharid Tanner", tile: new Tile(3276, 3193, 0), bankTile: BANKS_2004.alKharid.tile, reqSkill: null, reqQuest: null },
+  { npc: "Leatherworker", label: "Ranging Guild Leatherworker", tile: new Tile(2678, 3434, 0), bankTile: BANKS_2004.seers.tile, reqSkill: { skill: "ranged", level: 40 }, reqQuest: null },
+  { npc: "Sbott", label: "Canifis Tanner (Sbott)", tile: new Tile(3490, 3503, 0), bankTile: BANKS_2004.canifis.tile, reqSkill: null, reqQuest: "priest in peril" }
 ];
 
 // Verified spinning wheels on both sides of White Wolf Mountain (r289 monstermap.html).
 export var SPIN_WHEELS = [
-  { label: "Seers' spinning wheel", tile: new Tile(2711, 3471, 1), bankTile: new Tile(2726, 3492, 0) },
-  { label: "Gnome Stronghold wheel", tile: new Tile(2487, 3409, 1), bankTile: new Tile(2445, 3424, 1), route: "alternative" },
+  { label: "Seers' spinning wheel", tile: new Tile(2711, 3471, 1), bankTile: BANKS_2004.seers.tile },
+  { label: "Gnome Stronghold wheel", tile: new Tile(2487, 3409, 1), bankTile: BANKS_2004.gnomeSouth.tile, route: "alternative" },
   { label: "Lumbridge Castle wheel", tile: new Tile(3209, 3213, 1), bankTile: BANKS_2004.draynor.tile, preferAlt: true },
-  { label: "Barbarian Village wheel", tile: new Tile(3081, 3430, 0), bankTile: new Tile(3094, 3494, 0), preferAlt: true }
+  { label: "Barbarian Village wheel", tile: new Tile(3081, 3430, 0), bankTile: BANKS_2004.edgeville.tile, preferAlt: true }
 ];
 
 // Verified walkable furnace stand tiles on both sides of White Wolf Mountain (r289 / rs2b0t).
 export var FURNACE_SPOTS = [
-  { label: "East Ardougne furnace", tile: new Tile(2600, 3310, 0), bankTile: new Tile(2616, 3332, 0), reqQuest: null, preferAlt: true },
-  { label: "Shilo Village furnace", tile: new Tile(2857, 2967, 0), bankTile: new Tile(2852, 2954, 0), reqQuest: "shilo village", preferAlt: true },
-  { label: "Al Kharid furnace", tile: new Tile(3275, 3185, 0), bankTile: new Tile(3269, 3167, 0), reqQuest: null },
-  { label: "Falador furnace", tile: new Tile(2975, 3368, 0), bankTile: new Tile(2946, 3369, 0), reqQuest: null, preferAlt: true }
+  { label: "East Ardougne furnace", tile: new Tile(2600, 3310, 0), bankTile: BANKS_2004.ardougneNorth.tile, reqQuest: null, preferAlt: true },
+  { label: "Shilo Village furnace", tile: new Tile(2857, 2967, 0), bankTile: BANKS_2004.shiloVillage.tile, reqQuest: "shilo village", preferAlt: true },
+  { label: "Al Kharid furnace", tile: new Tile(3275, 3185, 0), bankTile: BANKS_2004.alKharid.tile, reqQuest: null },
+  { label: "Falador furnace", tile: new Tile(2975, 3368, 0), bankTile: BANKS_2004.faladorWest.tile, reqQuest: null, preferAlt: true }
 ];
 
 // Verified anvils on both sides of White Wolf Mountain (r289 monstermap.html).
 export var ANVIL_SPOTS = [
-  { label: "Seers' anvil", tile: new Tile(2709, 3491, 0), bankTile: new Tile(2726, 3492, 0) },
-  { label: "Yanille anvil", tile: new Tile(2613, 3080, 0), bankTile: new Tile(2612, 3093, 0), preferAlt: true },
-  { label: "Varrock West anvil", tile: new Tile(3188, 3425, 0), bankTile: new Tile(3184, 3440, 0) },
-  { label: "Varrock East anvil", tile: new Tile(3247, 3404, 0), bankTile: new Tile(3254, 3420, 0), preferAlt: true }
+  { label: "Seers' anvil", tile: new Tile(2709, 3491, 0), bankTile: BANKS_2004.seers.tile },
+  { label: "Yanille anvil", tile: new Tile(2613, 3080, 0), bankTile: BANKS_2004.yanille.tile, preferAlt: true },
+  { label: "Varrock West anvil", tile: new Tile(3188, 3425, 0), bankTile: BANKS_2004.varrockWest.tile },
+  { label: "Varrock East anvil", tile: new Tile(3247, 3404, 0), bankTile: BANKS_2004.varrockEast.tile, preferAlt: true }
 ];
 
 // Server-verified teleport jewelry (r289 teleports.tsv & items.tsv).
@@ -90,10 +91,10 @@ export var TELEPORT_JEWELRY = {
     slot: "amulet",
     ids: [1706, 1708, 1710, 1712],
     dests: {
-      edgeville: { key: "edgeville", label: "Edgeville", tile: new Tile(3087, 3496, 0), optionMatch: ["edgeville"], side: "east", bankTile: new Tile(3094, 3494, 0) },
+      edgeville: { key: "edgeville", label: "Edgeville", tile: new Tile(3087, 3496, 0), optionMatch: ["edgeville"], side: "east", bankTile: BANKS_2004.edgeville.tile },
       karamja: { key: "karamja", label: "Karamja", tile: new Tile(2918, 3176, 0), optionMatch: ["karamja"], side: "karamja", bankTile: null },
-      draynor: { key: "draynor", label: "Draynor Village", tile: new Tile(3105, 3251, 0), optionMatch: ["draynor"], side: "east", bankTile: new Tile(3094, 3243, 0) },
-      al_kharid: { key: "al_kharid", label: "Al Kharid", tile: new Tile(3293, 3163, 0), optionMatch: ["al kharid", "alkharid"], side: "east", bankTile: new Tile(3269, 3167, 0) }
+      draynor: { key: "draynor", label: "Draynor Village", tile: new Tile(3105, 3251, 0), optionMatch: ["draynor"], side: "east", bankTile: BANKS_2004.draynor.tile },
+      al_kharid: { key: "al_kharid", label: "Al Kharid", tile: new Tile(3293, 3163, 0), optionMatch: ["al kharid", "alkharid"], side: "east", bankTile: BANKS_2004.alKharid.tile }
     }
   },
   dueling: {
@@ -103,7 +104,7 @@ export var TELEPORT_JEWELRY = {
     ids: [2566, 2564, 2562, 2560, 2558, 2556, 2554, 2552],
     dests: {
       duel_arena: { key: "duel_arena", label: "Al Kharid Duel Arena", tile: new Tile(3315, 3235, 0), optionMatch: ["duel arena", "al kharid"], side: "east", bankTile: BANKS_2004.alKharid.tile },
-      castle_wars: { key: "castle_wars", label: "Castle Wars Arena", tile: new Tile(2440, 3090, 0), optionMatch: ["castle wars", "castle"], side: "west", bankTile: new Tile(2445, 3082, 0) }
+      castle_wars: { key: "castle_wars", label: "Castle Wars Arena", tile: new Tile(2440, 3090, 0), optionMatch: ["castle wars", "castle"], side: "west", bankTile: BANKS_2004.castleWars.tile }
     }
   },
   games: {
@@ -112,7 +113,7 @@ export var TELEPORT_JEWELRY = {
     slot: "amulet",
     ids: [3867, 3865, 3863, 3861, 3859, 3857, 3855, 3853],
     dests: {
-      burthorpe: { key: "burthorpe", label: "Burthorpe Games Room", tile: new Tile(2207, 4940, 0), surfaceTile: new Tile(2897, 3565, 0), optionMatch: ["burthorpe", "games"], side: "east", bankTile: new Tile(2947, 3368, 0) }
+      burthorpe: { key: "burthorpe", label: "Burthorpe Games Room", tile: new Tile(2207, 4940, 0), surfaceTile: new Tile(2897, 3565, 0), optionMatch: ["burthorpe", "games"], side: "east", bankTile: BANKS_2004.faladorWest.tile }
     }
   }
 };
@@ -129,7 +130,7 @@ export var SPELLBOOK_TELEPORTS = {
     level: 45,
     side: "west",
     tile: new Tile(2757, 3477, 0),
-    bankTile: new Tile(2726, 3492, 0),
+    bankTile: BANKS_2004.seers.tile,
     runes: [{ id: 563, qty: 1 }, { id: 556, qty: 5, staffId: 1381 }]
   },
   ardougne: {
@@ -140,7 +141,7 @@ export var SPELLBOOK_TELEPORTS = {
     reqQuest: "plague city",
     side: "west",
     tile: new Tile(2662, 3305, 0),
-    bankTile: new Tile(2655, 3283, 0),
+    bankTile: BANKS_2004.ardougneSouth.tile,
     runes: [{ id: 563, qty: 2 }, { id: 555, qty: 2, staffId: 1383 }]
   },
   watchtower: {
@@ -152,7 +153,7 @@ export var SPELLBOOK_TELEPORTS = {
     side: "west",
     tile: new Tile(2549, 3113, 2),
     surfaceTile: new Tile(2549, 3113, 0),
-    bankTile: new Tile(2612, 3093, 0),
+    bankTile: BANKS_2004.yanille.tile,
     runes: [{ id: 563, qty: 2 }, { id: 557, qty: 2, staffId: 1385 }]
   },
   varrock: {
@@ -162,7 +163,7 @@ export var SPELLBOOK_TELEPORTS = {
     level: 25,
     side: "east",
     tile: new Tile(3212, 3424, 0),
-    bankTile: new Tile(3185, 3440, 0),
+    bankTile: BANKS_2004.varrockWest.tile,
     runes: [{ id: 563, qty: 1 }, { id: 556, qty: 3, staffId: 1381 }, { id: 554, qty: 1, staffId: 1387 }]
   },
   lumbridge: {
@@ -182,7 +183,7 @@ export var SPELLBOOK_TELEPORTS = {
     level: 37,
     side: "east",
     tile: new Tile(2965, 3379, 0),
-    bankTile: new Tile(2946, 3369, 0),
+    bankTile: BANKS_2004.faladorWest.tile,
     runes: [{ id: 563, qty: 1 }, { id: 556, qty: 3, staffId: 1381 }, { id: 555, qty: 1, staffId: 1383 }]
   }
 };
@@ -193,15 +194,15 @@ export var RC_ALTARS = {
     key: "law", label: "Law altar", runeId: 563, talismanId: 1458, level: 54, xp: 9.5, rate: 26000,
     ruinsId: 2459, ruinsTile: new Tile(2857, 3380, 0), altarId: 2485, altarTile: new Tile(2463, 4831, 0),
     entrana: true, monkTile: new Tile(3048, 3235, 0), entranaDock: new Tile(2834, 3335, 0),
-    bankTile: new Tile(3094, 3243, 0), bankName: "Draynor bank",
+    bankTile: BANKS_2004.draynor.tile, bankName: "Draynor bank",
     teleOut: { family: "glory", dest: "draynor" },
     teleBack: [{ family: "glory", dest: "draynor" }, { family: "dueling", dest: "castle_wars" }]
   },
   nature: {
     key: "nature", label: "Nature altar", runeId: 561, talismanId: 1462, level: 44, xp: 9.0, rate: 25000,
     ruinsId: 2460, ruinsTile: new Tile(2868, 3018, 0), altarId: 2486, altarTile: new Tile(2399, 4840, 0),
-    karamja: true, shiloBankTile: new Tile(2852, 2954, 0),
-    bankTile: new Tile(3094, 3243, 0), bankName: "Draynor / Castle Wars bank",
+    karamja: true, shiloBankTile: BANKS_2004.shiloVillage.tile,
+    bankTile: BANKS_2004.draynor.tile, bankName: "Draynor / Castle Wars bank",
     teleOut: { family: "glory", dest: "karamja" },
     teleBack: [{ family: "dueling", dest: "castle_wars" }, { family: "glory", dest: "draynor" }, { family: "glory", dest: "edgeville" }]
   },
@@ -210,50 +211,50 @@ export var RC_ALTARS = {
     ruinsId: 2458, ruinsTile: new Tile(3175, 9496, 0), altarId: 2484, altarTile: new Tile(2142, 4833, 0),
     zanaris: true, reqQuest: "lost city", dramenStaffId: 772,
     shedTile: new Tile(3202, 3169, 0), zanarisLandingTile: new Tile(3220, 9592, 0),
-    bankTile: new Tile(3152, 9579, 0), bankName: "Zanaris bank",
-    prepBankTile: new Tile(3094, 3243, 0), prepBankName: "Draynor bank",
+    bankTile: BANKS_2004.zanaris.tile, bankName: "Zanaris bank",
+    prepBankTile: BANKS_2004.draynor.tile, prepBankName: "Draynor bank",
     teleOut: { family: "glory", dest: "draynor" },
     teleBack: []
   },
   fire: {
     key: "fire", label: "Fire altar", runeId: 554, talismanId: 1442, level: 14, xp: 7.0, rate: 23000,
     ruinsId: 2456, ruinsTile: new Tile(3312, 3254, 0), altarId: 2482, altarTile: new Tile(2584, 4837, 0),
-    bankTile: new Tile(3269, 3167, 0), bankName: "Al Kharid / Castle Wars bank",
+    bankTile: BANKS_2004.alKharid.tile, bankName: "Al Kharid / Castle Wars bank",
     teleOut: { family: "dueling", dest: "duel_arena" },
     teleBack: [{ family: "dueling", dest: "castle_wars" }, { family: "glory", dest: "al_kharid" }]
   },
   body: {
     key: "body", label: "Body altar", runeId: 559, talismanId: 1446, level: 20, xp: 7.5, rate: 19500,
     ruinsId: 2457, ruinsTile: new Tile(3052, 3444, 0), altarId: 2483, altarTile: new Tile(2524, 4831, 0),
-    bankTile: new Tile(3094, 3494, 0), bankName: "Edgeville bank",
+    bankTile: BANKS_2004.edgeville.tile, bankName: "Edgeville bank",
     teleOut: { family: "glory", dest: "edgeville" },
     teleBack: [{ family: "glory", dest: "edgeville" }]
   },
   earth: {
     key: "earth", label: "Earth altar", runeId: 557, talismanId: 1440, level: 9, xp: 6.5, rate: 18000,
     ruinsId: 2455, ruinsTile: new Tile(3305, 3473, 0), altarId: 2481, altarTile: new Tile(2657, 4840, 0),
-    bankTile: new Tile(3254, 3420, 0), bankName: "Varrock East bank",
+    bankTile: BANKS_2004.varrockEast.tile, bankName: "Varrock East bank",
     teleOut: null,
     teleBack: []
   },
   water: {
     key: "water", label: "Water altar", runeId: 555, talismanId: 1444, level: 5, xp: 6.0, rate: 16500,
     ruinsId: 2454, ruinsTile: new Tile(3184, 3164, 0), altarId: 2480, altarTile: new Tile(2715, 4835, 0),
-    bankTile: new Tile(3094, 3243, 0), bankName: "Draynor bank",
+    bankTile: BANKS_2004.draynor.tile, bankName: "Draynor bank",
     teleOut: { family: "glory", dest: "draynor" },
     teleBack: [{ family: "glory", dest: "draynor" }]
   },
   mind: {
     key: "mind", label: "Mind altar", runeId: 558, talismanId: 1448, level: 2, xp: 5.5, rate: 16000,
     ruinsId: 2453, ruinsTile: new Tile(2981, 3513, 0), altarId: 2479, altarTile: new Tile(2785, 4840, 0),
-    bankTile: new Tile(2947, 3368, 0), bankName: "Falador West bank",
+    bankTile: BANKS_2004.faladorWest.tile, bankName: "Falador West bank",
     teleOut: null,
     teleBack: []
   },
   air: {
     key: "air", label: "Air altar", runeId: 556, talismanId: 1438, level: 1, xp: 5.0, rate: 16000,
     ruinsId: 2452, ruinsTile: new Tile(2984, 3291, 0), altarId: 2478, altarTile: new Tile(2843, 4833, 0),
-    bankTile: new Tile(3015, 3355, 0), bankName: "Falador East bank",
+    bankTile: BANKS_2004.faladorEast.tile, bankName: "Falador East bank",
     teleOut: null,
     teleBack: []
   }
@@ -263,40 +264,40 @@ export var RC_ALTARS = {
 // Note: Law talisman (1458) has 0 monster drops in r289 and comes from Troll Stronghold quest / hub trading.
 export var TALISMAN_HUNT_SPOTS = {
   1462: [
-    { npc: "Hobgoblin", tile: new Tile(2908, 3287, 0), radius: 12, bankTile: new Tile(3015, 3355, 0), minAvg: 18, food: true, label: "Hobgoblins (Crafting Guild)" },
-    { npc: "Hobgoblin", tile: new Tile(2446, 3362, 0), radius: 12, bankTile: new Tile(2445, 3082, 0), minAvg: 22, food: true, label: "Hobgoblins (West Kandarin)" },
+    { npc: "Hobgoblin", tile: new Tile(2908, 3287, 0), radius: 12, bankTile: BANKS_2004.faladorEast.tile, minAvg: 18, food: true, label: "Hobgoblins (Crafting Guild)" },
+    { npc: "Hobgoblin", tile: new Tile(2446, 3362, 0), radius: 12, bankTile: BANKS_2004.castleWars.tile, minAvg: 22, food: true, label: "Hobgoblins (West Kandarin)" },
     { npc: "Moss giant", tile: new Tile(2555, 3405, 0), radius: 12, bankTile: BANKS_2004.ardougneNorth.tile, minAvg: 35, food: true, label: "Moss giants (Sinclair)" },
-    { npc: "White Knight", tile: new Tile(2984, 3340, 0), radius: 10, bankTile: new Tile(3015, 3355, 0), minAvg: 28, food: true, label: "White Knights (Falador Castle)" }
+    { npc: "White Knight", tile: new Tile(2984, 3340, 0), radius: 10, bankTile: BANKS_2004.faladorEast.tile, minAvg: 28, food: true, label: "White Knights (Falador Castle)" }
   ],
   1442: [
-    { npc: "Dark wizard", tile: new Tile(3230, 3369, 0), radius: 10, bankTile: new Tile(3254, 3420, 0), minAvg: 10, food: true, label: "Dark wizards (Varrock South)" }
+    { npc: "Dark wizard", tile: new Tile(3230, 3369, 0), radius: 10, bankTile: BANKS_2004.varrockEast.tile, minAvg: 10, food: true, label: "Dark wizards (Varrock South)" }
   ],
   1438: [
     { npc: "Goblin", tile: new Tile(3256, 3238, 0), radius: 12, bankTile: BANKS_2004.draynor.tile, minAvg: 1, food: false, label: "Goblins (Lumbridge East)" },
-    { npc: "Goblin", tile: new Tile(2464, 3183, 0), radius: 12, bankTile: new Tile(2612, 3093, 0), minAvg: 1, food: false, label: "Goblins (Observatory)" }
+    { npc: "Goblin", tile: new Tile(2464, 3183, 0), radius: 12, bankTile: BANKS_2004.yanille.tile, minAvg: 1, food: false, label: "Goblins (Observatory)" }
   ],
   1446: [
-    { npc: "Guard", tile: new Tile(2660, 3308, 0), radius: 10, bankTile: new Tile(2655, 3283, 0), minAvg: 18, food: true, label: "Guards (Ardougne)" },
-    { npc: "Guard", tile: new Tile(2962, 3387, 0), radius: 10, bankTile: new Tile(2947, 3368, 0), minAvg: 18, food: true, label: "Guards (Falador)" }
+    { npc: "Guard", tile: new Tile(2660, 3308, 0), radius: 10, bankTile: BANKS_2004.ardougneSouth.tile, minAvg: 18, food: true, label: "Guards (Ardougne)" },
+    { npc: "Guard", tile: new Tile(2962, 3387, 0), radius: 10, bankTile: BANKS_2004.faladorWest.tile, minAvg: 18, food: true, label: "Guards (Falador)" }
   ],
   1440: [
-    { npc: "Man", tile: new Tile(2695, 3492, 0), radius: 10, bankTile: new Tile(2726, 3492, 0), minAvg: 1, food: false, label: "Men (Seers' Village)" },
-    { npc: "Man", tile: new Tile(3095, 3510, 0), radius: 10, bankTile: new Tile(3094, 3494, 0), minAvg: 1, food: false, label: "Men (Edgeville)" }
+    { npc: "Man", tile: new Tile(2695, 3492, 0), radius: 10, bankTile: BANKS_2004.seers.tile, minAvg: 1, food: false, label: "Men (Seers' Village)" },
+    { npc: "Man", tile: new Tile(3095, 3510, 0), radius: 10, bankTile: BANKS_2004.edgeville.tile, minAvg: 1, food: false, label: "Men (Edgeville)" }
   ],
   1444: [
-    { npc: "Dark wizard", tile: new Tile(3230, 3369, 0), radius: 10, bankTile: new Tile(3254, 3420, 0), minAvg: 10, food: true, label: "Dark wizards (Varrock South)" },
-    { npc: "Wizard", tile: new Tile(3110, 3162, 0), radius: 10, bankTile: new Tile(3094, 3243, 0), minAvg: 10, food: false, label: "Wizards (Wizards' Tower)" }
+    { npc: "Dark wizard", tile: new Tile(3230, 3369, 0), radius: 10, bankTile: BANKS_2004.varrockEast.tile, minAvg: 10, food: true, label: "Dark wizards (Varrock South)" },
+    { npc: "Wizard", tile: new Tile(3110, 3162, 0), radius: 10, bankTile: BANKS_2004.draynor.tile, minAvg: 10, food: false, label: "Wizards (Wizards' Tower)" }
   ],
   1448: [
-    { npc: "Imp", tile: new Tile(2631, 3210, 0), radius: 14, bankTile: new Tile(2655, 3283, 0), minAvg: 1, food: false, label: "Imps (Ardougne South)" },
-    { npc: "Wizard", tile: new Tile(3110, 3162, 0), radius: 10, bankTile: new Tile(3094, 3243, 0), minAvg: 10, food: false, label: "Wizards (Wizards' Tower)" }
+    { npc: "Imp", tile: new Tile(2631, 3210, 0), radius: 14, bankTile: BANKS_2004.ardougneSouth.tile, minAvg: 1, food: false, label: "Imps (Ardougne South)" },
+    { npc: "Wizard", tile: new Tile(3110, 3162, 0), radius: 10, bankTile: BANKS_2004.draynor.tile, minAvg: 10, food: false, label: "Wizards (Wizards' Tower)" }
   ]
 };
 
 // Verified Rune Essence mine teleporters on both sides of White Wolf Mountain (r289 monstermap.html).
 export var ESSENCE_TELEPORTERS = [
-  { npc: "Aubury", tile: new Tile(3253, 3402, 0), bankTile: new Tile(3254, 3420, 0), label: "Aubury (Varrock East)" },
-  { npc: "Wizard Cromperty", tile: new Tile(2683, 3326, 0), bankTile: new Tile(2655, 3283, 0), label: "Wizard Cromperty (East Ardougne)" }
+  { npc: "Aubury", tile: new Tile(3253, 3402, 0), bankTile: BANKS_2004.varrockEast.tile, label: "Aubury (Varrock East)" },
+  { npc: "Wizard Cromperty", tile: new Tile(2683, 3326, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Wizard Cromperty (East Ardougne)" }
 ];
 
 // Server-verified Agility Courses: Gnome Stronghold (1-39) & Brimhaven Agility Arena (40-99) (r289 telejumps.tsv + monstermap.html).
@@ -305,7 +306,7 @@ export var GNOME_AGILITY = {
   gateId: 190,
   gateTile: new Tile(2459, 3383, 0),
   startTile: new Tile(2474, 3436, 0),
-  bankTile: new Tile(2445, 3424, 1),
+  bankTile: BANKS_2004.gnomeSouth.tile,
   bounds: { minX: 2465, maxX: 2495, minZ: 3415, maxZ: 3442 },
   stages: [
     { key: "log", name: "Log balance", ids: [2295], action: "Walk-across", locTile: new Tile(2474, 3435, 0), stand: new Tile(2474, 3436, 0), xp: 7.5 },
@@ -323,7 +324,7 @@ export var BRIMHAVEN_AGILITY = {
   ticketId: 2996,
   entryFee: 200,
   boatFare: 30,
-  ardyBankTile: new Tile(2655, 3283, 0),
+  ardyBankTile: BANKS_2004.ardougneSouth.tile,
   ardyDockTile: new Tile(2679, 3275, 0),
   brimhavenDockTile: new Tile(2772, 3225, 0),
   izzyTile: new Tile(2807, 3190, 0),
@@ -1007,33 +1008,33 @@ export var GATHER_SOURCES = {
     kind: "woodcutting", level: 1, treeNames: ["Tree"], tile: new Tile(2724, 3474, 0), bankTile: TRADING_HUB_TILE, label: "Trees (Seers)",
     altSpots: [
       { tile: new Tile(2724, 3474, 0), bankTile: TRADING_HUB_TILE, label: "Trees (Seers)" },
-      { tile: new Tile(2441, 3419, 0), bankTile: new Tile(2445, 3424, 1), label: "Trees (Gnome Stronghold)", route: "alternative" },
-      { tile: new Tile(2574, 3102, 0), bankTile: new Tile(2612, 3093, 0), label: "Trees (Yanille)", route: "alternative" },
-      { tile: new Tile(3166, 3417, 0), bankTile: new Tile(3185, 3440, 0), label: "Trees (Varrock West)" },
-      { tile: new Tile(3098, 3242, 0), bankTile: new Tile(3093, 3243, 0), label: "Trees (Draynor)" },
-      { tile: new Tile(2960, 3238, 0), bankTile: new Tile(3013, 3355, 0), label: "Trees (Rimmington)", route: "alternative" }
+      { tile: new Tile(2441, 3419, 0), bankTile: BANKS_2004.gnomeSouth.tile, label: "Trees (Gnome Stronghold)", route: "alternative" },
+      { tile: new Tile(2574, 3102, 0), bankTile: BANKS_2004.yanille.tile, label: "Trees (Yanille)", route: "alternative" },
+      { tile: new Tile(3166, 3417, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Trees (Varrock West)" },
+      { tile: new Tile(3098, 3242, 0), bankTile: BANKS_2004.draynor.tile, label: "Trees (Draynor)" },
+      { tile: new Tile(2960, 3238, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Trees (Rimmington)", route: "alternative" }
     ]
   },
   1521: {
     kind: "woodcutting", level: 15, treeNames: ["Oak"], tile: new Tile(2721, 3483, 0), bankTile: TRADING_HUB_TILE, label: "Oaks (Seers)",
     altSpots: [
       { tile: new Tile(2721, 3483, 0), bankTile: TRADING_HUB_TILE, label: "Oaks (Seers)" },
-      { tile: new Tile(2439, 3427, 0), bankTile: new Tile(2445, 3424, 1), label: "Oaks (Gnome Stronghold)", route: "alternative" },
-      { tile: new Tile(2582, 3104, 0), bankTile: new Tile(2612, 3093, 0), label: "Oaks (Yanille)", route: "alternative" },
-      { tile: new Tile(3105, 3245, 0), bankTile: new Tile(3093, 3243, 0), label: "Oaks (Draynor)" },
-      { tile: new Tile(3275, 3432, 0), bankTile: new Tile(3253, 3420, 0), label: "Oaks (Varrock East)" },
-      { tile: new Tile(2976, 3290, 0), bankTile: new Tile(2946, 3369, 0), label: "Oaks (South Falador)", preferAlt: true }
+      { tile: new Tile(2439, 3427, 0), bankTile: BANKS_2004.gnomeSouth.tile, label: "Oaks (Gnome Stronghold)", route: "alternative" },
+      { tile: new Tile(2582, 3104, 0), bankTile: BANKS_2004.yanille.tile, label: "Oaks (Yanille)", route: "alternative" },
+      { tile: new Tile(3105, 3245, 0), bankTile: BANKS_2004.draynor.tile, label: "Oaks (Draynor)" },
+      { tile: new Tile(3275, 3432, 0), bankTile: BANKS_2004.varrockEast.tile, label: "Oaks (Varrock East)" },
+      { tile: new Tile(2976, 3290, 0), bankTile: BANKS_2004.faladorWest.tile, label: "Oaks (South Falador)", preferAlt: true }
     ]
   },
   1519: {
     kind: "woodcutting", level: 30, treeNames: ["Willow"], tile: new Tile(2711, 3500, 0), bankTile: TRADING_HUB_TILE, label: "Willows (Seers)",
     altSpots: [
       { tile: new Tile(2711, 3500, 0), bankTile: TRADING_HUB_TILE, label: "Willows (Seers)" },
-      { tile: new Tile(2386, 3428, 0), bankTile: new Tile(2445, 3424, 1), label: "Willows (Gnome Stronghold)", route: "alternative" },
-      { tile: new Tile(3087, 3234, 0), bankTile: new Tile(3093, 3243, 0), label: "Willows (Draynor)" },
-      { tile: new Tile(3233, 3241, 0), bankTile: new Tile(3093, 3243, 0), label: "Willows (Lumbridge Castle)" },
-      { tile: new Tile(3221, 3290, 0), bankTile: new Tile(3093, 3243, 0), label: "Willows (Lumbridge Farmer)" },
-      { tile: new Tile(2971, 3194, 0), bankTile: new Tile(3013, 3355, 0), label: "Willows (Rimmington)", route: "alternative" }
+      { tile: new Tile(2386, 3428, 0), bankTile: BANKS_2004.gnomeSouth.tile, label: "Willows (Gnome Stronghold)", route: "alternative" },
+      { tile: new Tile(3087, 3234, 0), bankTile: BANKS_2004.draynor.tile, label: "Willows (Draynor)" },
+      { tile: new Tile(3233, 3241, 0), bankTile: BANKS_2004.draynor.tile, label: "Willows (Lumbridge Castle)" },
+      { tile: new Tile(3221, 3290, 0), bankTile: BANKS_2004.draynor.tile, label: "Willows (Lumbridge Farmer)" },
+      { tile: new Tile(2971, 3194, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Willows (Rimmington)", route: "alternative" }
     ]
   },
   1517: {
@@ -1047,17 +1048,17 @@ export var GATHER_SOURCES = {
     kind: "woodcutting", level: 60, treeNames: ["Yew"], tile: new Tile(2708, 3462, 0), bankTile: TRADING_HUB_TILE, label: "Yews (Seers Cemetery)",
     altSpots: [
       { tile: new Tile(2708, 3462, 0), bankTile: TRADING_HUB_TILE, label: "Yews (Seers Cemetery)" },
-      { tile: new Tile(2433, 3433, 0), bankTile: new Tile(2445, 3424, 1), label: "Yews (Gnome Stronghold)", route: "alternative" },
-      { tile: new Tile(2935, 3233, 0), bankTile: new Tile(3013, 3355, 0), label: "Yews (Melzar's Maze)", route: "alternative" },
-      { tile: new Tile(3087, 3470, 0), bankTile: new Tile(3094, 3493, 0), label: "Yews (Edgeville)" },
-      { tile: new Tile(3214, 3502, 0), bankTile: new Tile(3185, 3440, 0), label: "Yews (Varrock Palace)" }
+      { tile: new Tile(2433, 3433, 0), bankTile: BANKS_2004.gnomeSouth.tile, label: "Yews (Gnome Stronghold)", route: "alternative" },
+      { tile: new Tile(2935, 3233, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Yews (Melzar's Maze)", route: "alternative" },
+      { tile: new Tile(3087, 3470, 0), bankTile: BANKS_2004.edgeville.tile, label: "Yews (Edgeville)" },
+      { tile: new Tile(3214, 3502, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Yews (Varrock Palace)" }
     ]
   },
   1777: {
     kind: "flax_spin", level: 10, skill: "crafting", flaxTile: new Tile(2742, 3444, 0), wheelTile: new Tile(2711, 3471, 1), bankTile: TRADING_HUB_TILE, label: "Flax -> Bow string (Seers)",
     altSpots: [
       { tile: new Tile(2742, 3444, 0), flaxTile: new Tile(2742, 3444, 0), wheelTile: new Tile(2711, 3471, 1), bankTile: TRADING_HUB_TILE, label: "Flax -> Bow string (Seers)" },
-      { tile: new Tile(2480, 3395, 0), flaxTile: new Tile(2480, 3395, 0), wheelTile: new Tile(2487, 3409, 1), bankTile: new Tile(2445, 3424, 1), label: "Flax -> Bow string (Gnome Stronghold)", route: "alternative" }
+      { tile: new Tile(2480, 3395, 0), flaxTile: new Tile(2480, 3395, 0), wheelTile: new Tile(2487, 3409, 1), bankTile: BANKS_2004.gnomeSouth.tile, label: "Flax -> Bow string (Gnome Stronghold)", route: "alternative" }
     ]
   },
   335: {
@@ -1065,10 +1066,10 @@ export var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)" },
-      { tile: new Tile(2388, 3420, 0), bankTile: new Tile(2449, 3482, 1), label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
-      { tile: new Tile(3104, 3430, 0), bankTile: new Tile(3094, 3493, 0), label: "Fly fishing (Barbarian Village)" },
+      { tile: new Tile(2388, 3420, 0), bankTile: BANKS_2004.grandTree.tile, label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
+      { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Fly fishing (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Fly fishing (Lumbridge River)", route: "alternative" },
-      { tile: new Tile(2841, 2970, 0), bankTile: new Tile(2852, 2954, 0), reqQuest: "shilo village", label: "Fly fishing (Shilo Village)", preferAlt: true }
+      { tile: new Tile(2841, 2970, 0), bankTile: BANKS_2004.shiloVillage.tile, reqQuest: "shilo village", label: "Fly fishing (Shilo Village)", preferAlt: true }
     ]
   },
   331: {
@@ -1076,31 +1077,31 @@ export var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)" },
-      { tile: new Tile(2388, 3420, 0), bankTile: new Tile(2449, 3482, 1), label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
-      { tile: new Tile(3104, 3430, 0), bankTile: new Tile(3094, 3493, 0), label: "Fly fishing (Barbarian Village)" },
+      { tile: new Tile(2388, 3420, 0), bankTile: BANKS_2004.grandTree.tile, label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
+      { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Fly fishing (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Fly fishing (Lumbridge River)", route: "alternative" },
-      { tile: new Tile(2841, 2970, 0), bankTile: new Tile(2852, 2954, 0), reqQuest: "shilo village", label: "Fly fishing (Shilo Village)", preferAlt: true }
+      { tile: new Tile(2841, 2970, 0), bankTile: BANKS_2004.shiloVillage.tile, reqQuest: "shilo village", label: "Fly fishing (Shilo Village)", preferAlt: true }
     ]
   },
   317: {
     kind: "fishing", level: 1, action: "Net", pairAction: "Bait", spotNames: ["Fishing spot"], gear: ["Small fishing net"],
-    tile: new Tile(2836, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Shrimps (Catherby)",
+    tile: new Tile(2836, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Shrimps (Catherby)",
     altSpots: [
-      { tile: new Tile(2836, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Shrimps (Catherby)" },
+      { tile: new Tile(2836, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Shrimps (Catherby)" },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Shrimps (Rellekka Docks)", route: "alternative" },
-      { tile: new Tile(3086, 3231, 0), bankTile: new Tile(3093, 3243, 0), label: "Shrimps (Draynor)" },
-      { tile: new Tile(3267, 3148, 0), bankTile: new Tile(3269, 3167, 0), label: "Shrimps (Al Kharid)" }
+      { tile: new Tile(3086, 3231, 0), bankTile: BANKS_2004.draynor.tile, label: "Shrimps (Draynor)" },
+      { tile: new Tile(3267, 3148, 0), bankTile: BANKS_2004.alKharid.tile, label: "Shrimps (Al Kharid)" }
     ]
   },
   315: {
     kind: "fishing", level: 1, cookLevel: 1, cookAfterCatch: true, rawId: 317,
     action: "Net", pairAction: "Bait", spotNames: ["Fishing spot"], gear: ["Small fishing net"],
-    tile: new Tile(2836, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Shrimps -> Cook (Catherby)",
+    tile: new Tile(2836, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Shrimps -> Cook (Catherby)",
     altSpots: [
-      { tile: new Tile(2836, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Shrimps -> Cook (Catherby)" },
+      { tile: new Tile(2836, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Shrimps -> Cook (Catherby)" },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Shrimps -> Cook (Rellekka Docks)", route: "alternative" },
-      { tile: new Tile(3086, 3231, 0), bankTile: new Tile(3093, 3243, 0), label: "Shrimps -> Cook (Draynor)" },
-      { tile: new Tile(3267, 3148, 0), bankTile: new Tile(3269, 3167, 0), label: "Shrimps -> Cook (Al Kharid)" }
+      { tile: new Tile(3086, 3231, 0), bankTile: BANKS_2004.draynor.tile, label: "Shrimps -> Cook (Draynor)" },
+      { tile: new Tile(3267, 3148, 0), bankTile: BANKS_2004.alKharid.tile, label: "Shrimps -> Cook (Al Kharid)" }
     ]
   },
   333: {
@@ -1109,7 +1110,7 @@ export var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Trout -> Cook (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Trout -> Cook (Seers' North River)" },
-      { tile: new Tile(3104, 3430, 0), bankTile: new Tile(3094, 3493, 0), label: "Trout -> Cook (Barbarian Village)" },
+      { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Trout -> Cook (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Trout -> Cook (Lumbridge River)", route: "alternative" }
     ]
   },
@@ -1119,147 +1120,147 @@ export var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Salmon -> Cook (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Salmon -> Cook (Seers' North River)" },
-      { tile: new Tile(2388, 3420, 0), bankTile: new Tile(2449, 3482, 1), label: "Salmon -> Cook (Gnome Stronghold)", preferAlt: true },
-      { tile: new Tile(3104, 3430, 0), bankTile: new Tile(3094, 3493, 0), label: "Salmon -> Cook (Barbarian Village)" },
+      { tile: new Tile(2388, 3420, 0), bankTile: BANKS_2004.grandTree.tile, label: "Salmon -> Cook (Gnome Stronghold)", preferAlt: true },
+      { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Salmon -> Cook (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Salmon -> Cook (Lumbridge River)", route: "alternative" }
     ]
   },
   359: {
     kind: "fishing", level: 35, action: "Harpoon", pairAction: "Cage", spotNames: ["Fishing spot"], gear: ["Harpoon"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Tuna (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Tuna (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Tuna (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Tuna (Fishing Guild)", preferAlt: true },
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Tuna (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Tuna (Fishing Guild)", preferAlt: true },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Tuna (Rellekka Docks)", route: "alternative" }
     ]
   },
   361: {
     kind: "fishing", level: 35, cookLevel: 30, cookAfterCatch: true, rawId: 359, action: "Harpoon", pairAction: "Cage", spotNames: ["Fishing spot"], gear: ["Harpoon"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Tuna -> Cook (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Tuna -> Cook (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Tuna -> Cook (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Tuna -> Cook (Fishing Guild)", preferAlt: true }
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Tuna -> Cook (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Tuna -> Cook (Fishing Guild)", preferAlt: true }
     ]
   },
   363: {
     kind: "fishing", level: 46, action: "Net", pairAction: "Harpoon", spotNames: ["Fishing spot"], gear: ["Big fishing net"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Bass (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Bass (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Bass (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Bass (Fishing Guild)", preferAlt: true },
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Bass (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Bass (Fishing Guild)", preferAlt: true },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Bass (Rellekka Docks)", route: "alternative" }
     ]
   },
   365: {
     kind: "fishing", level: 46, cookLevel: 43, cookAfterCatch: true, rawId: 363, action: "Net", pairAction: "Harpoon", spotNames: ["Fishing spot"], gear: ["Big fishing net"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Bass -> Cook (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Bass -> Cook (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Bass -> Cook (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Bass -> Cook (Fishing Guild)", preferAlt: true }
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Bass -> Cook (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Bass -> Cook (Fishing Guild)", preferAlt: true }
     ]
   },
   377: {
     kind: "fishing", level: 40, action: "Cage", pairAction: "Harpoon", spotNames: ["Fishing spot"], gear: ["Lobster pot"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Lobsters (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Lobsters (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Lobsters (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Lobsters (Fishing Guild)", preferAlt: true },
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Lobsters (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Lobsters (Fishing Guild)", preferAlt: true },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Lobsters (Rellekka Docks)", route: "alternative" }
     ]
   },
   371: {
     kind: "fishing", level: 50, action: "Harpoon", pairAction: "Cage", spotNames: ["Fishing spot"], gear: ["Harpoon"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Swordfish (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Swordfish (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Swordfish (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Swordfish (Fishing Guild)", preferAlt: true },
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Swordfish (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Swordfish (Fishing Guild)", preferAlt: true },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Swordfish (Rellekka Docks)", route: "alternative" }
     ]
   },
   373: {
     kind: "fishing", level: 50, cookLevel: 45, cookAfterCatch: true, rawId: 371, action: "Harpoon", pairAction: "Cage", spotNames: ["Fishing spot"], gear: ["Harpoon"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Swordfish -> Cook (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Swordfish -> Cook (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Swordfish -> Cook (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Swordfish -> Cook (Fishing Guild)", preferAlt: true }
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Swordfish -> Cook (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Swordfish -> Cook (Fishing Guild)", preferAlt: true }
     ]
   },
   383: {
     kind: "fishing", level: 76, action: "Harpoon", pairAction: "Net", spotNames: ["Fishing spot"], gear: ["Harpoon"],
-    tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Sharks (Catherby)",
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Sharks (Catherby)",
     altSpots: [
-      { tile: new Tile(2845, 3431, 0), bankTile: new Tile(2809, 3441, 0), label: "Sharks (Catherby)" },
-      { tile: new Tile(2604, 3420, 0), bankTile: new Tile(2586, 3420, 0), reqSkill: { skill: "fishing", level: 68 }, label: "Sharks (Fishing Guild)", preferAlt: true },
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Sharks (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Sharks (Fishing Guild)", preferAlt: true },
       { tile: new Tile(2639, 3697, 0), bankTile: TRADING_HUB_TILE, label: "Sharks (Rellekka Docks)", route: "alternative" }
     ]
   },
   434: {
-    kind: "mining", level: 1, rockType: "clay", tile: new Tile(2630, 3143, 0), bankTile: new Tile(2612, 3092, 0), label: "Clay (Fight Arena Mine)",
+    kind: "mining", level: 1, rockType: "clay", tile: new Tile(2630, 3143, 0), bankTile: BANKS_2004.yanille.tile, label: "Clay (Fight Arena Mine)",
     altSpots: [
-      { tile: new Tile(2630, 3143, 0), bankTile: new Tile(2612, 3092, 0), label: "Clay (Fight Arena Mine)" },
-      { tile: new Tile(3181, 3373, 0), bankTile: new Tile(3185, 3440, 0), label: "Clay (Varrock West Mine)" },
-      { tile: new Tile(2986, 3240, 0), bankTile: new Tile(3013, 3355, 0), label: "Clay (Rimmington Mine)" }
+      { tile: new Tile(2630, 3143, 0), bankTile: BANKS_2004.yanille.tile, label: "Clay (Fight Arena Mine)" },
+      { tile: new Tile(3181, 3373, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Clay (Varrock West Mine)" },
+      { tile: new Tile(2986, 3240, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Clay (Rimmington Mine)" }
     ]
   },
   442: {
-    kind: "mining", level: 20, rockType: "silver", tile: new Tile(3177, 3367, 0), bankTile: new Tile(3185, 3440, 0), label: "Silver ore (Varrock West Mine)",
+    kind: "mining", level: 20, rockType: "silver", tile: new Tile(3177, 3367, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Silver ore (Varrock West Mine)",
     altSpots: [
-      { tile: new Tile(3177, 3367, 0), bankTile: new Tile(3185, 3440, 0), label: "Silver ore (Varrock West Mine)" },
-      { tile: new Tile(3294, 3301, 0), bankTile: new Tile(3269, 3167, 0), minCombat: 29, label: "Silver ore (Al Kharid Mine)" }
+      { tile: new Tile(3177, 3367, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Silver ore (Varrock West Mine)" },
+      { tile: new Tile(3294, 3301, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Silver ore (Al Kharid Mine)" }
     ]
   },
   436: {
-    kind: "mining", level: 1, rockType: "copper", tile: new Tile(2631, 3146, 0), bankTile: new Tile(2612, 3092, 0), label: "Copper ore (Fight Arena Mine)",
+    kind: "mining", level: 1, rockType: "copper", tile: new Tile(2631, 3146, 0), bankTile: BANKS_2004.yanille.tile, label: "Copper ore (Fight Arena Mine)",
     altSpots: [
-      { tile: new Tile(2631, 3146, 0), bankTile: new Tile(2612, 3092, 0), label: "Copper ore (Fight Arena Mine)", preferAlt: true },
-      { tile: new Tile(3285, 3366, 0), bankTile: new Tile(3253, 3420, 0), label: "Copper ore (Varrock East Mine)" },
-      { tile: new Tile(2978, 3247, 0), bankTile: new Tile(3013, 3355, 0), label: "Copper ore (Rimmington Mine)" },
-      { tile: new Tile(3299, 3313, 0), bankTile: new Tile(3269, 3167, 0), minCombat: 29, label: "Copper ore (Al Kharid Mine)" }
+      { tile: new Tile(2631, 3146, 0), bankTile: BANKS_2004.yanille.tile, label: "Copper ore (Fight Arena Mine)", preferAlt: true },
+      { tile: new Tile(3285, 3366, 0), bankTile: BANKS_2004.varrockEast.tile, label: "Copper ore (Varrock East Mine)" },
+      { tile: new Tile(2978, 3247, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Copper ore (Rimmington Mine)" },
+      { tile: new Tile(3299, 3313, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Copper ore (Al Kharid Mine)" }
     ]
   },
   438: {
-    kind: "mining", level: 1, rockType: "tin", tile: new Tile(2631, 3146, 0), bankTile: new Tile(2612, 3092, 0), label: "Tin ore (Fight Arena Mine)",
+    kind: "mining", level: 1, rockType: "tin", tile: new Tile(2631, 3146, 0), bankTile: BANKS_2004.yanille.tile, label: "Tin ore (Fight Arena Mine)",
     altSpots: [
-      { tile: new Tile(2631, 3146, 0), bankTile: new Tile(2612, 3092, 0), label: "Tin ore (Fight Arena Mine)", preferAlt: true },
-      { tile: new Tile(3285, 3366, 0), bankTile: new Tile(3253, 3420, 0), label: "Tin ore (Varrock East Mine)" },
-      { tile: new Tile(2984, 3238, 0), bankTile: new Tile(3013, 3355, 0), label: "Tin ore (Rimmington Mine)" },
-      { tile: new Tile(3299, 3313, 0), bankTile: new Tile(3269, 3167, 0), minCombat: 29, label: "Tin ore (Al Kharid Mine)" }
+      { tile: new Tile(2631, 3146, 0), bankTile: BANKS_2004.yanille.tile, label: "Tin ore (Fight Arena Mine)", preferAlt: true },
+      { tile: new Tile(3285, 3366, 0), bankTile: BANKS_2004.varrockEast.tile, label: "Tin ore (Varrock East Mine)" },
+      { tile: new Tile(2984, 3238, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Tin ore (Rimmington Mine)" },
+      { tile: new Tile(3299, 3313, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Tin ore (Al Kharid Mine)" }
     ]
   },
   440: {
-    kind: "mining", level: 15, rockType: "iron", tile: new Tile(2712, 3330, 0), bankTile: new Tile(2655, 3283, 0), label: "Iron ore (Ardougne East)",
+    kind: "mining", level: 15, rockType: "iron", tile: new Tile(2712, 3330, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Iron ore (Ardougne East)",
     altSpots: [
-      { tile: new Tile(2712, 3330, 0), bankTile: new Tile(2655, 3283, 0), label: "Iron ore (Ardougne East)" },
-      { tile: new Tile(2694, 3331, 0), bankTile: new Tile(2655, 3283, 0), label: "Iron ore (Legends Guild West)" },
-      { tile: new Tile(2631, 3146, 0), bankTile: new Tile(2612, 3092, 0), label: "Iron ore (Fight Arena Mine)", preferAlt: true },
-      { tile: new Tile(2597, 3233, 0), bankTile: new Tile(2655, 3283, 0), label: "Iron ore (Ardougne Monastery)", preferAlt: true },
-      { tile: new Tile(3175, 3367, 0), bankTile: new Tile(3185, 3440, 0), label: "Iron ore (Varrock South-West Mine)", route: "alternative" },
-      { tile: new Tile(3285, 3366, 0), bankTile: new Tile(3253, 3420, 0), label: "Iron ore (Varrock East Mine)" },
-      { tile: new Tile(2978, 3247, 0), bankTile: new Tile(3013, 3355, 0), label: "Iron ore (Rimmington Mine)", preferAlt: true },
-      { tile: new Tile(3299, 3299, 0), bankTile: new Tile(3269, 3167, 0), minCombat: 29, label: "Iron ore (Al Kharid Mine)" },
-      { tile: new Tile(3040, 9775, 0), bankTile: new Tile(3013, 3355, 0), minCombat: 65, label: "Iron ore (Dwarven Mine)" }
+      { tile: new Tile(2712, 3330, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Iron ore (Ardougne East)" },
+      { tile: new Tile(2694, 3331, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Iron ore (Legends Guild West)" },
+      { tile: new Tile(2631, 3146, 0), bankTile: BANKS_2004.yanille.tile, label: "Iron ore (Fight Arena Mine)", preferAlt: true },
+      { tile: new Tile(2597, 3233, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Iron ore (Ardougne Monastery)", preferAlt: true },
+      { tile: new Tile(3175, 3367, 0), bankTile: BANKS_2004.varrockWest.tile, label: "Iron ore (Varrock South-West Mine)", route: "alternative" },
+      { tile: new Tile(3285, 3366, 0), bankTile: BANKS_2004.varrockEast.tile, label: "Iron ore (Varrock East Mine)" },
+      { tile: new Tile(2978, 3247, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Iron ore (Rimmington Mine)", preferAlt: true },
+      { tile: new Tile(3299, 3299, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Iron ore (Al Kharid Mine)" },
+      { tile: new Tile(3040, 9775, 0), bankTile: BANKS_2004.faladorEast.tile, minCombat: 65, label: "Iron ore (Dwarven Mine)" }
     ]
   },
   453: {
     kind: "mining", level: 30, rockType: "coal",
-    tile: new Tile(2701, 3332, 0), bankTile: new Tile(2655, 3283, 0), label: "Coal (Ardougne East)",
+    tile: new Tile(2701, 3332, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Coal (Ardougne East)",
     altSpots: [
-      { tile: new Tile(2701, 3332, 0), bankTile: new Tile(2655, 3283, 0), label: "Coal (Ardougne East)" },
-      { tile: new Tile(2597, 3233, 0), bankTile: new Tile(2655, 3283, 0), label: "Coal (Ardougne Monastery)", preferAlt: true },
+      { tile: new Tile(2701, 3332, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Coal (Ardougne East)" },
+      { tile: new Tile(2597, 3233, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Coal (Ardougne Monastery)", preferAlt: true },
       { tile: new Tile(2582, 3481, 0), bankTile: TRADING_HUB_TILE, minCombat: 55, label: "Coal (Coal Trucks)", preferAlt: true },
-      { tile: new Tile(3235, 3163, 0), bankTile: new Tile(3093, 3243, 0), label: "Coal (Lumbridge Swamp)", route: "alternative" },
-      { tile: new Tile(3086, 3431, 0), bankTile: new Tile(3094, 3493, 0), label: "Coal (Barbarian Village)" },
-      { tile: new Tile(3025, 9735, 0), bankTile: new Tile(3013, 3355, 0), reqSkill: { skill: "mining", level: 60 }, label: "Coal (Mining Guild)" },
-      { tile: new Tile(3041, 9762, 0), bankTile: new Tile(3013, 3355, 0), minCombat: 65, label: "Coal (Dwarven Mine)" }
+      { tile: new Tile(3235, 3163, 0), bankTile: BANKS_2004.draynor.tile, label: "Coal (Lumbridge Swamp)", route: "alternative" },
+      { tile: new Tile(3086, 3431, 0), bankTile: BANKS_2004.edgeville.tile, label: "Coal (Barbarian Village)" },
+      { tile: new Tile(3025, 9735, 0), bankTile: BANKS_2004.faladorEast.tile, reqSkill: { skill: "mining", level: 60 }, label: "Coal (Mining Guild)" },
+      { tile: new Tile(3041, 9762, 0), bankTile: BANKS_2004.faladorEast.tile, minCombat: 65, label: "Coal (Dwarven Mine)" }
     ]
   },
   444: {
     kind: "mining", level: 40, rockType: "gold",
-    tile: new Tile(2976, 3234, 0), bankTile: new Tile(3013, 3355, 0), label: "Gold ore (Rimmington)",
+    tile: new Tile(2976, 3234, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Gold ore (Rimmington)",
     altSpots: [
-      { tile: new Tile(2976, 3234, 0), bankTile: new Tile(3013, 3355, 0), label: "Gold ore (Rimmington)" },
-      { tile: new Tile(3294, 3288, 0), bankTile: new Tile(3269, 3167, 0), minCombat: 29, label: "Gold ore (Al Kharid Mine)" },
-      { tile: new Tile(2733, 3224, 0), bankTile: new Tile(2655, 3283, 0), label: "Gold ore (North Brimhaven)", preferAlt: true }
+      { tile: new Tile(2976, 3234, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Gold ore (Rimmington)" },
+      { tile: new Tile(3294, 3288, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Gold ore (Al Kharid Mine)" },
+      { tile: new Tile(2733, 3224, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Gold ore (North Brimhaven)", preferAlt: true }
     ]
   }
 };
@@ -1302,13 +1303,13 @@ export var TEA_STALL = { stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 34
 //   West side: Men (1-4) -> Ardougne Baker's stall (5-24, banks free food) -> Warriors (25-39) -> Guards (40-54) -> Ardougne Knights (55-99)
 //   East side: Men (1-4) -> Varrock Tea stall (5-24) -> Al Kharid Warriors (25-39) -> Falador Guards (40-54)
 export var THIEVING_TRAINING_LADDER = [
-  { level: 55, nextLvl: 99, kind: "pickpocket", npc: "Knight of Ardougne", tile: new Tile(2654, 3308, 0), bankTile: new Tile(2655, 3283, 0), food: true, label: "Ardougne Knights" },
-  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2656, 3305, 0), bankTile: new Tile(2655, 3283, 0), food: true, label: "Ardougne Guards" },
-  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2962, 3387, 0), bankTile: new Tile(2947, 3368, 0), food: true, label: "Falador Guards" },
-  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Warrior woman", tile: new Tile(2631, 3297, 0), bankTile: new Tile(2655, 3283, 0), food: true, label: "Ardougne Warriors" },
-  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Al-Kharid warrior", tile: new Tile(3293, 3174, 0), bankTile: new Tile(3269, 3167, 0), food: true, label: "Al Kharid Warriors" },
-  { level: 5, nextLvl: 25, kind: "cake_stall", tile: new Tile(2667, 3310, 0), bankTile: new Tile(2655, 3283, 0), food: false, label: "Ardougne Baker's stall" },
-  { level: 5, nextLvl: 25, kind: "tea_stall", stallName: "Tea stall", ops: ["Steal-from", "Steal from"], stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3412, 0), bankTile: new Tile(3254, 3420, 0), food: false, label: "Varrock Tea stall" },
+  { level: 55, nextLvl: 99, kind: "pickpocket", npc: "Knight of Ardougne", tile: new Tile(2654, 3308, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Knights" },
+  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2656, 3305, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Guards" },
+  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2962, 3387, 0), bankTile: BANKS_2004.faladorWest.tile, food: true, label: "Falador Guards" },
+  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Warrior woman", tile: new Tile(2631, 3297, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Warriors" },
+  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Al-Kharid warrior", tile: new Tile(3293, 3174, 0), bankTile: BANKS_2004.alKharid.tile, food: true, label: "Al Kharid Warriors" },
+  { level: 5, nextLvl: 25, kind: "cake_stall", tile: new Tile(2667, 3310, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: false, label: "Ardougne Baker's stall" },
+  { level: 5, nextLvl: 25, kind: "tea_stall", stallName: "Tea stall", ops: ["Steal-from", "Steal from"], stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3412, 0), bankTile: BANKS_2004.varrockEast.tile, food: false, label: "Varrock Tea stall" },
   { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(2713, 3480, 0), bankTile: TRADING_HUB_TILE, food: false, label: "Seers Men" },
   { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(3222, 3218, 0), bankTile: BANKS_2004.draynor.tile, food: false, label: "Lumbridge Men" }
 ];
@@ -1318,7 +1319,7 @@ export var THIEVING_TRAINING_LADDER = [
 export var FIREMAKING_SPOTS = [
   {
     label: "Seers' Village lanes",
-    bankTile: new Tile(2726, 3492, 0),
+    bankTile: BANKS_2004.seers.tile,
     lanes: [
       { startX: 2730, minX: 2704, z: 3485 },
       { startX: 2730, minX: 2704, z: 3484 },
@@ -1327,7 +1328,7 @@ export var FIREMAKING_SPOTS = [
   },
   {
     label: "Ardougne South lanes",
-    bankTile: new Tile(2655, 3283, 0),
+    bankTile: BANKS_2004.ardougneSouth.tile,
     lanes: [
       { startX: 2660, minX: 2640, z: 3293 },
       { startX: 2660, minX: 2640, z: 3292 }
@@ -1335,7 +1336,7 @@ export var FIREMAKING_SPOTS = [
   },
   {
     label: "Varrock West lanes",
-    bankTile: new Tile(3184, 3440, 0),
+    bankTile: BANKS_2004.varrockWest.tile,
     lanes: [
       { startX: 3203, minX: 3176, z: 3429 },
       { startX: 3203, minX: 3176, z: 3428 }
@@ -1343,7 +1344,7 @@ export var FIREMAKING_SPOTS = [
   },
   {
     label: "Varrock East lanes",
-    bankTile: new Tile(3254, 3420, 0),
+    bankTile: BANKS_2004.varrockEast.tile,
     lanes: [
       { startX: 3266, minX: 3242, z: 3428 },
       { startX: 3266, minX: 3242, z: 3429 }
@@ -1351,7 +1352,7 @@ export var FIREMAKING_SPOTS = [
   },
   {
     label: "Falador East lanes",
-    bankTile: new Tile(3015, 3355, 0),
+    bankTile: BANKS_2004.faladorEast.tile,
     preferAlt: true,
     lanes: [
       { startX: 3026, minX: 3002, z: 3360 },
@@ -1360,7 +1361,7 @@ export var FIREMAKING_SPOTS = [
   },
   {
     label: "Yanille Main Road lanes",
-    bankTile: new Tile(2612, 3093, 0),
+    bankTile: BANKS_2004.yanille.tile,
     route: "alternative",
     lanes: [
       { startX: 2612, minX: 2585, z: 3097 },
@@ -1369,7 +1370,7 @@ export var FIREMAKING_SPOTS = [
   },
   {
     label: "Castle Wars Courtyard lanes",
-    bankTile: new Tile(2445, 3082, 0),
+    bankTile: BANKS_2004.castleWars.tile,
     route: "alternative",
     lanes: [
       { startX: 2444, minX: 2428, z: 3089 },
@@ -1429,8 +1430,8 @@ export var COOK_SPOTS = [
   { label: "Seers' Village range", tile: new Tile(2716, 3476, 0) },
   { label: "Catherby range", tile: new Tile(2818, 3444, 0) },
   { label: "Al Kharid range", tile: new Tile(3271, 3179, 0) },
-  { label: "Grand Tree 1st-Floor range", tile: new Tile(2446, 3505, 1), bankTile: new Tile(2449, 3482, 1), route: "alternative" },
-  { label: "Yanille range", tile: new Tile(2574, 3096, 0), bankTile: new Tile(2612, 3093, 0), route: "alternative" },
+  { label: "Grand Tree 1st-Floor range", tile: new Tile(2446, 3505, 1), bankTile: BANKS_2004.grandTree.tile, route: "alternative" },
+  { label: "Yanille range", tile: new Tile(2574, 3096, 0), bankTile: BANKS_2004.yanille.tile, route: "alternative" },
   { label: "Lumbridge Castle kitchen", tile: new Tile(3212, 3215, 0), bankTile: BANKS_2004.draynor.tile, route: "alternative", reqQuest: "Cook's Assistant" } // the cook stops anyone else
 ];
 
@@ -1479,7 +1480,7 @@ export var CRYSTAL_CHEST = {
 };
 
 export var GNOME_MAGIC_TREES = {
-  bankTile: new Tile(2445, 3425, 1),
+  bankTile: BANKS_2004.gnomeSouth.tile,
   gateId: 190,
   gateTile: new Tile(2459, 3383, 0),
   stands: [
@@ -1494,37 +1495,37 @@ export var HERBLORE_SECONDARY_SOURCES = [
   {
     id: "red_spiders_eggs_varrock_sewers", name: "Red spiders' eggs", itemId: 223, mode: "loot",
     anchor: new Tile(3183, 9884, 0), searchRadius: 14,
-    bankTile: new Tile(3254, 3420, 0), bankName: "Varrock East bank",
+    bankTile: BANKS_2004.varrockEast.tile, bankName: "Varrock East bank",
     takeFood: true, needShield: false
   },
   {
     id: "red_spiders_eggs", name: "Red spiders' eggs", itemId: 223, mode: "loot",
     anchor: new Tile(3120, 9952, 0), searchRadius: 14,
-    bankTile: new Tile(3094, 3493, 0), bankName: "Edgeville bank",
+    bankTile: BANKS_2004.edgeville.tile, bankName: "Edgeville bank",
     takeFood: true, needShield: false, wilderness: true
   },
   {
     id: "snape_grass", name: "Snape grass", itemId: 231, mode: "loot",
     anchor: new Tile(2908, 3294, 0), searchRadius: 16,
-    bankTile: new Tile(3013, 3355, 0), bankName: "Falador East bank",
+    bankTile: BANKS_2004.faladorEast.tile, bankName: "Falador East bank",
     takeFood: true, needShield: false
   },
   {
     id: "eye_of_newt", name: "Eye of newt", itemId: 221, mode: "buy",
     anchor: new Tile(3012, 3259, 0), searchRadius: 6,
-    bankTile: new Tile(3093, 3243, 0), bankName: "Draynor bank",
+    bankTile: BANKS_2004.draynor.tile, bankName: "Draynor bank",
     takeFood: false, needShield: false, shopNpc: "Betty", shopStand: new Tile(3012, 3259, 0)
   },
   {
     id: "eye_of_newt_taverley", name: "Eye of newt", itemId: 221, mode: "buy",
     anchor: new Tile(2899, 3427, 0), searchRadius: 6,
-    bankTile: new Tile(2946, 3369, 0), bankName: "Falador West bank",
+    bankTile: BANKS_2004.faladorWest.tile, bankName: "Falador West bank",
     takeFood: false, needShield: false, shopNpc: "Jatix", shopStand: new Tile(2899, 3427, 0)
   },
   {
     id: "chocolate_dust_grand_tree", name: "Chocolate dust", itemId: 1975, mode: "buy_grind",
     anchor: new Tile(2491, 3488, 1), searchRadius: 6,
-    bankTile: new Tile(2449, 3482, 1), bankName: "Grand Tree bank",
+    bankTile: BANKS_2004.grandTree.tile, bankName: "Grand Tree bank",
     takeFood: false, needShield: false,
     shopNpc: "Heckel Funch", shopStand: new Tile(2491, 3488, 1),
     toolName: "Pestle and mortar", toolId: 233, grindFromName: "Chocolate bar", grindFromId: 1973
@@ -1532,7 +1533,7 @@ export var HERBLORE_SECONDARY_SOURCES = [
   {
     id: "chocolate_dust_yanille", name: "Chocolate dust", itemId: 1975, mode: "buy_grind",
     anchor: new Tile(2566, 3098, 0), searchRadius: 6,
-    bankTile: new Tile(2612, 3093, 0), bankName: "Yanille bank",
+    bankTile: BANKS_2004.yanille.tile, bankName: "Yanille bank",
     takeFood: false, needShield: false,
     shopNpc: "Frenita", shopStand: new Tile(2566, 3098, 0),
     toolName: "Pestle and mortar", toolId: 233, grindFromName: "Chocolate bar", grindFromId: 1973
@@ -1540,7 +1541,7 @@ export var HERBLORE_SECONDARY_SOURCES = [
   {
     id: "chocolate_dust", name: "Chocolate dust", itemId: 1975, mode: "buy_grind",
     anchor: new Tile(3014, 3204, 0), searchRadius: 6,
-    bankTile: new Tile(3093, 3243, 0), bankName: "Draynor bank",
+    bankTile: BANKS_2004.draynor.tile, bankName: "Draynor bank",
     takeFood: false, needShield: false,
     shopNpc: "Wydin", shopStand: new Tile(3014, 3204, 0),
     toolName: "Pestle and mortar", toolId: 233, grindFromName: "Chocolate bar", grindFromId: 1973
@@ -1548,19 +1549,19 @@ export var HERBLORE_SECONDARY_SOURCES = [
   {
     id: "white_berries", name: "White berries", itemId: 239, mode: "loot",
     anchor: new Tile(3216, 3812, 0), searchRadius: 12,
-    bankTile: new Tile(2616, 3332, 0), bankName: "Ardougne West bank",
+    bankTile: BANKS_2004.ardougneNorth.tile, bankName: "Ardougne West bank",
     takeFood: true, needShield: true, wilderness: true
   },
   {
     id: "toads_legs", name: "Toad's legs", itemId: 2152, mode: "loot_process",
     anchor: new Tile(2415, 3514, 0), searchRadius: 18,
-    bankTile: new Tile(2449, 3482, 1), bankName: "Grand Tree bank",
+    bankTile: BANKS_2004.grandTree.tile, bankName: "Grand Tree bank",
     takeFood: false, needShield: false, sourceName: "Swamp toad", sourceId: 2150
   },
   {
     id: "blue_dragon_scale", name: "Blue dragon scale", itemId: 243, mode: "loot",
     anchor: new Tile(2906, 9804, 0), searchRadius: 9,
-    bankTile: new Tile(2946, 3369, 0), bankName: "Falador West bank",
+    bankTile: BANKS_2004.faladorWest.tile, bankName: "Falador West bank",
     takeFood: true, needShield: true, keyName: "Dusty key", keyId: 1590,
     gate: { locId: 2623, op: "Open", outside: new Tile(2924, 9803, 0), inside: new Tile(2923, 9803, 0) }
   },
@@ -1586,7 +1587,7 @@ export var PVM_CAMPS = {
       new Tile(2713, 3727, 0)
     ],
     resetTile: new Tile(2712, 3688, 0),
-    bankTile: new Tile(2725, 3491, 0),
+    bankTile: BANKS_2004.seers.tile,
     bankName: "Seers' Village bank",
     radius: 15,
     loot: ["half of a key", "tooth half of a key", "loop half of a key", "casket", "clue scroll", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "coins"]
@@ -1599,7 +1600,7 @@ export var PVM_CAMPS = {
         npc: "Chaos druid",
         field: new Tile(2562, 3356, 0),
         radius: 5,
-        bankTile: new Tile(2616, 3332, 0),
+        bankTile: BANKS_2004.ardougneNorth.tile,
         bankName: "Ardougne West bank",
         towerBounds: { minX: 2560, maxX: 2564, minZ: 3352, maxZ: 3360 },
         doorStand: new Tile(2565, 3356, 0),
@@ -1609,7 +1610,7 @@ export var PVM_CAMPS = {
         npc: "Chaos druid warrior",
         field: new Tile(2580, 9501, 0),
         radius: 9,
-        bankTile: new Tile(2612, 3092, 0),
+        bankTile: BANKS_2004.yanille.tile,
         bankName: "Yanille bank",
         ledgeNorth: new Tile(2580, 9520, 0),
         ledgeSouth: new Tile(2580, 9512, 0)
@@ -1618,7 +1619,7 @@ export var PVM_CAMPS = {
         npc: "Chaos druid",
         field: new Tile(3110, 9936, 0),
         radius: 14,
-        bankTile: new Tile(3094, 3491, 0),
+        bankTile: BANKS_2004.edgeville.tile,
         bankName: "Edgeville bank"
       }
     },
@@ -1635,7 +1636,7 @@ export var PVM_CAMPS = {
       new Tile(3113, 9841, 0),
       new Tile(3120, 9843, 0)
     ],
-    bankTile: new Tile(3185, 3440, 0),
+    bankTile: BANKS_2004.varrockWest.tile,
     bankName: "Varrock West bank",
     radius: 14,
     loot: ["big bones", "limpwurt root", "law rune", "nature rune", "cosmic rune", "chaos rune", "death rune", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "half of a key", "casket", "clue scroll"]
@@ -1646,7 +1647,7 @@ export var PVM_CAMPS = {
     npc: "Fire giant",
     meleeAnchor: new Tile(2575, 9893, 0),
     radius: 11,
-    bankTile: new Tile(2616, 3332, 0),
+    bankTile: BANKS_2004.ardougneNorth.tile,
     bankName: "Ardougne West bank",
     raftStand: new Tile(2510, 3493, 0),
     ropeThrowStand: new Tile(2512, 3477, 0),
@@ -1673,7 +1674,7 @@ export var PVM_CAMPS = {
     npc: "Greater demon",
     meleeAnchor: new Tile(2636, 9492, 2),
     radius: 19,
-    bankTile: new Tile(2655, 3283, 0),
+    bankTile: BANKS_2004.ardougneSouth.tile,
     bankName: "Ardougne East bank",
     loot: [
       "rune full helm", "rune kiteshield", "adamant platelegs", "mithril kiteshield", "fire rune", "chaos rune", "death rune", "nature rune", "coins", "gold bar", "herb",
@@ -1687,7 +1688,7 @@ export var PVM_CAMPS = {
     npc: "Fire giant",
     meleeAnchor: new Tile(2636, 9563, 2),
     radius: 22,
-    bankTile: new Tile(2655, 3283, 0),
+    bankTile: BANKS_2004.ardougneSouth.tile,
     bankName: "Ardougne East bank",
     loot: [
       "rune scimitar", "rune battleaxe", "rune 2h sword", "rune sq shield", "rune kiteshield", "rune arrow", "dragon med helm", "shield left half",

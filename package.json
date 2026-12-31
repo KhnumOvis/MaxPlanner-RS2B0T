@@ -1,6 +1,6 @@
 {
   "name": "maxplanner-rs2b0t",
-  "version": "10.38.17",
+  "version": "10.38.21",
   "private": true,
   "packageManager": "bun@1.4.5",
   "type": "module",

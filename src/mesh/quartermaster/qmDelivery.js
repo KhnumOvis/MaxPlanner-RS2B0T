@@ -6,6 +6,8 @@ import { meshRegionForTile } from "../mesh.js";
 import { COINS_ID, FOOD_RANK, itemName, lcName } from "../../data/items.js";
 import { normalizeQuestStatus } from "../../data/quests.js";
 import { BANKS_2004_LIST, PVM_CAMPS, TRADING_HUB_NAME, TRADING_HUB_TILE } from "../../data/world.js";
+import { WOLF_SAFE_LEVEL } from "../../services/navigation/boatBridge.js";
+import { TUNNEL } from "../../services/navigation/mountainTunnel.js";
 import { QM_QUEST_ANYOF, qmMaxQty } from "./meshQuartermaster.js";
 import { isMeshTransferStackable } from "../meshTransfer.js";
 
@@ -27,13 +29,22 @@ var QM_OWN_FOOD = 20;
 var RESUPPLY_MARK = -1; // in the delivery plan: "I am coming to where you stand"
 // Upstairs, or closed to some of the bots
 var NO_MEETING_BANKS = new Set(["canifis", "zanaris", "shiloVillage", "fishingGuild", "gnomeSouth", "grandTree"]);
+// When the way to the usual bank fails
+var FALLBACK_BANK = { east: "faladorEast", west: "seers" };
+var MEET_HOLD_MS = 1800000;
 // Where a boat puts you down on each side
+var BOAT_TILES = 240; // from one of them to the other by way of Karamja, 180 of them on foot. Two tiles a tick
+var TUNNEL_TILES = 64; // from stairs to stairs
+var FARE_BOTH_WAYS = 120; // a bot that sails to him has to get home again
+var CLEARLY_SOONER = 50; // tiles, about a quarter of a minute
 var DOCK_BY_SIDE = { west: { x: 2683, z: 3271 }, east: { x: 3029, z: 3217 } };
 
 export const qmDeliveryMethods = {
   // ---- Meeting place -----------------------------------------------------------------------------
-  // The bank both reach soonest, on the bot's own side of White Wolf Mountain: the Quartermaster does the crossing.
-  // A bot that asked for a delivery on the spot is visited where it stands.
+  // The bank both reach soonest, on the bot's own side of White Wolf Mountain: the Quartermaster does the crossing, and looks
+  // again for the best bank once he is over. A bot comes to him, by tunnel or boat, when that is clearly sooner or he can't cross.
+  // A bot that asked for a delivery on the spot is visited where it stands. When the best bank is one that the
+  // two did not get to, they meet at the fixed one of that side, and if that one is no good either, at the next nearest.
   pickQmMeeting(peer) {
     if (peer.resupply)
       return { name: `${peer.name}'s spot`, tile: { level: 0, ...peer.resupply.tile }, side: meshRegionForTile(peer.resupply.tile), inPlace: true };
@@ -41,6 +52,11 @@ export const qmDeliveryMethods = {
     const here = getTileCoords(localTile()) ?? getTileCoords(TRADING_HUB_TILE);
     const mySide = meshRegionForTile(here);
     const side = DOCK_BY_SIDE[peer.side] ? peer.side : (DOCK_BY_SIDE[mySide] ? mySide : "west");
+    if (side !== mySide && DOCK_BY_SIDE[mySide]) {
+      const over = this.pickBankAcross(peer, here, mySide);
+      if (over)
+        return over;
+    }
     const qmFrom = mySide === side ? surface(here) : DOCK_BY_SIDE[side];
     const botFrom = peer.side === side && peer.tile ? surface(peer.tile) : DOCK_BY_SIDE[side];
     const cost = (bank) => {
@@ -48,8 +64,60 @@ export const qmDeliveryMethods = {
       const b = planarDist(botFrom, bank.tile);
       return Math.max(a, b) + (a + b) / 4;
     };
-    const bank = BANKS_2004_LIST.filter((b) => b.side === side && !NO_MEETING_BANKS.has(b.key)).sort((a, b) => cost(a) - cost(b))[0];
+    const banks = BANKS_2004_LIST.filter((b) => b.side === side && !NO_MEETING_BANKS.has(b.key)).sort((a, b) => cost(a) - cost(b));
+    const open = banks.filter((b) => !this.isMeetingHeld("", b.tile) && !this.isMeetingHeld(peer.name, b.tile));
+    const missed = banks[0] !== open[0]; // another bank that is closed doesn't matter
+    const bank = (missed && open.find((b) => b.key === FALLBACK_BANK[side])) || open[0] || banks[0];
     return { name: bank.name, tile: getTileCoords(bank.tile), side, inPlace: false };
+  },
+
+  // The bank on his side for a bot that comes by tunnel or boat, or null when he had better go to it. By boat only with the fare
+  // for both ways. When he can't get across it comes to any bank here that is not held. Counted in tiles: until both are there, and the time the two lose together, with the bot's way back.
+  // His own crossing serves everybody who waits over there, so each of them bears only a part of it.
+  pickBankAcross(peer, here, mySide) {
+    const seen = this.mesh?.peers?.get(peer.peerId);
+    const byTunnel = !!(peer.tunnel ?? seen?.tunnel);
+    const canSail = (peer.coins ?? seen?.coins ?? 0) >= FARE_BOTH_WAYS || (peer.combatLevel ?? seen?.combatLevel ?? 0) >= WOLF_SAFE_LEVEL;
+    if (!(byTunnel || canSail) || !peer.tile || peer.tile.z > 6400 || here.z > 6400)
+      return null;
+    const noCross = this.mesh?.qmNoCross; // his last try to get over there failed
+    const stuckHere = noCross?.side === peer.side && noCross.until > Date.now();
+    const banks = BANKS_2004_LIST.filter((b) => !NO_MEETING_BANKS.has(b.key));
+    const mine = banks.filter((b) => b.side === mySide), his = banks.filter((b) => b.side === peer.side);
+    if (!stuckHere && mine.some((b) => this.isMeetingHeld(peer.name, b.tile)))
+      return null;
+    const tunnel = this.isMountainTunnelOpen();
+    if (!stuckHere && !tunnel && this.bestAnyTeleportFor?.(DOCK_BY_SIDE[peer.side], false))
+      return null;
+    const waiting = Object.keys(this.qmSession?.plan ?? {}).filter((id) => this.mesh.peers.get(id)?.side === peer.side).length;
+    const crossing = (tunnel ? planarDist(here, TUNNEL[mySide].top) + TUNNEL_TILES : planarDist(here, DOCK_BY_SIDE[mySide]) + BOAT_TILES) / Math.max(1, waiting);
+    const landing = tunnel ? TUNNEL[peer.side].out : DOCK_BY_SIDE[peer.side];
+    const botOver = byTunnel ? planarDist(peer.tile, TUNNEL[peer.side].top) + TUNNEL_TILES : planarDist(peer.tile, DOCK_BY_SIDE[peer.side]) + BOAT_TILES;
+    const botLands = byTunnel ? TUNNEL[mySide].out : DOCK_BY_SIDE[mySide];
+    const best = (list, both, lost) => list.map((bank) => ({ bank, both: both(bank), lost: lost(bank) })).sort((a, b) => a.lost - b.lost)[0];
+    // There the bot is only called when he has crossed, until then it goes on with its work
+    const there = (b) => Math.max(planarDist(landing, b.tile), planarDist(peer.tile, b.tile));
+    const stay = best(his, (b) => crossing + there(b), (b) => crossing + 2 * there(b) + planarDist(peer.tile, b.tile));
+    const way = (b) => botOver + planarDist(botLands, b.tile);
+    const both = (b) => Math.max(planarDist(here, b.tile), way(b));
+    const over = best(mine.filter((b) => !this.isMeetingHeld("", b.tile) && !this.isMeetingHeld(peer.name, b.tile)), both, (b) => 2 * both(b) + way(b));
+    if (!over || (!stuckHere && (over.both + CLEARLY_SOONER > stay.both || over.lost + CLEARLY_SOONER > stay.lost)))
+      return null;
+    return { name: over.bank.name, tile: getTileCoords(over.bank.tile), side: mySide, inPlace: false };
+  },
+
+  // A bank that one of the two could not reach is left out for half an hour: for this bot, and for all when he is the one.
+  noteMeetingFailed(peerName, tile, his = false, now = Date.now()) {
+    if (!tile)
+      return;
+    const fails = this.mesh.qmMeetFails ??= new Map();
+    for (const who of his ? ["", normalizeName(peerName)] : [normalizeName(peerName)])
+      fails.set(`${who}@${tile.x},${tile.z}`, now + MEET_HOLD_MS);
+    this.log(`mesh qm: ${his ? "I" : peerName} can't get to the bank at ${tile.x}, ${tile.z} - meeting somewhere else next time`);
+  },
+
+  isMeetingHeld(peerName, tile, now = Date.now()) {
+    return (this.mesh?.qmMeetFails?.get(`${normalizeName(peerName)}@${tile.x},${tile.z}`) ?? 0) > now;
   },
 
   // Step-wise travel to a meeting place, by boat when the mountain is in the way. "arrived" | "in_progress" | "failed"
@@ -102,6 +170,8 @@ export const qmDeliveryMethods = {
     if (meet.side === "karamja" || meshRegionForTile(localTile()) === meet.side) {
       qm.crossTo = null;
       qm.sideFails = 0;
+      if (this.mesh.qmNoCross?.side === meet.side && meet.side === meshRegionForTile(localTile()))
+        this.mesh.qmNoCross = null;
       return true;
     }
     if (qm.crossTo !== meet.side) {
@@ -235,6 +305,12 @@ export const qmDeliveryMethods = {
     job.walkTries = 0;
     this.log("the Quartermaster has something for me - leaving the fight for the bank");
     return true;
+  },
+
+  // True when the bot has really begun to leave: it is finishing its last opponent, or walking away from the monsters.
+  isLeavingFight(now = Date.now()) {
+    const job = this.activeJob;
+    return ["combat", "pvm_camp"].includes(this.mode) && (job?.qmLeave > 0 || (job?.qmFoe ?? -1) >= 0) && Skills.hpFraction() > 0.5 && this.qmBreakWanted(now);
   },
 
   // The way out in short stretches: on a long walk the bot would not hear him. False when the usual way to the bank has to do.

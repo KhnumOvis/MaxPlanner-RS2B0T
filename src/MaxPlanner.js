@@ -51,7 +51,7 @@ import { listNativeQuestIds } from "./quests/registry.js";
 const CHAT_OVERLAY = { x: 17, y: 357, w: 479, h: 96, row: 13 };
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
-const MAXPLANNER_VERSION = "10.38.17";
+const MAXPLANNER_VERSION = "10.38.21";
 
 export class MaxPlanner extends LoopingBot {
   status = "starting";

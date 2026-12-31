@@ -24,7 +24,7 @@ var BANANA_ID = 1963;
 var BOAT_FARE_ONE_WAY = 30;
 var BOAT_FARE_BRIDGE = 60;
 var BOAT_FARE_BRIDGE_BUFFER = 90;
-const WOLF_SAFE_LEVEL = 77;
+export const WOLF_SAFE_LEVEL = 77;
 // Man/Woman spawns, checked against the 289 server.
 var BOAT_THIEVE_MEN_SPOTS = {
   east: [

@@ -17,6 +17,8 @@ var QM_PING_RETRY_MS = 10000;
 var QM_PING_MAX_MS = 180000;
 var QM_MOMENT = new Set(["in_combat", "in_dialogue"]); // over soon, unlike a quest or a delivery
 var QM_MOMENT_ASK_MS = 5000;
+var QM_EXTRA_MS = 30000; // once a round, when somebody is on its way out of a fight as his time runs out
+var QM_LEAVING_MS = 15000; // that long after the last sign of it he believes it: one answer may be missing
 var QM_BANK_SYNC_TIMEOUT_MS = 180000;
 var QM_BANK_SYNC_REBROADCAST_MS = 8000;
 var QM_ENROUTE_WEST_TIMEOUT_MS = 240000;
@@ -30,6 +32,7 @@ var QM_SILENT_MS = 45000; // no answer and no sign of life for so long: not call
 var QM_BUSY_SHOP_EVERY_MS = 300000;
 var QM_SHELF_MIN_MS = 1800000; // an emptied shelf of a slow shop is not worth another trip before this
 var QM_ASK_FREE_WAIT_MS = 4000;
+var QM_NO_CROSS_MS = 1800000; // could not get over: for half an hour the bots over there that can come to him
 var QM_ASK_FREE_VALID_MS = 30000;
 var QM_BANK_SYNC_GIVE_UP_MS = 600000;
 var QM_MOVED_ON_MS = 30000;
@@ -156,6 +159,9 @@ function newQmSession(startedAt, phase, syncState, boughtCounts) {
     moment: new Set(), // bots that are only fighting or talking
     momentUntil: 0,
     momentAskAt: 0,
+    momentLast: false, // the last question has been asked
+    momentExtra: false, // the extra time has been given
+    leavingAt: new Map(), // peer -> its last word that it is on its way out
     itemsBought: 0,
     peersDelivered: 0,
     itemsDelivered: 0,
@@ -220,11 +226,17 @@ export const meshQuartermasterMethods = {
       return;
     const reason = this.qmDeferReason ? this.qmDeferReason() : this.qmBusyReason();
     qmTrace(this, "readiness", () => ({ask:pkt.askId,peer:pkt.from,reason}));
+    let leaving = false;
     if (QM_MOMENT.has(reason)) { // he is here and asks for us: a break is due, however the last one went
       this.mesh.breakAfter = 0;
       this.mesh.qmHoldAfter = 0;
+      leaving = reason === "in_combat" && this.isLeavingFight(now);
+      if (!leaving && this.mesh.breakAfter > now) { // its minute ran out with this very question, which starts a new one
+        this.mesh.breakAfter = 0;
+        leaving = reason === "in_combat" && this.isLeavingFight(now);
+      }
     }
-    this.sendMeshPacket("QM_FREE", { to: pkt.from, askId: pkt.askId, free: !reason, reason });
+    this.sendMeshPacket("QM_FREE", { to: pkt.from, askId: pkt.askId, free: !reason, reason, leaving });
   },
 
   handleQmFree(pkt, sameWorld) {
@@ -236,6 +248,10 @@ export const meshQuartermasterMethods = {
     }
     ask.answers.set(pkt.from, pkt.free ? "" : (pkt.reason || "busy"));
     ask.answeredAt?.set(pkt.from, Date.now());
+    if (pkt.leaving === true)
+      this.qmSession.leavingAt?.set(pkt.from, Date.now());
+    else if (pkt.leaving === false && !pkt.free)
+      this.qmSession.leavingAt?.delete(pkt.from);
     qmTrace(this, "reply", () => ({peer:pkt.from,ask:ask.askId,ageMs:Date.now()-ask.at,free:!!pkt.free,reason:pkt.reason}));
   },
 
@@ -260,7 +276,9 @@ export const meshQuartermasterMethods = {
   },
 
   // Everybody who can come has been served, and nothing is left to buy. Bots on this side that are only fighting or talking get a
-  // little time, once a round. He keeps asking; nobody is called out of a fight. True while he waits.
+  // little time, once a round. He keeps asking, and once more when the time is up: somebody may have got free
+  // since the last question, or while he served another bot. Nobody is called out of a fight. A bot that is on its way out by then
+  // gets up to thirty seconds more, once a round and only as long as it goes on saying so. True while he waits.
   waitForMoment(qm, now = Date.now()) {
     const side = this.currentQmSide();
     const peers = [...qm.moment ?? []].map((id) => this.mesh.peers.get(id)).filter((p) => p && p.side === side && now - (p.at ?? 0) <= QM_SILENT_MS);
@@ -273,13 +291,21 @@ export const meshQuartermasterMethods = {
       qm.momentAskAt = now + QM_MOMENT_ASK_MS;
       this.log(`mesh qm: waiting up to ${seconds} seconds for ${names} to finish a fight or a talk`);
     }
-    if (now >= qm.momentUntil) {
+    const leaving = peers.filter((p) => now - (qm.leavingAt?.get(p.peerId) ?? -Infinity) <= QM_LEAVING_MS);
+    let last = now >= qm.momentUntil;
+    if (last && qm.momentLast && !qm.momentExtra && leaving.length > 0) {
+      Object.assign(qm, { momentExtra: true, momentLast: false, momentUntil: now + QM_EXTRA_MS, momentAskAt: now + QM_MOMENT_ASK_MS });
+      last = false;
+      this.log(`mesh qm: up to ${QM_EXTRA_MS / 1000} more seconds for ${leaving.map((p) => p.name).join(", ")}, on the way out of a fight`);
+    }
+    if ((last && qm.momentLast) || (qm.momentExtra && !leaving.length)) {
       this.log(`mesh qm: ${names} did not get free in time - trying again later`);
       qm.moment.clear();
       return false;
     }
-    this.status = `QM: waiting for ${names} (${Math.ceil((qm.momentUntil - now) / 1000)}s)`;
-    if (now >= qm.momentAskAt) {
+    this.status = last ? `QM: asking ${names} one last time` : `QM: waiting for ${names} (${Math.ceil((qm.momentUntil - now) / 1000)}s)`;
+    if (last || now >= qm.momentAskAt) {
+      qm.momentLast = last;
       qm.momentAskAt = now + QM_MOMENT_ASK_MS;
       qm.freeAsk = null;
       for (const p of peers) {
@@ -2237,7 +2263,13 @@ export const meshQuartermasterMethods = {
       if (across && qm.sideFails < 6 && !await this.crossToQmSide(qm, this.pickQmMeeting(across)))
         return;
       if (qm.crossTo && (!across || qm.sideFails >= 6)) {
+        if (across)
+          this.mesh.qmNoCross = { side: qm.crossTo, until: now + QM_NO_CROSS_MS };
         for (const p of open.filter((o) => across && o.side === qm.crossTo)) {
+          if (this.pickQmMeeting(p).side !== p.side) {
+            this.log(`mesh qm: I can't get to the ${p.side} side - ${p.name} can come to me`);
+            continue;
+          }
           qm.servicedPeers.add(p.peerId);
           this.noteQmPeerResult(p.name, "failed", now);
         }

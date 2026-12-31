@@ -66,7 +66,7 @@ test("a call turned down stays turned down; on the way out of a fight the bot wa
  await ping("t3",-1);await ping("t3");assert.deepEqual(sent.slice(2),["QM_DECLINE:expired"]);
 });
 test("asked by him during a fight, a bot makes its break at once, whatever happened to the last one",()=>{
- reset();fight=true;const sent=[],b=bot({canHoldForQuartermaster:()=>clock>=(b.mesh.qmHoldAfter??0),sendMeshPacket:(t,p)=>sent.push([t,p.reason])});
+ reset();fight=true;const sent=[],b=bot({isLeavingFight:dl.isLeavingFight,canHoldForQuartermaster:()=>clock>=(b.mesh.qmHoldAfter??0),sendMeshPacket:(t,p)=>sent.push([t,p.reason])});
  b.mesh.breakAfter=clock+300000;b.mesh.qmHoldAfter=clock+600000;assert.equal(b.qmBreakWanted(),false);b.answerQmAskFree({askId:"1",from:"q",peers:["a"]});assert.deepEqual(sent,[["QM_FREE","in_combat"]]);assert.equal(b.qmBreakWanted(),true);
 });
 test("a pickpocket's break: no matter where, unless somebody is after it",()=>{

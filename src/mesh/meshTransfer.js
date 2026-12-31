@@ -1,7 +1,7 @@
 // src/mesh/meshTransfer.js: Hardened MultiBox QM Trade + 1x1 Debug Trace
 import { qmTrace, qmTraceChange } from "./quartermaster/qmTrace.js";
 import { Bank, Banking, ChatDialog, Execution, Game, Inventory, Shop, Skills, Tile, Trade, reader } from "@rs2b0t/api";
-import { countHeld, findNearbyPlayer, invCountById, invFree, isWithinTile, safeDepositAllExcept, safeWithdrawById, walkNear, invCoins, isKaramjaTile, localTile, planarDist, rethrowStop, settleWithin } from "../core/abiHelpers.js";
+import { countHeld, findNearbyPlayer, getTileCoords, invCountById, invFree, isWithinTile, safeDepositAllExcept, safeWithdrawById, walkNear, invCoins, isKaramjaTile, localTile, planarDist, rethrowStop, settleWithin } from "../core/abiHelpers.js";
 import { QM_OWN_QUEST_MS } from "./quartermaster/qmDelivery.js";
 import { cleanUsername, normalizeName } from "../core/chatParsers.js";
 import { COINS_ID, FOOD_RANK, STACKABLE_RANGES, noteOf, lcName, n } from "../data/items.js";
@@ -11,6 +11,9 @@ var MESH_QM_TOTAL_TIMEOUT_MS = 900000;
 var MESH_QM_HANDOFF_MAX_MS = 300000;
 var MESH_QM_KARAMJA_MAX_MS = 720000;
 var MESH_QM_OWN_FARE = 90;
+var MESH_QM_STUCK_TRIES = 12;
+var MESH_QM_STUCK_MS = 180000; // a walk that fails by running out of time takes minutes, so twelve of them would be too many
+var MESH_QM_STUCK_PAUSE_MS = 120000; // as long as he leaves the bot alone after it (QM_PEER_PAUSE_MS)
 var MESH_TX_MAX_TRADE_RETRIES = 5;
 var MESH_TX_MAX_PANEL_RESETS = 4;
 var MESH_READY_RETRY_MS = 8000;
@@ -182,6 +185,18 @@ export const meshTransferMethods = {
     }
     this.log(`[QM-1x1] [${tx.role}] tx=${tx.txId} w/${tx.peerName}: ${msg}`);
   },
+  // After every step of the way, failed or not: another floor, more than eight tiles from the last mark, or at least four tiles
+  // nearer than ever before is progress, and the count of failures starts again.
+  noteTravelProgress(tx, dest) {
+    const spot = getTileCoords(localTile());
+    if (!spot)
+      return;
+    const left = planarDist(spot, { ...getTileCoords(dest), level: spot.level });
+    if (tx.stuckAt && (tx.stuckAt.level ?? 0) === (spot.level ?? 0) && planarDist(tx.stuckAt, spot) <= 8 && left > tx.stuckBest - 4)
+      return;
+    Object.assign(tx, { stuckAt: spot, stuckTries: 0, stuckMs: 0, stuckBest: Math.min(left, tx.stuckBest ?? Infinity) });
+  },
+
   async abortMeshTransfer(reason = "aborted", notifyPeer = true) {
     qmTrace(this, "abort", () => ({reason}));
     const tx = this.meshTransfer;
@@ -214,6 +229,8 @@ export const meshTransferMethods = {
           if (this.qmSession.activeOneByOnePeerId === tx.peerId)
             this.qmSession.activeOneByOnePeerId = null;
           const owned = /receiver_already_owns_all/.test(reason);
+          if (reason === "walk_failed" && !tx.inPlace)
+            this.noteMeetingFailed(tx.peerName, tx.bankTile, true);
           this.noteQmPeerResult(tx.peerName, owned ? "owned" : "failed");
         }
       }
@@ -227,6 +244,11 @@ export const meshTransferMethods = {
       this.qmSession.phase = "distribute";
       this.needsReaudit = false;
       return;
+    }
+    // The bot gets work at once instead of waiting for him, and that work uses another bank.
+    if (tx?.role === "receiver" && reason === "cannot_reach_bank" && !tx.inPlace) {
+      this.noteBankRoute({ name: tx.bankName, tile: tx.bankTile }, false, Math.max(3, tx.stuckTries ?? 0));
+      this.mesh.qmHoldAfter = Date.now() + MESH_QM_STUCK_PAUSE_MS;
     }
     if (tx?.role === "receiver" && tx.inPlace)
       this.endResupply(`${reason} - getting it myself`);
@@ -460,10 +482,19 @@ export const meshTransferMethods = {
         await Execution.delayTicks(1);
       }
       if (!isWithinTile(prepTile, 6)) {
+        const walkedFrom = Date.now();
         const navState = await this.stepTravelToMeet(prepTile, prepName, 5);
+        if (isMandatoryQmPeer)
+          this.noteTravelProgress(tx, prepTile);
         if (navState === "failed") {
           tx.walkFails = (tx.walkFails ?? 0) + 1;
           if (isMandatoryQmPeer) {
+            // No step nearer in twelve tries, or in three minutes: say so, instead of holding him up for a quarter of an hour
+            tx.stuckMs += Date.now() - walkedFrom; // only the failed walks themselves, not a fight or a talk in between
+            if (++tx.stuckTries >= MESH_QM_STUCK_TRIES || (tx.stuckTries > 1 && tx.stuckMs >= MESH_QM_STUCK_MS)) {
+              await this.abortMeshTransfer("cannot_reach_bank", true);
+              return;
+            }
             if (tx.walkFails >= 4) {
               this.log(`mesh qm [receiver]: travel hiccup toward ${prepName} — recovering & continuing (mandatory QM task)`);
               await this.disembarkShipIfNeeded();

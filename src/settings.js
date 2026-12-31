@@ -219,7 +219,7 @@ export var SETTINGS = {
     options: ["30", "40", "50", "60"],
     optionLabels: { 30: "30 seconds", 40: "40 seconds", 50: "50 seconds", 60: "60 seconds" },
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
-    label: "Quartermaster: longest wait per round for bots that are only fighting or talking"
+    label: "Quartermaster: longest wait per round for bots that are only fighting or talking (30 seconds more for one already on its way out)"
   },
   meshQuartermasterUseHub: {
     type: "boolean", default: false, group: "Bot Mesh & Quartermaster",

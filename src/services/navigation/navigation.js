@@ -35,6 +35,7 @@ function hasTeleportedFrom(before) {
 }
 
 const BANK_ROUTE_HOLD_MS = 30 * 60000;
+const tileOfKey = (key) => { const [x, z, level] = key.split(",").map(Number); return { x, z, level }; };
 
 export const navigationMethods = {
   // ---- Teleport Jewelry Navigation Engine ------------------------------------------------------
@@ -828,6 +829,10 @@ export const navigationMethods = {
       : (typeof entry.x === "number" && typeof entry.z === "number" ? new Tile(entry.x, entry.z, entry.level ?? entry.plane ?? 0) : null);
     if (!tile)
       return null;
+    // The client's list and some jobs name another tile of the same bank
+    const known = BANKS_2004_LIST.find((b) => (b.tile.level ?? 0) === (tile.level ?? 0) && chebyshevDist(tile, b.tile) <= 8);
+    if (known)
+      return { name: known.name, tile: known.tile };
     const name = entry.name ? String(entry.name) : `bank (${tile.x}, ${tile.z})`;
     return { name, tile };
   },
@@ -1013,17 +1018,22 @@ export const navigationMethods = {
 
   // A bank we could not walk to is left alone for a while, whatever job asks for it, and the next nearest is used.
   isBankRouteHeld(tile) {
-    return Date.now() < (this.bankRouteFails.get(`${tile.x},${tile.z}`)?.until ?? 0);
+    const now = Date.now();
+    // Some lists name another tile of the same bank
+    return [...this.bankRouteFails].some(([key, f]) => now < f.until && planarDist(tile, tileOfKey(key)) <= 8);
   },
 
-  noteBankRoute(bank, arrived) {
-    const key = `${bank.tile.x},${bank.tile.z}`;
+  // `tries`: how often this walk has failed, when somebody else has counted (the way to a delivery).
+  noteBankRoute(bank, arrived, tries = 1) {
+    const key = `${bank.tile.x},${bank.tile.z},${bank.tile.level ?? 0}`;
     if (arrived) {
-      this.bankRouteFails.delete(key);
+      for (const other of [...this.bankRouteFails.keys()])
+        if (planarDist(bank.tile, tileOfKey(other)) <= 8)
+          this.bankRouteFails.delete(other);
       this.banksOutOfReach = 0;
       return;
     }
-    const count = (this.bankRouteFails.get(key)?.count ?? 0) + 1;
+    const count = (this.bankRouteFails.get(key)?.count ?? 0) + tries;
     const held = count >= 3;
     this.bankRouteFails.set(key, { count: held ? 0 : count, until: held ? Date.now() + BANK_ROUTE_HOLD_MS : 0 });
     if (held)

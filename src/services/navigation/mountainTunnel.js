@@ -2,7 +2,7 @@
 import { Execution, Locs, Tile } from "@rs2b0t/api";
 import { interactAny, isMountainTunnelTile, isWithinTile, localTile, mountainSideOfTile, setWwmWalkBlocked, walkNear } from "../../core/abiHelpers.js";
 
-const TUNNEL = {
+export const TUNNEL = {
   west: { top: new Tile(2820, 3486, 0), bottom: new Tile(2820, 9882, 0), out: new Tile(2820, 3486, 0) },
   east: { top: new Tile(2876, 3482, 0), bottom: new Tile(2876, 9878, 0), out: new Tile(2893, 3462, 0) }
 };

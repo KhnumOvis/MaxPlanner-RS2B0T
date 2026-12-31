@@ -1,16 +1,18 @@
 // src/data/combat.js: Full Melee & Ranged/Cannon Combat Gear Ladders
 
+import { BANKS_2004 } from "./world.js";
+
 export var COMBAT_TIERS = [
-  { name: "Cows (NW of Lumbridge)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 3168, z: 3329, level: 0 }, radius: 12, bank: { x: 3093, z: 3243, level: 0 }, food: false, loot: ["Bones"] },
-  { name: "Cows (Ardougne)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 2664, z: 3348, level: 0 }, radius: 12, bank: { x: 2615, z: 3332, level: 0 }, food: false, loot: ["Bones"] },
-  { name: "Barbarian Village", minAvg: 20, maxAvg: 30, target: "Barbarian", anchor: { x: 3080, z: 3420, level: 0 }, radius: 14, bank: { x: 3094, z: 3493, level: 0 }, food: false, loot: ["Bones", "Coins"] },
-  { name: "Falador guards", minAvg: 30, maxAvg: 100, target: "Guard", anchor: { x: 2966, z: 3391, level: 0 }, radius: 10, bank: { x: 2947, z: 3368, level: 0 }, food: true, loot: ["Coins", "Bones"] },
-  { name: "Ardougne guards", minAvg: 20, maxAvg: 45, target: "Guard", anchor: { x: 2661, z: 3306, level: 0 }, radius: 8, bank: { x: 2655, z: 3286, level: 0 }, food: true, loot: ["Coins", "Bones"] },
-  { name: "Moss giants", minAvg: 45, maxAvg: 100, target: "Moss giant", anchor: { x: 2553, z: 3406, level: 0 }, radius: 10, bank: { x: 2615, z: 3332, level: 0 }, food: true, loot: ["Big bones", "Bones", "Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Clue scroll"] },
+  { name: "Cows (NW of Lumbridge)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 3168, z: 3329, level: 0 }, radius: 12, bank: BANKS_2004.draynor.tile, food: false, loot: ["Bones"] },
+  { name: "Cows (Ardougne)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 2664, z: 3348, level: 0 }, radius: 12, bank: BANKS_2004.ardougneNorth.tile, food: false, loot: ["Bones"] },
+  { name: "Barbarian Village", minAvg: 20, maxAvg: 30, target: "Barbarian", anchor: { x: 3080, z: 3420, level: 0 }, radius: 14, bank: BANKS_2004.edgeville.tile, food: false, loot: ["Bones", "Coins"] },
+  { name: "Falador guards", minAvg: 30, maxAvg: 100, target: "Guard", anchor: { x: 2966, z: 3391, level: 0 }, radius: 10, bank: BANKS_2004.faladorWest.tile, food: true, loot: ["Coins", "Bones"] },
+  { name: "Ardougne guards", minAvg: 20, maxAvg: 45, target: "Guard", anchor: { x: 2661, z: 3306, level: 0 }, radius: 8, bank: BANKS_2004.ardougneSouth.tile, food: true, loot: ["Coins", "Bones"] },
+  { name: "Moss giants", minAvg: 45, maxAvg: 100, target: "Moss giant", anchor: { x: 2553, z: 3406, level: 0 }, radius: 10, bank: BANKS_2004.ardougneNorth.tile, food: true, loot: ["Big bones", "Bones", "Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Clue scroll"] },
   // Alternative low-traffic melee progression (enabled when levelingRoute === "alternative")
-  { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: { x: 3094, z: 3494, level: 0 }, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
-  { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: { x: 2612, z: 3093, level: 0 }, food: true, route: "alternative", loot: ["Bones", "Coins"] },
-  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: { x: 3152, z: 9579, level: 0 }, prepBank: { x: 3094, z: 3243, level: 0 }, shedTile: { x: 3202, z: 3169, level: 0 }, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
+  { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: BANKS_2004.edgeville.tile, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
+  { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: BANKS_2004.yanille.tile, food: true, route: "alternative", loot: ["Bones", "Coins"] },
+  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, shedTile: { x: 3202, z: 3169, level: 0 }, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
 ];
 
 
