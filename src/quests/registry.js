@@ -3,7 +3,7 @@ import { RUNE_MYSTERIES_QUEST } from "./runemysteries.js";
 import { DRUIDIC_RITUAL_QUEST } from "./druidicritual.js";
 import { PRIEST_IN_PERIL_QUEST } from "./priestperil.js";
 import { WATERFALL_QUEST } from "./waterfall.js";
-import { LOST_CITY_QUEST } from "./lostcity.js";
+import { DRAMEN_STAFF_QUEST, LOST_CITY_QUEST } from "./lostcity.js";
 import { DEATH_PLATEAU_QUEST } from "./deathplateau.js";
 import { TROLL_STRONGHOLD_QUEST } from "./trollstronghold.js";
 import { FAMILY_CREST_QUEST } from "./familycrest.js";
@@ -123,7 +123,8 @@ const NATIVE_QUESTS = Object.freeze({
   heroquest: HEROES_QUEST,
   legends: LEGENDS_QUEST,
   // Mini-quests: not in the quest tab, started by their own activity
-  barcrawl: BARCRAWL_QUEST
+  barcrawl: BARCRAWL_QUEST,
+  dramenstaff: DRAMEN_STAFF_QUEST
 });
 
 export function getNativeQuest(aioId) {

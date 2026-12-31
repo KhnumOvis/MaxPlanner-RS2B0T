@@ -513,8 +513,7 @@ export const skillPlannerMethods = {
     if (altar.zanaris) {
       if (!this.hasLostCity())
         return false;
-      const staffId = altar.dramenStaffId ?? 772;
-      if ((this.bankStock.get(staffId) ?? 0) < 1 && !Equipment.contains("Dramen staff"))
+      if (!this.hasDramenStaff())
         return false;
       return isZanarisTile(localTile()) || this.canTravelTo(altar.shedTile);
     }

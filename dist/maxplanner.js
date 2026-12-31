@@ -1958,7 +1958,7 @@ var RC_ALTARS = {
     key: "cosmic", label: "Cosmic altar", runeId: 564, talismanId: 1454, level: 27, xp: 8.0, rate: 21500,
     ruinsId: 2458, ruinsTile: new Tile(3175, 9496, 0), altarId: 2484, altarTile: new Tile(2142, 4833, 0),
     zanaris: true, reqQuest: "lost city", dramenStaffId: 772,
-    shedTile: new Tile(3202, 3169, 0), zanarisLandingTile: new Tile(3220, 9592, 0),
+    shedTile: new Tile(3200, 3169, 0), /* west of the door */ zanarisLandingTile: new Tile(3220, 9592, 0),
     bankTile: BANKS_2004.zanaris.tile, bankName: "Zanaris bank",
     prepBankTile: BANKS_2004.draynor.tile, prepBankName: "Draynor bank",
     teleOut: { family: "glory", dest: "draynor" },
@@ -4199,7 +4199,7 @@ var COMBAT_TIERS = [
   // Alternative low-traffic melee progression (enabled when levelingRoute === "alternative")
   { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: BANKS_2004.edgeville.tile, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
   { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: BANKS_2004.yanille.tile, food: true, route: "alternative", loot: ["Bones", "Coins"] },
-  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, shedTile: { x: 3202, z: 3169, level: 0 }, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
+  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
 ];
 
 
@@ -8172,7 +8172,7 @@ var navigationMethods = {
       const cosmic = RC_ALTARS.cosmic;
       if (!cosmic || !this.isQuestConfirmedComplete(cosmic.reqQuest))
         return false;
-      if ((this.bankStock.get(cosmic.dramenStaffId ?? 772) ?? 0) < 1 && !Equipment.contains("Dramen staff"))
+      if (!this.hasDramenStaff())
         return false;
       return this.canTravelTo(cosmic.shedTile, opts);
     }
@@ -8970,6 +8970,50 @@ var navigationMethods = {
     for (const id of matchedIds)
       reserved += (this.questReserved.get(id) ?? 0) + (this.fleetStock?.get(id) ?? 0);
     return Math.max(0, total - reserved);
+  }
+};
+
+// ============================================================================
+// Module: src/services/navigation/zanaris.js
+// ============================================================================
+// src/services/navigation/zanaris.js: Into Zanaris through the shed in Lumbridge Swamp. The way out is a ladder that asks for
+// no staff: leaveZanarisIfNeeded() in navigation.js.
+
+var DRAMEN_STAFF_ID = 772;
+var SHED_DOOR_ID = 2406;
+
+var zanarisMethods = {
+  // Worn, carried or in the bank
+  hasDramenStaff() {
+    return Equipment.contains("Dramen staff") || invCountById(DRAMEN_STAFF_ID) > 0 || (this.bankStock.get(DRAMEN_STAFF_ID) ?? 0) > 0;
+  },
+
+  // One step on the way in: "inside", "on the way", "failed" (this step did not work) or "no staff" (none worn or carried).
+  async enterZanaris() {
+    if (isZanarisTile(localTile()))
+      return "inside";
+    if (!Equipment.contains("Dramen staff")) {
+      if (invCountById(DRAMEN_STAFF_ID) < 1)
+        return "no staff";
+      this.status = "equipping Dramen staff to enter Zanaris";
+      await Equipment.equip("Dramen staff");
+      return await Execution.delayUntil(() => Equipment.contains("Dramen staff"), 3000) ? "on the way" : "failed";
+    }
+    // The door only leads to Zanaris for who comes from the west. From inside the shed it is an ordinary door.
+    const outside = RC_ALTARS.cosmic.shedTile;
+    if (!isWithinTile(outside, 1)) {
+      this.status = "walking to Lumbridge Swamp shed (Zanaris)";
+      return await this.safeWalkNear(outside, 1, "Lumbridge Swamp Zanaris shed") ? "on the way" : "failed";
+    }
+    const door = Locs.query().where((l) => l.id === SHED_DOOR_ID).withinOf(outside, 4).nearest();
+    if (!door) {
+      await Execution.delayTicks(3);
+      return "failed";
+    }
+    this.status = "entering Zanaris via Lumbridge Swamp shed";
+    await interactAny(door, ["Open"]);
+    await Execution.delayUntil(() => isZanarisTile(localTile()), 6000);
+    return isZanarisTile(localTile()) ? "inside" : "failed";
   }
 };
 
@@ -11553,6 +11597,15 @@ var activityRegistryMethods = {
       canRun: () => this.pickBarcrawlPlan(),
       score: () => 910,
       start: (_snap, plan) => this.startBarcrawl(plan)
+    });
+
+    this.registerActivity({
+      id: "dramen_staff",
+      category: "quest",
+      isDelegate: false,
+      canRun: () => this.pickDramenStaffPlan(),
+      score: () => 905,
+      start: (_snap, plan) => this.startNativeQuest(plan.aioId)
     });
 
     this.registerActivity({
@@ -14501,8 +14554,7 @@ var skillPlannerMethods = {
     if (altar.zanaris) {
       if (!this.hasLostCity())
         return false;
-      const staffId = altar.dramenStaffId ?? 772;
-      if ((this.bankStock.get(staffId) ?? 0) < 1 && !Equipment.contains("Dramen staff"))
+      if (!this.hasDramenStaff())
         return false;
       return isZanarisTile(localTile()) || this.canTravelTo(altar.shedTile);
     }
@@ -19201,8 +19253,11 @@ function lcMagicLevel() {
   return Math.min(Skills.level("magic"), Skills.effective("magic"));
 }
 
-function lcPacked() {
-  return lcMagicLevel() >= 13 && LC_STRIKES.every(({ id, qty }) => invCountById(id) >= qty);
+// Another staff needs no spell for the Tree spirit, only for the zombies.
+var lcStrikes = (job) => job.data.strikes ?? LC_STRIKES;
+
+function lcPacked(job) {
+  return lcMagicLevel() >= 13 && lcStrikes(job).every(({ id, qty }) => invCountById(id) >= qty);
 }
 
 function lcHasHeldEntranaExitTele(bot) {
@@ -19351,17 +19406,17 @@ async function lcFindShamus(bot, job) {
 async function lcPrepForEntrana(bot, job) {
   const exitTele = lcExitTeleRequirement(bot);
   const allowIds = [LC_KNIFE_ID, ...TELEPORT_JEWELRY.dueling.ids,
-    ...LC_STRIKES.map(r => r.id), ...(exitTele ?? []).map(r => r.id)];
-  if (job.data.entranaPrepped && lcPacked() && invCountById(LC_KNIFE_ID) > 0 && lcCanLeaveDungeon(bot) && !questHasAnyGearOrWeapon(false, allowIds))
+    ...lcStrikes(job).map(r => r.id), ...(exitTele ?? []).map(r => r.id)];
+  if (job.data.entranaPrepped && lcPacked(job) && invCountById(LC_KNIFE_ID) > 0 && lcCanLeaveDungeon(bot) && !questHasAnyGearOrWeapon(false, allowIds))
     return null;
 
   if (!exitTele)
     bot.log("Lost City: no Ring of dueling or teleport runes owned — will leave the dungeon by the magic door (level 32 Wilderness)");
   // The Strike pack includes the few extra air/fire runes needed for the exit.
-  const exit = (exitTele ?? []).filter((r) => !LC_STRIKES.some((s) => s.id === r.id));
+  const exit = (exitTele ?? []).filter((r) => !lcStrikes(job).some((s) => s.id === r.id));
   const strip = await questStripGearAtBank(bot, {
     bankTile: BANKS_2004.draynor.tile,
-    required: [{ id: LC_KNIFE_ID, qty: 1 }, ...LC_STRIKES, ...exit],
+    required: [{ id: LC_KNIFE_ID, qty: 1 }, ...lcStrikes(job), ...exit],
     optionalFood: 18,
     allowRunes: false,
     allowIds,
@@ -19394,7 +19449,7 @@ async function lcSailToEntrana(bot) {
 async function lcEnterEntranaDungeon(bot, job) {
   await bot.disembarkShipIfNeeded();
   // After a restart on the island nothing guarantees a way back out of the one-way dungeon.
-  if (!lcPacked() || !lcCanLeaveDungeon(bot)) {
+  if (!lcPacked(job) || !lcCanLeaveDungeon(bot)) {
     bot.status = "Lost City: missing spell supplies or exit, going back for one";
     await bot.leaveEntranaIfNeeded(BANKS_2004.draynor.tile);
     return;
@@ -19428,7 +19483,7 @@ async function lcCutDramenBranch(bot, job) {
       questSetProgress(job, 3);
     return;
   }
-  const spell = lcCombatSpell(!lcHeldAxe(), lcMagicLevel(), invCountById, lcTeleportReserve(bot));
+  const spell = lcCombatSpell(!lcHeldAxe() && lcProgress(job) < 3, lcMagicLevel(), invCountById, lcTeleportReserve(bot));
   if (!spell && (!lcHeldAxe() || lcProgress(job) < 3)) {
     await lcRetreat(bot, job, "spell supplies exhausted");
     return;
@@ -19498,6 +19553,52 @@ async function lcCutDramenBranch(bot, job) {
     questSetProgress(job, 1); // Shamus has not explained the staff yet
 }
 
+// To the Dramen tree and back with a branch.
+async function lcEntranaRun(bot, job) {
+  if (lcIsInEntranaDungeon(localTile())) {
+    await lcCutDramenBranch(bot, job);
+    return "in_progress";
+  }
+  if (isEntranaTile(localTile())) {
+    await lcEnterEntranaDungeon(bot, job);
+    return "in_progress";
+  }
+  if (!await lcLeaveZanaris(bot))
+    return "in_progress";
+  return await lcPrepForEntrana(bot, job) ?? await lcSailToEntrana(bot);
+}
+
+async function lcCarveStaff(bot, job) {
+  const knife = Inventory.items().find((i) => i && i.id === LC_KNIFE_ID);
+  const branch = Inventory.items().find((i) => i && i.id === LC_DRAMEN_BRANCH_ID);
+  if (knife && branch) {
+    bot.status = "Lost City: carving Dramen staff";
+    await knife.useOn(branch);
+    await Execution.delayUntil(() => invCountById(LC_DRAMEN_STAFF_ID) > 0, 4000);
+    if (invCountById(LC_DRAMEN_STAFF_ID) > 0)
+      questSetProgress(job, 5);
+    return "in_progress";
+  }
+  if (!await lcEnsureMainland(bot))
+    return "in_progress";
+  const prep = await ensureQuestLoadout(bot, {
+    required: [{ id: LC_KNIFE_ID, qty: 1 }, { id: LC_DRAMEN_BRANCH_ID, qty: 1 }],
+    bankTile: BANKS_2004.draynor.tile
+  });
+  return prep === "missing_items" ? "abort_missing_items" : "in_progress";
+}
+
+async function lcFinish(bot) {
+  if (bot.safespot?.key === "lostcity:tree_spirit")
+    bot.safespot = null;
+  if (!Game.autoRetaliateOn())
+    Game.setAutoRetaliate(true);
+  for (let i = 0; i < 6; i++) {
+    if (lcIsInEntranaDungeon(localTile()) ? await lcLeaveDungeon(bot) : await lcLeaveZanaris(bot))
+      break;
+  }
+}
+
 var LOST_CITY_QUEST = {
   aioId: "lostcity",
   name: "Lost City",
@@ -19539,37 +19640,11 @@ var LOST_CITY_QUEST = {
     if (stage === "entrana_dramen_run") {
       if (!lcIsInEntranaDungeon(localTile()) && !isEntranaTile(localTile()) && lcMagicLevel() < 13)
         return "abort_not_ready";
-      if (lcIsInEntranaDungeon(localTile())) {
-        await lcCutDramenBranch(bot, job);
-        return "in_progress";
-      }
-      if (isEntranaTile(localTile())) {
-        await lcEnterEntranaDungeon(bot, job);
-        return "in_progress";
-      }
-      if (!await lcLeaveZanaris(bot))
-        return "in_progress";
-      return await lcPrepForEntrana(bot, job) ?? await lcSailToEntrana(bot);
+      return await lcEntranaRun(bot, job);
     }
 
     if (stage === "carve_dramen_staff") {
-      const knife = Inventory.items().find((i) => i && i.id === LC_KNIFE_ID);
-      const branch = Inventory.items().find((i) => i && i.id === LC_DRAMEN_BRANCH_ID);
-      if (knife && branch) {
-        bot.status = "Lost City: carving Dramen staff";
-        await knife.useOn(branch);
-        await Execution.delayUntil(() => invCountById(LC_DRAMEN_STAFF_ID) > 0, 4000);
-        if (invCountById(LC_DRAMEN_STAFF_ID) > 0)
-          questSetProgress(job, 5);
-        return "in_progress";
-      }
-      if (!await lcEnsureMainland(bot))
-        return "in_progress";
-      const prep = await ensureQuestLoadout(bot, {
-        required: [{ id: LC_KNIFE_ID, qty: 1 }, { id: LC_DRAMEN_BRANCH_ID, qty: 1 }],
-        bankTile: BANKS_2004.draynor.tile
-      });
-      return prep === "missing_items" ? "abort_missing_items" : "in_progress";
+      return await lcCarveStaff(bot, job);
     }
 
     if (stage === "enter_zanaris_shed") {
@@ -19604,15 +19679,99 @@ var LOST_CITY_QUEST = {
     return "in_progress";
   },
 
-  async onFinish(bot) {
-    if (bot.safespot?.key === "lostcity:tree_spirit")
-      bot.safespot = null;
-    if (!Game.autoRetaliateOn())
-      Game.setAutoRetaliate(true);
-    for (let i = 0; i < 6; i++) {
-      if (lcIsInEntranaDungeon(localTile()) ? await lcLeaveDungeon(bot) : await lcLeaveZanaris(bot))
-        break;
+  // Nobody walks out of the dungeon: also after a restart in there, for whoever came for another staff.
+  isCommitted: (t) => lcIsInEntranaDungeon(t),
+  leaveAfterwards: true,
+  onFinish: lcFinish
+};
+
+// ---- Another Dramen staff ------------------------------------------------------------------------------
+// It is not traded and is the first thing lost at death. The tree gives another branch for the asking: the Tree spirit does
+// not come back, but the axe still comes from the zombies, because the monk lets nobody on board with one.
+var LC_NEW_STAFF_CASTS = 90;
+var LC_NEW_STAFF_FOOD = 10;
+var LC_NEW_STAFF_TRIES = 3;
+var LC_NEW_STAFF_STRIKES = dsStrikePack(LC_NEW_STAFF_CASTS).map(({ id, qty }) => ({ id, qty: id === LC_MIND_RUNE_ID ? qty : qty + 10 })); // 10 for the teleport out
+
+var DRAMEN_STAFF_QUEST = {
+  aioId: "dramenstaff",
+  name: "another Dramen staff",
+  allowCrossWwm: false,
+  side: "east",
+  isCommitted: (t) => lcIsInEntranaDungeon(t),
+  // Not in the quest tab. "not_started" also keeps the runner from looking for a journal.
+  ownStatus: (bot) => (bot.hasDramenStaff() && !lcIsInEntranaDungeon(localTile()) && !isEntranaTile(localTile()) ? "complete" : "not_started"),
+
+  async step(bot, job) {
+    if (await sustainQuestHp(bot))
+      return "in_progress";
+    job.data.progress ??= 3; // the Tree spirit is dead
+    job.data.strikes ??= LC_NEW_STAFF_STRIKES;
+    if (bot.hasDramenStaff()) {
+      job.stage = "back_with_the_staff";
+      return await lcEnsureMainland(bot) ? "complete" : "in_progress";
     }
+    if (invCountById(LC_DRAMEN_BRANCH_ID) > 0 || (bot.cachedBankOnly.get(LC_DRAMEN_BRANCH_ID) ?? 0) > 0) {
+      job.stage = "carve_dramen_staff";
+      return await lcCarveStaff(bot, job);
+    }
+    job.stage = "entrana_dramen_run";
+    if (job.data.retreats > 0 && !lcIsInEntranaDungeon(localTile()))
+      return "abort_not_ready"; // the next try starts from the bank
+    return await lcEntranaRun(bot, job);
+  },
+
+  onFinish: lcFinish
+};
+
+var dramenStaffMethods = {
+  // Is there anything to do in Zanaris that waits for a staff? So far that is the cosmic altar.
+  wantsZanaris() {
+    const altar = RC_ALTARS.cosmic;
+    const level = Skills.level("runecraft");
+    return !this.isSkillDisabled("runecraft") && this.hasRuneMysteries() && level >= altar.level
+      && (this.bankStock.get(altar.talismanId) ?? 0) > 0 && (level < RC_ALTARS.nature.level || this.needsCosmicRestock());
+  },
+
+  // What it still lacks for the trip, as text, or "".
+  dramenStaffShortfall() {
+    const stock = (id) => this.bankStock.get(id) ?? 0;
+    const missing = (rows) => rows.filter(({ id, qty }) => stock(id) < qty).map(({ id, qty }) => `${qty} x ${itemName(id)}`);
+    if (stock(LC_DRAMEN_BRANCH_ID) > 0)
+      return missing([{ id: LC_KNIFE_ID, qty: 1 }]).join(", ");
+    const short = missing([{ id: LC_KNIFE_ID, qty: 1 }, ...LC_NEW_STAFF_STRIKES]);
+    if (!lcExitTeleRequirement(this)) // without one the only way out is the deep Wilderness
+      short.push("a Ring of dueling or runes to teleport out");
+    if (this.foodCount() < LC_NEW_STAFF_FOOD)
+      short.push(`${LC_NEW_STAFF_FOOD} food`);
+    return short.join(", ");
+  },
+
+  pickDramenStaffPlan() {
+    if (!this.settings.bool("autoUtilities", true) || !this.hasAuditedBankOnce || !this.hasLostCity())
+      return null;
+    if (this.hasDramenStaff())
+      this.dramenStaffSaid = ""; // the next loss is news again
+    if (this.hasDramenStaff() || !this.wantsZanaris())
+      return null;
+    const say = (text) => {
+      if (this.dramenStaffSaid !== text)
+        this.log(`Dramen staff lost: ${text}`);
+      this.dramenStaffSaid = text;
+      return null;
+    };
+    const { aioId } = DRAMEN_STAFF_QUEST;
+    if ((this.nativeQuestFails.get(aioId) ?? 0) >= LC_NEW_STAFF_TRIES)
+      return say(`${LC_NEW_STAFF_TRIES} tries for another one failed - doing without Zanaris`);
+    if (this.isNativeQuestHeld(aioId) || lcMagicLevel() < 13 || Skills.level("woodcutting") < 36 || Skills.level("crafting") < 31)
+      return null;
+    const short = this.dramenStaffShortfall();
+    if (short)
+      return say(`another one from Entrana waits for ${short}`);
+    if (this.questFightShortfall({ aioId, gear: false }) || !this.canTravelTo(LC_MONK_PORT_SARIM)) // more food and levels after a death
+      return null;
+    say("getting another one from Entrana");
+    return { aioId };
   }
 };
 
@@ -55760,7 +55919,8 @@ var NATIVE_QUESTS = Object.freeze({
   heroquest: HEROES_QUEST,
   legends: LEGENDS_QUEST,
   // Mini-quests: not in the quest tab, started by their own activity
-  barcrawl: BARCRAWL_QUEST
+  barcrawl: BARCRAWL_QUEST,
+  dramenstaff: DRAMEN_STAFF_QUEST
 });
 
 function getNativeQuest(aioId) {
@@ -60528,38 +60688,19 @@ var runecraftMethods = {
 
     // 3. Travel to the Mysterious ruins (Zanaris shed for Cosmic; Entrana boat for Law; Glory -> Karamja for Nature; Dueling -> Fire)
     if (altar.zanaris && !inZanaris) {
-      const staffId = altar.dramenStaffId ?? 772;
-      if (!Equipment.contains("Dramen staff")) {
-        if (invCountById(staffId) > 0) {
-          this.status = "equipping Dramen staff for Zanaris";
-          await Equipment.equip("Dramen staff");
-          await Execution.delayTicks(2);
-          return;
-        }
+      if (Equipment.contains("Dramen staff") && this.settings.bool("useTeleports", true) && altar.teleOut && this.findHeldTeleportItem(altar.teleOut.family) && planarDist(here, altar.shedTile) > 55)
+        await this.rubTeleportJewelry(altar.teleOut.family, altar.teleOut.dest);
+      const step = await this.enterZanaris();
+      if (step === "no staff") {
+        this.log("runecraft: the Dramen staff is gone - no cosmic runes for now");
+        this.activeJob = null;
+        this.focus = null;
+        this.clearLockedTask();
+        this.forceBankAudit = true;
+        this.needsReaudit = true;
+      } else if (step === "failed")
         job.fails++;
-        return;
-      }
-      if (!isWithinTile(altar.shedTile, 5)) {
-        this.status = "traveling to Lumbridge Swamp shed (Zanaris)";
-        if (this.settings.bool("useTeleports", true) && altar.teleOut && this.findHeldTeleportItem(altar.teleOut.family) && planarDist(here, altar.shedTile) > 55) {
-          await this.rubTeleportJewelry(altar.teleOut.family, altar.teleOut.dest);
-        }
-        if (!await this.safeWalkNear(altar.shedTile, 2, "Lumbridge Swamp Zanaris shed"))
-          job.fails++;
-        return;
-      }
-      this.status = "entering Zanaris via Lumbridge Swamp shed";
-      const door = Locs.query().name("Door").withinOf(altar.shedTile, 6).nearest();
-      if (!door) {
-        job.fails++;
-        await Execution.delayTicks(3);
-        return;
-      }
-      await interactAny(door, ["Open"]);
-      await Execution.delayUntil(() => isZanarisTile(localTile()), 6000);
-      if (!isZanarisTile(localTile()))
-        job.fails++;
-      else
+      else if (step === "inside")
         job.fails = 0;
       return;
     }
@@ -62577,9 +62718,17 @@ var combatCannonMethods = {
     }
     if (tier.food)
       await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)));
-    if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(772) < 1) {
-      if (bankCount(772) > 0)
-        await safeWithdrawById(772, 1);
+    if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(DRAMEN_STAFF_ID) < 1) {
+      job.staffBanked = false;
+      if (bankCount(DRAMEN_STAFF_ID) < 1) {
+        await this.closeBankAndSync();
+        this.endCombatJob(job, "combat: the Dramen staff is gone - training somewhere else than Zanaris");
+        return;
+      }
+      if (!await safeWithdrawById(DRAMEN_STAFF_ID, 1)) {
+        job.tries++;
+        return;
+      }
     }
     const supplied = await this.takeTrainingKit(job);
     await this.closeBankAndSync();
@@ -62646,32 +62795,11 @@ var combatCannonMethods = {
         return;
       case "walk": {
         if (tier.zanaris && !isZanarisTile(localTile())) {
-          if (!Equipment.contains("Dramen staff")) {
-            if (invCountById(772) > 0) {
-              this.status = "equipping Dramen staff to enter Zanaris";
-              await Equipment.equip("Dramen staff");
-              await Execution.delayTicks(2);
-              return;
-            }
-            job.phase = "bank";
-            return;
-          }
-          const shed = new Tile(tier.shedTile.x, tier.shedTile.z, tier.shedTile.level ?? 0);
-          if (!isWithinTile(shed, 5)) {
-            this.status = "walking to Lumbridge Swamp shed (Zanaris)";
-            if (!await this.safeWalkNear(shed, 2, "Lumbridge Swamp Zanaris shed"))
-              job.tries++;
-            return;
-          }
-          const door = Locs.query().name("Door").withinOf(shed, 6).nearest();
-          if (door) {
-            this.status = "entering Zanaris via Lumbridge Swamp shed";
-            await interactAny(door, ["Open"]);
-            await Execution.delayUntil(() => isZanarisTile(localTile()), 6000);
-          } else {
+          const step = await this.enterZanaris();
+          if (step === "no staff")
+            job.phase = "bank"; // which ends the job if there is none either
+          else if (step === "failed")
             job.tries++;
-            await Execution.delayTicks(3);
-          }
           return;
         }
         // Re-equip best melee weapon once inside Zanaris after entering with Dramen staff
@@ -62681,6 +62809,12 @@ var combatCannonMethods = {
             await Equipment.equip(bestWep.name);
             await Execution.delayTicks(1);
           }
+        }
+        // Who dies loses the staff, so it goes into the bank first. The ladder out does not ask for it.
+        if (tier.zanaris && !job.staffBanked && isZanarisTile(localTile()) && invCountById(DRAMEN_STAFF_ID) > 0) {
+          job.staffBanked = true;
+          job.phase = "bank";
+          return;
         }
         this.status = `walking to ${tier.name}`;
         const anchor = new Tile(tier.anchor.x, tier.anchor.z, tier.anchor.level);
@@ -77423,6 +77557,8 @@ Object.assign(
   pvmDelegateMethods,
   skillingDelegateMethods,
   barcrawlMethods,
+  dramenStaffMethods,
+  zanarisMethods,
   mountainTunnelMethods,
   snapshotActivityMethods,
   navigationMethods,
