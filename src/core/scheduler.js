@@ -32,6 +32,7 @@ export const schedulerMethods = {
   async stepMaintenance() {
     this.trackProgress();
     this.saveState(false);
+    this.noticeShopUnlocks();
     await this.meshTick();
     if (this.retryLoadState()) {
       this.status = "waiting: my saved state can't be read";
