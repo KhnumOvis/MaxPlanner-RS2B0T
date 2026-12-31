@@ -5,6 +5,8 @@
 - Trades that are under way are no longer canceled too early: when the second trade screen shows no partner name, when it opens late, or when the waiting time runs out in the middle of a trade.
 - Trading hub: the 45 seconds count from the last change in the trade, up to three minutes. Coins on the table no longer count as missing, and a confirmed trade is always checked and counted.
 - `maxplanner.min.js` is built from the same source as `maxplanner.js` again, and a test reports when either file is out of date (issue 15).
+- The script log shows more and has pause, skip and minimize controls.
+- After an interruption the bot recovers its cannon and picks up spilled cannonballs.
 
 ## 10.39.0 · Test build
 

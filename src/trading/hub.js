@@ -28,10 +28,10 @@ export const tradingHubMethods = {
   },
 
   hasHubTradeWork() {
-    if (!this.isHubTradeEnabled() || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
+    if (!this.isHubTradeEnabled() || this.isSkipped?.("activity:hub_listen") || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
       return false;
     for (const [id, qty] of this.wantedMap.entries()) {
-      if (qty <= 0)
+      if (qty <= 0 || this.isSkipped?.(`trade:${id}`))
         continue;
       if (this.shopFirst(id))
         continue;
@@ -625,7 +625,7 @@ export const tradingHubMethods = {
       const lower = normalizeName(offer.seller);
       if (offer.spread || this.merchantBots.has(lower))
         continue;
-      if (this.shopFirst(offer.id))
+      if (this.shopFirst(offer.id) || this.isSkipped?.(`trade:${offer.id}`))
         continue;
       if (this.isVendorBlockedForItem(offer.seller, offer.id))
         continue;
@@ -687,7 +687,7 @@ export const tradingHubMethods = {
       });
 
     for (const [id, needed] of candidates) {
-      if (this.shopFirst(id))
+      if (this.shopFirst(id) || this.isSkipped?.(`trade:${id}`))
         continue;
       const eligibleVendors = vendors.filter((v) => v.canBuyOrders && !this.isVendorBlockedForItem(v.name, id));
       if (eligibleVendors.length === 0)

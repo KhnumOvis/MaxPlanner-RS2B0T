@@ -27,6 +27,8 @@ const ORDER = [
   "core/upkeep.js",
   "core/runtime.js",
   "core/activityRegistry.js",
+  "ui/logControls.js",
+  "core/playerControls.js",
   "core/scheduler.js",
   "ui/overlay.js",
   "planner/engine.js",

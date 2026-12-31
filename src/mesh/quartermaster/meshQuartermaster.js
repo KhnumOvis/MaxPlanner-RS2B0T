@@ -444,7 +444,7 @@ export const meshQuartermasterMethods = {
   async meshMaybeStartQuartermaster(now = Date.now()) {
     if (!this.isDesignatedQuartermaster())
       return false;
-    if (this.qmSession || this.meshTransfer?.isQmBundle)
+    if (this.qmSession || this.meshTransfer?.isQmBundle || this.isSkipped?.("activity:mesh_quartermaster"))
       return false;
     if (Skills.hpFraction() < 0.35 || (this.cannon?.placedAt ?? 0) > 0)
       return false;
