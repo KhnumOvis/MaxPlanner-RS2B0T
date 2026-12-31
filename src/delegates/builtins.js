@@ -229,28 +229,22 @@ export const delegateMethods = {
           state.hasOwnFail = Object.prototype.hasOwnProperty.call(runner, "fail");
           state.origStop = runner.stop;
           state.origFail = typeof runner.fail === "function" ? runner.fail : null;
-          state.wrappedStop = (reason = "finished") => {
+          const makeGuardWrapper = (origFn, fallbackReason, markFailed) => (reason = fallbackReason) => {
             const top = state.stack[state.stack.length - 1];
             if (top && !top.finished && !CLIENT_STOP_RE.test(String(reason))) {
               top.finished = true;
-              top.finishReason = String(reason || "finished");
+              if (markFailed)
+                top.failed = true;
+              top.finishReason = String(reason || fallbackReason);
               return;
             }
-            if (typeof state.origStop === "function")
-              return state.origStop.call(runner, reason);
+            if (typeof origFn === "function")
+              return origFn.call(runner, reason);
           };
+          state.wrappedStop = makeGuardWrapper(state.origStop, "finished", false);
           runner.stop = state.wrappedStop;
           if (state.origFail) {
-            state.wrappedFail = (reason = "failed") => {
-              const top = state.stack[state.stack.length - 1];
-              if (top && !top.finished && !CLIENT_STOP_RE.test(String(reason))) {
-                top.finished = true;
-                top.failed = true;
-                top.finishReason = String(reason || "failed");
-                return;
-              }
-              return state.origFail.call(runner, reason);
-            };
+            state.wrappedFail = makeGuardWrapper(state.origFail, "failed", true);
             runner.fail = state.wrappedFail;
           }
         }
@@ -386,6 +380,8 @@ export const delegateMethods = {
         bot.bindLog((msg) => this.log(`[${d.scriptName}] ${msg}`));
       if (typeof bot.bindFinish === "function") {
         bot.bindFinish((why) => {
+          if (d.finished || this.delegate !== d)
+            return;
           d.finished = true;
           d.finishReason = String(why || "finished");
         });
@@ -515,7 +511,8 @@ export const delegateMethods = {
       }
     }
     // Hard WWM fence during ANY built-in delegate: abort & retreat unless running an approved cross-WWM quest!
-    if ((!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain()) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())) {
+    const blockedOnWwm = () => (!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain()) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile());
+    if (blockedOnWwm()) {
       this.log(`WWM GUARD: ${d.scriptName} stepped onto White Wolf Mountain while crossing is OFF — aborting delegate & retreating!`);
       await this.finishBuiltinDelegate(d, "blocked: attempted White Wolf Mountain crossing", true);
       await this.retreatFromWhiteWolfMountain();
@@ -542,7 +539,7 @@ export const delegateMethods = {
         postStop = d.stopCheck(d);
       } catch (err) { this.recordError("builtins:runBuiltinTick", err); }
     }
-    if ((!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain()) && !this.isQuestCrossWwmAllowed() && isInWhiteWolfPass(localTile())) {
+    if (blockedOnWwm()) {
       this.log(`WWM GUARD: ${d.scriptName} stepped onto White Wolf Mountain — aborting delegate & retreating!`);
       await this.finishBuiltinDelegate(d, "blocked: attempted White Wolf Mountain crossing", true);
       await this.retreatFromWhiteWolfMountain();
@@ -694,8 +691,10 @@ export const delegateMethods = {
       this.saveState(true);
       return false;
     }
-    if (Bank.items().length < 2)
+    if (Bank.items().length < 2) {
+      try { if (Bank.isOpen()) await Bank.close(); } catch (err) { rethrowStop(err); this.recordError("builtins:startBankSorter", err); }
       return false;
+    }
 
     let lastGen = Bank.snapshotGeneration();
     let lastMoves = 0;

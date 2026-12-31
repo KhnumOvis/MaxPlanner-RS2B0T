@@ -2,9 +2,10 @@
 import { qmTrace, qmTraceChange } from "./quartermaster/qmTrace.js";
 import { Bank, Banking, ChatDialog, Execution, Game, Inventory, Shop, Skills, Tile, Trade, reader } from "@rs2b0t/api";
 import { countHeld, findNearbyPlayer, getTileCoords, invCountById, invFree, isWithinTile, safeDepositAllExcept, safeWithdrawById, walkNear, invCoins, isKaramjaTile, localTile, planarDist, rethrowStop, settleWithin } from "../core/abiHelpers.js";
-import { QM_OWN_QUEST_MS } from "./quartermaster/qmDelivery.js";
+import { QM_OWN_QUEST_MS, isMeshTransferStackable, qmBundleEntrySlots } from "./quartermaster/qmConstants.js";
+export { isMeshTransferStackable, qmBundleEntrySlots } from "./quartermaster/qmConstants.js";
 import { cleanUsername, normalizeName } from "../core/chatParsers.js";
-import { COINS_ID, FOOD_RANK, STACKABLE_RANGES, noteOf, lcName, n } from "../data/items.js";
+import { COINS_ID, FOOD_RANK, lcName, n } from "../data/items.js";
 
 var MESH_QM_TOTAL_TIMEOUT_MS = 900000;
 // Both sides give up five minutes after reaching the bank; the bot then gets the items itself
@@ -24,19 +25,6 @@ var MESH_TX_PARTIAL_FALLBACK_MS = 12000;
 var MESH_TX_STAGE_STALL_MS = 90000;
 var MESH_TX_ACCEPT_TIMEOUT_MS = 6000;
 var MESH_TX_ACCEPT_RECLICK_MS = 9000;
-
-export function isMeshTransferStackable(id) {
-  return STACKABLE_RANGES.some(([first, last]) => id >= first && id <= last);
-}
-
-export function qmBundleEntrySlots(id, qty = 1) {
-  const nQty = Math.max(1, Number(qty) || 1);
-  if (isMeshTransferStackable(id))
-    return 1;
-  if (nQty > 1 && noteOf(id))
-    return 1; // Withdrawn as bank notes -> 1 slot!
-  return nQty;
-}
 
 function fmtBundleItemLabel(entry) {
   const qty = entry.actualQty ?? entry.qty ?? 1;

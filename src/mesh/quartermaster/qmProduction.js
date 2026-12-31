@@ -6,7 +6,7 @@ import { AMULET_OF_POWER, DIAMOND_IDS } from "./amuletOrder.js";
 import { groundSecondaryName } from "../../activities/skills/herblorePipeline.js";
 import { normalizeName } from "../../core/chatParsers.js";
 import { storeRead, storeWrite } from "../../core/persistence.js";
-import { qmMaxQty } from "./meshQuartermaster.js";
+import { qmMaxQty } from "./qmConstants.js";
 import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS } from "../../data/combat.js";
 import { COINS_ID, FOOD_SET, itemName, lcName, n } from "../../data/items.js";
 import { QUEST_CATALOG } from "../../data/quests.js";

@@ -1,6 +1,7 @@
 // src/activities/combat/dropHunt.js: fights for the items that no shop sells, on order of the Quartermaster
 import { Bank, ChatDialog, Equipment, Execution, Game, Locs, Npcs, Shop, Skills, Tile, Trade } from "@rs2b0t/api";
-import { bankCount, driveChatDialog, getTileCoords, interactAny, invCoins, invCountById, isKaramjaTile, isWithinTile, localTile, rethrowStop, safeWithdrawById } from "../../core/abiHelpers.js";
+import { bankCount, brimhavenRoom, driveChatDialog, getTileCoords, inHuntingDungeon, inWaterfallDungeon, interactAny, invCoins, invCountById, isKaramjaTile, isWithinTile, localTile, rethrowStop, safeWithdrawById } from "../../core/abiHelpers.js";
+export { brimhavenRoom, inHuntingDungeon, inWaterfallDungeon } from "../../core/abiHelpers.js";
 import { COINS_ID, itemName, n } from "../../data/items.js";
 import { isQuestComplete } from "../../data/quests.js";
 import { DROP_HUNTS, PVM_CAMPS, TOOL_TIER_CATALOG } from "../../data/world.js";
@@ -21,33 +22,6 @@ var SECOND_VINES = { id: 5104, inside: new Tile(2683, 9570, 0), outside: new Til
 var STAIRS_UP = { id: 5094, stand: new Tile(2649, 9591, 0) };
 var STAIRS_DOWN = { id: 5096, stand: new Tile(2643, 9594, 2) };
 var EXIT = { id: 5084, stand: new Tile(2713, 9564, 0) };
-
-// "hall" behind the entrance, "giants" with the moss giants, "stairs", "upper", another part of the dungeon ("other") or "" outside
-export function brimhavenRoom(tile) {
-  const c = getTileCoords(tile);
-  if (!c || c.x < 2624 || c.x > 2751 || c.z < 9472 || c.z > 9599)
-    return "";
-  if (c.level === 2)
-    return "upper";
-  if (c.x >= 2690 && c.z >= 9550)
-    return "hall";
-  if (c.x >= 2637 && c.x <= 2689 && c.z >= 9570)
-    return "stairs";
-  if (c.x >= 2648 && c.x <= 2689 && c.z >= 9559)
-    return "giants";
-  return "other";
-}
-
-export function inWaterfallDungeon(tile) {
-  const c = getTileCoords(tile);
-  return !!c && c.x >= 2556 && c.x <= 2600 && c.z >= 9856 && c.z <= 9920;
-}
-
-// Down there on a fight: no deliveries, no rounds, until the next trip to the bank.
-export function inHuntingDungeon(bot) {
-  const here = localTile();
-  return !!brimhavenRoom(here) || (bot.activeJob?.campKey === "firegiant" && inWaterfallDungeon(here));
-}
 
 const ORDER_PATIENCE_MS = 600000;
 

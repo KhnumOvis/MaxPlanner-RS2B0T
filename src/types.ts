@@ -81,6 +81,10 @@ export interface DelegateOptions {
   requiredKeys?: string[];
   reason?: string;
   maxMinutes?: number;
+  stepTimeoutMs?: number;
+  embeddedMode?: string | null;
+  keepBankOpenOnFinish?: boolean;
+  failureKey?: string;
   stopCheck?: (delegate: ActiveDelegate) => string | null;
   onComplete?: (outcome: DelegateOutcome) => number | void;
 }
@@ -174,13 +178,13 @@ export interface MeshPacket {
     | "INTEL_VENDOR_REJECT"
     | "INTEL_SNAPSHOT"
     | "SUPPLY_DIGEST"
-    | "TX_OFFER"
-    | "TX_ACCEPT"
     | "TX_READY"
     | "TX_DONE"
     | "TX_CANCEL"
     | "QM_SYNC_BANKS"
     | "QM_AUDIT_DONE"
+    | "QM_ASK_FREE"
+    | "QM_FREE"
     | "QM_PING"
     | "QM_ACCEPT"
     | "QM_DECLINE"
@@ -205,6 +209,7 @@ export interface MeshPacket {
   txId?: string;
   syncId?: string;
   pendingIds?: string[];
+  doneIds?: string[];
   status?: string;
   itemId?: number;
   itemName?: string;
@@ -255,8 +260,14 @@ export interface MeshTransferState {
   startedAt: number;
   arrivedAt: number;
   lastRequestAt: number;
+  lastReadySentAt?: number;
+  walkFails?: number;
+  bankFails?: number;
   confirmed: boolean;
   preHeld: number;
+  rev?: number;
+  collect?: boolean;
+  agreement?: { id: number; actualQty: number; itemIds: number[]; preHeld: number }[];
 }
 
 export interface NativeQuestJob {
@@ -274,6 +285,7 @@ export interface NativeQuestJob {
   journalAt: number;
   journalText: string;
   stepFails: number;
+  beforeAudit?: boolean;
   data: Record<string, unknown>;
 }
 

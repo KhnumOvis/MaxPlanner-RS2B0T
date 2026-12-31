@@ -1,6 +1,6 @@
 // Joins the src/ modules into the readable single-file bundle: dist/maxplanner.js
 // Run via: node scripts/build-bundle.mjs   (or: bun scripts/build-bundle.mjs)
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const ORDER = [
   "data/items.js",
@@ -20,9 +20,16 @@ const ORDER = [
   "services/navigation/mountainTunnel.js",
   "core/upkeep.js",
   "core/runtime.js",
+  "core/activityRegistry.js",
+  "core/scheduler.js",
+  "ui/overlay.js",
   "planner/engine.js",
   "planner/audit.js",
+  "planner/skills/preferences.js",
+  "planner/skills/milestones.js",
+  "planner/skills/taskManager.js",
   "planner/skillPlanner.js",
+  "quests/safespotData.js",
   "quests/helpers.js",
   "quests/safespot.js",
   "quests/runemysteries.js",
@@ -100,6 +107,7 @@ const ORDER = [
   "activities/utilities/shopAndTools.js",
   "activities/utilities/lootAndSkilling.js",
   "activities/skills/herblorePipeline.js",
+  "mesh/quartermaster/qmConstants.js",
   "mesh/quartermaster/amuletOrder.js",
   "mesh/supplyPolicy.js",
   "mesh/tradeLedger.js",
@@ -108,6 +116,11 @@ const ORDER = [
   "activities/combat/pvmCamps.js",
   "mesh/quartermaster/qmTrace.js",
   "mesh/meshTransfer.js",
+  "mesh/quartermaster/election.js",
+  "mesh/quartermaster/gearDemand.js",
+  "mesh/quartermaster/ownership.js",
+  "mesh/quartermaster/procurement.js",
+  "mesh/quartermaster/stock.js",
   "mesh/quartermaster/meshQuartermaster.js",
   "mesh/quartermaster/qmDelivery.js",
   "mesh/quartermaster/qmProduction.js",
@@ -120,12 +133,13 @@ const apiNames = new Set(["defineBot"]); // used by the manifest in index.ts
 const seen = new Map();
 const sections = ORDER.map((file) => {
   const code = readFileSync(`src/${file}`, "utf8")
+    .replace(/\r\n/g, "\n")
     .replace(/^import \{([^}]*)\} from "([^"]+)";\n/gm, (_, names, from) => {
       if (from === "@rs2b0t/api")
         names.split(",").map((x) => x.trim()).filter(Boolean).forEach((x) => apiNames.add(x));
       return "";
     })
-    .replace(/^export \{[^}]*\};\n?/gm, "")
+    .replace(/^export \{[\s\S]*?\}(?:\s*from\s*"[^"]+")?;\n?/gm, "")
     .replace(/^export /gm, "")
     .replace(/^const /gm, "var ");
   if (/^import /m.test(code))
@@ -150,9 +164,41 @@ if (missing.length)
   throw new Error(`not exported by @rs2b0t/api: ${missing.join(", ")}`);
 const used = exported.filter((x) => apiNames.has(x));
 
-const manifest = readFileSync("src/index.ts", "utf8").match(/export default defineBot\(\{([\s\S]*?)\n\}\);/)[1]
+// Verify no two mixins assigned to MaxPlanner.prototype silently overwrite the same method name.
+const maxPlannerSrc = readFileSync("src/MaxPlanner.js", "utf8").replace(/\r\n/g, "\n");
+const mixinFiles = new Map();
+for (const [, names, rel] of maxPlannerSrc.matchAll(/^import \{([^}]+)\} from "(\.[^"]+)";/gm)) {
+  for (const rawName of names.split(",").map((s) => s.trim())) {
+    if (rawName.endsWith("Methods"))
+      mixinFiles.set(rawName, `src/${rel.slice(2)}`);
+  }
+}
+const assignMatch = maxPlannerSrc.match(/Object\.assign\(\s*MaxPlanner\.prototype,([\s\S]*?)\);/);
+if (assignMatch) {
+  const methodOwners = new Map();
+  const skipNames = new Set(["if", "for", "while", "switch", "catch", "return", "function"]);
+  for (const [, mix] of assignMatch[1].matchAll(/(\w+Methods)/g)) {
+    const file = mixinFiles.get(mix);
+    if (!file)
+      throw new Error(`mixin "${mix}" assigned to MaxPlanner.prototype has no matching import in src/MaxPlanner.js`);
+    const bodyMatch = readFileSync(file, "utf8").replace(/\r\n/g, "\n").match(new RegExp(`export const ${mix} = \\{([\\s\\S]*?)\\n\\};`));
+    if (!bodyMatch)
+      continue;
+    for (const ln of bodyMatch[1].split("\n")) {
+      const mm = /^  (?:async\s+)?([a-zA-Z_$][\w$]*)\s*\(/.exec(ln);
+      if (!mm || skipNames.has(mm[1]))
+        continue;
+      if (methodOwners.has(mm[1]))
+        throw new Error(`prototype method "${mm[1]}" is defined in both ${methodOwners.get(mm[1])} and ${mix} (${file})`);
+      methodOwners.set(mm[1], `${mix} (${file})`);
+    }
+  }
+}
+
+const manifest = readFileSync("src/index.ts", "utf8").replace(/\r\n/g, "\n").match(/export default defineBot\(\{([\s\S]*?)\n\}\);/)[1]
   .replace(" as unknown as SettingsSchema", "");
 const rule = `// ${"=".repeat(76)}`;
+mkdirSync("dist", { recursive: true });
 writeFileSync("dist/maxplanner.js", [
   `// MaxPlanner v${version} — single-file bundle built from src/ by scripts/build-bundle.mjs`,
   `// packages/rs2b0t-api/index.js (used symbols only)\n${checks}\n`,

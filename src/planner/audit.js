@@ -1,7 +1,6 @@
 // src/planner/audit.js: Skill-Scoped NPC Shopping & Ready-Quest-Only Quest Prep
-import { brimhavenRoom, inWaterfallDungeon } from "../activities/combat/dropHunt.js";
 import { Bank, Banking, Execution, Quests, Skills } from "@rs2b0t/api";
-import { invUsed, localTile, safeDepositAllExcept, rethrowStop } from "../core/abiHelpers.js";
+import { brimhavenRoom, inWaterfallDungeon, invUsed, localTile, safeDepositAllExcept, rethrowStop } from "../core/abiHelpers.js";
 import { GAUNTLETS, MAX_XP, itemName, n } from "../data/items.js";
 import { QUEST_CATALOG, QUEST_START, isQuestComplete, normQuest } from "../data/quests.js";
 import { getNativeQuest } from "../quests/registry.js";
@@ -62,10 +61,10 @@ export const auditMethods = {
       this.auditFails = (this.auditFails ?? 0) + 1;
       await Execution.delayTicks(5);
       if (this.auditFails >= 5) {
-        this.log(`audit: could not open ${bank.name} after ${this.auditFails} tries — falling back to local plan refresh`);
+        this.log(`audit: could not open ${bank.name} after ${this.auditFails} tries — refreshing from local state and retrying bank audit in 60s`);
         this.auditFails = 0;
         this.forceBankAudit = false;
-        this.hasAuditedBankOnce = true;
+        this.auditBankRetryAt = Date.now() + 60000;
         await this.refreshPlanFromLocalState(false);
       }
       return;
@@ -85,6 +84,7 @@ export const auditMethods = {
     }
 
     this.auditFails = 0;
+    this.auditBankRetryAt = 0;
     this.hasAuditedBankOnce = true;
     this.forceBankAudit = false;
     await this.refreshPlanFromLocalState(true);

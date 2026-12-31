@@ -26,7 +26,7 @@ export const tradingHubMethods = {
   },
 
   hasHubTradeWork() {
-    if (!this.settings.bool("enableHubTrading", false) || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
+    if (!this.isHubTradeEnabled() || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
       return false;
     for (const [id, qty] of this.wantedMap.entries()) {
       if (qty <= 0)

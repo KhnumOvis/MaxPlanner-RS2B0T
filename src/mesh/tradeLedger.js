@@ -142,8 +142,10 @@ export const tradeLedgerMethods = {
   // The stock marks are changed and the trade is noted as applied in one saved state, so neither can be there without the other.
   // Only when that is on disk is the record closed.
   applyLedger(txId) {
+    if (!this.ledger)
+      return;
     this.appliedTx = [...(this.appliedTx ?? []).filter((id) => id !== txId), txId].slice(-APPLIED_MAX);
-    const rec = this.readLedger().open.find((r) => r.txId === txId);
+    const rec = this.ledger.open.find((r) => r.txId === txId);
     if (rec)
       rec.applied = true;
   },

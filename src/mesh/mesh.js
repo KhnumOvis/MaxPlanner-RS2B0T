@@ -1,7 +1,6 @@
 // src/mesh/mesh.js: Bot Mesh v3.8: Shared Ready-Quest Item Needs + Full 19-Skill Peer Telemetry
-import { inHuntingDungeon } from "../activities/combat/dropHunt.js";
 import { Bank, ChatDialog, Equipment, Game, Inventory, Quests, SettingsStore, Skills, Trade } from "@rs2b0t/api";
-import { countHeld, getTileCoords, idsForItem, isAltarPlaneTile, isBrimhavenArenaTile, isEntranaTile, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, stepBracket, planarDist } from "../core/abiHelpers.js";
+import { countHeld, getTileCoords, idsForItem, inHuntingDungeon, isAltarPlaneTile, isBrimhavenArenaTile, isEntranaTile, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, stepBracket, planarDist } from "../core/abiHelpers.js";
 import { cleanUsername, normalizeName } from "../core/chatParsers.js";
 import { storeKeysWithPrefix, storeRead, storeRemove, storeWrite } from "../core/persistence.js";
 import { COINS_ID, itemName, lcName, n } from "../data/items.js";

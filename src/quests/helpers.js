@@ -5,7 +5,7 @@ import { ALL_TELE_JEWELRY_IDS } from "../data/world.js";
 import { FOOD_PREF, itemName, lcName } from "../data/items.js";
 import { QUEST_CATALOG, normQuest } from "../data/quests.js";
 import { chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, safeDepositAllExcept, safeWithdrawById, walkNear, rethrowStop, settleWithin } from "../core/abiHelpers.js";
-import { safespotSupplies } from "./safespot.js";
+import { safespotSupplies } from "./safespotData.js";
 
 // "sword" but not "swordfish": food counted as a weapon is banked and taken out again without end
 const QUEST_FORBIDDEN_GEAR_RE = /(sword(?!fish)|scimitar|dagger|mace|battleaxe|warhammer|spear|halberd|whip|\baxe\b|pickaxe|\bbow\b|crossbow|arrow|bolt|dart|knife|staff|wand|platebody|platelegs|plateskirt|chainbody|full helm|med helm|kiteshield|sq shield|shield|d'hide|dragonhide|leather body|leather chaps|studded|vambraces|coif|cowl|glory|power|strength|defence|defender)/i;
