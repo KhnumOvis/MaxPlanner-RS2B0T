@@ -1,67 +1,34 @@
-# MaxPlanner
+🛒 MaxPlanner Update: Shopping Update
 
-MaxPlanner is a modular planner for rs2b0t. Quest execution is native only, including Barcrawl. Quests without native implementations must wait.
+The Quartermaster now plans his shopping trips, notices when new shops open up, and sends other bots to shops he can't enter himself.
 
-## Quick Start
+⭐ Highlights
 
-1. Open the project root with Node.js and Bun 1.4.5 installed.
-2. Install dependencies (uses the bundled `./packages/rs2b0t-api`):
-   ```bash
-   bun install
-   ```
-3. Type-check and compile to a single drop-in ESM script:
-   ```bash
-   bun run check
-   ```
-   Or auto-rebuild while editing modules:
-   ```bash
-   bun run watch
-   ```
-   `bun run build` alone joins the modules in `src/` into the readable `dist/maxplanner.js`; `bun run build:min` makes the smaller `dist/maxplanner.min.js`. `bun run watch` writes an equivalent file in Bun's own layout.
+Buying through other bots
 
-4. Load `dist/maxplanner.js` into the `rs2b0t` client (a pre-built `dist/maxplanner.js` is already included).
+If the Quartermaster isn't allowed into a shop, a bot that is can now buy the item for him.
+He brings coins if the bot is short, then collects the item and delivers it. He'll even cross White Wolf Mountain for it.
+A bot always keeps at least 25,000 coins of its own.
 
-## Offline checks
+Smarter shopping trips
 
-Run `node scripts/check-all.mjs quick` for the readable build, audits, type checks and offline suites. For trade simulations, set `CONTENT_ROOT` to the root of LostCityRS/Content at revision `a922d42` and run `node scripts/check-all.mjs`. Run `bun run build:min` separately to regenerate the minified script.
+He now compares whole trips: price, stock, distance, and how much of the list one shop covers.
+He remembers what was in stock at every shop.
 
-## Where things are
+"Unlock next" tips
 
-| Folder | What is in it |
-| :--- | :--- |
-| `src/core` | running, upkeep, saving, client helpers, chat |
-| `src/planner` | what the bot sees, and what it does next |
-| `src/quests` | one file per quest, with shared helpers and safe spots |
-| `src/mesh/quartermaster` | the Quartermaster: stock, orders, what he has made, deliveries, his trace |
-| `src/activities/skills` | training and processing |
-| `src/activities/combat` | training camps, cannon, gear checks before a fight, hunting for drops |
-| `src/activities/utilities` | shopping, tools, caskets, chests and other side jobs |
-| `src/services/navigation` | teleports, banks, routes, the boat to Karamja and the tunnel under White Wolf Mountain |
-| `src/mesh` | the link between the bots: who is there, trades and their record, shared places, who may shop |
-| `src/activities/quests` | starting quests, their supplies and training, quests for two bots |
-| `src/trading` | trades with other players |
-| `src/delegates` | client scripts we hand over to |
-| `src/data` | items, places, recipes, quest order |
-| `tests` | Offline regression tests, simulations and fixtures |
-
-## Native activity modules
-
-| Module | Native Loops |
-| :--- | :--- |
-| `src/activities/utilities/lootAndSkilling.js` | Ordinary Caskets (`405`), Crystal Key Combiner + Taverley Crystal Chest, High/Low Alchemy (5-tick noted), Falador Vial Filler, Gnome Stronghold Magic Trees (WC 75+ + fletch) |
-| `src/activities/skills/herblorePipeline.js` | All 8 Herblore Secondary Collectors (Red spiders' eggs, Snape grass, Eye of newt, Toad's legs, Chocolate dust, Unicorn horn dust, Blue dragon scale, White berries) + Fast 5/tick Potion Maker |
-| `src/activities/combat/pvmCamps.js` | Rellekka Rock Crabs (wake + aggro reset), Chaos Druids (Tower picklock + Swarm flee, Yanille ledge, Edgeville), Edgeville Hill Giants (Brass key + 5 pit spots), Waterfall Fire Giants (raft/rope/amulet entry + barrel exit) |
-| `src/activities/skills/agility.js`, `runecraft.js`, `smithing.js`, `jewelryMagic.js`, `thievingFiremaking.js`, `bankstanding.js`, `src/activities/combat/combatCannon.js`, `gatheringEconomy.js` | Full 19-skill self-sufficient maxing loops, Superheat Item, Law/Nature Runecrafting, Gnome + Brimhaven Agility, Thieving, Firemaking, Cannon, Gathering & Economy |
-
-## External delegates
-
-The non-quest delegates include ClueSolver, BankSorter, RangingGuild and JiveDragons. Shared quest helpers also depend on specific client interfaces. Check the supplied client before changing these calls.
-
-## Rules for changes
-
-- Wait only with `Execution`. For a client call that needs a time limit, use `settleWithin()` in `src/core/abiHelpers.js`.
-- Start every `catch` around an `await` with `rethrowStop(err)`, so pressing Stop works at once.
-- Report progress with `noteObservedProgress()`. Call `noteAlive()` only after checking that the bot is waiting on purpose; an unconditional call turns the client's stuck-bot detection off.
-- Run every bot in the mesh on the same version.
-
-The version number lives in `package.json`, `src/MaxPlanner.js` and `src/index.ts`. See `CHANGELOG.md` for history.
+The log now suggests which quest, skill or quest points would open a useful shop, and which bot is closest to getting there.
+🗺️ Shops and travel
+New on the shop list: the Heroes' Guild and Shilo Village shops.
+New unlocks: when a quest or level opens a shop, the bots notice.
+Zanaris: bots now get in reliably through the Lumbridge Swamp shed.
+Lost your Dramen staff? A bot that needs cosmic runes can fetch a new one from Entrana, if it has the supplies.
+⚖️ Changes
+All shops now share one list with locations, prices, stock and entry rules.
+One entry check now covers every bot, such as "locked: needs 32 quest points".
+Bots bank their Dramen staff before fighting in Zanaris, so they don't lose it if they die.
+🐛 Bug fixes
+New unlocks no longer leave a bot waiting for gear nobody can supply.
+Bots without a Dramen staff no longer walk back and forth between the bank and Zanaris forever.
+Bots restarted in the Entrana dungeon after Lost City now find their way out.
+Fixed a missing import in the code.
