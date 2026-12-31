@@ -529,14 +529,20 @@ export var SHOPS = {
   }
 };
 
+// The quests some shop asks for. Every bot tells the others whether it has done them (buildMeshQuestsSnapshot).
+export var SHOP_QUESTS = [...new Set(Object.values(SHOPS).map((shop) => shop.needs?.quest).filter(Boolean))];
+
+// What it takes to be let in, as the tables made from the list have it. Checked by shopEntry() in src/services/shopEntry.js.
+function entryFields({ skill, quest, qp } = {}) {
+  return { ...(skill && { reqSkill: skill }), ...(quest && { reqQuest: quest }), ...(qp && { reqQp: qp }) };
+}
+
 // One shop and one item as the shopping code reads it.
 function shopRow(shop, good) {
   const { id, name, price, stackable, tile = shop.tile, ...extra } = good;
-  const { skill, quest, qp } = shop.needs ?? {};
   return {
     npc: shop.npc, shopItem: name, tile, approxCost: price, stackable,
-    ...(skill && { reqSkill: skill }), ...(quest && { reqQuest: quest }), ...(qp && { reqQp: qp }),
-    ...shop.visit, ...extra
+    ...entryFields(shop.needs), ...shop.visit, ...extra
   };
 }
 
@@ -552,7 +558,7 @@ for (const shop of Object.values(SHOPS)) {
 // These shops with only the given items, for bots that fetch their own tools.
 export function shopsSelling(shops, ids) {
   return shops.map((shop) => ({
-    npc: shop.npc, tile: shop.tile, ...(shop.needs?.skill && { reqSkill: shop.needs.skill }),
+    npc: shop.npc, tile: shop.tile, ...entryFields(shop.needs),
     stocks: shop.goods.filter((g) => ids.includes(g.id)).map((g) => g.name)
   }));
 }

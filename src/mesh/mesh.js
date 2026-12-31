@@ -6,6 +6,7 @@ import { storeKeysWithPrefix, storeRead, storeRemove, storeWrite } from "../core
 import { COINS_ID, itemName, lcName, n } from "../data/items.js";
 import { BANKS_2004_LIST } from "../data/world.js";
 import { isQuestComplete, isQuestNotStarted } from "../data/quests.js";
+import { SHOP_QUESTS } from "../data/shops.js";
 import { SKILLS, evaluateQuests } from "../planner/engine.js";
 
 var MESH_PROTOCOL_VERSION = 2;
@@ -235,7 +236,10 @@ export const meshMethods = {
       if (isQuestComplete(st))
         doneCount++;
     }
+    // Quests that open a shop, by name. Before the quest list was read there is nothing to say about them.
+    const forShops = this.questMap.size > 0 ? Object.fromEntries(SHOP_QUESTS.map((q) => [q, isQuestComplete(this.questMap.get(q))])) : {};
     return {
+      ...forShops,
       lostCity: isQuestComplete(this.questMap.get("lost city")),
       dragonSlayer: isQuestComplete(this.questMap.get("dragon slayer")),
       heroesQuest: isQuestComplete(this.questMap.get("heroes' quest")),
