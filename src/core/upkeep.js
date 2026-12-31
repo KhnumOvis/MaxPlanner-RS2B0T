@@ -361,7 +361,7 @@ export const upkeepMethods = {
           keep.add(noteOf(id));
       };
       Object.keys(ITEM_NAMES).forEach((id) => add(Number(id)));
-      Object.keys(SHOP_OPTIONS).forEach((id) => add(Number(id)));
+      Object.keys(SHOP_OPTIONS).filter((id) => SHOP_OPTIONS[id].some((s) => !s.onlyNearby)).forEach((id) => add(Number(id)));
       Object.keys(GATHER_SOURCES).forEach((id) => add(Number(id)));
       Object.keys(TRAIN_TOOLS).forEach((id) => add(Number(id)));
       for (const rc of RECIPES) {

@@ -69,7 +69,7 @@ test("another bot gets the answer it would give itself", () => {
 });
 
 test("a bot shares every quest a shop asks for, once it has read its quests", () => {
-  assert.deepEqual([...SHOP_QUESTS].sort(), ["dragon slayer", "priest in peril"]);
+  assert.deepEqual([...SHOP_QUESTS].sort(), ["dragon slayer", "heroes' quest", "priest in peril", "shilo village"]);
   for (const q of SHOP_QUESTS) {
     assert.equal(normQuest(q), q);
     assert.equal(bot().buildMeshQuestsSnapshot()[q], false);
