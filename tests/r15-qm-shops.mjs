@@ -17,7 +17,7 @@ const {shopMethods:sh}=await import("../src/activities/utilities/shopAndTools.js
 const STAFF=1387,LEGS=1079,SKIRT=1093,CHAIN=1113,PLATE=1127,SCIM=1333,LONG=1303,COIF=1169,MIN=60000;
 const boss=(o={})=>({...qm,...dl,...nav,...pr,settings:{num:(k,d)=>d,bool:(k,d)=>d},mesh:{peers:new Map(),digests:new Map(),peerId:"boss",qmBuyCooldown:new Map(),qmInitialSyncDone:true},isDesignatedQuartermaster:()=>true,isActiveQuartermasterLeader:()=>true,
  cachedBankOnly:new Map([[995,1e6]]),bankStock:new Map(),coins:1e6,questReserved:new Map(),questStatuses:[],fleetStock:new Map(),idNames:new Map(),normalizeItemId:i=>i.id,buildFullOwnershipIndex:()=>({}),ownsExactItem:no,qmSession:null,log(){},heldFood:()=>null,noteQmPeerResult(){},
- isQmTradeOneByOne:no,isQuestConfirmedComplete:()=>true,isSourceBlocked:no,canQuartermasterUseHub:no,isMidQuestStep:no,hasAuditedBankOnce:true,meshElectQuartermaster:()=>({isSelf:true}),readQmDirective:()=>null,shouldQmStockUp:no,qmGivers:empty,qmCraftable:()=>0,isPeerEligibleForQm:()=>true,isMeshEnabled:()=>true,isAtQmBase:()=>true,...o});
+ isQmTradeOneByOne:no,isQuestConfirmedComplete:()=>true,isSourceBlocked:no,canQuartermasterUseHub:no,isMidQuestStep:no,hasAuditedBankOnce:true,meshElectQuartermaster:()=>({isSelf:true}),readQmDirective:()=>null,shouldQmStockUp:no,qmGivers:empty,qmCraftable:()=>0,isPeerEligibleForQm:()=>true,isMeshEnabled:()=>true,isAtQmBase:()=>true,resolveNearestBank:()=>({name:"bank",tile:here}),...o});
 const slow=Object.entries(SHOP_OPTIONS).flatMap(([id,l])=>l.filter(s=>s.qmOnly).map(s=>[+id,s]));
 
 test("stock, price and pace are those of the server",()=>{
@@ -91,10 +91,11 @@ test("a random event on the way does not cost him the shop",async()=>{
  const b=boss({trimQmShopQueue(){},qmWaitingPeer:no,prepCoinsOnlyAtNearestBank:async()=>"ready"});let walks=0,ok=false;
  globalThis.__rs2b0t.Inventory.items=()=>[{id:995,name:"Coins",count:9e5}];
  b.safeWalkNear=async()=>{walks++;return ok;};
- b.qmSession={phase:"buy_shop",startedAt:clock,capFrom:0,shopMs:0,shopTickAt:0,shopQueue:[{id:STAFF,qty:1},{id:1935,qty:1}],busyAt:new Map(),servicedPeers:new Set(),sentAt:new Map()};
+ b.qmSession={phase:"buy_shop",startedAt:clock,capFrom:0,shopMs:0,shopTickAt:0,shopQueue:[{id:STAFF,qty:1},{id:1265,qty:1}],busyAt:new Map(),servicedPeers:new Set(),sentAt:new Map()};
  const order=()=>b.qmSession.shopQueue.map(e=>e.id);
- await b.runQuartermasterJob();assert.deepEqual([walks,order()],[1,[STAFF,1935]]);
- here=new Tile(2008,4762);await b.runQuartermasterJob();assert.deepEqual([walks,order()],[1,[STAFF,1935]]);
+ b.qmSession.shopQueue=b.planQmShopQueue(b.qmSession.shopQueue);
+ await b.runQuartermasterJob();assert.deepEqual([walks,order()],[1,[STAFF,1265]]);
+ here=new Tile(2008,4762);await b.runQuartermasterJob();assert.deepEqual([walks,order()],[1,[STAFF,1265]]);
  here=new Tile(3180,3440);await b.runQuartermasterJob();assert.equal(order()[0],STAFF);
  await b.runQuartermasterJob();assert.ok(!order().includes(STAFF)); // the third time in a row
  globalThis.__rs2b0t.Inventory.items=empty;

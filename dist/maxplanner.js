@@ -1130,8 +1130,8 @@ var vendorOrderPhrase = (qty, id) => `buying ${qty} ${itemName(id).toLowerCase()
 // ============================================================================
 // src/data/shops.js: The one shop list: where each shop is, who may go in, what it sells and for how much
 
-// Goods. The price is what one piece costs with a full shelf. `stock` (a full shelf) and `restock` (game ticks until one more
-// piece is there) are only given where the server data was checked; without them the shelf is not known, which is not the same
+// Goods. The price is a little above what one piece costs with a full shelf, so that nobody comes with too few coins. `stock` (a full shelf) and `restock` (game ticks until one more
+// piece is there) are those of the server; without them the shelf is not known, which is not the same
 // as empty. A `tile` in the last argument is another place to stand for that item.
 var item = (id, name, price, extra = {}) => ({ id, name, price, stackable: false, ...extra });
 var stack = (id, name, price, extra = {}) => ({ id, name, price, stackable: true, ...extra });
@@ -1142,156 +1142,157 @@ var unpriced = (id, name) => ({ id, name, price: null });
 
 // `area`: the side of White Wolf Mountain, or Karamja. `needs`: what it takes to be let in ({ skill, quest, qp }); left out: open
 // to everyone. `visit`: how to get to the keeper and to the goods (stairs, door, talk) where a plain "Trade" does not do.
+// `climb`: how much dearer each piece taken makes the next one, in thousandths; left out: always the same price.
 // `onlyNearby`: only for bots that are in that area anyway; distances do not count the boat, so others would sail there for a pot.
 // Shops that sell the same thing: which comes first here only matters if both are exactly as far away.
 // tests/r36-shop-list.mjs checks every entry.
 var SHOPS = {
   candleMaker: {
-    npc: "Candle maker", tile: new Tile(2800, 3439, 0), area: "west",
+    npc: "Candle maker", tile: new Tile(2800, 3439, 0), climb: 30, area: "west",
     goods: [
-      item(36, "Candle", 3)
+      item(36, "Candle", 3, { stock: 10, restock: 100 })
     ]
   },
   jatix: {
-    npc: "Jatix", tile: new Tile(2899, 3427, 0), area: "east",
+    npc: "Jatix", tile: new Tile(2899, 3427, 0), climb: 30, area: "east",
     goods: [
-      item(221, "Eye of newt", 4),
-      item(229, "Vial", 2),
-      item(233, "Pestle and mortar", 4)
+      item(221, "Eye of newt", 4, { stock: 800, restock: 20 }),
+      item(229, "Vial", 2, { stock: 800, restock: 100 }),
+      item(233, "Pestle and mortar", 4, { stock: 3, restock: 100 })
     ]
   },
   harry: {
-    npc: "Harry", tile: new Tile(2834, 3445, 0), area: "west",
+    npc: "Harry", tile: new Tile(2834, 3445, 0), climb: 10, area: "west",
     goods: [
-      item(301, "Lobster pot", 25),
-      item(303, "Small fishing net", 5),
-      item(305, "Big fishing net", 20),
-      item(307, "Fishing rod", 6),
-      item(311, "Harpoon", 8),
+      item(301, "Lobster pot", 25, { stock: 2, restock: 400 }),
+      item(303, "Small fishing net", 5, { stock: 5, restock: 100 }),
+      item(305, "Big fishing net", 20, { stock: 5, restock: 100 }),
+      item(307, "Fishing rod", 6, { stock: 5, restock: 100 }),
+      item(311, "Harpoon", 8, { stock: 2, restock: 400 }),
       unpriced(313, "Fishing bait")
     ]
   },
   roachey: {
-    npc: "Roachey", tile: new Tile(2596, 3400, 0), area: "west",
+    npc: "Roachey", tile: new Tile(2596, 3400, 0), climb: 10, area: "west",
     needs: { skill: { skill: "fishing", level: 68 } },
     goods: [
-      stack(314, "Feather", 3),
+      stack(314, "Feather", 3, { stock: 1500, restock: 1 }),
       unpriced(313, "Fishing bait")
     ]
   },
   gerrant: {
-    npc: "Gerrant", tile: new Tile(3013, 3225, 0), area: "east",
+    npc: "Gerrant", tile: new Tile(3013, 3225, 0), climb: 10, area: "east",
     goods: [
-      item(301, "Lobster pot", 25),
-      item(303, "Small fishing net", 5),
-      item(307, "Fishing rod", 6),
-      item(309, "Fly fishing rod", 8),
-      item(311, "Harpoon", 8),
-      stack(314, "Feather", 3),
-      item(327, "Raw sardine", 11),
+      item(301, "Lobster pot", 25, { stock: 2, restock: 400 }),
+      item(303, "Small fishing net", 5, { stock: 5, restock: 100 }),
+      item(307, "Fishing rod", 6, { stock: 5, restock: 100 }),
+      item(309, "Fly fishing rod", 8, { stock: 5, restock: 100 }),
+      item(311, "Harpoon", 8, { stock: 2, restock: 400 }),
+      stack(314, "Feather", 3, { stock: 1000, restock: 1 }),
+      item(327, "Raw sardine", 11, { stock: 200, restock: 1 }),
       unpriced(313, "Fishing bait")
     ]
   },
   rufus: {
-    npc: "Rufus", tile: new Tile(3507, 3497, 0), area: "east",
+    npc: "Rufus", tile: new Tile(3507, 3497, 0), climb: 30, area: "east",
     needs: { quest: "priest in peril" },
     goods: [
-      item(383, "Raw shark", 400)
+      item(383, "Raw shark", 400, { stock: 1, restock: 1000 })
     ]
   },
   thessalia: {
-    npc: "Thessalia", tile: new Tile(3205, 3416, 0), area: "east",
+    npc: "Thessalia", tile: new Tile(3205, 3416, 0), climb: 10, area: "east",
     goods: [
-      item(426, "Priest gown", 5),
-      item(428, "Priest gown", 5),
-      item(950, "Silk", 32),
-      item(1005, "White apron", 3),
-      item(1013, "Pink skirt", 3),
-      item(1059, "Leather gloves", 7, { tile: new Tile(3204, 3417, 0) })
+      item(426, "Priest gown", 5, { stock: 3, restock: 100 }),
+      item(428, "Priest gown", 5, { stock: 3, restock: 100 }),
+      item(950, "Silk", 32, { stock: 5, restock: 500 }),
+      item(1005, "White apron", 3, { stock: 3, restock: 100 }),
+      item(1013, "Pink skirt", 3, { stock: 5, restock: 100 }),
+      item(1059, "Leather gloves", 7, { stock: 10, restock: 100, tile: new Tile(3204, 3417, 0) })
     ]
   },
   jiminua: {
-    npc: "Jiminua", tile: new Tile(2767, 3122, 0), area: "karamja",
+    npc: "Jiminua", tile: new Tile(2767, 3122, 0), climb: 20, area: "karamja",
     goods: [
-      item(36, "Candle", 4),
-      item(229, "Vial", 3),
-      item(233, "Pestle and mortar", 6),
-      item(1059, "Leather gloves", 10)
+      item(36, "Candle", 4, { stock: 10, restock: 500 }),
+      item(229, "Vial", 3, { stock: 10, restock: 500 }),
+      item(233, "Pestle and mortar", 6, { stock: 3, restock: 500 }),
+      item(1059, "Leather gloves", 10, { stock: 10, restock: 500 })
     ]
   },
   magicStoreOwner: {
-    npc: "Magic Store owner", tile: new Tile(2595, 3087, 1), area: "west",
+    npc: "Magic Store owner", tile: new Tile(2595, 3087, 1), climb: 10, area: "west",
     needs: { skill: { skill: "magic", level: 66 } },
     goods: [
-      stack(554, "Fire rune", 6),
-      stack(555, "Water rune", 6),
-      stack(556, "Air rune", 6),
-      stack(557, "Earth rune", 6),
-      stack(560, "Death rune", 30),
-      stack(563, "Law rune", 48),
-      stack(566, "Soul rune", 1300)
+      stack(554, "Fire rune", 6, { stock: 3000, restock: 18 }),
+      stack(555, "Water rune", 6, { stock: 3000, restock: 18 }),
+      stack(556, "Air rune", 6, { stock: 3000, restock: 18 }),
+      stack(557, "Earth rune", 6, { stock: 3000, restock: 18 }),
+      stack(560, "Death rune", 30, { stock: 1000, restock: 150 }),
+      stack(563, "Law rune", 48, { stock: 1000, restock: 300 }),
+      stack(566, "Soul rune", 1300, { stock: 50, restock: 100 })
     ]
   },
   aubury: {
-    npc: "Aubury", tile: new Tile(3253, 3402, 0), area: "east",
+    npc: "Aubury", tile: new Tile(3253, 3402, 0), climb: 10, area: "east",
     goods: [
-      stack(554, "Fire rune", 6),
-      stack(555, "Water rune", 6),
-      stack(556, "Air rune", 6),
-      stack(557, "Earth rune", 6),
-      stack(558, "Mind rune", 5),
-      stack(560, "Death rune", 30),
-      stack(562, "Chaos rune", 20)
+      stack(554, "Fire rune", 6, { stock: 2000, restock: 10 }),
+      stack(555, "Water rune", 6, { stock: 2000, restock: 10 }),
+      stack(556, "Air rune", 6, { stock: 2000, restock: 10 }),
+      stack(557, "Earth rune", 6, { stock: 2000, restock: 10 }),
+      stack(558, "Mind rune", 5, { stock: 1000, restock: 10 }),
+      stack(560, "Death rune", 30, { stock: 1000, restock: 150 }),
+      stack(562, "Chaos rune", 20, { stock: 1000, restock: 100 })
     ]
   },
   betty: {
-    npc: "Betty", tile: new Tile(3012, 3259, 0), area: "east",
+    npc: "Betty", tile: new Tile(3012, 3259, 0), climb: 10, area: "east",
     goods: [
-      item(221, "Eye of newt", 4),
-      stack(554, "Fire rune", 6),
-      stack(555, "Water rune", 6),
-      stack(556, "Air rune", 6),
-      stack(557, "Earth rune", 6),
-      stack(558, "Mind rune", 5),
-      stack(560, "Death rune", 30),
-      stack(562, "Chaos rune", 20)
+      item(221, "Eye of newt", 4, { stock: 300, restock: 10 }),
+      stack(554, "Fire rune", 6, { stock: 1000, restock: 10 }),
+      stack(555, "Water rune", 6, { stock: 1000, restock: 10 }),
+      stack(556, "Air rune", 6, { stock: 1000, restock: 10 }),
+      stack(557, "Earth rune", 6, { stock: 1000, restock: 10 }),
+      stack(558, "Mind rune", 5, { stock: 1000, restock: 10 }),
+      stack(560, "Death rune", 30, { stock: 1000, restock: 150 }),
+      stack(562, "Chaos rune", 20, { stock: 1000, restock: 100 })
     ]
   },
   arhein: {
-    npc: "Arhein", tile: new Tile(2803, 3430, 0), area: "west",
+    npc: "Arhein", tile: new Tile(2803, 3430, 0), climb: 30, area: "west",
     goods: [
-      item(590, "Tinderbox", 2),
-      item(954, "Rope", 23),
-      item(1265, "Bronze pickaxe", 20),
-      item(1755, "Chisel", 2),
-      item(1887, "Cake tin", 13),
-      item(1925, "Bucket", 3),
-      item(1931, "Pot", 2),
-      item(2347, "Hammer", 2)
+      item(590, "Tinderbox", 2, { stock: 2, restock: 100 }),
+      item(954, "Rope", 23, { stock: 2, restock: 300 }),
+      item(1265, "Bronze pickaxe", 20, { stock: 2, restock: 100 }),
+      item(1755, "Chisel", 2, { stock: 2, restock: 100 }),
+      item(1887, "Cake tin", 13, { stock: 2, restock: 100 }),
+      item(1925, "Bucket", 3, { stock: 10, restock: 100 }),
+      item(1931, "Pot", 2, { stock: 2, restock: 100 }),
+      item(2347, "Hammer", 2, { stock: 5, restock: 100 })
     ]
   },
   aemad: {
-    npc: "Aemad", tile: new Tile(2613, 3294, 0), area: "west",
+    npc: "Aemad", tile: new Tile(2613, 3294, 0), climb: 20, area: "west",
     goods: [
-      item(227, "Vial of water", 3),
-      item(590, "Tinderbox", 2),
-      stack(882, "Bronze arrow", 2),
-      item(954, "Rope", 23),
-      item(1265, "Bronze pickaxe", 20),
-      item(1349, "Iron axe", 72),
-      item(1759, "Ball of wool", 3)
+      item(227, "Vial of water", 3, { stock: 500, restock: 30 }),
+      item(590, "Tinderbox", 2, { stock: 2, restock: 100 }),
+      stack(882, "Bronze arrow", 2, { stock: 500, restock: 10 }),
+      item(954, "Rope", 23, { stock: 20, restock: 100 }),
+      item(1265, "Bronze pickaxe", 20, { stock: 2, restock: 100 }),
+      item(1349, "Iron axe", 72, { stock: 2, restock: 100 }),
+      item(1759, "Ball of wool", 3, { stock: 30, restock: 100 })
     ]
   },
   heckelFunch: {
-    npc: "Heckel Funch", tile: new Tile(2491, 3488, 1), area: "west",
+    npc: "Heckel Funch", tile: new Tile(2491, 3488, 1), climb: 10, area: "west",
     goods: [
-      item(946, "Knife", 6, { tile: new Tile(2493, 3488, 1) }),
-      item(1927, "Bucket of milk", 8),
-      item(1973, "Chocolate bar", 12),
-      item(1975, "Chocolate dust", 3, { tile: new Tile(2493, 3488, 1) }),
-      item(2015, "Vodka", 6, { tile: new Tile(2493, 3488, 1) }),
-      item(2114, "Pineapple", 3, { tile: new Tile(2493, 3488, 1) }),
-      item(2126, "Dwellberries", 6)
+      item(946, "Knife", 6, { stock: 5, restock: 200, tile: new Tile(2493, 3488, 1) }),
+      item(1927, "Bucket of milk", 8, { stock: 5, restock: 100 }),
+      item(1973, "Chocolate bar", 12, { stock: 5, restock: 100 }),
+      item(1975, "Chocolate dust", 3, { stock: 5, restock: 100, tile: new Tile(2493, 3488, 1) }),
+      item(2015, "Vodka", 6, { stock: 5, restock: 100, tile: new Tile(2493, 3488, 1) }),
+      item(2114, "Pineapple", 3, { stock: 5, restock: 200, tile: new Tile(2493, 3488, 1) }),
+      item(2126, "Dwellberries", 6, { stock: 3, restock: 100 })
     ]
   },
   silkTrader: {
@@ -1309,28 +1310,28 @@ var SHOPS = {
     ]
   },
   armourSalesman: {
-    npc: "Armour salesman", tile: new Tile(2667, 3436, 0), area: "west",
+    npc: "Armour salesman", tile: new Tile(2667, 3436, 0), climb: 10, area: "west",
     needs: { skill: { skill: "ranged", level: 40 } },
     goods: [
-      item(1097, "Studded chaps", 870),
-      item(1133, "Studded body", 980),
+      item(1097, "Studded chaps", 870, { stock: 15, restock: 80 }),
+      item(1133, "Studded body", 980, { stock: 10, restock: 70 }),
       slow(1169, "Coif", 200, 10, 50)
     ]
   },
   hickton: {
-    npc: "Hickton", tile: new Tile(2822, 3442, 0), area: "west",
+    npc: "Hickton", tile: new Tile(2822, 3442, 0), climb: 10, area: "west",
     goods: [
-      item(837, "Crossbow", 100),
-      item(841, "Shortbow", 60),
-      stack(877, "Bolts", 6),
-      stack(882, "Bronze arrow", 2),
-      stack(884, "Iron arrow", 4),
-      item(1097, "Studded chaps", 870),
-      item(1133, "Studded body", 980)
+      item(837, "Crossbow", 100, { stock: 2, restock: 400 }),
+      item(841, "Shortbow", 60, { stock: 4, restock: 100 }),
+      stack(877, "Bolts", 6, { stock: 200, restock: 10 }),
+      stack(882, "Bronze arrow", 2, { stock: 1000, restock: 10 }),
+      stack(884, "Iron arrow", 4, { stock: 800, restock: 20 }),
+      item(1097, "Studded chaps", 870, { stock: 2, restock: 1000 }),
+      item(1133, "Studded body", 980, { stock: 2, restock: 1000 })
     ]
   },
   scavvo: {
-    npc: "Scavvo", tile: new Tile(3191, 3352, 1), area: "east",
+    npc: "Scavvo", tile: new Tile(3191, 3352, 1), climb: 20, area: "east",
     needs: { qp: 32 },
     visit: { stairs: { up: 1722, down: 1723, stand: new Tile(3189, 3356, 0) } },
     goods: [
@@ -1342,53 +1343,53 @@ var SHOPS = {
     ]
   },
   zenesha: {
-    npc: "Zenesha", tile: new Tile(2653, 3293, 0), area: "west",
+    npc: "Zenesha", tile: new Tile(2653, 3293, 0), climb: 20, area: "west",
     goods: [
-      item(1115, "Iron platebody", 650),
-      item(1117, "Bronze platebody", 185),
-      item(1119, "Steel platebody", 2300),
-      item(1121, "Mithril platebody", 6000),
-      item(1125, "Black platebody", 4400)
+      item(1115, "Iron platebody", 650, { stock: 1, restock: 200 }),
+      item(1117, "Bronze platebody", 185, { stock: 3, restock: 100 }),
+      item(1119, "Steel platebody", 2300, { stock: 1, restock: 400 }),
+      item(1121, "Mithril platebody", 6000, { stock: 1, restock: 3000 }),
+      item(1125, "Black platebody", 4400, { stock: 1, restock: 3000 })
     ]
   },
   horvik: {
-    npc: "Horvik", tile: new Tile(3229, 3438, 0), area: "east",
+    npc: "Horvik", tile: new Tile(3229, 3438, 0), climb: 20, area: "east",
     goods: [
-      item(1067, "Iron platelegs", 325),
-      item(1101, "Iron chainbody", 250),
-      item(1103, "Bronze chainbody", 75),
-      item(1105, "Steel chainbody", 875),
-      item(1115, "Iron platebody", 650),
-      item(1117, "Bronze platebody", 185),
-      item(1119, "Steel platebody", 2300),
-      item(1121, "Mithril platebody", 6000),
-      item(1125, "Black platebody", 4400)
+      item(1067, "Iron platelegs", 325, { stock: 1, restock: 100 }),
+      item(1101, "Iron chainbody", 250, { stock: 3, restock: 200 }),
+      item(1103, "Bronze chainbody", 75, { stock: 5, restock: 100 }),
+      item(1105, "Steel chainbody", 875, { stock: 3, restock: 400 }),
+      item(1115, "Iron platebody", 650, { stock: 1, restock: 200 }),
+      item(1117, "Bronze platebody", 185, { stock: 3, restock: 100 }),
+      item(1119, "Steel platebody", 2300, { stock: 1, restock: 400 }),
+      item(1121, "Mithril platebody", 6000, { stock: 1, restock: 3000 }),
+      item(1125, "Black platebody", 4400, { stock: 1, restock: 3000 })
     ]
   },
   louieLegs: {
-    npc: "Louie Legs", tile: new Tile(3315, 3175, 0), area: "east",
+    npc: "Louie Legs", tile: new Tile(3315, 3175, 0), climb: 10, area: "east",
     goods: [
-      item(1067, "Iron platelegs", 325),
-      item(1069, "Steel platelegs", 1150),
-      item(1071, "Mithril platelegs", 3000),
-      item(1073, "Adamant platelegs", 7400),
-      item(1075, "Bronze platelegs", 95),
-      item(1077, "Black platelegs", 2200)
+      item(1067, "Iron platelegs", 325, { stock: 3, restock: 400 }),
+      item(1069, "Steel platelegs", 1150, { stock: 2, restock: 900 }),
+      item(1071, "Mithril platelegs", 3000, { stock: 1, restock: 2000 }),
+      item(1073, "Adamant platelegs", 7400, { stock: 1, restock: 13000 }),
+      item(1075, "Bronze platelegs", 95, { stock: 5, restock: 100 }),
+      item(1077, "Black platelegs", 2200, { stock: 1, restock: 1200 })
     ]
   },
   wayne: {
-    npc: "Wayne", tile: new Tile(2970, 3312, 0), area: "east",
+    npc: "Wayne", tile: new Tile(2970, 3312, 0), climb: 10, area: "east",
     goods: [
-      item(1101, "Iron chainbody", 250),
-      item(1103, "Bronze chainbody", 75),
-      item(1105, "Steel chainbody", 875),
-      item(1107, "Black chainbody", 1650),
-      item(1109, "Mithril chainbody", 2250),
-      item(1111, "Adamant chainbody", 5500)
+      item(1101, "Iron chainbody", 250, { stock: 2, restock: 300 }),
+      item(1103, "Bronze chainbody", 75, { stock: 3, restock: 200 }),
+      item(1105, "Steel chainbody", 875, { stock: 1, restock: 2000 }),
+      item(1107, "Black chainbody", 1650, { stock: 1, restock: 2500 }),
+      item(1109, "Mithril chainbody", 2250, { stock: 1, restock: 3500 }),
+      item(1111, "Adamant chainbody", 5500, { stock: 1, restock: 9000 })
     ]
   },
   oziach: {
-    npc: "Oziach", tile: new Tile(3069, 3517, 0), area: "east",
+    npc: "Oziach", tile: new Tile(3069, 3517, 0), climb: 30, area: "east",
     needs: { quest: "dragon slayer" },
     visit: { openViaTalkOptions: [/can i buy a rune plate/i] },
     goods: [
@@ -1396,112 +1397,112 @@ var SHOPS = {
     ]
   },
   peksa: {
-    npc: "Peksa", tile: new Tile(3076, 3428, 0), area: "east",
+    npc: "Peksa", tile: new Tile(3076, 3428, 0), climb: 10, area: "east",
     goods: [
-      item(1139, "Bronze med helm", 24),
-      item(1153, "Iron full helm", 180),
-      item(1155, "Bronze full helm", 55),
-      item(1157, "Steel full helm", 640),
-      item(1159, "Mithril full helm", 1650),
-      item(1161, "Adamant full helm", 4050)
+      item(1139, "Bronze med helm", 24, { stock: 5, restock: 100 }),
+      item(1153, "Iron full helm", 180, { stock: 3, restock: 200 }),
+      item(1155, "Bronze full helm", 55, { stock: 4, restock: 100 }),
+      item(1157, "Steel full helm", 640, { stock: 2, restock: 400 }),
+      item(1159, "Mithril full helm", 1650, { stock: 1, restock: 3000 }),
+      item(1161, "Adamant full helm", 4050, { stock: 1, restock: 12000 })
     ]
   },
   cassie: {
-    npc: "Cassie", tile: new Tile(2974, 3383, 0), area: "east",
+    npc: "Cassie", tile: new Tile(2974, 3383, 0), climb: 20, area: "east",
     goods: [
-      item(1173, "Bronze sq shield", 50),
-      item(1175, "Iron sq shield", 170),
-      item(1189, "Bronze kiteshield", 80)
+      item(1173, "Bronze sq shield", 50, { stock: 3, restock: 100 }),
+      item(1175, "Iron sq shield", 170, { stock: 2, restock: 400 }),
+      item(1189, "Bronze kiteshield", 80, { stock: 3, restock: 300 })
     ]
   },
   varrockSwords: {
-    npc: "Shop keeper", tile: new Tile(3204, 3397, 0), area: "east",
+    npc: "Shop keeper", tile: new Tile(3204, 3397, 0), climb: 20, area: "east",
     goods: [
-      item(1205, "Bronze dagger", 14)
+      item(1205, "Bronze dagger", 14, { stock: 10, restock: 100 })
     ]
   },
   nurmof: {
-    npc: "Nurmof", tile: new Tile(2998, 9844, 0), area: "east",
+    npc: "Nurmof", tile: new Tile(2998, 9844, 0), climb: 20, area: "east",
     goods: [
-      item(1265, "Bronze pickaxe", 5),
-      item(1267, "Iron pickaxe", 140),
-      item(1269, "Steel pickaxe", 500),
-      item(1271, "Adamant pickaxe", 3200),
-      item(1273, "Mithril pickaxe", 1300),
-      item(1275, "Rune pickaxe", 32000)
+      item(1265, "Bronze pickaxe", 5, { stock: 6, restock: 50 }),
+      item(1267, "Iron pickaxe", 140, { stock: 5, restock: 100 }),
+      item(1269, "Steel pickaxe", 500, { stock: 4, restock: 200 }),
+      item(1271, "Adamant pickaxe", 3200, { stock: 2, restock: 500 }),
+      item(1273, "Mithril pickaxe", 1300, { stock: 3, restock: 300 }),
+      item(1275, "Rune pickaxe", 32000, { stock: 1, restock: 700 })
     ]
   },
   zeke: {
-    npc: "Zeke", tile: new Tile(3289, 3189, 0), area: "east",
+    npc: "Zeke", tile: new Tile(3289, 3189, 0), climb: 20, area: "east",
     goods: [
-      item(1321, "Bronze scimitar", 40),
-      item(1323, "Iron scimitar", 130),
-      item(1325, "Steel scimitar", 460),
-      item(1329, "Mithril scimitar", 1200)
+      item(1321, "Bronze scimitar", 40, { stock: 5, restock: 100 }),
+      item(1323, "Iron scimitar", 130, { stock: 3, restock: 200 }),
+      item(1325, "Steel scimitar", 460, { stock: 2, restock: 600 }),
+      item(1329, "Mithril scimitar", 1200, { stock: 1, restock: 4000 })
     ]
   },
   bob: {
-    npc: "Bob", tile: new Tile(3232, 3203, 0), area: "east",
+    npc: "Bob", tile: new Tile(3232, 3203, 0), climb: 20, area: "east",
     goods: [
-      item(1349, "Iron axe", 60),
-      item(1351, "Bronze axe", 20),
-      item(1353, "Steel axe", 200)
+      item(1349, "Iron axe", 60, { stock: 5, restock: 200 }),
+      item(1351, "Bronze axe", 20, { stock: 10, restock: 100 }),
+      item(1353, "Steel axe", 200, { stock: 3, restock: 400 })
     ]
   },
   gulluck: {
-    npc: "Gulluck", tile: new Tile(2468, 3487, 2), area: "west",
+    npc: "Gulluck", tile: new Tile(2468, 3487, 2), climb: 10, area: "west",
     goods: [
-      item(841, "Shortbow", 60),
-      item(1353, "Steel axe", 220),
-      item(1363, "Iron battleaxe", 190),
-      item(1365, "Steel battleaxe", 670),
-      item(1369, "Mithril battleaxe", 1750),
+      item(841, "Shortbow", 60, { stock: 4, restock: 100 }),
+      item(1353, "Steel axe", 220, { stock: 3, restock: 400 }),
+      item(1363, "Iron battleaxe", 190, { stock: 5, restock: 100 }),
+      item(1365, "Steel battleaxe", 670, { stock: 2, restock: 200 }),
+      item(1369, "Mithril battleaxe", 1750, { stock: 1, restock: 3000 }),
       unpriced(1349, "Iron axe")
     ]
   },
   lowe: {
-    npc: "Lowe", tile: new Tile(3232, 3423, 0), area: "east",
+    npc: "Lowe", tile: new Tile(3232, 3423, 0), climb: 10, area: "east",
     goods: [
-      item(837, "Crossbow", 100),
-      item(841, "Shortbow", 60),
-      stack(877, "Bolts", 6),
-      stack(884, "Iron arrow", 4)
+      item(837, "Crossbow", 100, { stock: 2, restock: 400 }),
+      item(841, "Shortbow", 60, { stock: 4, restock: 100 }),
+      stack(877, "Bolts", 6, { stock: 1500, restock: 10 }),
+      stack(884, "Iron arrow", 4, { stock: 1500, restock: 15 })
     ]
   },
   zaff: {
-    npc: "Zaff", tile: new Tile(3203, 3433, 0), area: "east",
+    npc: "Zaff", tile: new Tile(3203, 3433, 0), area: "east", climb: 20,
     goods: [
       slow(1387, "Staff of fire", 1500, 2, 1000)
     ]
   },
   rommik: {
-    npc: "Rommik", tile: new Tile(2946, 3205, 0), area: "east",
+    npc: "Rommik", tile: new Tile(2946, 3205, 0), climb: 20, area: "east",
     goods: [
-      item(1592, "Ring mould", 8),
-      item(1595, "Amulet mould", 8),
-      item(1597, "Necklace mould", 8),
-      item(1733, "Needle", 2),
-      stack(1734, "Thread", 2),
-      item(1755, "Chisel", 2),
-      item(2976, "Sickle mould", 13)
+      item(1592, "Ring mould", 8, { stock: 4, restock: 100 }),
+      item(1595, "Amulet mould", 8, { stock: 2, restock: 100 }),
+      item(1597, "Necklace mould", 8, { stock: 2, restock: 100 }),
+      item(1733, "Needle", 2, { stock: 3, restock: 100 }),
+      stack(1734, "Thread", 2, { stock: 100, restock: 5 }),
+      item(1755, "Chisel", 2, { stock: 2, restock: 100 }),
+      item(2976, "Sickle mould", 13, { stock: 6, restock: 15 })
     ]
   },
   dommik: {
-    npc: "Dommik", tile: new Tile(3322, 3194, 0), area: "east",
+    npc: "Dommik", tile: new Tile(3322, 3194, 0), climb: 20, area: "east",
     goods: [
-      item(1592, "Ring mould", 8),
-      item(1595, "Amulet mould", 8),
-      item(1597, "Necklace mould", 8),
-      item(1733, "Needle", 2),
-      stack(1734, "Thread", 2),
-      item(1755, "Chisel", 2),
-      item(2976, "Sickle mould", 13)
+      item(1592, "Ring mould", 8, { stock: 4, restock: 100 }),
+      item(1595, "Amulet mould", 8, { stock: 2, restock: 100 }),
+      item(1597, "Necklace mould", 8, { stock: 2, restock: 100 }),
+      item(1733, "Needle", 2, { stock: 3, restock: 100 }),
+      stack(1734, "Thread", 2, { stock: 100, restock: 5 }),
+      item(1755, "Chisel", 2, { stock: 2, restock: 100 }),
+      item(2976, "Sickle mould", 13, { stock: 6, restock: 15 })
     ]
   },
   gemMerchant: {
-    npc: "Gem merchant", tile: new Tile(2669, 3303, 0), area: "west",
+    npc: "Gem merchant", tile: new Tile(2669, 3303, 0), climb: 30, area: "west",
     goods: [
-      item(1603, "Ruby", 1500)
+      item(1603, "Ruby", 1500, { stock: 1, restock: 60000 })
     ]
   },
   barmaid: {
@@ -1513,10 +1514,10 @@ var SHOPS = {
     ]
   },
   tostig: {
-    npc: "Tostig", tile: new Tile(2907, 3538, 0), area: "east",
+    npc: "Tostig", tile: new Tile(2907, 3538, 0), climb: 10, area: "east",
     goods: [
-      item(1905, "Asgarnian ale", 3),
-      item(1907, "Wizard's mind bomb", 3)
+      item(1905, "Asgarnian ale", 3, { stock: 12, restock: 10 }),
+      item(1907, "Wizard's mind bomb", 3, { stock: 12, restock: 10 })
     ]
   },
   varrockBar: {
@@ -1555,111 +1556,111 @@ var SHOPS = {
     ]
   },
   frenita: {
-    npc: "Frenita", tile: new Tile(2566, 3098, 0), area: "west",
+    npc: "Frenita", tile: new Tile(2566, 3098, 0), climb: 10, area: "west",
     goods: [
-      item(1931, "Pot", 2),
-      item(1933, "Pot of flour", 10),
-      item(1973, "Chocolate bar", 12),
-      item(2313, "Pie dish", 4)
+      item(1931, "Pot", 2, { stock: 8, restock: 100 }),
+      item(1933, "Pot of flour", 10, { stock: 8, restock: 100 }),
+      item(1973, "Chocolate bar", 12, { stock: 2, restock: 100 }),
+      item(2313, "Pie dish", 4, { stock: 5, restock: 200 })
     ]
   },
   lumbridgeStore: {
-    npc: "Shop keeper", tile: new Tile(3212, 3246, 0), area: "east",
+    npc: "Shop keeper", tile: new Tile(3212, 3246, 0), climb: 30, area: "east",
     goods: [
-      item(590, "Tinderbox", 2),
-      item(1735, "Shears", 2),
-      item(1925, "Bucket", 3),
-      item(1931, "Pot", 2),
-      item(2347, "Hammer", 2)
+      item(590, "Tinderbox", 2, { stock: 2, restock: 100 }),
+      item(1735, "Shears", 2, { stock: 2, restock: 100 }),
+      item(1925, "Bucket", 3, { stock: 2, restock: 100 }),
+      item(1931, "Pot", 2, { stock: 3, restock: 100 }),
+      item(2347, "Hammer", 2, { stock: 5, restock: 100 })
     ]
   },
   varrockStore: {
-    npc: "Shop keeper", tile: new Tile(3215, 3415, 0), area: "east",
+    npc: "Shop keeper", tile: new Tile(3215, 3415, 0), climb: 30, area: "east",
     goods: [
-      item(590, "Tinderbox", 2),
-      item(1925, "Bucket", 3),
-      item(2347, "Hammer", 2)
+      item(590, "Tinderbox", 2, { stock: 2, restock: 100 }),
+      item(1925, "Bucket", 3, { stock: 2, restock: 100 }),
+      item(2347, "Hammer", 2, { stock: 5, restock: 100 })
     ]
   },
   wydin: {
-    npc: "Wydin", tile: new Tile(3014, 3204, 0), area: "east",
+    npc: "Wydin", tile: new Tile(3014, 3204, 0), climb: 10, area: "east",
     goods: [
-      item(1933, "Pot of flour", 10),
-      item(1951, "Redberries", 4),
-      item(1973, "Chocolate bar", 12),
-      item(1985, "Cheese", 5)
+      item(1933, "Pot of flour", 10, { stock: 3, restock: 100 }),
+      item(1951, "Redberries", 4, { stock: 1, restock: 100 }),
+      item(1973, "Chocolate bar", 12, { stock: 1, restock: 100 }),
+      item(1985, "Cheese", 5, { stock: 3, restock: 100 })
     ]
   },
   hudo: {
-    npc: "Hudo", tile: new Tile(2448, 3509, 1), area: "west",
+    npc: "Hudo", tile: new Tile(2448, 3509, 1), climb: 10, area: "west",
     goods: [
-      item(946, "Knife", 6),
-      item(1927, "Bucket of milk", 8),
-      item(1933, "Pot of flour", 10),
-      item(1975, "Chocolate dust", 3),
-      item(1985, "Cheese", 5),
-      item(2114, "Pineapple", 2)
+      item(946, "Knife", 6, { stock: 5, restock: 200 }),
+      item(1927, "Bucket of milk", 8, { stock: 5, restock: 100 }),
+      item(1933, "Pot of flour", 10, { stock: 5, restock: 200 }),
+      item(1975, "Chocolate dust", 3, { stock: 5, restock: 100 }),
+      item(1985, "Cheese", 5, { stock: 5, restock: 100 }),
+      item(2114, "Pineapple", 2, { stock: 5, restock: 100 })
     ]
   },
   shantay: {
-    npc: "Shantay", tile: new Tile(3304, 3123, 0), area: "east",
+    npc: "Shantay", tile: new Tile(3304, 3123, 0), climb: 10, area: "east",
     goods: [
-      item(946, "Knife", 6),
-      item(1929, "Bucket of water", 6),
-      item(1937, "Jug of water", 2),
-      item(2349, "Bronze bar", 10),
+      item(946, "Knife", 6, { stock: 10, restock: 100 }),
+      item(1929, "Bucket of water", 6, { stock: 10, restock: 100 }),
+      item(1937, "Jug of water", 2, { stock: 10, restock: 100 }),
+      item(2349, "Bronze bar", 10, { stock: 10, restock: 500 }),
       unpriced(314, "Feather")
     ]
   },
   khazardStore: {
-    npc: "Shop keeper", tile: new Tile(2655, 3152, 0), area: "west",
+    npc: "Shop keeper", tile: new Tile(2655, 3152, 0), climb: 10, area: "west",
     goods: [
-      item(1735, "Shears", 2),
-      item(1933, "Pot of flour", 14),
-      stack(1941, "Swamp paste", 45)
+      item(1735, "Shears", 2, { stock: 2, restock: 100 }),
+      item(1933, "Pot of flour", 14, { stock: 30, restock: 100 }),
+      stack(1941, "Swamp paste", 45, { stock: 500, restock: 20 })
     ]
   },
   bolkoy: {
-    npc: "Bolkoy", tile: new Tile(2527, 3161, 1), area: "west",
+    npc: "Bolkoy", tile: new Tile(2527, 3161, 1), climb: 30, area: "west",
     goods: [
-      item(1735, "Shears", 2)
+      item(1735, "Shears", 2, { stock: 2, restock: 100 })
     ]
   },
   faladorStore: {
-    npc: "Shop keeper", tile: new Tile(2957, 3386, 0), area: "east",
+    npc: "Shop keeper", tile: new Tile(2957, 3386, 0), climb: 30, area: "east",
     goods: [
-      item(1735, "Shears", 2)
+      item(1735, "Shears", 2, { stock: 2, restock: 100 })
     ]
   },
   teaSeller: {
-    npc: "Tea seller", tile: new Tile(3271, 3411, 0), area: "east",
+    npc: "Tea seller", tile: new Tile(3271, 3411, 0), climb: 20, area: "east",
     goods: [
-      item(1978, "Cup of tea", 10)
+      item(1978, "Cup of tea", 10, { stock: 20, restock: 50 })
     ]
   },
   barman: {
-    npc: "Barman", tile: new Tile(2482, 3488, 1), area: "west",
+    npc: "Barman", tile: new Tile(2482, 3488, 1), climb: 10, area: "west",
     visit: { openViaTalkOptions: [/buy.*drink|see.*menu|what.*sell|cocktail|sure|yes|ok/i] },
     goods: [
-      item(2028, "Premade blurb' sp.", 30, { shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"], shopItemIds: [2028, 2064] }),
+      item(2028, "Premade blurb' sp.", 30, { stock: 10, restock: 100, shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"], shopItemIds: [2028, 2064] }),
       item(2064, "Premade blurb' sp.", 30, { shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"], shopItemIds: [2028, 2064] })
     ]
   },
   bakerWest: {
-    npc: "Baker", tile: new Tile(2654, 3311, 0), area: "west",
+    npc: "Baker", tile: new Tile(2654, 3311, 0), climb: 20, area: "west",
     goods: [
-      item(2309, "Bread", 14)
+      item(2309, "Bread", 14, { stock: 10, restock: 100 })
     ]
   },
   bakerEast: {
-    npc: "Baker", tile: new Tile(2669, 3310, 0), area: "west",
+    npc: "Baker", tile: new Tile(2669, 3310, 0), climb: 20, area: "west",
     goods: [
-      item(2309, "Bread", 14)
+      item(2309, "Bread", 14, { stock: 10, restock: 100 })
     ]
   },
   // Heroes' Guild, first floor. The Quartermaster knows the shop, but buys neither by himself (QM_SKIP_BUY_GEAR_IDS).
   helemos: {
-    npc: "Helemos", tile: new Tile(2894, 3510, 1), area: "east",
+    npc: "Helemos", tile: new Tile(2894, 3510, 1), climb: 30, area: "east",
     needs: { quest: "heroes' quest" },
     visit: { stairs: { up: 1738, down: 1740, stand: new Tile(2897, 3513, 0) } },
     goods: [
@@ -1669,7 +1670,7 @@ var SHOPS = {
   },
   // Shilo Village. Fernahei also takes in raw trout, pike and salmon, but has none of his own.
   obli: {
-    npc: "Obli", tile: new Tile(2824, 2959, 0), area: "karamja", onlyNearby: true,
+    npc: "Obli", tile: new Tile(2824, 2959, 0), climb: 20, area: "karamja", onlyNearby: true,
     needs: { quest: "shilo village" },
     goods: [
       item(590, "Tinderbox", 1, { stock: 2, restock: 500 }),
@@ -1698,7 +1699,7 @@ var SHOPS = {
     ]
   },
   fernahei: {
-    npc: "Fernahei", tile: new Tile(2870, 2972, 0), area: "karamja", onlyNearby: true,
+    npc: "Fernahei", tile: new Tile(2870, 2972, 0), climb: 20, area: "karamja", onlyNearby: true,
     needs: { quest: "shilo village" },
     goods: [
       item(307, "Fishing rod", 5, { stock: 5, restock: 100 }),
@@ -1718,20 +1719,20 @@ function entryFields({ skill, quest, qp } = {}) {
 }
 
 // One shop and one item as the shopping code reads it.
-function shopRow(shop, good) {
+function shopRow(shopId, shop, good) {
   const { id, name, price, stackable, tile = shop.tile, ...extra } = good;
   return {
-    npc: shop.npc, shopItem: name, tile, approxCost: price, stackable,
+    shopId, npc: shop.npc, shopItem: name, tile, approxCost: price, stackable, ...(shop.climb && { climb: shop.climb }),
     ...entryFields(shop.needs), ...(shop.onlyNearby && { onlyNearby: true }), ...shop.visit, ...extra
   };
 }
 
 // The same list by item: { [item id]: [who sells it] }.
 var SHOP_OPTIONS = {};
-for (const shop of Object.values(SHOPS)) {
+for (const [shopId, shop] of Object.entries(SHOPS)) {
   for (const good of shop.goods) {
     if (good.price !== null)
-      (SHOP_OPTIONS[good.id] ??= []).push(shopRow(shop, good));
+      (SHOP_OPTIONS[good.id] ??= []).push(shopRow(shopId, shop, good));
   }
 }
 
@@ -68925,7 +68926,7 @@ var qmOrderMethods = {
   // Between two shops, with a long way still to go: a free bot on this side could go on with its quest if it had what is in
   // his pack and bank now.
   qmStepReady(qm, now = Date.now()) {
-    if (now - (qm.stepDetourAt ?? qm.startedAt) < STEP_DETOUR_MS || new Set(qm.shopQueue.map((e) => this.resolveQmShopSource(e.id)?.npc)).size < LONG_TRIP_SHOPS)
+    if (now - (qm.stepDetourAt ?? qm.startedAt) < STEP_DETOUR_MS || new Set(qm.shopQueue.map((e) => e.shopId ?? this.resolveQmShopSource(e.id)?.npc)).size < LONG_TRIP_SHOPS)
       return false;
     const side = this.mesh.peers.size ? this.currentQmSide() : "";
     const left = new Map();
@@ -71974,35 +71975,186 @@ var qmOwnershipMethods = {
 };
 
 // ============================================================================
+// Module: src/mesh/quartermaster/shopTrip.js
+// ============================================================================
+// src/mesh/quartermaster/shopTrip.js: Which shops to visit, in what order, and what to buy in each: the whole trip at once
+
+// Everything is counted in tiles to walk, so that it can be added up. These are estimates, not measurements.
+var TRIP_STOP = 90; // one more shop: the way past a bank first (he shops with coins only), and the talking
+var TRIP_CROSSING = 350; // tunnel, boats or teleport, on top of the way to and from the docks
+var TRIP_GP_PER_TILE = 5; // coins worth one tile
+var TRIP_SHORT = 1500; // coming home with none of the pieces still missing of an item; for half of them half of this
+var TRIP_WITHOUT = 100000; // an item he could have had, and brings none of: never worth it
+var TRIP_DOCKS = { west: { x: 2675, z: 3275 }, east: { x: 3027, z: 3218 } };
+
+var shopSideOf = (tile) => tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
+
+// Caves lie 6400 tiles further on the map than the place above them.
+var surfaceZ = (tile) => tile.z >= 6400 ? tile.z - 6400 : tile.z;
+var flat = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(surfaceZ(a) - surfaceZ(b)));
+
+function tripDistance(a, b) {
+  const karamja = [isKaramjaTile(a), isKaramjaTile(b)];
+  if (karamja[0] && karamja[1])
+    return flat(a, b);
+  if (karamja[0] || karamja[1]) { // half way over already
+    const land = karamja[0] ? b : a;
+    return TRIP_CROSSING / 2 + flat(TRIP_DOCKS[shopSideOf(land)], land);
+  }
+  const from = shopSideOf(a), to = shopSideOf(b);
+  return from === to ? flat(a, b) : flat(a, TRIP_DOCKS[from]) + TRIP_CROSSING + flat(TRIP_DOCKS[to], b);
+}
+
+// What `qty` pieces cost: each piece taken makes the next one dearer, up to six times the price. `gone`: taken before.
+function shopCost(shop, qty, gone = 0) {
+  const step = (shop.climb ?? 0) / 1000;
+  let sum = qty;
+  if (step > 0) {
+    const steep = Math.max(0, Math.min(qty, Math.ceil(5 / step) - gone)); // pieces before the price stops rising
+    sum = steep + step * (steep * gone + steep * (steep - 1) / 2) + (qty - steep) * 6;
+  }
+  return sum * (shop.approxCost || 10);
+}
+
+function tripRoute(stops, start, base) {
+  const length = (order) => {
+    let sum = 0, at = start;
+    for (const s of order) {
+      sum += tripDistance(at, s.tile);
+      at = s.tile;
+    }
+    return sum + tripDistance(at, base);
+  };
+  let order = [], best = length([]);
+  for (const stop of stops) {
+    const tries = Array.from({ length: order.length + 1 }, (_, i) => [...order.slice(0, i), stop, ...order.slice(i)]);
+    const lengths = tries.map(length);
+    best = Math.min(...lengths);
+    order = tries[lengths.indexOf(best)];
+  }
+  for (let better = true; better;) { // turn pieces of the way around as long as that makes it shorter
+    better = false;
+    for (let i = 0; i < order.length - 1; i++) {
+      for (let j = i + 1; j < order.length; j++) {
+        const turned = [...order.slice(0, i), ...order.slice(i, j + 1).reverse(), ...order.slice(j + 1)];
+        const len = length(turned);
+        if (len < best - 1e-6) {
+          [order, best, better] = [turned, len, true];
+        }
+      }
+    }
+  }
+  // Often as long the other way around: then the nearer shop first, his time can run out
+  const back = [...order].reverse();
+  if (order.length > 1 && length(back) <= best + 1e-6 && tripDistance(start, back[0].tile) < tripDistance(start, order[0].tile))
+    order = back;
+  return { order, tiles: best };
+}
+
+// `wants`: [{ id, qty, options: [{ shop, left }] }], `left` being what is on the shelf. A shop is known by its shopKey().
+// Returns { stops: [{ key, shop, tile, items: [{ want, shop, qty }] }], score, tiles, gp }, stops in the order to visit them.
+function planShopTrip(wants, start, base) {
+  const keys = [...new Set(wants.flatMap((w) => w.options.map((o) => shopKey(o.shop))))];
+  const known = new Map();
+  const judge = (chosen) => {
+    const name = [...chosen].sort().join("|");
+    if (known.has(name))
+      return known.get(name);
+    const stops = new Map(), taken = new Map();
+    let gp = 0, missing = 0;
+    for (const want of wants) {
+      const there = want.options.reduce((sum, o) => sum + o.left, 0);
+      const wish = Math.min(want.qty, there);
+      let open = wish;
+      const options = want.options.filter((o) => chosen.has(shopKey(o.shop))).sort((a, b) => a.shop.approxCost - b.shop.approxCost);
+      for (const { shop, left } of options) {
+        const key = shopKey(shop), shelf = `${key}:${want.id}`, before = taken.get(shelf) ?? 0;
+        const qty = Math.min(open, left - before);
+        if (!(qty > 0))
+          continue;
+        taken.set(shelf, before + qty);
+        open -= qty;
+        gp += shopCost(shop, qty, before + (Number.isFinite(left) && shop.stock ? Math.max(0, shop.stock - left) : 0));
+        if (!stops.has(key))
+          stops.set(key, { key, shop, tile: shop.tile, items: [] });
+        stops.get(key).items.push({ want, shop, qty });
+      }
+      if (wish > 0)
+        missing += open >= wish ? TRIP_WITHOUT : TRIP_SHORT * open / wish;
+    }
+    const { order, tiles } = tripRoute([...stops.values()], start, base);
+    const trip = { stops: order, tiles, gp, score: tiles + order.length * TRIP_STOP + gp / TRIP_GP_PER_TILE + missing };
+    known.set(name, trip);
+    return trip;
+  };
+  // One shop more, less or another one instead, as long as that makes the trip better
+  const improve = (chosen) => {
+    let trip = judge(chosen);
+    for (;;) {
+      const used = new Set(trip.stops.map((s) => s.key));
+      const others = keys.filter((k) => !used.has(k));
+      const without = (key) => [...used].filter((k) => k !== key);
+      const tries = [
+        ...[...used].map(without),
+        ...others.map((k) => [...used, k]),
+        ...[...used].flatMap((u) => others.map((k) => [...without(u), k]))
+      ];
+      let next = trip;
+      for (const t of tries) {
+        const other = judge(new Set(t));
+        if (other.score < next.score - 1e-6)
+          next = other;
+      }
+      if (next === trip)
+        return trip;
+      trip = next;
+    }
+  };
+  // From two sides: nothing yet, and the nearest shop for each item
+  const nearest = new Set(wants.filter((w) => w.options.length > 0).map((w) =>
+    shopKey(w.options.reduce((a, b) => tripDistance(start, b.shop.tile) < tripDistance(start, a.shop.tile) ? b : a).shop)));
+  const trips = [improve(new Set()), improve(nearest)];
+  return trips[0].score <= trips[1].score ? trips[0] : trips[1];
+}
+
+// Shopkeepers in different towns can share a name, and one keeper can have goods in two places.
+function shopKey(shop) {
+  return shop.shopId ?? `${shop.npc}@${shop.tile?.x},${shop.tile?.z}`;
+}
+
+// ============================================================================
 // Module: src/mesh/quartermaster/procurement.js
 // ============================================================================
 // src/mesh/quartermaster/procurement.js: Quartermaster NPC shop selection, shelf tracking & vendor routing
 
 var QM_SHELF_MIN_MS = 1800000; // an emptied shelf of a slow shop is not worth another trip before this
-// Ordinary shops: how fast they fill up is not known. Left alone this long, and twice as long each time the shelf is still empty.
+// Ordinary shops. Left alone this long, and twice as long each time the shelf is still empty.
 var QM_SHELF_WAIT_MS = 600000;
 var QM_SHELF_WAIT_MAX_MS = 3600000;
 
 var qmProcurementMethods = {
-  // Quartermaster-specific cross-mountain shop resolver: considers BOTH West and East NPC shops
-  // (e.g. Harry/Arhein/Aemad on West + Nurmof/Bob/Gerrant/Rommik on East), preferring same-side first!
+  // Every shop where he can buy an item now, on both sides of the mountain.
   // `lookAtShelf` false: who sells it at all, also if the shelf is empty just now.
-  resolveQmShopSource(id, preferredSide = null, lookAtShelf = true) {
-    const list = SHOP_OPTIONS[id];
-    if (!Array.isArray(list) || list.length === 0)
-      return null;
-    const here = localTile() ?? TRADING_HUB_TILE;
-    const mySide = preferredSide || (here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east");
+  qmShopCandidates(id, lookAtShelf = true) {
     const me = ownAccount(this);
-    const eligible = list.filter((s) => {
+    return (SHOP_OPTIONS[id] ?? []).filter((s) => {
       if (!s || !s.tile || !s.npc || NON_2004_SHOP_NPC_RE.test(s.npc))
         return false;
-      if (isKaramjaTile(s.tile) || this.isSourceBlocked(s, id))
+      if (isKaramjaTile(s.tile) || this.isSourceBlocked(s, id) || this.qmSession?.shopsOut?.has(shopKey(s)))
         return false;
       if (!shopEntry(s, me).open)
         return false;
       return !lookAtShelf || this.qmShelf(s, id) > 0;
     });
+  },
+
+  // The nearest of them, for prices and to know whether he can get it. Where he really goes: planQmShopQueue().
+  // Quartermaster-specific cross-mountain shop resolver: considers BOTH West and East NPC shops
+  // (e.g. Harry/Arhein/Aemad on West + Nurmof/Bob/Gerrant/Rommik on East), preferring same-side first!
+  resolveQmShopSource(id, preferredSide = null, lookAtShelf = true) {
+    const eligible = this.qmShopCandidates(id, lookAtShelf);
+    const here = localTile() ?? TRADING_HUB_TILE;
+    const mySide = preferredSide || (here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east");
     if (!eligible.length)
       return null;
     eligible.sort((a, b) => {
@@ -72029,11 +72181,14 @@ var qmProcurementMethods = {
   },
 
   // How many pieces of an item to expect in a shop. Nobody has looked yet: a full shelf. After a visit: what was left, and
-  // a full shelf again once there was time for it. Without this he would run to an empty shelf over and over.
+  // one more for each `restock`. An emptied shelf is left alone for a while first, and a slow shop until it is full: without
+  // this he would run to an empty shelf over and over.
   qmShelf(shop, id, now = Date.now()) {
     const seen = this.mesh.qmShelves?.get(this.qmShelfKey(shop, id));
     if (!shop.stock) // size of the shelf not known
       return !seen || now - seen.at >= seen.wait ? Infinity : seen.left;
+    if (seen && !shop.qmOnly)
+      return seen.left <= 0 && now - seen.at < seen.wait ? 0 : Math.min(shop.stock, seen.left + Math.floor((now - seen.at) / (shop.restock * 600)));
     if (!seen || now - seen.at >= Math.max(QM_SHELF_MIN_MS, (shop.stock - seen.left) * shop.restock * 600))
       return shop.stock;
     return seen.left;
@@ -72048,9 +72203,9 @@ var qmProcurementMethods = {
     shelves.set(key, { left: Math.max(0, Math.min(left, shop.stock ?? Infinity)), at: Date.now(), wait });
   },
 
-  // Where he can buy an item or one that counts as the same: [[id, shop, how many are there]].
+  // Where he can buy an item or one that counts as the same: [[id, nearest shop, how many there are in all shops together]].
   qmBuyOptions(id) {
-    return [...new Set([id, ...(QM_QUEST_ANYOF[id] ?? [])])].map((opt) => [opt, this.resolveQmShopSource(opt)]).filter(([, shop]) => shop).map(([opt, shop]) => [opt, shop, this.qmShelf(shop, opt)]);
+    return [...new Set([id, ...(QM_QUEST_ANYOF[id] ?? [])])].map((opt) => [opt, this.resolveQmShopSource(opt)]).filter(([, shop]) => shop).map(([opt, shop]) => [opt, shop, this.qmShopCandidates(opt).reduce((sum, s) => sum + this.qmShelf(s, opt), 0)]);
   },
 
   // The walker finds its way through doors, not up to a shop on another floor.
@@ -72067,39 +72222,43 @@ var qmProcurementMethods = {
     return (localTile()?.level ?? level) !== level ? "on_the_way" : "failed";
   },
 
-  // Group & sort Quartermaster NPC shop queue by side (current side first -> single opposite-side sweep), then by vendor!
-  sortQmShopQueueByVendor(queue) {
-    if (!Array.isArray(queue) || queue.length === 0)
-      return [];
-    const here = localTile() ?? TRADING_HUB_TILE;
-    const mySide = here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
-    const eastAnchor = new Tile(3027, 3218, 0); // Port Sarim arrival dock for East-side sweep
-    const groups = new Map();
-    for (const entry of queue) {
+  // The shop a row of the shopping list is meant for, if it is still worth going there.
+  qmEntryShop(entry) {
+    return this.qmShopCandidates(entry.id).find((s) => shopKey(s) === entry.shopId) ?? null;
+  },
+
+  // He can't get to this shop or get it open: not again this round. What was to come from there is looked for elsewhere.
+  leaveQmShopOut(qm, shop) {
+    (qm.shopsOut ??= new Set()).add(shopKey(shop));
+    qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
+  },
+
+  // Puts the shopping list in the order of the best trip and notes on each row where to buy it. An item can be split over
+  // several shops. What nobody has now drops out; the bots still want it in the next round.
+  planQmShopQueue(queue) {
+    const wants = new Map();
+    for (const entry of Array.isArray(queue) ? queue : []) {
       if (!entry || !(entry.qty > 0))
         continue;
-      const shop = this.resolveQmShopSource(entry.id, mySide);
-      if (!shop)
-        continue;
-      const side = shop.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
-      const key = `${side}:${lcName(shop.npc)}`;
-      let g = groups.get(key);
-      if (!g) {
-        const anchor = side === mySide ? here : (side === "east" ? eastAnchor : TRADING_HUB_TILE);
-        g = { npc: shop.npc, side, sameSide: side === mySide ? 0 : 1, tile: shop.tile, dist: planarDist(anchor, shop.tile), entries: [] };
-        groups.set(key, g);
-      }
-      entry.vendorNpc = shop.npc;
-      entry.vendorSide = side;
-      g.entries.push(entry);
+      const key = `${entry.id}:${entry.forId ?? entry.id}`; // the parts of a split item belong together again
+      const same = wants.get(key);
+      if (same)
+        same.qty += entry.qty;
+      else
+        wants.set(key, { id: entry.id, qty: entry.qty, entry, options: this.qmShopCandidates(entry.id).map((shop) => ({ shop, left: this.qmShelf(shop, entry.id) })) });
     }
-    const orderedGroups = [...groups.values()].sort((a, b) => a.sameSide - b.sameSide || a.dist - b.dist || a.npc.localeCompare(b.npc));
-    const flattened = [];
-    for (const g of orderedGroups) {
-      g.entries.sort((a, b) => (a.estCost ?? 0) - (b.estCost ?? 0));
-      flattened.push(...g.entries);
-    }
-    return flattened;
+    if (wants.size === 0)
+      return [];
+    const qm = this.qmSession;
+    const here = localTile() ?? TRADING_HUB_TILE;
+    const base = qm?.tripBase ?? this.qmBase?.().tile ?? here; // while shopping the nearest bank keeps changing
+    if (qm)
+      qm.tripBase = base;
+    const trip = planShopTrip([...wants.values()], here, base);
+    qmTrace(this, "shop_trip", () => ({ stops: trip.stops.map((s) => [s.key, s.items.map((i) => [i.want.id, i.qty])]), tiles: Math.round(trip.tiles), gp: Math.round(trip.gp) }));
+    return trip.stops.flatMap((stop) => stop.items
+      .map(({ want, shop, qty }) => ({ ...want.entry, qty, shopId: stop.key, vendorNpc: shop.npc, vendorSide: shopSideOf(shop.tile) }))
+      .sort((a, b) => (a.estCost ?? 0) - (b.estCost ?? 0)));
   }
 };
 
@@ -73364,7 +73523,7 @@ var meshQuartermasterMethods = {
       }
 
       qm.hubQueue = hubQueue;
-      qm.shopQueue = this.sortQmShopQueueByVendor(shopQueue);
+      qm.shopQueue = this.planQmShopQueue(shopQueue);
       if (hubQueue.length > 0 && allowHubBuy) {
         this.seedConfiguredVendors();
         qm.phase = "buy_hub";
@@ -73375,8 +73534,8 @@ var meshQuartermasterMethods = {
         qm.phase = "buy_shop";
         qm.shopMs = 0;
         qm.shopTickAt = 0;
-        const vendorNames = [...new Set(qm.shopQueue.map((x) => x.vendorNpc).filter(Boolean))];
-        this.log(`mesh qm: bulk shopping ${qm.shopQueue.length} tool type(s) across ${vendorNames.length} vendor(s) [${vendorNames.join(" -> ")}]: ${qm.shopQueue.map((x) => `${x.qty}x ${itemName(x.id)}`).join(", ")}`);
+        const stops = qm.shopQueue.filter((e, i) => e.shopId !== qm.shopQueue[i - 1]?.shopId);
+        this.log(`mesh qm: bulk shopping ${qm.shopQueue.length} tool type(s) across ${stops.length} vendor(s) [${stops.map((s) => s.vendorNpc).join(" -> ")}]: ${qm.shopQueue.map((x) => `${x.qty}x ${itemName(x.id)}`).join(", ")}`);
       } else {
         qm.phase = "distribute";
         this.log(`mesh qm: using spare bank stock${allowHubBuy ? "" : " (buy_hub disabled: enableHubTrading OFF)"} — moving directly to West-first Seers' distribution`);
@@ -73388,7 +73547,7 @@ var meshQuartermasterMethods = {
     if (qm.phase === "buy_hub") {
       if (!this.canQuartermasterUseHub()) {
         qm.hubQueue = [];
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+        qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         qm.phase = qm.shopQueue.length > 0 ? "buy_shop" : "distribute";
         this.log("mesh qm: skipping buy_hub because Seers' hub trading (enableHubTrading) is OFF");
         return;
@@ -73398,7 +73557,7 @@ var meshQuartermasterMethods = {
         return;
       }
       if (qm.hubQueue.length === 0 || now - qm.buyHubStartedAt > QM_BUY_HUB_MAX_MS) {
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+        qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         qm.phase = qm.shopQueue.length > 0 ? "buy_shop" : "distribute";
         return;
       }
@@ -73506,26 +73665,20 @@ var meshQuartermasterMethods = {
       }
 
       const head = qm.shopQueue[0];
-      const headShop = this.resolveQmShopSource(head.id, head.vendorSide || null);
-      if (!headShop) {
-        qm.shopQueue.shift();
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+      const headShop = this.qmEntryShop(head);
+      if (!headShop) { // sold out or closed to him since: another shop, or not this round
+        qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         return;
       }
 
-      // Batch ALL queued items sold by this same NPC vendor into a single visit!
-      const vendorKey = lcName(headShop.npc);
-      const vendorSide = headShop.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
+      // Everything that is to come from this shop in one visit
+      const vendorKey = head.shopId;
+      const vendorSide = shopSideOf(headShop.tile);
       const vendorBatch = [];
       for (const entry of qm.shopQueue) {
-        const s = this.resolveQmShopSource(entry.id, vendorSide);
-        if (s && lcName(s.npc) === vendorKey)
+        const s = entry.shopId === vendorKey ? this.qmEntryShop(entry) : null;
+        if (s)
           vendorBatch.push({ entry, shop: s });
-      }
-      if (vendorBatch.length === 0) {
-        qm.shopQueue.shift();
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
-        return;
       }
 
       // Safe cross-mountain bridge: if the next vendor batch is on the opposite side of White Wolf Mountain,
@@ -73594,9 +73747,9 @@ var meshQuartermasterMethods = {
           return;
         if (invCoins() < minItemGp) {
           this.log(`mesh qm: insufficient GP for ${headShop.npc} batch (${n(invCoins())}gp held, need >= ${n(minItemGp)}gp) — pruning unaffordable items`);
-          const dropIds = new Set(vendorBatch.filter((b) => (b.shop.approxCost || 10) > invCoins()).map((b) => b.entry.id));
-          qm.shopQueue = qm.shopQueue.filter((e) => !dropIds.has(e.id));
-          qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+          const dropped = new Set(vendorBatch.filter((b) => (b.shop.approxCost || 10) > invCoins()).map((b) => b.entry));
+          qm.shopQueue = qm.shopQueue.filter((e) => !dropped.has(e));
+          qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         }
         return;
       }
@@ -73623,9 +73776,7 @@ var meshQuartermasterMethods = {
         } else if ((qm.shopWalkFails = (qm.shopWalkFails ?? 0) + 1) >= 3) {
           qm.shopWalkFails = 0;
           this.log(`mesh qm: can't get to ${headShop.npc} - leaving that shop out`);
-          const dropIds = new Set(vendorBatch.map((b) => b.entry.id));
-          qm.shopQueue = qm.shopQueue.filter((e) => !dropIds.has(e.id));
-          qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+          this.leaveQmShopOut(qm, headShop);
         }
         return;
       }
@@ -73664,11 +73815,8 @@ var meshQuartermasterMethods = {
       } else {
         if (!Shop.isOpen() && !await this.openShopVendor(headShop)) {
           head.openFails = (head.openFails ?? 0) + 1;
-          if (head.openFails >= 4) {
-            const dropIds = new Set(vendorBatch.map((b) => b.entry.id));
-            qm.shopQueue = qm.shopQueue.filter((e) => !dropIds.has(e.id));
-            qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
-          }
+          if (head.openFails >= 4)
+            this.leaveQmShopOut(qm, headShop);
           await Execution.delayTicks(3);
           return;
         }
@@ -73683,9 +73831,10 @@ var meshQuartermasterMethods = {
           if (!stockEntry || stockEntry.count <= 0) {
             if (shop.stock)
               this.log(`mesh qm: ${shop.npc} has no ${shop.shopItem} now - again later`);
-            if (shop.stock || stock.length > 0) // nothing at all in the window: the goods did not load
-              this.noteQmShelf(shop, entry.id, 0, true);
-            entry.qty = 0;
+            if (shop.qmOnly || stock.length > 0) // nothing at all in the window: the goods did not load
+              this.noteQmShelf(shop, entry.id, 0, true); // the rest of the trip is planned again without this shelf
+            else
+              entry.qty = 0;
             continue;
           }
 
@@ -73713,8 +73862,6 @@ var meshQuartermasterMethods = {
             entry.buyFails = 0;
             this.log(`mesh qm: bulk bought ${bought} x ${shop.shopItem} from ${shop.npc} (${entry.qty} left)`);
             this.noteQmShelf(shop, entry.id, stockEntry.count - bought);
-            if (entry.qty > 0 && bought >= stockEntry.count)
-              entry.qty = 0;
             try { stock = Shop.stock() ?? stock; } catch (err) { this.recordError("meshQuartermaster:runQuartermasterJob", err); }
           } else {
             // Handle r289 shop price escalation as stock depletes: halve chunk size before marking failed!
@@ -73729,14 +73876,11 @@ var meshQuartermasterMethods = {
       }
 
       qm.shopQueue = qm.shopQueue.filter((e) => e && e.qty > 0);
-      const stillAtSameVendor = qm.shopQueue.some((e) => {
-        const s = this.resolveQmShopSource(e.id, vendorSide);
-        return s && lcName(s.npc) === vendorKey;
-      });
+      const stillAtSameVendor = qm.shopQueue.some((e) => e.shopId === vendorKey && this.qmEntryShop(e));
       if (!stillAtSameVendor || invFree() < 1) {
         await Shop.close();
         if (!stillAtSameVendor && qm.shopQueue.length > 0)
-          qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+          qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
       }
       return;
     }

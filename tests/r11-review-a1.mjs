@@ -110,7 +110,7 @@ test("A1-05 an item goes with its own note and with nothing else",()=>{
  assert.equal(b.normalizeItemId({id:955,name:"Rope"}),954);
 });
 test("A1-06 the boats stop the shopping clock and do not turn it back",async()=>{
- const b=boss({settings:{num:(k,d)=>d,bool:(k,d)=>d},coins:0,trimQmShopQueue(){},qmWaitingPeer:no,isAtQmBase:no,stepToQmBase:async()=>{},resolveQmShopSource:()=>null,sortQmShopQueueByVendor:q=>q,heldFood:()=>null});
+ const b=boss({settings:{num:(k,d)=>d,bool:(k,d)=>d},coins:0,trimQmShopQueue(){},qmWaitingPeer:no,isAtQmBase:no,stepToQmBase:async()=>{},resolveQmShopSource:()=>null,planQmShopQueue:q=>q,qmEntryShop:()=>null,heldFood:()=>null});
  const qm=b.qmSession={phase:"buy_shop",startedAt:clock,capFrom:0,shopMs:0,shopTickAt:0,shopQueue:[],busyAt:new Map(),servicedPeers:new Set()};
  const tick=async(min)=>{clock+=min*60000;qm.shopQueue=[{id:1,qty:1},{id:2,qty:1}];await b.runQuartermasterJob();return qm.shopQueue.length>0;};
  await tick(0);assert.equal(await tick(9),true);

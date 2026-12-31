@@ -123,6 +123,7 @@ const ORDER = [
   "mesh/quartermaster/election.js",
   "mesh/quartermaster/gearDemand.js",
   "mesh/quartermaster/ownership.js",
+  "mesh/quartermaster/shopTrip.js",
   "mesh/quartermaster/procurement.js",
   "mesh/quartermaster/stock.js",
   "mesh/quartermaster/meshQuartermaster.js",

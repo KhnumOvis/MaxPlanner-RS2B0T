@@ -23,7 +23,7 @@ const DRAGON = 1305, SCIM = 1333, PLATE = 1127, CHAIN = 1113, RUNE_PICK = 1275, 
 const boss = (o = {}) => ({
   ...qm, ...dl, settings: { num: (_, d) => d, bool: (_, d) => d }, mesh: { peers: new Map(), digests: new Map(), peerId: "boss", qmBuyCooldown: new Map() },
   cachedBankOnly: new Map([[995, 1e6]]), coins: 1e6, questReserved: new Map(), questStatuses: [], fleetStock: new Map(), idNames: new Map(), logs: [], log(m) { this.logs.push(m); },
-  isDesignatedQuartermaster: () => true, isActiveQuartermasterLeader: () => true, isQuestConfirmedComplete: () => true, isSourceBlocked: no, canQuartermasterUseHub: no, referencePrice: () => 100, recordError(w, e) { throw e; }, ...o
+  isDesignatedQuartermaster: () => true, isActiveQuartermasterLeader: () => true, isQuestConfirmedComplete: () => true, isSourceBlocked: no, canQuartermasterUseHub: no, resolveNearestBank: () => ({ name: "bank", tile: here }), referencePrice: () => 100, recordError(w, e) { throw e; }, ...o
 });
 // What the Quartermaster puts on the list for one bot, through the real demand code.
 const LEVELS = { attack: 60, defence: 40, strength: 40, mining: 31 };
@@ -59,7 +59,7 @@ test("a rune platebody he may not buy leaves the chainbody, but an empty shelf a
 test("an emptied ordinary shop is left alone for ten minutes, and longer each time it is still empty", () => {
   reset();
   const b = boss(), nurmof = b.resolveQmShopSource(RUNE_PICK);
-  assert.equal(b.qmShelf(nurmof, RUNE_PICK), Infinity);
+  assert.equal(b.qmShelf(nurmof, RUNE_PICK), 1);
   b.noteQmShelf(nurmof, RUNE_PICK, 0);
   assert.equal(b.resolveQmShopSource(RUNE_PICK), null); assert.ok(b.resolveQmShopSource(ADDY_PICK)); // only that item
   clock += 9 * MIN; assert.equal(b.resolveQmShopSource(RUNE_PICK), null);
@@ -69,7 +69,7 @@ test("an emptied ordinary shop is left alone for ten minutes, and longer each ti
     clock += (wait - 1) * MIN; assert.equal(b.resolveQmShopSource(RUNE_PICK), null, `${wait}`);
     clock += MIN; assert.ok(b.resolveQmShopSource(RUNE_PICK), `${wait}`);
   }
-  b.noteQmShelf(nurmof, RUNE_PICK, 3); assert.equal(b.qmShelf(nurmof, RUNE_PICK), 3);
+  b.noteQmShelf(nurmof, RUNE_PICK, 3); assert.equal(b.qmShelf(nurmof, RUNE_PICK), 1); // never more than fits
   b.noteQmShelf(nurmof, RUNE_PICK, 0); clock += 10 * MIN; assert.ok(b.resolveQmShopSource(RUNE_PICK)); // there was some: from the start
 });
 test("the next shop with the item takes over, also when the keepers share a name", () => {
@@ -80,7 +80,7 @@ test("the next shop with the item takes over, also when the keepers share a name
   const [lumbridge, khazard] = SHOP_OPTIONS[SHEARS];
   assert.equal(lumbridge.npc, khazard.npc);
   b.noteQmShelf(lumbridge, SHEARS, 0);
-  assert.equal(b.qmShelf(lumbridge, SHEARS), 0); assert.equal(b.qmShelf(khazard, SHEARS), Infinity);
+  assert.equal(b.qmShelf(lumbridge, SHEARS), 0); assert.equal(b.qmShelf(khazard, SHEARS), 2);
 });
 test("an empty shelf does not make a bot settle for a weaker pickaxe", () => {
   reset();
@@ -93,6 +93,7 @@ const visit = async (stock, items, at = SHOP_OPTIONS[RUNE_PICK][0].tile) => {
   const b = boss({ trimQmShopQueue() {}, qmWaitingPeer: no, qmStepReady: no });
   b.qmSession = { phase: "buy_shop", startedAt: clock, capFrom: 0, shopMs: 0, shopTickAt: 0, itemsBought: 0, boughtCounts: new Map(), busyAt: new Map(), servicedPeers: new Set(), sentAt: new Map(),
     shopQueue: items.map(([id, qty]) => ({ id, qty, estCost: 100 })) };
+  b.qmSession.shopQueue = b.planQmShopQueue(b.qmSession.shopQueue);
   await b.runQuartermasterJob();
   return b;
 };
@@ -100,9 +101,9 @@ test("a visit is remembered: what was bought out, what is left and what was not 
   const b = await visit([{ id: RUNE_PICK, name: "Rune pickaxe", count: 1, price: 32000 }, { id: ADDY_PICK, name: "Adamant pickaxe", count: 5, price: 3200 }, { id: 1273, name: "Mithril pickaxe", count: 0, price: 1300 }], [[RUNE_PICK, 4], [ADDY_PICK, 2], [1273, 1]]);
   assert.equal(b.qmSession.itemsBought, 3);
   const shop = (id) => SHOP_OPTIONS[id][0];
-  assert.deepEqual([RUNE_PICK, ADDY_PICK, 1273].map((id) => b.qmShelf(shop(id), id)), [0, 3, 0]);
+  assert.deepEqual([RUNE_PICK, ADDY_PICK, 1273].map((id) => b.qmShelf(shop(id), id)), [0, 2, 0]);
 });
 test("a shop window that never showed its goods says nothing about the shelf", async () => {
   const b = await visit([], [[RUNE_PICK, 1]]);
-  assert.equal(b.qmShelf(SHOP_OPTIONS[RUNE_PICK][0], RUNE_PICK), Infinity);
+  assert.equal(b.qmShelf(SHOP_OPTIONS[RUNE_PICK][0], RUNE_PICK), 1);
 });
