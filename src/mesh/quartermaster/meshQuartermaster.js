@@ -633,7 +633,8 @@ export const meshQuartermasterMethods = {
       let gearRows = [];
       let source = "none";
       const allowHubBuy = this.canQuartermasterUseHub();
-      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId);
+      // An empty shelf fills up again: no reason to settle for something else.
+      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId, null, false);
       if (cache && Array.isArray(cache.bank)) {
         const idx = this.buildOwnershipIndexFromPeerCache(cache);
         const live = this.mergePeerSkillAndQuestTelemetry(cache, peer, dg);
@@ -1472,7 +1473,8 @@ export const meshQuartermasterMethods = {
           if (!stockEntry || stockEntry.count <= 0) {
             if (shop.stock)
               this.log(`mesh qm: ${shop.npc} has no ${shop.shopItem} now - again later`);
-            this.noteQmShelf(shop, entry.id, 0);
+            if (shop.stock || stock.length > 0) // nothing at all in the window: the goods did not load
+              this.noteQmShelf(shop, entry.id, 0, true);
             entry.qty = 0;
             continue;
           }

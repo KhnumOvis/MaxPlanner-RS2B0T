@@ -71511,9 +71511,12 @@ var qmGearDemandMethods = {
           continue;
 
         const ownedTier = this.qmBestOwnedTierInSlot(idx, slot, "melee");
-        const top = list[0];
+        let top = list[0];
         if (ownedTier >= top.tier)
           continue;
+        // A quest just opened something nobody can supply: until somebody can, it gets what it was waiting for before that quest.
+        if (top.reqQuest && canSourceId && !canSourceId(top.id))
+          top = list.find((e) => e.tier > ownedTier && (!e.reqQuest || canSourceId(e.id))) ?? top;
 
         let chosen = top;
         if (top.tier < QM_NO_STAND_IN_TIER && canSourceId && !canSourceId(top.id)) {
@@ -71761,11 +71764,15 @@ var qmOwnershipMethods = {
 // src/mesh/quartermaster/procurement.js: Quartermaster NPC shop selection, shelf tracking & vendor routing
 
 var QM_SHELF_MIN_MS = 1800000; // an emptied shelf of a slow shop is not worth another trip before this
+// Ordinary shops: how fast they fill up is not known. Left alone this long, and twice as long each time the shelf is still empty.
+var QM_SHELF_WAIT_MS = 600000;
+var QM_SHELF_WAIT_MAX_MS = 3600000;
 
 var qmProcurementMethods = {
   // Quartermaster-specific cross-mountain shop resolver: considers BOTH West and East NPC shops
   // (e.g. Harry/Arhein/Aemad on West + Nurmof/Bob/Gerrant/Rommik on East), preferring same-side first!
-  resolveQmShopSource(id, preferredSide = null) {
+  // `lookAtShelf` false: who sells it at all, also if the shelf is empty just now.
+  resolveQmShopSource(id, preferredSide = null, lookAtShelf = true) {
     const list = SHOP_OPTIONS[id];
     if (!Array.isArray(list) || list.length === 0)
       return null;
@@ -71780,7 +71787,7 @@ var qmProcurementMethods = {
         return false;
       if ((s.reqQuest && !this.isQuestConfirmedComplete(s.reqQuest)) || (s.reqQp && !(Quests.points() >= s.reqQp)))
         return false;
-      return this.qmShelf(s, id) > 0;
+      return !lookAtShelf || this.qmShelf(s, id) > 0;
     });
     if (!eligible.length)
       return null;
@@ -71796,20 +71803,29 @@ var qmProcurementMethods = {
     return eligible[0];
   },
 
-  // How many pieces of an item to expect in a slow shop. Nobody has looked yet: a full shelf. After a visit: what was left, and
+  // Shopkeepers in different towns can share a name.
+  qmShelfKey(shop, id) {
+    return `${shop.npc}@${shop.tile.x},${shop.tile.z}:${id}`;
+  },
+
+  // How many pieces of an item to expect in a shop. Nobody has looked yet: a full shelf. After a visit: what was left, and
   // a full shelf again once there was time for it. Without this he would run to an empty shelf over and over.
   qmShelf(shop, id, now = Date.now()) {
-    if (!shop.stock)
-      return Infinity;
-    const seen = this.mesh.qmShelves?.get(`${shop.npc}:${id}`);
+    const seen = this.mesh.qmShelves?.get(this.qmShelfKey(shop, id));
+    if (!shop.stock) // size of the shelf not known
+      return !seen || now - seen.at >= seen.wait ? Infinity : seen.left;
     if (!seen || now - seen.at >= Math.max(QM_SHELF_MIN_MS, (shop.stock - seen.left) * shop.restock * 600))
       return shop.stock;
     return seen.left;
   },
 
-  noteQmShelf(shop, id, left) {
-    if (shop.stock)
-      (this.mesh.qmShelves ??= new Map()).set(`${shop.npc}:${id}`, { left: Math.max(0, Math.min(left, shop.stock)), at: Date.now() });
+  // `foundEmpty`: there was nothing when he came, not only after he bought.
+  noteQmShelf(shop, id, left, foundEmpty = false) {
+    const shelves = this.mesh.qmShelves ??= new Map();
+    const key = this.qmShelfKey(shop, id);
+    const before = shelves.get(key);
+    const wait = foundEmpty && before?.left === 0 ? Math.min(before.wait * 2, QM_SHELF_WAIT_MAX_MS) : QM_SHELF_WAIT_MS;
+    shelves.set(key, { left: Math.max(0, Math.min(left, shop.stock ?? Infinity)), at: Date.now(), wait });
   },
 
   // Where he can buy an item or one that counts as the same: [[id, shop, how many are there]].
@@ -72607,7 +72623,8 @@ var meshQuartermasterMethods = {
       let gearRows = [];
       let source = "none";
       const allowHubBuy = this.canQuartermasterUseHub();
-      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId);
+      // An empty shelf fills up again: no reason to settle for something else.
+      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId, null, false);
       if (cache && Array.isArray(cache.bank)) {
         const idx = this.buildOwnershipIndexFromPeerCache(cache);
         const live = this.mergePeerSkillAndQuestTelemetry(cache, peer, dg);
@@ -73446,7 +73463,8 @@ var meshQuartermasterMethods = {
           if (!stockEntry || stockEntry.count <= 0) {
             if (shop.stock)
               this.log(`mesh qm: ${shop.npc} has no ${shop.shopItem} now - again later`);
-            this.noteQmShelf(shop, entry.id, 0);
+            if (shop.stock || stock.length > 0) // nothing at all in the window: the goods did not load
+              this.noteQmShelf(shop, entry.id, 0, true);
             entry.qty = 0;
             continue;
           }
@@ -75563,7 +75581,7 @@ var qmProductionMethods = {
     const hunts = new Map();
     for (const [id, qty] of wanted) {
       const need = qty - this.qmTotalSpareWithAnyOf(id, false) - givers.reduce((s, g) => s + (g.spare.get(id) ?? 0), 0);
-      const shop = this.resolveQmShopSource(id);
+      const shop = this.resolveQmShopSource(id, null, false); // an empty shelf is no reason to send a bot out
       if (need > 0 && (need >= HERB_ORDER_MIN || begun(id)) && !shop && groundSecondaryName(id)) {
         open.set(id, need); // Herblore ingredients in numbers: a bot collects them
         continue;

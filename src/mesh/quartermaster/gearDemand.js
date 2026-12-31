@@ -79,9 +79,12 @@ export const qmGearDemandMethods = {
           continue;
 
         const ownedTier = this.qmBestOwnedTierInSlot(idx, slot, "melee");
-        const top = list[0];
+        let top = list[0];
         if (ownedTier >= top.tier)
           continue;
+        // A quest just opened something nobody can supply: until somebody can, it gets what it was waiting for before that quest.
+        if (top.reqQuest && canSourceId && !canSourceId(top.id))
+          top = list.find((e) => e.tier > ownedTier && (!e.reqQuest || canSourceId(e.id))) ?? top;
 
         let chosen = top;
         if (top.tier < QM_NO_STAND_IN_TIER && canSourceId && !canSourceId(top.id)) {
