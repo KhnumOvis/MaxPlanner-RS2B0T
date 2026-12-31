@@ -346,6 +346,7 @@ export const meshMethods = {
       txId: this.currentMeshTxId(),
       resupply: this.meshResupplyRequest(),
       jobFree: this.isFreeForQmJob(),
+      buysOnOrder: true, // knows what to do with a shopping order (shopOrder.js)
       working: this.currentQmWork?.() ?? null,
       hunts: this.huntCamps(),
       huntFree: !this.qmBusyReason() && this.isFreeForHunt(),

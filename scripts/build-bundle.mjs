@@ -124,6 +124,7 @@ const ORDER = [
   "mesh/quartermaster/gearDemand.js",
   "mesh/quartermaster/ownership.js",
   "mesh/quartermaster/shopTrip.js",
+  "mesh/quartermaster/shopOrder.js",
   "mesh/quartermaster/procurement.js",
   "mesh/quartermaster/stock.js",
   "mesh/quartermaster/meshQuartermaster.js",

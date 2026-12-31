@@ -431,6 +431,13 @@ export const shopAndToolsMethods = {
     }
 
     const { shop } = job;
+    // For the Quartermaster it does not earn the coins first: he brings them, or somebody else goes.
+    const earnFirst = (gp, why) => {
+      if (!job.buyOrder)
+        return this.startEarnGoldJob(gp, why);
+      this.needsReaudit = true;
+      this.activeJob = null;
+    };
     if (!this.canTravelTo(shop.tile)) {
       if (Shop.isOpen())
         await Shop.close();
@@ -457,7 +464,7 @@ export const shopAndToolsMethods = {
     const tripCoinTarget = Math.min(
       this.coins,
       Math.max(tripQtyEst * estUnitCost + tollBuffer + 100, estUnitCost + tollBuffer),
-      shop.stackable ? 50000 : 15000
+      job.buyOrder ? job.gp : shop.stackable ? 50000 : 15000
     );
 
     // Step 1: Before walking to any shop, bank everything and withdraw ONLY the coins required for this trip.
@@ -499,7 +506,7 @@ export const shopAndToolsMethods = {
             return;
           }
           this.log(`not enough coins for ${shop.shopItem} (${n(invCoins())}gp held, need ~${n(estUnitCost + tollBuffer)}gp)`);
-          this.startEarnGoldJob(wantGp, `buy ${shop.shopItem} from ${shop.npc}`);
+          earnFirst(wantGp, `buy ${shop.shopItem} from ${shop.npc}`);
           return;
         }
       }
@@ -562,6 +569,13 @@ export const shopAndToolsMethods = {
 
     // Step 3: Walk to shop and open it.
     this.status = `buying ${shop.shopItem} from ${shop.npc}`;
+    if (shop.stairs) {
+      const climb = await this.climbToShop(shop);
+      if (climb === "failed" && (job.climbFails = (job.climbFails ?? 0) + 1) >= 5)
+        await this.giveUpOnSource(job, shop, "could not get upstairs");
+      if (climb !== "there")
+        return;
+    }
     if (!isWithinTile(shop.tile, 6)) {
       if (await this.safeWalkNear(shop.tile, 3, shop.npc))
         job.walkFails = 0;
@@ -579,7 +593,7 @@ export const shopAndToolsMethods = {
         if (affordable <= 0) {
           this.log(`cannot afford ${shop.shopItem} from ${shop.npc} at ${n(estUnitCost)}gp each (carrying ${n(invCoins())}gp)`);
           const wantGp = estUnitCost * Math.min(remainingNeed, 27) + 100;
-          this.startEarnGoldJob(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(estUnitCost)}ea)`);
+          earnFirst(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(estUnitCost)}ea)`);
         }
         return;
       }
@@ -657,7 +671,7 @@ export const shopAndToolsMethods = {
       if (affordable <= 0) {
         this.log(`cannot afford ${shop.shopItem} at ${n(unitPrice)}gp each (carrying ${n(invCoins())}gp)`);
         const wantGp = unitPrice * Math.min(remainingNeed, shop.stackable ? 100 : 27) + 100;
-        this.startEarnGoldJob(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(unitPrice)}ea)`);
+        earnFirst(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(unitPrice)}ea)`);
         return;
       }
       // Pack is full (e.g. non-stackable), let next tick bank and return

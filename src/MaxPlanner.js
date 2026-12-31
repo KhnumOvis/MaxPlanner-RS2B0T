@@ -37,6 +37,7 @@ import { shopAndToolsMethods } from "./activities/utilities/shopAndTools.js";
 import { lootAndSkillingMethods } from "./activities/utilities/lootAndSkilling.js";
 import { herblorePipelineMethods } from "./activities/skills/herblorePipeline.js";
 import { amuletOrderMethods } from "./mesh/quartermaster/amuletOrder.js";
+import { shopOrderMethods } from "./mesh/quartermaster/shopOrder.js";
 import { qmOrderMethods } from "./mesh/quartermaster/qmOrders.js";
 import { supplyPolicyMethods } from "./mesh/supplyPolicy.js";
 import { tradeLedgerMethods } from "./mesh/tradeLedger.js";
@@ -445,6 +446,7 @@ Object.assign(
   pvmCampMethods,
   dropHuntMethods,
   amuletOrderMethods,
+  shopOrderMethods,
   supplyPolicyMethods,
   qmOrderMethods,
   tradeLedgerMethods,

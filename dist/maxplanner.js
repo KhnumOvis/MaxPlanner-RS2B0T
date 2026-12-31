@@ -6233,6 +6233,7 @@ var meshMethods = {
       txId: this.currentMeshTxId(),
       resupply: this.meshResupplyRequest(),
       jobFree: this.isFreeForQmJob(),
+      buysOnOrder: true, // knows what to do with a shopping order (shopOrder.js)
       working: this.currentQmWork?.() ?? null,
       hunts: this.huntCamps(),
       huntFree: !this.qmBusyReason() && this.isFreeForHunt(),
@@ -65808,6 +65809,13 @@ var shopAndToolsMethods = {
     }
 
     const { shop } = job;
+    // For the Quartermaster it does not earn the coins first: he brings them, or somebody else goes.
+    const earnFirst = (gp, why) => {
+      if (!job.buyOrder)
+        return this.startEarnGoldJob(gp, why);
+      this.needsReaudit = true;
+      this.activeJob = null;
+    };
     if (!this.canTravelTo(shop.tile)) {
       if (Shop.isOpen())
         await Shop.close();
@@ -65834,7 +65842,7 @@ var shopAndToolsMethods = {
     const tripCoinTarget = Math.min(
       this.coins,
       Math.max(tripQtyEst * estUnitCost + tollBuffer + 100, estUnitCost + tollBuffer),
-      shop.stackable ? 50000 : 15000
+      job.buyOrder ? job.gp : shop.stackable ? 50000 : 15000
     );
 
     // Step 1: Before walking to any shop, bank everything and withdraw ONLY the coins required for this trip.
@@ -65876,7 +65884,7 @@ var shopAndToolsMethods = {
             return;
           }
           this.log(`not enough coins for ${shop.shopItem} (${n(invCoins())}gp held, need ~${n(estUnitCost + tollBuffer)}gp)`);
-          this.startEarnGoldJob(wantGp, `buy ${shop.shopItem} from ${shop.npc}`);
+          earnFirst(wantGp, `buy ${shop.shopItem} from ${shop.npc}`);
           return;
         }
       }
@@ -65939,6 +65947,13 @@ var shopAndToolsMethods = {
 
     // Step 3: Walk to shop and open it.
     this.status = `buying ${shop.shopItem} from ${shop.npc}`;
+    if (shop.stairs) {
+      const climb = await this.climbToShop(shop);
+      if (climb === "failed" && (job.climbFails = (job.climbFails ?? 0) + 1) >= 5)
+        await this.giveUpOnSource(job, shop, "could not get upstairs");
+      if (climb !== "there")
+        return;
+    }
     if (!isWithinTile(shop.tile, 6)) {
       if (await this.safeWalkNear(shop.tile, 3, shop.npc))
         job.walkFails = 0;
@@ -65956,7 +65971,7 @@ var shopAndToolsMethods = {
         if (affordable <= 0) {
           this.log(`cannot afford ${shop.shopItem} from ${shop.npc} at ${n(estUnitCost)}gp each (carrying ${n(invCoins())}gp)`);
           const wantGp = estUnitCost * Math.min(remainingNeed, 27) + 100;
-          this.startEarnGoldJob(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(estUnitCost)}ea)`);
+          earnFirst(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(estUnitCost)}ea)`);
         }
         return;
       }
@@ -66034,7 +66049,7 @@ var shopAndToolsMethods = {
       if (affordable <= 0) {
         this.log(`cannot afford ${shop.shopItem} at ${n(unitPrice)}gp each (carrying ${n(invCoins())}gp)`);
         const wantGp = unitPrice * Math.min(remainingNeed, shop.stackable ? 100 : 27) + 100;
-        this.startEarnGoldJob(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(unitPrice)}ea)`);
+        earnFirst(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(unitPrice)}ea)`);
         return;
       }
       // Pack is full (e.g. non-stackable), let next tick bank and return
@@ -68495,9 +68510,9 @@ var supplyPolicyMethods = {
 
   // The shop, pickup, supply or gathering job of a bot that has to ask: ends here, whatever started it (a saved task,
   // a switched setting). Returns true when it did.
-  // Shopping is refused even on order: he sends nobody to a shop.
+  // Shopping is refused even on order, except in a shop that is closed to him (shopOrder.js).
   refuseOwnSupply(job) {
-    if (!job || job.training || (job.qmJob && job.type !== "shop") || !this.mustAskQm?.(job))
+    if (!job || job.training || (job.qmJob && (job.type !== "shop" || job.buyOrder)) || !this.mustAskQm?.(job))
       return false;
     if (typeof job.id === "number" && !job.qmJob)
       this.askQm(job.id, job.qty, job.reason);
@@ -72123,6 +72138,213 @@ function shopKey(shop) {
 }
 
 // ============================================================================
+// Module: src/mesh/quartermaster/shopOrder.js
+// ============================================================================
+// src/mesh/quartermaster/shopOrder.js: Shopping on order. Where the Quartermaster is not let in, a bot that is buys for the fleet.
+
+var BUY_ORDER_KEEP_COINS = 25000; // a bot is never left with less of its own; what is missing the Quartermaster brings first
+var BUY_ORDER_MARGIN_GP = 300; // tolls, and a price that is a little higher than expected
+var BUY_ORDER_MAX_MS = 3600000;
+var BUY_ORDER_PIECES = 27; // one pack
+var BUY_ORDER_PAUSE = /^(other_delivery|low_hp|in_combat|in_dialogue)$/;
+
+// What the whole purchase may cost
+var buyOrderGp = (shop, qty) => Math.ceil(shopCost(shop, qty) * 1.1) + BUY_ORDER_MARGIN_GP;
+
+var shopOrderMethods = {
+  // ---- Quartermaster ----------------------------------------------------------------------------------
+  // Shops that sell an item and are closed to him, if no shop that has it lets him in. Not known yet is not closed.
+  qmLockedShops(id) {
+    const rows = (SHOP_OPTIONS[id] ?? []).filter((s) => s.npc && s.tile && !s.onlyNearby && !NON_2004_SHOP_NPC_RE.test(s.npc) && !isKaramjaTile(s.tile));
+    const me = ownAccount(this);
+    const entries = rows.map((s) => shopEntry(s, me));
+    return entries.some((e) => e.open) ? [] : rows.filter((_, i) => entries[i].known);
+  },
+
+  // Coins he still has to bring for an order. The bank count the bot shares can be a minute old.
+  qmOrderCoinsMissing(order, peer) {
+    return Math.max(0, order.coins - (peer.bankCoins ?? 0));
+  },
+
+  // What he can give out for orders, less what he has promised already.
+  qmOrderFunds(jobs, fleet) {
+    const promised = fleet.reduce((sum, p) => sum + (jobs[p.peerId]?.buy ? this.qmOrderCoinsMissing(jobs[p.peerId], p) : 0), 0);
+    return this.qmSpareCoins() - this.settings.num("meshQuartermasterReserveGp", 25000) - promised;
+  },
+
+  // The order for this bot, or null if neither he nor the bot can pay it.
+  qmPurchaseFor(peer, shop, id, qty, funds) {
+    const has = peer.bankCoins ?? 0;
+    for (let pieces = qty; pieces > 0; pieces = Math.floor(pieces / 2)) {
+      const gp = buyOrderGp(shop, pieces);
+      const order = { id, qty: pieces, buy: shopKey(shop), gp, coins: gp + Math.min(BUY_ORDER_KEEP_COINS, has) };
+      const missing = this.qmOrderCoinsMissing(order, peer);
+      if (missing === 0 || missing <= funds)
+        return order;
+    }
+    return null;
+  },
+
+  // Free bots on the side of the shop that are let in. One on an older version does not know these orders.
+  qmBuyers(shop, id, fleet) {
+    const side = meshRegionForTile(shop.tile);
+    return fleet.filter((p) => p.buysOnOrder && p.side === side && !p.jobNo?.includes(id)
+      && (p.jobFree || this.mesh.qmJobs?.[p.peerId]?.id === id) && this.peerShopEntry(shop, p.peerId).open);
+  },
+
+  // Could he have it bought? Then a bot can ask for it, as if he bought it himself.
+  canQmOrderPurchase(id, now = Date.now()) {
+    const shops = this.qmLockedShops(id);
+    if (shops.length === 0)
+      return false;
+    const fleet = this.meshSameWorldPeers(now).filter((p) => this.isPeerEligibleForQm(p));
+    const funds = this.qmOrderFunds({}, fleet);
+    return shops.some((shop) => this.qmBuyers(shop, id, fleet).some((p) =>
+      this.mesh.qmJobs?.[p.peerId]?.id === id || this.qmPurchaseFor(p, shop, id, 1, funds)));
+  },
+
+  // Puts the purchases among the jobs of this round. Returns the items somebody is buying.
+  assignPurchases(jobs, demand, fleet, away, now = Date.now()) {
+    const old = this.mesh.qmJobs ?? {};
+    const buying = new Set(away.filter((j) => j.buy).map((j) => j.id));
+    for (const p of fleet) {
+      const order = old[p.peerId];
+      if (order?.buy)
+        this.noteQmPurchase(order, p, now);
+    }
+    for (const want of demand.totals) {
+      const { id } = want;
+      const busy = buying.has(id) || [...away, ...fleet.map((p) => old[p.peerId])].some((j) => j?.id === id && !j.buy); // somebody gathers or hunts it
+      const shops = busy ? [] : this.qmLockedShops(id);
+      if (shops.length === 0)
+        continue;
+      // What any bot has lying about counts, wherever it is: these things are too dear to buy twice.
+      const need = want.totalQty - this.qmTotalSpareWithAnyOf(id, false)
+        - fleet.reduce((sum, p) => sum + (new Map(this.readPeerBankCache(p.peerId, now)?.spare ?? []).get(id) ?? 0), 0);
+      if (need <= 0)
+        continue;
+      const goesOn = fleet.find((p) => {
+        const o = old[p.peerId];
+        return o?.buy && o.id === id && !jobs[p.peerId] && !p.jobNo?.includes(id) && (o.got ?? 0) < o.qty && now - o.since < BUY_ORDER_MAX_MS
+          && (p.jobFree || p.working?.id === id || BUY_ORDER_PAUSE.test(p.qmBusy ?? ""));
+      });
+      if (goesOn) {
+        jobs[goesOn.peerId] = old[goesOn.peerId];
+        buying.add(id);
+        continue;
+      }
+      const funds = this.qmOrderFunds(jobs, fleet);
+      const wants = (p) => demand.peers.find((d) => d.peerId === p.peerId)?.items.find((it) => it.id === id)?.qty ?? 0;
+      for (const shop of shops) {
+        const qty = Math.min(need, this.qmShelf(shop, id), shop.stackable ? Infinity : BUY_ORDER_PIECES);
+        if (!(qty > 0))
+          continue;
+        // Best one that wants it itself, then one that has no other order, then the richest
+        const picks = this.qmBuyers(shop, id, fleet).filter((p) => !jobs[p.peerId] && p.jobFree)
+          .sort((a, b) => Number(wants(b) > 0) - Number(wants(a) > 0) || Number(!!old[a.peerId]) - Number(!!old[b.peerId]) || (b.bankCoins ?? 0) - (a.bankCoins ?? 0));
+        const [buyer, order] = picks.map((p) => [p, this.qmPurchaseFor(p, shop, id, qty, funds)]).find(([, o]) => o) ?? [];
+        if (!buyer)
+          continue;
+        jobs[buyer.peerId] = { ...order, own: Math.min(order.qty, wants(buyer)), had: this.qmPeerHas(buyer.peerId, id, now), since: now };
+        buying.add(id);
+        const missing = this.qmOrderCoinsMissing(order, buyer);
+        this.log(`mesh qm: ${shop.npc} does not let me in - ${buyer.name} buys ${n(order.qty)} x ${itemName(id)}${missing > 0 ? `, I bring ${n(missing)}gp for it` : ""}`);
+        break;
+      }
+    }
+    return buying;
+  },
+
+  qmPeerHas(peerId, id, now = Date.now()) {
+    const cache = this.readPeerBankCache(peerId, now);
+    return [...(cache?.bank ?? []), ...(cache?.inv ?? []), ...(cache?.equip ?? [])].reduce((sum, [i, qty]) => sum + (i === id ? qty : 0), 0);
+  },
+
+  // Keeps the shelf up to date: what the bot has bought is gone, and a bot that gave up most likely found it empty.
+  noteQmPurchase(order, peer, now = Date.now()) {
+    const shop = (SHOP_OPTIONS[order.id] ?? []).find((s) => shopKey(s) === order.buy);
+    if (!shop)
+      return;
+    const got = Math.max(order.got ?? 0, this.qmPeerHas(peer.peerId, order.id, now) - (order.had ?? 0));
+    if (got > (order.got ?? 0)) {
+      this.noteQmShelf(shop, order.id, this.qmShelf(shop, order.id) - (got - (order.got ?? 0)));
+      order.got = got;
+      const bought = this.mesh.qmBought ??= new Map(); // he goes to fetch it, also from the other side
+      bought.set(peer.peerId, (bought.get(peer.peerId) ?? new Set()).add(order.id));
+    }
+    if (peer.jobNo?.includes(order.id))
+      this.noteQmShelf(shop, order.id, 0, true);
+  },
+
+  // Of what a bot across the mountain can spare, the things it bought on order. None while he can't get there.
+  boughtAcross(peer, spare) {
+    const ids = this.mesh.qmBought?.get(peer.peerId);
+    return ids && this.mesh.qmNoCross?.side !== peer.side ? spare.filter(([id]) => ids.has(id)) : [];
+  },
+
+  // ---- The bot that buys ---------------------------------------------------------------------------------
+  myBuyOrder() {
+    const order = this.myQmJob?.();
+    return order?.buy ? order : null;
+  },
+
+  // Its own coins stay: it sets out once it has them and the price of what is still to buy.
+  buyCoinsMissing(order = this.myBuyOrder()) {
+    if (!order)
+      return 0;
+    const left = Math.max(0, order.qty - this.boughtOnOrder(order));
+    const target = left > 0 ? order.coins - order.gp + Math.ceil(order.gp * left / order.qty) : 0;
+    return Math.max(0, target - (this.cachedBankOnly.get(COINS_ID) ?? 0) - invCoins());
+  },
+
+  boughtOnOrder(order) {
+    const start = this.mesh.buyStart;
+    return start?.id === order.id && start.since === order.since ? Math.max(0, (this.bankStock.get(order.id) ?? 0) - start.had) : 0;
+  },
+
+  // Returns "started", "waiting" (for the coins), "done" or why not.
+  startBuyOrder(order) {
+    const m = this.mesh;
+    const { id } = order;
+    const shop = (SHOP_OPTIONS[id] ?? []).find((s) => shopKey(s) === order.buy);
+    if (!shop)
+      return "I don't know that shop";
+    const entry = shopEntry(shop, ownAccount(this));
+    if (!entry.open)
+      return `${shop.npc} is ${entry.text}`;
+    if (!this.canTravelTo(shop.tile))
+      return "the shop is on the other side of the mountain";
+    if (this.isSourceBlocked(shop, id))
+      return `${shop.npc} had none, or I could not get there`;
+    if (m.buyStart?.id !== id || m.buyStart.since !== order.since) {
+      m.buyStart = { id, since: order.since, had: this.bankStock.get(id) ?? 0, tries: 0 };
+      // Everything it buys is for the others, except what it asked for itself
+      const inBank = this.cachedBankOnly.get(id) ?? 0;
+      (m.qmJobItems ??= new Map()).set(id, { own: inBank - this.meshSurplusOf(id) + (order.own ?? 0) });
+    }
+    const qty = order.qty - this.boughtOnOrder(order);
+    if (qty <= 0)
+      return "done";
+    const missing = this.buyCoinsMissing(order);
+    if (missing > 0) {
+      if (!m.buyStart.asked) {
+        m.buyStart.asked = true;
+        this.log(`job from the Quartermaster: ${n(order.qty)} x ${itemName(id)} from ${shop.npc} - waiting for ${n(missing)}gp from him`);
+        this.meshPublishSupplyDigest?.(true); // he reads there what is missing
+      }
+      return "waiting";
+    }
+    if (++m.buyStart.tries > 3)
+      return "three tries brought nothing";
+    this.mode = "shop";
+    this.jobTripsDone = 0;
+    this.activeJob = { type: "shop", id, qty, bought: 0, shop, reason: "for the Quartermaster", qmJob: true, buyOrder: order.buy, gp: Math.ceil(order.gp * qty / order.qty) };
+    this.meshClaimSpot(`shop:${order.buy}:${id}`);
+    return "started";
+  }
+};
+
+// ============================================================================
 // Module: src/mesh/quartermaster/procurement.js
 // ============================================================================
 // src/mesh/quartermaster/procurement.js: Quartermaster NPC shop selection, shelf tracking & vendor routing
@@ -72988,6 +73210,12 @@ var meshQuartermasterMethods = {
     const byItem = new Map();
     const myTile = localTile() ?? TRADING_HUB_TILE;
     const mySide = meshRegionForTile(myTile);
+    const orders = new Map(); // the same answer for all bots
+    const canOrder = (id) => {
+      if (!orders.has(id))
+        orders.set(id, !!this.canQmOrderPurchase?.(id, now));
+      return orders.get(id);
+    };
 
     for (const peer of this.meshSameWorldPeers(now)) {
       if (!this.isPeerEligibleForQm(peer) || (!withPaused && this.isQmPeerPaused(peer.name, now, Math.max(peer.resupply?.at ?? 0, peer.waitsForQm ?? 0), !forDistribute)))
@@ -73003,7 +73231,7 @@ var meshQuartermasterMethods = {
       let source = "none";
       const allowHubBuy = this.canQuartermasterUseHub();
       // An empty shelf fills up again: no reason to settle for something else.
-      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId, null, false);
+      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId, null, false) || canOrder(itemId);
       if (cache && Array.isArray(cache.bank)) {
         const idx = this.buildOwnershipIndexFromPeerCache(cache);
         const live = this.mergePeerSkillAndQuestTelemetry(cache, peer, dg);
@@ -73032,9 +73260,10 @@ var meshQuartermasterMethods = {
 
       // Shared wealth: coins a quest costs, or a new account's first coins and food
       const gift = [];
+      const giftMax = Math.max(15000, this.mesh.qmJobs?.[peer.peerId]?.buy ? this.mesh.qmJobs[peer.peerId].gp : 0); // or coins to shop with
       if (cache?.coinNeed?.gp > 0 && this.qmSpareCoins() - this.settings.num("meshQuartermasterReserveGp", 25000) >= cache.coinNeed.gp)
-        gift.push([COINS_ID, Math.min(15000, cache.coinNeed.gp)]);
-      const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, 15000);
+        gift.push([COINS_ID, Math.min(giftMax, cache.coinNeed.gp)]);
+      const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, giftMax);
       const resupply = peer.resupply && peer.resupply.tile && now - (peer.at ?? 0) < 60000 ? peer.resupply : null;
       if (!resupply && !this.mesh.qmJobs?.[peer.peerId]?.make && !gearRows.length && !rawQuestRows.length && !giftItems.length) {
         this.forgetQmOwned(peer.peerId, [], listAt, source === "bankcache" ? canSourceId : () => true);
@@ -73945,6 +74174,20 @@ var meshQuartermasterMethods = {
       }
 
       if (qm.collectQueue.length > 0) {
+        const giver = qm.collectQueue[0];
+        if (giver.side !== meshRegionForTile(localTile()) && this.mesh.qmBought?.has(giver.peerId)) {
+          if ((qm.sideFails ?? 0) >= 6) {
+            this.log(`mesh qm: can't get to ${giver.name} on the ${giver.side} side - leaving that for later`);
+            this.mesh.qmBought.delete(giver.peerId);
+            qm.collectQueue.shift();
+            qm.sideFails = 0;
+            qm.crossTo = null;
+            qm.collecting = true;
+            return;
+          }
+          if (!await this.crossToQmSide(qm, this.pickQmMeeting(giver)))
+            return;
+        }
         this.pingQmCollect(qm, qm.collectQueue.shift(), now);
         qm.collecting = true;
         await Execution.delayTicks(1);
@@ -75682,7 +75925,7 @@ var qmProductionMethods = {
 
   meshSurplusOf(id) {
     if (id === COINS_ID)
-      return Math.max(0, (this.cachedBankOnly.get(COINS_ID) ?? 0) - BOT_KEEP_COINS - Math.max(0, this.goldShortfallTarget || 0));
+      return Math.max(0, (this.cachedBankOnly.get(COINS_ID) ?? 0) - BOT_KEEP_COINS - Math.max(0, this.goldShortfallTarget || 0) - (this.myBuyOrder?.()?.gp ?? 0));
     const name = lcName(this.idNames.get(id) ?? itemName(id));
     const inBank = this.cachedBankOnly.get(id) ?? 0;
     const job = this.mesh.qmJobItems?.get(id);
@@ -75733,7 +75976,7 @@ var qmProductionMethods = {
     const kit = this.needsStarterKit();
     const target = Math.min(COIN_GIFT_MAX, this.planQuestCoins()?.targetGp ?? 0);
     const have = (this.cachedBankOnly.get(COINS_ID) ?? 0) + invCoins();
-    return { gp: Math.max(0, target - have, kit ? KIT_COINS - have : 0), food: kit && this.foodCount() < KIT_FOOD ? KIT_FOOD - this.foodCount() : 0 };
+    return { gp: Math.max(0, target - have, kit ? KIT_COINS - have : 0, this.buyCoinsMissing?.() ?? 0), food: kit && this.foodCount() < KIT_FOOD ? KIT_FOOD - this.foodCount() : 0 };
   },
 
   // ---- Handing back ----------------------------------------------------------------------------------
@@ -75744,16 +75987,19 @@ var qmProductionMethods = {
       .map((b) => ({ ...b, actualQty: b.qty, itemIds: idsForItem(b.id), noted: false, preHeld: 0 }));
   },
 
-  // Free bots on our side that can spare something: [{ peer, spare: Map }]
+  // Free bots on our side that can spare something, and those across the mountain with what they bought on order:
+  // [{ peer, spare: Map }]
   qmGivers(now = Date.now()) {
     const side = meshRegionForTile(localTile());
     const out = [];
     for (const peer of this.meshSameWorldPeers(now)) {
-      if (!this.isPeerEligibleForQm(peer) || peer.qmBusy || peer.side !== side || this.isQmPeerPaused(peer.name, now) || this.qmSession?.collectedFrom.has(peer.peerId))
+      if (!this.isPeerEligibleForQm(peer) || peer.qmBusy || (peer.side !== side && !this.mesh.qmBought?.has(peer.peerId)) || this.isQmPeerPaused(peer.name, now) || this.qmSession?.collectedFrom.has(peer.peerId))
         continue;
       const cache = this.readPeerBankCache(peer.peerId, now);
-      if (Array.isArray(cache?.spare) && cache.spare.length > 0)
-        out.push({ peer, spare: new Map(cache.spare) });
+      const rows = Array.isArray(cache?.spare) ? cache.spare : [];
+      const spare = new Map(peer.side === side ? rows : this.boughtAcross(peer, rows));
+      if (spare.size > 0)
+        out.push({ peer, spare });
     }
     return out;
   },
@@ -75974,6 +76220,12 @@ var qmProductionMethods = {
     const amulets = away.some((j) => j.make) ? 0 : (wanted.get(AMULET_OF_POWER) ?? 0) - this.qmTotalSpareWithAnyOf(AMULET_OF_POWER, false) - givers.reduce((s, g) => s + (g.spare.get(AMULET_OF_POWER) ?? 0), 0);
     // The bot at the amulets keeps its order: nobody else has the material. A new one is chosen from those left over.
     this.assignAmulets(jobs, amulets, fleet.filter((p) => old[p.peerId]?.make), givers, now);
+    // Before the gathering: only a few bots are let into those shops
+    for (const id of this.assignPurchases?.(jobs, demand, fleet, away, now) ?? []) {
+      hunts.delete(id);
+      open.delete(id);
+      spawnOnly.delete(id);
+    }
     for (const p of [...workers, ...fleet.filter((f) => !workers.includes(f) && (f.working ? f.working.id === old[f.peerId]?.id : QM_JOB_PAUSE.test(f.qmBusy ?? "")))]) { // whoever is at it stays at it
       if (jobs[p.peerId])
         continue;
@@ -76185,6 +76437,13 @@ var qmProductionMethods = {
       this.log(`job from the Quartermaster: can't get ${itemName(id)} (${why})`);
       return false;
     };
+    if (order.buy) {
+      this.mesh.myOrder = order;
+      const state = this.startBuyOrder(order);
+      if (state === "started")
+        this.log(`job from the Quartermaster: buying ${n(this.activeJob.qty)} x ${itemName(id)} from ${this.activeJob.shop.npc}, he is not let in there`);
+      return state === "started" || (!["waiting", "done"].includes(state) && refuse(state));
+    }
     if (!(this.mustAskQm?.(null) && (this.readyQuestNeeds?.has(id) || this.supplyAsks?.has(id))) && this.meshOwnNeed(id, lcName(this.idNames.get(id) ?? itemName(id))) === Infinity)
       return refuse("I use it up myself");
     const qty = order.qty - this.meshSurplusOf(id);
@@ -77022,6 +77281,7 @@ Object.assign(
   pvmCampMethods,
   dropHuntMethods,
   amuletOrderMethods,
+  shopOrderMethods,
   supplyPolicyMethods,
   qmOrderMethods,
   tradeLedgerMethods,

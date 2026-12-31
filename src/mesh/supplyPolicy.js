@@ -67,9 +67,9 @@ export const supplyPolicyMethods = {
 
   // The shop, pickup, supply or gathering job of a bot that has to ask: ends here, whatever started it (a saved task,
   // a switched setting). Returns true when it did.
-  // Shopping is refused even on order: he sends nobody to a shop.
+  // Shopping is refused even on order, except in a shop that is closed to him (shopOrder.js).
   refuseOwnSupply(job) {
-    if (!job || job.training || (job.qmJob && job.type !== "shop") || !this.mustAskQm?.(job))
+    if (!job || job.training || (job.qmJob && (job.type !== "shop" || job.buyOrder)) || !this.mustAskQm?.(job))
       return false;
     if (typeof job.id === "number" && !job.qmJob)
       this.askQm(job.id, job.qty, job.reason);
