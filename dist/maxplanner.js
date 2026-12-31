@@ -1,4 +1,5 @@
-// MaxPlanner v10.38.21 — single-file bundle built from src/ by scripts/build-bundle.mjs
+// MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
+// source 7a8659a1ce174e8a
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -5110,6 +5111,9 @@ function rethrowStop(err) {
   if (err?.name === "ScriptAborted" || err?.name === "WalkStopped")
     throw err;
 }
+
+// Between the two screens of a trade no window is open, and a tab in the background can take many seconds to show the second one.
+var TRADE_SCREEN_GAP_MS = 12000;
 
 // Waits for a client call without letting it run past timeoutMs. The call itself cannot be cancelled, so `done` tells the
 // caller whether it is still running and flips to true whenever it does end.
@@ -57725,6 +57729,8 @@ var skillingDelegateMethods = {
 // ============================================================================
 // src/trading/hub.js: Seers' Village player and vendor trading
 
+var HUB_TRADE_MAX_MS = 180000;
+
 var tradingHubMethods = {
   seedConfiguredVendors() {
     const raw = "Seers Market, Rune Axe, The Trader";
@@ -58770,15 +58776,32 @@ var tradingHubMethods = {
       return;
     }
 
-    if (Date.now() - this.tradeStartedAt > 45000) {
+    // The time limit is for a trade that stands still: every new screen or changed offer starts it again, up to three minutes.
+    if (Trade.active()) {
+      deal.openedAt ??= Date.now();
+      const sig = [Trade.onConfirmScreen(), ...[Trade.myOffer(), Trade.theirOffer()].map((o) => (o ?? []).map((i) => `${i.id}:${i.count}`).join())].join("|");
+      if (sig !== deal.screenSig) {
+        deal.screenSig = sig;
+        if (Date.now() - deal.openedAt < HUB_TRADE_MAX_MS)
+          deal.movedAt = Date.now();
+      }
+    }
+    if (Date.now() - Math.max(this.tradeStartedAt, deal.movedAt ?? 0) > 45000 && !(deal.confirmed && !Trade.active())) {
       if (Trade.active())
         await Trade.decline();
       this.fallbackOrExitDeal(`trade with ${deal.partner} (${itemName(deal.id)}) timed out`);
       return;
     }
 
+    // Both have accepted the offer: the window is gone for a moment before the confirm screen opens. Nothing is asked again meanwhile,
+    // and the coins on the table are not missing.
+    if (!Trade.active() && !deal.confirmed && deal.offerAcceptedAt && Date.now() - deal.offerAcceptedAt < TRADE_SCREEN_GAP_MS) {
+      await Execution.delayTicks(1);
+      return;
+    }
+
     // Ensure coins are in inventory before opening trade (never abort if no exact quote yet and we already carry coins)
-    if (deal.side === "buy" && !Trade.active()) {
+    if (deal.side === "buy" && !Trade.active() && !deal.confirmed) {
       const knownCost = deal.quotedTotal ?? (deal.advertisedUnitPrice ? deal.maxQty * deal.advertisedUnitPrice : null);
       if (knownCost !== null) {
         if (invCoins() < knownCost) {
@@ -58801,6 +58824,8 @@ var tradingHubMethods = {
         await this.finishDeal(deal);
         return;
       }
+      deal.offerAcceptedAt = 0;
+      deal.openedAt = undefined;
       deal.pre = { coins: invCoins(), held: countHeld(idsForItem(deal.id)) };
       deal.partnerWaitSince = undefined;
       const targetPlayer = findNearbyPlayer(deal.partner, 25);
@@ -58822,7 +58847,8 @@ var tradingHubMethods = {
     }
 
     // The partner must be known and must be the one we meant to trade with.
-    const partnerLabel = Trade.partner();
+    // No name on the confirm screen: it belongs to the partner whose offer we checked and accepted.
+    const partnerLabel = Trade.partner() || (deal.offerAcceptedAt && Trade.onConfirmScreen() ? deal.partner : null);
     if (!partnerLabel) {
       deal.partnerWaitSince ??= Date.now();
       if (Date.now() - deal.partnerWaitSince > 6000) {
@@ -58948,6 +58974,7 @@ var tradingHubMethods = {
         deal.agreedQty = offeredQty;
         deal.agreedCost = exactCost;
         await Trade.accept();
+        deal.offerAcceptedAt = Date.now();
         await Execution.delayTicks(2);
         return;
       }
@@ -59019,6 +59046,7 @@ var tradingHubMethods = {
         deal.agreedQty = mine.qty;
         deal.agreedCost = theirs.qty;
         await Trade.accept();
+        deal.offerAcceptedAt = Date.now();
         await Execution.delayTicks(2);
         return;
       }
@@ -66325,7 +66353,7 @@ var questPartnerMethods = {
     if (Trade.active())
       return await this.questPartnerWindow(tr, peer, spec);
     // Once both accept, the offer screen is gone for a moment before the confirm screen opens. That is no cancelled trade.
-    if (tr.windowSeen && tr.agreement && !tr.confirmed && await Execution.delayUntil(() => Trade.active(), 2400))
+    if (tr.windowSeen && tr.agreement && !tr.confirmed && await Execution.delayUntil(() => Trade.active(), TRADE_SCREEN_GAP_MS))
       return await this.questPartnerWindow(tr, peer, spec);
     if (tr.windowSeen) {
       tr.windowSeen = false;
@@ -66385,7 +66413,8 @@ var questPartnerMethods = {
 
   async questPartnerWindow(tr, peer, spec) {
     const now = Date.now();
-    const who = Trade.partner();
+    // No name on the confirm screen: it belongs to the partner whose offer we checked and accepted (see meshTransfer)
+    const who = Trade.partner() || (tr.windowSeen && tr.agreement && Trade.onConfirmScreen() ? peer.name : null);
     if (!who) {
       tr.partnerWaitSince ??= now;
       if (now - tr.partnerWaitSince > 12000) {
@@ -71458,7 +71487,7 @@ var MESH_TX_MAX_TRADE_RETRIES = 5;
 var MESH_TX_MAX_PANEL_RESETS = 4;
 var MESH_READY_RETRY_MS = 8000;
 var MESH_TX_SETTLE_TICKS = 12;
-var TRADE_SCREEN_GAP_MS = 4000;
+var MESH_TX_OPEN_TRADE_EXTRA_MS = 120000; // a trade that is under way may end after the waiting time is over
 var MESH_TX_OFFER_STABLE_MS = 0;
 var MESH_TX_PARTIAL_FALLBACK_MS = 12000;
 var MESH_TX_STAGE_STALL_MS = 90000;
@@ -71851,11 +71880,12 @@ var meshTransferMethods = {
       }
     }
     if (!tx.confirmed) {
-      if (now - tx.startedAt > MESH_QM_TOTAL_TIMEOUT_MS) {
+      const extraMs = Trade.active() || (tx.windowSeen && tx.agreement) ? MESH_TX_OPEN_TRADE_EXTRA_MS : 0;
+      if (now - tx.startedAt > MESH_QM_TOTAL_TIMEOUT_MS + extraMs) {
         await this.abortMeshTransfer("total_timeout", true);
         return;
       }
-      if (tx.arrivedAt > 0 && now - tx.arrivedAt > (isKaramjaTile(tx.bankTile) ? MESH_QM_KARAMJA_MAX_MS : MESH_QM_HANDOFF_MAX_MS)) {
+      if (tx.arrivedAt > 0 && now - tx.arrivedAt > (isKaramjaTile(tx.bankTile) ? MESH_QM_KARAMJA_MAX_MS : MESH_QM_HANDOFF_MAX_MS) + extraMs) {
         if (isMandatoryQmPeer)
           this.log(`mesh qm [receiver]: no delivery from ${tx.peerName} in 5 minutes - getting the items myself`);
         await this.abortMeshTransfer("handoff_timeout", true);
@@ -72164,7 +72194,9 @@ var meshTransferMethods = {
     // ---- Phase 2 & 3: Rendezvous & Zero-Trust Verified Trade Execution --------------------------
     if (tx.phase === "rendezvous" || tx.phase === "trade") {
       if (Trade.active()) {
-        const partnerLabel = Trade.partner();
+        // The server names the partner on the offer screen only. The confirm screen after an offer we checked and accepted belongs
+        // to that same partner, and what is on it is checked again.
+        const partnerLabel = Trade.partner() || (tx.windowSeen && tx.agreement && Trade.onConfirmScreen() ? tx.peerName : null);
         if (!partnerLabel) {
           tx.partnerWaitSince ??= now;
           if (now - tx.partnerWaitSince > 12000) {
@@ -78139,7 +78171,7 @@ var nativeQuestMethods = {
 // src/MaxPlanner.js: Core bot class and main loop
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
-var MAXPLANNER_VERSION = "10.38.21";
+var MAXPLANNER_VERSION = "10.39.1";
 var CHAT_CLEAR_MS = 1200; // two game ticks: between two pages of a dialogue the chat box is empty for a moment
 
 class MaxPlanner extends LoopingBot {
@@ -78584,7 +78616,7 @@ Object.assign(
 var MaxPlanner_default = defineBot({
   name: "MaxPlanner",
   description:
-    "MaxPlanner v10.38.21 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
+    "MaxPlanner v10.39.1 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
   category: "General",
   settingsSchema: SETTINGS,
   create: () => new MaxPlanner()

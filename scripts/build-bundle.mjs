@@ -1,6 +1,7 @@
 // Joins the src/ modules into the readable single-file bundle: dist/maxplanner.js
 // Run via: node scripts/build-bundle.mjs   (or: bun scripts/build-bundle.mjs)
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { sourceHash } from "./source-hash.mjs";
 
 const ORDER = [
   "data/items.js",
@@ -212,6 +213,7 @@ const rule = `// ${"=".repeat(76)}`;
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/maxplanner.js", [
   `// MaxPlanner v${version} — single-file bundle built from src/ by scripts/build-bundle.mjs`,
+  `// source ${sourceHash()}`,
   `// packages/rs2b0t-api/index.js (used symbols only)\n${checks}\n`,
   `var {\n${used.map((x) => `    ${x}`).join(",\n")}\n} = abi;\n`,
   ...sections.map((s) => `${rule}\n${s}`),

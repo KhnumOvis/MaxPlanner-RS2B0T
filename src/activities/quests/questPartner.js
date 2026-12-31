@@ -3,7 +3,7 @@
 // our world, and a trade is accepted only from that bot's name. Every hand-over moves one item one way; the R4
 // settlement checks of meshTransfer.js (meshAgreement, meshSettlementState) decide whether it moved.
 import { Execution, Trade, reader } from "@rs2b0t/api";
-import { countHeld, findNearbyPlayer, idsForItem, invFree, isWithinTile, rethrowStop } from "../../core/abiHelpers.js";
+import { countHeld, findNearbyPlayer, idsForItem, invFree, isWithinTile, rethrowStop, TRADE_SCREEN_GAP_MS } from "../../core/abiHelpers.js";
 import { normalizeName } from "../../core/chatParsers.js";
 import { storeRead, storeWrite } from "../../core/persistence.js";
 import { itemName } from "../../data/items.js";
@@ -278,7 +278,7 @@ export const questPartnerMethods = {
     if (Trade.active())
       return await this.questPartnerWindow(tr, peer, spec);
     // Once both accept, the offer screen is gone for a moment before the confirm screen opens. That is no cancelled trade.
-    if (tr.windowSeen && tr.agreement && !tr.confirmed && await Execution.delayUntil(() => Trade.active(), 2400))
+    if (tr.windowSeen && tr.agreement && !tr.confirmed && await Execution.delayUntil(() => Trade.active(), TRADE_SCREEN_GAP_MS))
       return await this.questPartnerWindow(tr, peer, spec);
     if (tr.windowSeen) {
       tr.windowSeen = false;
@@ -338,7 +338,8 @@ export const questPartnerMethods = {
 
   async questPartnerWindow(tr, peer, spec) {
     const now = Date.now();
-    const who = Trade.partner();
+    // No name on the confirm screen: it belongs to the partner whose offer we checked and accepted (see meshTransfer)
+    const who = Trade.partner() || (tr.windowSeen && tr.agreement && Trade.onConfirmScreen() ? peer.name : null);
     if (!who) {
       tr.partnerWaitSince ??= now;
       if (now - tr.partnerWaitSince > 12000) {
