@@ -5,7 +5,7 @@ import { countHeld, findNearbyPlayer, getTileCoords, invCountById, invFree, isWi
 import { QM_OWN_QUEST_MS, isMeshTransferStackable, qmBundleEntrySlots } from "./quartermaster/qmConstants.js";
 export { isMeshTransferStackable, qmBundleEntrySlots } from "./quartermaster/qmConstants.js";
 import { cleanUsername, normalizeName } from "../core/chatParsers.js";
-import { COINS_ID, FOOD_RANK, lcName, n } from "../data/items.js";
+import { COINS_ID, FOOD_RANK, lcName, n, noteOf } from "../data/items.js";
 
 var MESH_QM_TOTAL_TIMEOUT_MS = 900000;
 // Both sides give up five minutes after reaching the bank; the bot then gets the items itself
