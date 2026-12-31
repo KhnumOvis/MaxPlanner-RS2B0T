@@ -20,6 +20,7 @@ const ORDER = [
   "services/shopEntry.js",
   "services/shopUnlocks.js",
   "services/navigation/navigation.js",
+  "services/navigation/zanaris.js",
   "services/navigation/boatBridge.js",
   "services/navigation/mountainTunnel.js",
   "core/upkeep.js",

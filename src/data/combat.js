@@ -12,7 +12,7 @@ export var COMBAT_TIERS = [
   // Alternative low-traffic melee progression (enabled when levelingRoute === "alternative")
   { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: BANKS_2004.edgeville.tile, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
   { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: BANKS_2004.yanille.tile, food: true, route: "alternative", loot: ["Bones", "Coins"] },
-  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, shedTile: { x: 3202, z: 3169, level: 0 }, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
+  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
 ];
 
 

@@ -5,6 +5,7 @@ import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MELEE_SKILLS } f
 import { itemName, lcName, n } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
 import { CANNON, CANNON_SPOTS, TRADING_HUB_TILE } from "../../data/world.js";
+import { DRAMEN_STAFF_ID } from "../../services/navigation/zanaris.js";
 
 export const combatCannonMethods = {
   combatLevel() {
@@ -423,9 +424,17 @@ export const combatCannonMethods = {
     }
     if (tier.food)
       await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)));
-    if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(772) < 1) {
-      if (bankCount(772) > 0)
-        await safeWithdrawById(772, 1);
+    if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(DRAMEN_STAFF_ID) < 1) {
+      job.staffBanked = false;
+      if (bankCount(DRAMEN_STAFF_ID) < 1) {
+        await this.closeBankAndSync();
+        this.endCombatJob(job, "combat: the Dramen staff is gone - training somewhere else than Zanaris");
+        return;
+      }
+      if (!await safeWithdrawById(DRAMEN_STAFF_ID, 1)) {
+        job.tries++;
+        return;
+      }
     }
     const supplied = await this.takeTrainingKit(job);
     await this.closeBankAndSync();
@@ -492,32 +501,11 @@ export const combatCannonMethods = {
         return;
       case "walk": {
         if (tier.zanaris && !isZanarisTile(localTile())) {
-          if (!Equipment.contains("Dramen staff")) {
-            if (invCountById(772) > 0) {
-              this.status = "equipping Dramen staff to enter Zanaris";
-              await Equipment.equip("Dramen staff");
-              await Execution.delayTicks(2);
-              return;
-            }
-            job.phase = "bank";
-            return;
-          }
-          const shed = new Tile(tier.shedTile.x, tier.shedTile.z, tier.shedTile.level ?? 0);
-          if (!isWithinTile(shed, 5)) {
-            this.status = "walking to Lumbridge Swamp shed (Zanaris)";
-            if (!await this.safeWalkNear(shed, 2, "Lumbridge Swamp Zanaris shed"))
-              job.tries++;
-            return;
-          }
-          const door = Locs.query().name("Door").withinOf(shed, 6).nearest();
-          if (door) {
-            this.status = "entering Zanaris via Lumbridge Swamp shed";
-            await interactAny(door, ["Open"]);
-            await Execution.delayUntil(() => isZanarisTile(localTile()), 6000);
-          } else {
+          const step = await this.enterZanaris();
+          if (step === "no staff")
+            job.phase = "bank"; // which ends the job if there is none either
+          else if (step === "failed")
             job.tries++;
-            await Execution.delayTicks(3);
-          }
           return;
         }
         // Re-equip best melee weapon once inside Zanaris after entering with Dramen staff
@@ -527,6 +515,12 @@ export const combatCannonMethods = {
             await Equipment.equip(bestWep.name);
             await Execution.delayTicks(1);
           }
+        }
+        // Who dies loses the staff, so it goes into the bank first. The ladder out does not ask for it.
+        if (tier.zanaris && !job.staffBanked && isZanarisTile(localTile()) && invCountById(DRAMEN_STAFF_ID) > 0) {
+          job.staffBanked = true;
+          job.phase = "bank";
+          return;
         }
         this.status = `walking to ${tier.name}`;
         const anchor = new Tile(tier.anchor.x, tier.anchor.z, tier.anchor.level);

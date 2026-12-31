@@ -13,9 +13,9 @@ const cheb = (a, b) => (a.level ?? 0) !== (b.level ?? 0) ? Infinity : Math.max(M
 const flat = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
 export const now = () => clock;
 
-export const NAMES = { 995: "Coins", 455: "Barcrawl card", 1963: "Banana", 379: "Lobster", 1712: "Amulet of glory(4)", 1710: "Amulet of glory(3)", 1708: "Amulet of glory(2)", 1706: "Amulet of glory(1)", 1704: "Amulet of glory", 2552: "Ring of dueling(8)", 2554: "Ring of dueling(7)", 1511: "Logs", 526: "Bones", 1265: "Bronze pickaxe", 1351: "Bronze axe", 590: "Tinderbox", 2347: "Hammer", 946: "Knife", 1755: "Chisel", 1331: "Adamant scimitar", 1123: "Adamant platebody", 556: "Air rune", 555: "Water rune", 563: "Law rune", 2309: "Bread" };
+export const NAMES = { 995: "Coins", 771: "Dramen branch", 772: "Dramen staff", 1333: "Rune scimitar", 558: "Mind rune", 554: "Fire rune", 556: "Air rune", 563: "Law rune", 455: "Barcrawl card", 1963: "Banana", 379: "Lobster", 1712: "Amulet of glory(4)", 1710: "Amulet of glory(3)", 1708: "Amulet of glory(2)", 1706: "Amulet of glory(1)", 1704: "Amulet of glory", 2552: "Ring of dueling(8)", 2554: "Ring of dueling(7)", 1511: "Logs", 526: "Bones", 1265: "Bronze pickaxe", 1351: "Bronze axe", 590: "Tinderbox", 2347: "Hammer", 946: "Knife", 1755: "Chisel", 1331: "Adamant scimitar", 1123: "Adamant platebody", 556: "Air rune", 555: "Water rune", 563: "Law rune", 2309: "Bread" };
 const COST = { 995: 1, 455: 10, 1963: 2, 379: 150, 1712: 17625, 1710: 17625, 2552: 1275, 1511: 4, 1331: 2560, 1123: 16640, 1265: 1, 1351: 16, 590: 1, 2347: 1, 946: 6, 1755: 1, 2309: 12 };
-const STACK = new Set([995, 555, 556, 563]);
+const STACK = new Set([995, 554, 555, 556, 558, 563]);
 export const count = (id) => W.inv.filter((i) => i?.id === id).reduce((s, i) => s + i.count, 0);
 const used = () => W.inv.length;
 export function add(id, n = 1) {
@@ -36,6 +36,9 @@ const BANKS = { Draynor: T(3093, 3243), "Seers": T(2726, 3492), "Ardougne South"
 export const land = (t) => {
   if (t.level === 1 && W.ships.some((s) => flat(s, t) < 2)) return "deck";
   if ((t.x >= 2680 && t.x <= 2865 && t.z >= 2880 && t.z <= 3236) || (t.x > 2865 && t.x <= 2962 && t.z >= 2880 && t.z <= 3188)) return "karamja";
+  if (t.x >= 2800 && t.x <= 2880 && t.z >= 3325 && t.z <= 3400) return "entrana";
+  if (t.z >= 9720 && t.z <= 9790 && t.x >= 2810 && t.x <= 2880) return "dungeon";
+  if (t.z >= 9472 && t.z <= 9607 && t.x >= 3136 && t.x <= 3263) return "zanaris";
   if (t.x >= 2800 && t.z >= 3538) return "east";
   return t.x < 2865 ? "west" : "east";
 };
@@ -213,6 +216,41 @@ function* pickpocket(name) {
   }
   add(995, gp); W.xp.thieving = (W.xp.thieving ?? 0) + xp; W.stolen += gp; mes("You pick the man's pocket.");
 }
+// ---- Lost City: Entrana, its dungeon and the shed (monk_of_entrana.rs2, cave_monk.rs2, quest_zanaris.rs2, ladders.rs2) ----
+const ARMS = /scimitar|platelegs|platebody|chainbody|\baxe\b|staff|sword|bow\b|helm|shield/i;
+function* shipmonk() {
+  yield { say: "Do you seek passage to holy Entrana?" };
+  const o = yield { opts: ["No, not right now.", "Yes, okay, I'm ready to go."] };
+  yield { say: o };
+  if (!/^Yes/.test(o)) return;
+  if ([...W.inv.map((i) => i.id), ...W.worn].some((id) => ARMS.test(NAMES[id] ?? ""))) { W.refused = (W.refused ?? 0) + 1; yield { say: "NO WEAPONS OR ARMOUR are permitted on holy Entrana AT ALL." }; return; }
+  yield { say: "All is satisfactory. You may board the boat now." }; yield* sail(T(2834, 3331, 1), 13);
+}
+function* caveMonk() {
+  yield { say: "Be careful going in there!" };
+  if (!/^Well/.test(yield { opts: ["I don't think I'm strong enough to enter then.", "Well that is a risk I will have to take."] })) return;
+  W.me = T(2822, 9774); W.dives = (W.dives ?? 0) + 1;
+}
+const lcNpcs = () => !W.lostCity ? [] : [
+  { name: "Monk of Entrana", id: 657, t: T(3048, 3235), ops: ["Talk-to"], on: () => start(shipmonk()) },
+  { name: "Cave monk", id: 656, t: T(2821, 3374), ops: ["Talk-to"], on: () => start(caveMonk()) },
+  ...(W.t < (W.zombieBack ?? 0) ? [] : [{ name: "Zombie", id: 76, t: T(2845, 9761), ops: ["Attack"] }])
+];
+const lcLocs = () => !W.lostCity ? [] : [
+  { name: "Dramen tree", id: 1292, t: T(2860, 9734), ops: ["Chop down"], on: () => { if (count(1351) < 1) return mes("You need an axe."); add(771); mes("You cut a branch from the Dramen tree."); } },
+  { name: "Magic door", id: 2407, t: T(2874, 9750), ops: ["Open"], on: () => { W.wild = true; W.me = T(3250, 3772); } },
+  { name: "Door", id: 2406, t: T(3201, 3169), ops: ["Open"], on: () => start((function* () { if (W.worn.includes(772)) { yield 2; W.me = T(3220, 9592); } })()) },
+  { name: "Ladder", id: 1755, t: T(3222, 9588), ops: ["Climb-up"], on: () => { W.me = T(3201, 3169); } }
+];
+const lcDrops = () => (W.axes ?? []).map((t) => ({ name: "Bronze axe", id: 1351, t, ops: ["Take"], on: () => { W.axes = []; add(1351); } }));
+async function castOn(spell, n) {
+  const cost = { 558: 1, 556: 2, 554: 3 };
+  if (spell !== "Fire Strike" || Object.entries(cost).some(([id, q]) => count(+id) < q)) return false;
+  Object.entries(cost).forEach(([id, q]) => del(+id, q)); W.casts = (W.casts ?? 0) + 1;
+  if (W.zombieBite) damage(W.zombieBite);
+  if (W.me.z > 9000 && (W.zombieHp = (W.zombieHp ?? 30) - 3) <= 0) { W.zombieHp = 30; W.zombieBack = W.t + 40; if (++W.zombieKills % 2 === 0) W.axes = [n.t]; }
+  return true;
+}
 // ---- entities ----
 const NPC = [
   ["Captain Barnaby", 381, 2679, 3275, () => sailor(T(2775, 3234, 1))], ["Captain Tobias", 376, 3028, 3216, () => sailor(T(2956, 3143, 1))], ["Seaman Lorris", 377, 3028, 3221, () => sailor(T(2956, 3143, 1))],
@@ -221,6 +259,7 @@ const NPC = [
 const CROWD = [["Man", 3207, 3227], ["Man", 3216, 3219], ["Man", 3221, 3219], ["Man", 3235, 3219], ["Man", 3092, 3510], ["Man", 3097, 3508], ["Man", 3011, 3236], ["Man", 3017, 3238], ["Man", 2690, 3489], ["Man", 2691, 3496], ["Man", 2694, 3497], ["Man", 2614, 3318], ["Woman", 2612, 3316], ["Man", 2621, 3293], ["Woman", 2647, 3357], ["Man", 2803, 3431], ["Farmer", 3227, 3290], ["Farmer", 3233, 3308], ["Farmer", 2645, 3367], ["Farmer", 2646, 3364],
   ["Al-Kharid warrior", 3292, 3169], ["Al-Kharid warrior", 3295, 3168], ["Warrior woman", 2629, 3295], ["Warrior woman", 2632, 3299], ["Guard", 3271, 3428], ["Guard", 3275, 3422], ["Guard", 3211, 3463], ["Guard", 2965, 3384], ["Guard", 2659, 3309], ["Guard", 2663, 3301], ["Knight of Ardougne", 2653, 3300]];
 const npcs = () => [
+  ...lcNpcs(),
   ...NPC.map(([name, id, x, z, s]) => ({ name, id, t: T(x, z), ops: ["Talk-to"], on: () => start(s()) })),
   ...[[2772, 3225], [2773, 3229], [2953, 3147], [2955, 3146]].map(([x, z]) => { const o = { name: "Customs officer", id: 380, t: T(x, z), ops: ["Talk-to"] }; o.on = () => start(customs(o)); return o; }),
   ...Object.entries(BARS).map(([id, [x, z, l, name, s]]) => ({ name, id: +id, t: T(x, z, l), ops: ["Talk-to"], use: (item) => { if (item === 455 && !W.signed.has(BIT_OF[id])) start(s()); } })),
@@ -228,11 +267,12 @@ const npcs = () => [
 ];
 const TREES = [[2912, 3160], [2916, 3164], [2922, 3160], [2926, 3164], [2912, 3172], [2925, 3172]];
 const locs = () => [
+  ...lcLocs(),
   ...W.ships.map((t) => ({ name: "Gangplank", id: 2082, t, ops: ["Cross"], on: () => { W.me = T(t.x, t.z, 0); if (t.x === 3032) W.me = T(3029, 3217); if (t.x === 2683) W.me = T(2683, 3271); if (t.x === 2775) W.me = T(2772, 3234); if (t.x === 2956) W.me = T(2956, 3146); } })),
   { name: "Crate", id: 2072, t: T(2943, 3151), ops: ["Search"], on: () => mes(W.crate === 0 ? "The crate is completely empty." : W.crate === 10 ? "The crate is full of bananas." : `The crate has ${W.crate} banana${W.crate > 1 ? "s" : ""} inside.`), use: (id) => { if (id !== 1963) return; if (!W.employed) return mes("Why would I want to do that?"); if (W.crate === 10) return mes("The crate is already full."); del(1963); W.crate++; start((function* () { yield { say: "You pack a banana into the crate." }; })()); } },
   ...TREES.map(([x, z], i) => ({ name: "Banana Tree", id: 2078 - W.trees[i], t: T(x, z), ops: ["Search"], on: () => { if (W.trees[i] === 0) return mes("There are no bananas left on the tree."); if (used() >= 28) return mes("You don't have enough room in your inventory."); W.trees[i]--; W.treeAt[i] = W.t; add(1963); mes("You pick a banana."); } }))
 ];
-const wrap = (o) => ({ id: o.id, name: o.name, tile: () => o.t, actions: () => o.ops, valid: () => true, inCombat: false, t: o.t, ops: o.ops, index: 1,
+const wrap = (o) => ({ id: o.id, name: o.name, tile: () => o.t, actions: () => o.ops, valid: () => true, inCombat: false, targetsMe: () => false, targetsAnotherPlayer: () => false, t: o.t, ops: o.ops, index: 1,
   interact: async (op) => { const real = o.ops.find((a) => a.toLowerCase() === op.toLowerCase()); if (!real) return false; if (!interrupt()) return true; if (!go(o.t)) return true; o.on?.(real); return true; },
   _use: (id) => { if (!interrupt()) return; if (!go(o.t)) return; o.use ? o.use(id) : mes("Nothing interesting happens."); } });
 function go(t) {
@@ -260,7 +300,7 @@ const item = (i, slot) => ({ id: i.id, count: i.count, slot, name: NAMES[i.id] ?
     }
     return false;
   },
-  useOn: async (t) => { if (W.bankOpen) return false; t._use?.(i.id); return true; } });
+  useOn: async (t) => { if (W.bankOpen) return false; if (i.id === 946 && t.id === 771) { del(771); add(772); advance(600); return true; } t._use?.(i.id); return true; } });
 let BANKS_2004_LIST = [];
 const nearBank = () => [...Object.values(BANKS), ...BANKS_2004_LIST.map((b) => b.tile)].some((b) => cheb(W.me, b) <= 8);
 const Execution = { noteProgress() {}, delayTicks: async (n) => advance(600 * n), delayUntil: async (f, ms) => { const end = clock + ms; for (;;) { if (f()) return true; if (clock >= end) return false; advance(Math.min(600, end - clock)); } } };
@@ -272,15 +312,15 @@ function take(id, n) { n = Math.min(n, W.bank[id] ?? 0, STACK.has(id) ? 1e9 : 28
 const settings = () => ({ bool: (k, d) => W.settings[k] ?? d, num: (k, d) => W.settings[k] ?? d, str: (k, d) => W.settings[k] ?? d });
 const abi = new Proxy({ apiVersion: 1, Tile, Execution, ChatDialog, Bank, depositAllExcept: (k) => (i) => !k.some((x) => x.toLowerCase() === i.name.toLowerCase()), withdrawOp: () => null, BANK_LOCATIONS: [], bankUnlocked: () => true, nearestUsableBank: () => null, nearestBank: () => null, NAV_WITH_TELES: {},
   Banking: { open: async () => { if (!interrupt() || !nearBank()) { advance(3000); return false; } W.bankOpen = true; advance(1200); return true; } },
-  Game: { tile: () => W.me, inCombat: () => false, autoRetaliateOn: () => true, ingame: () => true, tick: () => W.t, myName: () => "tester", teleport: async (nm) => W.spells?.(nm) ?? false, openSideTab: async () => {} }, Shop: { isOpen: () => false, open: async () => false, close: async () => {} }, Trade: { active: () => false, myOffer: () => [], theirOffer: () => [] },
+  Game: { tile: () => W.me, inCombat: () => false, autoRetaliateOn: () => true, ingame: () => true, tick: () => W.t, myName: () => "tester", teleport: async (nm) => W.spells?.(nm) ?? false, castOnNpc: castOn, setAutoRetaliate() {}, openSideTab: async () => {} }, Shop: { isOpen: () => false, open: async () => false, close: async () => {} }, Trade: { active: () => false, myOffer: () => [], theirOffer: () => [] },
   Quests: { all: () => [], status: () => "unknown" }, Prayer: { active: () => [], isActive: () => false, set: async () => true, points: () => 1 },
   reader: { modals: () => ({ main: W.main ? 5 : -1, chat: W.page ? 6 : -1 }), mainModalTexts: () => W.main ?? [] },
   Skills: { hpFraction: () => W.hp / W.maxhp, effective: (s) => s === "hitpoints" ? W.hp : lvl(s), level: lvl, xp: (s) => W.xp[s] ?? 0 },
   Inventory: { items: () => W.inv.map(item), first: (n) => W.inv.map(item).find((i) => i.name.toLowerCase() === n.toLowerCase()) ?? null, contains: (n) => W.inv.some((i) => NAMES[i.id] === n), countById: count, free: () => 28 - used(), used, isFull: () => used() >= 28 },
-  Equipment: { items: () => W.worn.map((id) => ({ id, name: NAMES[id], actions: () => [] })), contains: (n) => W.worn.some((id) => NAMES[id] === n), equip: async () => false, unequip: async (n) => { const id = W.worn.find((x) => NAMES[x] === n); if (!id || used() >= 28) return false; W.worn = W.worn.filter((x) => x !== id); add(id); return true; } },
+  Equipment: { items: () => W.worn.map((id) => ({ id, name: NAMES[id], actions: () => [] })), contains: (n) => W.worn.some((id) => NAMES[id] === n), equip: async (n) => { const id = W.lostCity && W.inv.map((i) => i.id).find((x) => NAMES[x] === n); if (!id) return false; del(id); W.worn.forEach((x) => add(x)); W.worn = [id]; advance(600); return true; }, unequip: async (n) => { const id = W.worn.find((x) => NAMES[x] === n); if (!id || used() >= 28) return false; W.worn = W.worn.filter((x) => x !== id); add(id); return true; } },
   Reachability: { canReach: (t) => reach(t), walkable: () => true, probeable: () => true },
   Traversal: { walkResilient: async (d, o) => walk(d, o), walkTo: async (d, o) => walk(d, o) },
-  Npcs: { query: () => query(npcs) }, Players: { query: () => query(() => []) }, Locs: { query: () => query(locs) }, GroundItems: { query: () => query(() => []) },
+  Npcs: { query: () => query(npcs) }, Players: { query: () => query(() => []) }, Locs: { query: () => query(locs) }, GroundItems: { query: () => query(lcDrops) },
   defineBot: (x) => x, events: { on() {} }, LoopingBot: class { constructor() { this.settings = settings(); } on() {} log(m) { W.logs.push(`${Math.round((clock - W.t0) / 60000)}m ${m}`); } }, ENT_NPC_IDS: [], WHIRLPOOL_IDS: [], GAS_ROCK_IDS: [], PICKAXES: [], AXES: [], isEntNpcId: () => false },
   { get: (t, k) => t[k] ?? (typeof k === "string" ? () => null : undefined), has: () => true });
 function walk(d, o = {}) {

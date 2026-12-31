@@ -211,7 +211,7 @@ export var RC_ALTARS = {
     key: "cosmic", label: "Cosmic altar", runeId: 564, talismanId: 1454, level: 27, xp: 8.0, rate: 21500,
     ruinsId: 2458, ruinsTile: new Tile(3175, 9496, 0), altarId: 2484, altarTile: new Tile(2142, 4833, 0),
     zanaris: true, reqQuest: "lost city", dramenStaffId: 772,
-    shedTile: new Tile(3202, 3169, 0), zanarisLandingTile: new Tile(3220, 9592, 0),
+    shedTile: new Tile(3200, 3169, 0), /* west of the door */ zanarisLandingTile: new Tile(3220, 9592, 0),
     bankTile: BANKS_2004.zanaris.tile, bankName: "Zanaris bank",
     prepBankTile: BANKS_2004.draynor.tile, prepBankName: "Draynor bank",
     teleOut: { family: "glory", dest: "draynor" },

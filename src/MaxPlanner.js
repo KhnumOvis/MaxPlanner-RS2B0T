@@ -10,6 +10,8 @@ import { delegateMethods } from "./delegates/builtins.js";
 import { pvmDelegateMethods } from "./delegates/pvm.js";
 import { skillingDelegateMethods } from "./delegates/skilling.js";
 import { barcrawlMethods } from "./quests/barcrawl.js";
+import { dramenStaffMethods } from "./quests/lostcity.js";
+import { zanarisMethods } from "./services/navigation/zanaris.js";
 import { mountainTunnelMethods } from "./services/navigation/mountainTunnel.js";
 import { snapshotActivityMethods } from "./planner/snapshot.js";
 import { navigationMethods } from "./services/navigation/navigation.js";
@@ -417,6 +419,8 @@ Object.assign(
   pvmDelegateMethods,
   skillingDelegateMethods,
   barcrawlMethods,
+  dramenStaffMethods,
+  zanarisMethods,
   mountainTunnelMethods,
   snapshotActivityMethods,
   navigationMethods,
