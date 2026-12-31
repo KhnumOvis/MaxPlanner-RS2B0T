@@ -3,6 +3,7 @@ import { AXES, ChatDialog, Equipment, Execution, Inventory, Locs, Npcs, PICKAXES
 import { bankCoins, bankCount, bestOwnedToolName, canReachTile, driveChatDialog, findShopStockEntry, hasNonCoinItemsInPack, interactAny, invCoins, invCount, invCountById, invFree, invFull, invUsed, isWithinTile, localTile, noteAlive, planarDist, safeDepositAllExcept, safeShopBuy, safeWithdrawById, safeWithdrawByName, waitForShopStock, rethrowStop } from "../../core/abiHelpers.js";
 import { COINS_ID, itemName, lcName, n } from "../../data/items.js";
 import { FISHING_GEAR_EST_COST, FISHING_GEAR_IDS, FISHING_VENDORS, FREE_GROUND_SPAWNS, GATHER_SOURCES, NON_2004_SHOP_NPC_RE, SHOP_OPTIONS, TOOL_TIER_CATALOG, TOOL_VENDORS, TRADING_HUB_TILE } from "../../data/world.js";
+import { meshRegionForTile } from "../../mesh/mesh.js";
 import { ownAccount, shopEntry } from "../../services/shopEntry.js";
 
 export const shopAndToolsMethods = {
@@ -71,6 +72,8 @@ export const shopAndToolsMethods = {
     const me = ownAccount(this);
     const eligible = list.filter((s) => {
       if (!s || !s.npc || s.qmOnly || NON_2004_SHOP_NPC_RE.test(s.npc))
+        return false;
+      if (s.onlyNearby && meshRegionForTile(here) !== meshRegionForTile(s.tile))
         return false;
       return this.canTravelTo(s.tile) && !this.isSourceBlocked(s, id) && shopEntry(s, me).open;
     });

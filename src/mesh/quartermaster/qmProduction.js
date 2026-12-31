@@ -582,7 +582,7 @@ export const qmProductionMethods = {
   },
 
   isPurchasable(id) {
-    return (SHOP_OPTIONS[id]?.length ?? 0) > 0 || (FREE_GROUND_SPAWNS[id]?.length ?? 0) > 0;
+    return !!SHOP_OPTIONS[id]?.some((s) => !s.onlyNearby) || (FREE_GROUND_SPAWNS[id]?.length ?? 0) > 0;
   },
 
   // Things that only lie around are his to fetch, and the bots wait for them: before his own quests, three trips at a time.

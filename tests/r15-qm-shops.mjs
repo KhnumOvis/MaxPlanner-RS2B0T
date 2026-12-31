@@ -27,12 +27,12 @@ test("stock, price and pace are those of the server",()=>{
  const names=new Map(readFileSync(C+"/pack/obj.pack","utf8").trim().split(/\r?\n/).map(l=>l.split("=")));
  const blocks=(ext)=>{const out={};for(const p of all.filter(f=>f.endsWith(ext))){let cur;for(const l of readFileSync(p,"utf8").split(/\r?\n/)){if(l[0]==="[")out[cur=l.slice(1,l.indexOf("]"))]=[];else if(cur)out[cur].push(l.trim());}}return out;};
  const inv=blocks(".inv"),obj=blocks(".obj");
- const shop={Zaff:["memberstaffshop",1000],Scavvo:["runiteshop",1000],Oziach:["runeplateshop",1300],"Armour salesman":["ranging_guild_armourshop",1000]};
+ const shop={Zaff:["memberstaffshop",1000],Scavvo:["runiteshop",1000],Oziach:["runeplateshop",1300],"Armour salesman":["ranging_guild_armourshop",1000],Helemos:["dragonaxeshop",1000]};
  for(const [id,s] of slow){const [key,mult]=shop[s.npc],name=names.get(String(id));
   const row=inv[key].find(l=>new RegExp(`^stock\\d+=${name},`).test(l));assert.ok(row,s.npc+" "+name);
   assert.deepEqual(row.split("=")[1].split(",").slice(1).map(Number),[s.stock,s.restock],name);
   assert.equal(s.approxCost,Math.floor(+obj[name].find(l=>l.startsWith("cost=")).slice(5)*mult/1000),name);}
- assert.equal(slow.length,8);
+ assert.equal(slow.length,10);
 });
 test("only the Quartermaster goes there, and only if they let him in",()=>{
  const bot={...sh,canTravelTo:()=>true,isSourceBlocked:no,isQuestConfirmedComplete:()=>true,sortSpots(){}};

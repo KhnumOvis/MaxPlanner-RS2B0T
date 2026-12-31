@@ -1142,6 +1142,7 @@ var unpriced = (id, name) => ({ id, name, price: null });
 
 // `area`: the side of White Wolf Mountain, or Karamja. `needs`: what it takes to be let in ({ skill, quest, qp }); left out: open
 // to everyone. `visit`: how to get to the keeper and to the goods (stairs, door, talk) where a plain "Trade" does not do.
+// `onlyNearby`: only for bots that are in that area anyway; distances do not count the boat, so others would sail there for a pot.
 // Shops that sell the same thing: which comes first here only matters if both are exactly as far away.
 // tests/r36-shop-list.mjs checks every entry.
 var SHOPS = {
@@ -1655,6 +1656,56 @@ var SHOPS = {
     goods: [
       item(2309, "Bread", 14)
     ]
+  },
+  // Heroes' Guild, first floor. The Quartermaster knows the shop, but buys neither by himself (QM_SKIP_BUY_GEAR_IDS).
+  helemos: {
+    npc: "Helemos", tile: new Tile(2894, 3510, 1), area: "east",
+    needs: { quest: "heroes' quest" },
+    visit: { stairs: { up: 1738, down: 1740, stand: new Tile(2897, 3513, 0) } },
+    goods: [
+      slow(1377, "Dragon battleaxe", 200000, 2, 500),
+      slow(1434, "Dragon mace", 50000, 2, 500)
+    ]
+  },
+  // Shilo Village. Fernahei also takes in raw trout, pike and salmon, but has none of his own.
+  obli: {
+    npc: "Obli", tile: new Tile(2824, 2959, 0), area: "karamja", onlyNearby: true,
+    needs: { quest: "shilo village" },
+    goods: [
+      item(590, "Tinderbox", 1, { stock: 2, restock: 500 }),
+      item(229, "Vial", 3, { stock: 10, restock: 500 }),
+      item(233, "Pestle and mortar", 6, { stock: 3, restock: 500 }),
+      item(1931, "Pot", 1, { stock: 3, restock: 500 }),
+      item(1351, "Bronze axe", 24, { stock: 3, restock: 500 }),
+      item(1265, "Bronze pickaxe", 1, { stock: 2, restock: 500 }),
+      item(1349, "Iron axe", 84, { stock: 5, restock: 700 }),
+      item(1129, "Leather body", 31, { stock: 12, restock: 500 }),
+      item(1059, "Leather gloves", 9, { stock: 10, restock: 500 }),
+      item(1061, "Leather boots", 9, { stock: 10, restock: 500 }),
+      item(2142, "Cooked meat", 6, { stock: 2, restock: 500 }),
+      item(2309, "Bread", 18, { stock: 10, restock: 500 }),
+      item(2349, "Bronze bar", 12, { stock: 10, restock: 500 }),
+      item(952, "Spade", 4, { stock: 10, restock: 500 }),
+      item(36, "Candle", 4, { stock: 10, restock: 500 }),
+      item(596, "Torch", 6, { stock: 10, restock: 500 }),
+      item(1755, "Chisel", 1, { stock: 10, restock: 500 }),
+      item(2347, "Hammer", 1, { stock: 10, restock: 500 }),
+      item(970, "Papyrus", 15, { stock: 50, restock: 200 }),
+      item(973, "Charcoal", 67, { stock: 50, restock: 200 }),
+      item(227, "Vial of water", 3, { stock: 50, restock: 200 }),
+      item(975, "Machete", 60, { stock: 50, restock: 200 }),
+      item(954, "Rope", 27, { stock: 10, restock: 200 })
+    ]
+  },
+  fernahei: {
+    npc: "Fernahei", tile: new Tile(2870, 2972, 0), area: "karamja", onlyNearby: true,
+    needs: { quest: "shilo village" },
+    goods: [
+      item(307, "Fishing rod", 5, { stock: 5, restock: 100 }),
+      item(309, "Fly fishing rod", 5, { stock: 5, restock: 100 }),
+      stack(313, "Fishing bait", 3, { stock: 200, restock: 1 }),
+      stack(314, "Feather", 2, { stock: 800, restock: 1 })
+    ]
   }
 };
 
@@ -1671,7 +1722,7 @@ function shopRow(shop, good) {
   const { id, name, price, stackable, tile = shop.tile, ...extra } = good;
   return {
     npc: shop.npc, shopItem: name, tile, approxCost: price, stackable,
-    ...entryFields(shop.needs), ...shop.visit, ...extra
+    ...entryFields(shop.needs), ...(shop.onlyNearby && { onlyNearby: true }), ...shop.visit, ...extra
   };
 }
 
@@ -10426,7 +10477,7 @@ var upkeepMethods = {
           keep.add(noteOf(id));
       };
       Object.keys(ITEM_NAMES).forEach((id) => add(Number(id)));
-      Object.keys(SHOP_OPTIONS).forEach((id) => add(Number(id)));
+      Object.keys(SHOP_OPTIONS).filter((id) => SHOP_OPTIONS[id].some((s) => !s.onlyNearby)).forEach((id) => add(Number(id)));
       Object.keys(GATHER_SOURCES).forEach((id) => add(Number(id)));
       Object.keys(TRAIN_TOOLS).forEach((id) => add(Number(id)));
       for (const rc of RECIPES) {
@@ -65398,6 +65449,8 @@ var shopAndToolsMethods = {
     const eligible = list.filter((s) => {
       if (!s || !s.npc || s.qmOnly || NON_2004_SHOP_NPC_RE.test(s.npc))
         return false;
+      if (s.onlyNearby && meshRegionForTile(here) !== meshRegionForTile(s.tile))
+        return false;
       return this.canTravelTo(s.tile) && !this.isSourceBlocked(s, id) && shopEntry(s, me).open;
     });
     if (!eligible.length)
@@ -75960,7 +76013,7 @@ var qmProductionMethods = {
   },
 
   isPurchasable(id) {
-    return (SHOP_OPTIONS[id]?.length ?? 0) > 0 || (FREE_GROUND_SPAWNS[id]?.length ?? 0) > 0;
+    return !!SHOP_OPTIONS[id]?.some((s) => !s.onlyNearby) || (FREE_GROUND_SPAWNS[id]?.length ?? 0) > 0;
   },
 
   // Things that only lie around are his to fetch, and the bots wait for them: before his own quests, three trips at a time.

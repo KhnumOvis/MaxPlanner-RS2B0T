@@ -65,7 +65,8 @@ test("the quest list is read every few seconds at most, and no more once all sho
   reset(); const b = bot(); look(b); assert.equal(reads, 1);
   for (let i = 0; i < 8; i++) look(b, 600);
   assert.equal(reads, 1); look(b, 600); assert.equal(reads, 2);
-  quests["Dragon Slayer"] = quests["Priest in Peril"] = "complete"; look(b); assert.equal(reads, 3);
+  for (const q of ["Dragon Slayer", "Priest in Peril", "Heroes' Quest", "Shilo Village"]) quests[q] = "complete";
+  look(b); assert.equal(reads, 3);
   look(b); look(b); assert.equal(reads, 3);
 });
 
