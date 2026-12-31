@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const ORDER = [
   "data/items.js",
+  "data/shops.js",
   "data/world.js",
   "data/quests.js",
   "data/questOrder.js",
