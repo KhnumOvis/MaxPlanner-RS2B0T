@@ -1517,6 +1517,8 @@ export const meshMethods = {
       return "mesh_off";
     if (this.qmSession || this.isActiveQuartermasterLeader())
       return "is_quartermaster";
+    if (this.isSkipped?.("activity:mesh"))
+      return "skipped_by_player";
     // Except when he comes to us with the boat fare the quest is waiting for
     if (this.isMidQuestStep() && !(this.hasFareRequest() && this.isResupplySpot(localTile()) && !ChatDialog.isOpen()))
       return "mid_quest";
@@ -1547,6 +1549,8 @@ export const meshMethods = {
       return "qm_bundle_active";
     if (this.mesh.pendingBankSync)
       return "sync_already_pending";
+    if (this.isSkipped?.("activity:mesh"))
+      return "skipped_by_player";
     if (this.resupply)
       return "waiting_here"; // he is bringing something to this spot
     if (this.isMidQuestStep())

@@ -90,6 +90,7 @@ const Execution = {
   delayUntil: async (f, ms) => { const end = clock + (ms || 6000); while (true) { if (f()) return true; if (clock >= end) return false; advance(600); } }
 };
 const walk = async (dest, { radius = 0 } = {}) => {
+  if (W.walk) return W.walk(dest, radius);
   if (W.noWalk?.(dest)) { advance(5000); return false; }
   const d = cheb(W.me, dest) === Infinity ? 100 : flat(W.me, dest);
   if (cheb(W.me, dest) > radius || !reach(dest)) W.me = T(dest.x, dest.z, dest.level ?? 0);
@@ -407,7 +408,7 @@ await test("isMidQuestStep", async () => {
 
 // ---- Phase 1 ------------------------------------------------------------------------------------------
 const canvas = () => {
-  const c = { rects: [], text: [], measureText: (s) => ({ width: s.length * 6.6 }), fillRect: (...r) => c.rects.push(r), fillText: (s, x, y) => c.text.push([s, x, y]), beginPath() {}, rect() {}, clip() {} };
+  const c = { rects: [], text: [], measureText: (s) => ({ width: s.length * 6.6 }), fillRect: (...r) => c.rects.push(r), fillText: (s, x, y) => c.text.push([s, x, y]), beginPath() {}, rect() {}, clip() {}, save() { c.depth++; }, restore() { c.depth--; }, depth: 0 };
   return c;
 };
 await test("display over the chat window, setting moves it", async () => {
@@ -417,13 +418,130 @@ await test("display over the chat window, setting moves it", async () => {
   for (let i = 0; i < 90; i++) { W.xp.strength += 10; W.xp.hitpoints += 3; clock += 2000; bot.onPaint(canvas()); }
   const c = canvas();
   bot.onPaint(c);
-  if (String(c.rects[0]) !== "17,357,479,96") return `box ${c.rects[0]}`;
-  if (c.text.some(([s, x, y]) => x + s.length * 6.6 > 496 || y > 453 || y < 357)) return "text outside the box";
+  if (String(c.rects[0]) !== "0,338,516,115") return `box ${c.rects[0]}`;
+  if (c.text.some(([s, x, y]) => x < 0 || x + s.length * 6.6 > 516 || y > 453 || y < 338)) return "text outside the box";
+  if (c.depth !== 0) return "clip not undone";
+  if (!/^MaxPlanner v\d+\.\d+\.\d+$/.test(c.text[0][0])) return `heading ${c.text[0][0]}`;
+  if (!/^\[.*\]: x+…$/.test(c.text[1][0])) return `status ${c.text[1][0]}`;
+  if (c.text.filter(([s]) => s.includes("MaxPlanner v")).length !== 1) return "version shown twice";
+  if (new Set(c.text.map(([, , y]) => y)).size !== c.text.length) return "lines on top of each other";
   if (!c.text.some(([s]) => /^Strength 40: 18k xp\/h \| \+\S+ xp \| level 41 in/.test(s))) return `no xp line: ${c.text.map(([s]) => s).join(" / ")}`;
   W.set.overlayPosition = "top";
   const top = canvas();
   bot.onPaint(top);
+  if (!/^MaxPlanner v\S+ \[.*\]: x+$/.test(top.text[0][0])) return `top title ${top.text[0][0]}`;
   return top.rects[0][1] < 60 ? "" : "setting ignored";
+});
+await test("display steps aside for a dialogue and comes back to the same place", async () => {
+  world({ xp: melee(40) });
+  const bot = await audited();
+  const paint = () => { const c = canvas(); bot.onPaint(c); return c; };
+  const before = JSON.stringify(paint().rects);
+  W.dlg = ["Hello.", "Bye."];
+  if (paint().rects.length) return "covers the dialogue";
+  W.dlg = [];
+  clock += 600;
+  if (paint().rects.length) return "back between two pages";
+  W.dlg = ["Bye."];
+  clock += 5000;
+  if (paint().rects.length) return "covers the second page";
+  W.dlg = [];
+  clock += 1199;
+  if (paint().rects.length) return "back too early";
+  clock += 1;
+  if (JSON.stringify(paint().rects) !== before) return "not back in the same place";
+  W.dlg = ["Hello."];
+  W.set.overlayPosition = "top";
+  return paint().rects.length ? "" : "top display hidden too";
+});
+await test("xp is still counted while the display is hidden", async () => {
+  world({ xp: melee(40) });
+  const bot = await audited();
+  bot.onPaint(canvas());
+  W.dlg = ["Hello."];
+  for (let i = 0; i < 5; i++) { W.xp.attack += 10; clock += 2000; bot.onPaint(canvas()); }
+  return bot.xpMeter.skills.get("attack")?.gained === 50 ? "" : "xp lost";
+});
+await test("the log is shown while a built-in script runs, and its own display is not", async () => {
+  world({ xp: melee(40) });
+  const bot = await audited();
+  let own = 0;
+  bot.mode = "delegate";
+  bot.delegate = { scriptName: "X", bot: { onPaint: () => own++ } };
+  const c = canvas();
+  bot.onPaint(c);
+  return own === 0 && /^MaxPlanner v/.test(c.text[0]?.[0]) ? "" : "wrong display";
+});
+const withPage = async (run) => {
+  const saved = [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener, globalThis.rs2b0t];
+  let bot;
+  globalThis.document = { getElementById: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 765, height: 503 }), dispatchEvent() {} }) };
+  globalThis.addEventListener = globalThis.removeEventListener = () => {};
+  const runner = { state: "running", pause() { this.state = "paused"; bot.onPause(); }, resume() { this.state = "running"; bot.onResume(); } };
+  globalThis.rs2b0t = { runner };
+  try {
+    bot = await audited();
+    return await run(bot, () => { const c = canvas(); bot.onPaint(c); return c.text.map(([t]) => t); });
+  } finally { [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener, globalThis.rs2b0t] = saved; }
+};
+await test("minimize, show log, and the way out of a pause during a dialogue", async () => {
+  world({ xp: melee(40) });
+  return withPage(async (bot, paint) => {
+    const has = (...want) => { const t = paint(); return want.every((w) => (w[0] === "-" ? !t.includes(w.slice(1)) : t.includes(w))); };
+    if (!has("Pause", "Skip", "Minimize", "-Back")) return "log: " + paint().join("/");
+    bot.onLogButton("minimize");
+    const small = () => has("Show log", "Pause", "Skip", "-Minimize") && paint().filter(Boolean).length === 4 && paint()[0].startsWith("MaxPlanner v");
+    if (!small()) return "minimized: " + paint().join("/");
+    W.dlg = ["Hello."];
+    if (!small() || bot.logControls.areas.some((a) => a.y + a.h > 338)) return "minimized in a dialogue: " + paint().join("/");
+    W.dlg = []; clock += 1300; bot.onLogButton("minimize");
+    if (!has("Minimize", "Pause") || paint().length < 6) return "log again: " + paint().join("/");
+    W.dlg = ["Hello."];
+    if (paint().length || bot.logControls.buttons.length || bot.logControls.areas.length) return "covers the dialogue";
+    bot.onLogButton("pause");
+    if (!has("Resume", "-Show log", "-Minimize") || bot.logControls.areas.some((a) => a.y + a.h > 338)) return "paused in a dialogue: " + paint().join("/");
+    bot.onLogButton("pause");
+    if (paint().length) return "still there after resume";
+    W.dlg = []; clock += 1300; bot.onLogButton("pause");
+    return has("Resume", "Paused", "-Pause") ? "" : "paused: " + paint().join("/");
+  });
+});
+await test("skip in the running bot: another task, and the skipped one stays away", async () => {
+  world({ xp: { ...melee(30), fishing: xpFor(20), mining: xpFor(20), woodcutting: xpFor(20) }, bank: new Map([[995, 20000], [303, 1], [1265, 1], [1351, 1], [590, 1], [379, 50]]) });
+  return withPage(async (bot) => {
+    const seen = [];
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 40 && !bot.skipKey(); i++) await bot.loop();
+      const key = bot.skipKey();
+      if (!key) return `no task: ${bot.mode} ${bot.status}`;
+      if (seen.includes(key)) return `${key} is back`;
+      seen.push(key);
+      bot.onLogButton("skip");
+      for (let i = 0; i < 40 && bot.skipKey() === key; i++) await bot.loop();
+      if (!bot.isSkipped(key)) return `${key} not skipped`;
+    }
+    console.log("  skipped in turn:", seen.join(", "));
+  });
+});
+await test("skip in the running bot: quests in turn, and back to them when nothing else is left", async () => {
+  const open = ["runemysteries", "restlessghost", "sheepshearer"];
+  world({ xp: melee(40), set: { questMode: "all", autoTrain: false, autoUtilities: false, autoSolveClues: false }, quests: QUEST_CATALOG.map((q) => [q.name, open.includes(q.aioId) ? "notStarted" : "complete"]), bank: new Map([[995, 20000], [1759, 20], [379, 50]]) });
+  return withPage(async (bot) => {
+    bot.needsReaudit = true;
+    const seen = [], all = [];
+    for (let round = 0; round < 5; round++) {
+      for (let i = 0; i < 4000 && !bot.skipKey().startsWith("quest:"); i++) await bot.loop();
+      const key = bot.skipKey();
+      if (!key.startsWith("quest:")) return `round ${round}: no quest, ${bot.mode} ${bot.status} after ${all.join(", ")}`;
+      if (key === all.at(-1)) return `${key} straight back after ${all.join(", ")}`;
+      all.push(key);
+      bot.onLogButton("skip");
+      for (let i = 0; i < 40 && bot.skipKey() === key; i++) await bot.loop();
+      if (bot.nativeQuestFails.size) return "counted as a failure";
+    }
+    console.log("  skipped in turn:", all.join(", "));
+    return new Set(all.slice(0, 3)).size === 3 ? "" : all.join(", ");
+  });
 });
 await test("xp meter: idle time, quest rewards and login do not count", async () => {
   world({ xp: {} });
@@ -556,6 +674,31 @@ await test("quest holds: readiness, reordered stock, supply and timed recovery",
   if (!b.isNativeQuestHeld("q")) return "retry too early";
   advance(1);
   if (b.isNativeQuestHeld("q")) return "still held after five minutes";
+});
+await test("skip breaks off a walk, and nothing is held against the place", async () => {
+  world({ me: T(3093, 3243), xp: { ...melee(30), fishing: xpFor(20), mining: xpFor(20), woodcutting: xpFor(20) }, bank: new Map([[995, 20000], [303, 1], [1265, 1], [1351, 1], [590, 1], [379, 50]]) });
+  return withPage(async (bot, paint) => {
+    let pressed = 0, legs = 0;
+    W.walk = async (dest) => { // reads its goal on every step, as the client does
+      if (flat(W.me, dest) < 20 && !pressed) { W.me = T(dest.x, dest.z, dest.level); return true; }
+      for (let i = 0; i < 100; i++) {
+        advance(600); W.lastAlive = clock; legs++;
+        if (!pressed && bot.skipKey()) { pressed = clock; bot.onLogButton("skip"); }
+        paint();
+        if (dest.x === W.me.x && dest.z === W.me.z) return true;
+      }
+      W.me = T(dest.x, dest.z, dest.level);
+      return true;
+    };
+    for (let i = 0; i < 400 && !pressed; i++) await bot.loop();
+    if (!pressed) return `no walk: ${bot.mode} ${bot.status}`;
+    const key = bot.skipRequest?.key, blocked = bot.sourceFails.size, walked = legs;
+    for (let i = 0; i < 5 && !bot.isSkipped(key); i++) await bot.loop();
+    if (!bot.isSkipped(key)) return `${key} goes on`;
+    if (clock - pressed > 5000) return `${clock - pressed} ms`;
+    if (bot.sourceFails.size !== blocked || bot.errorTelemetrySummary().total) return "counted as a failure";
+    return walked === legs ? "" : "walked on";
+  });
 });
 console.log(`${PROJ}: ${pass} passed, ${fail} failed${fail ? ` (${failed.join("; ")})` : ""}`);
 process.exit(fail ? 1 : 0);

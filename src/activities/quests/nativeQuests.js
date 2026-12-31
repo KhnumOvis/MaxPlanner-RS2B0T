@@ -42,6 +42,8 @@ export const nativeQuestMethods = {
   },
 
   isNativeQuestHeld(aioId) {
+    if (this.isSkipped?.(`quest:${aioId}`))
+      return true;
     const hold = this.nativeQuestHolds.get(aioId);
     if (!hold)
       return false;
