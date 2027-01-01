@@ -440,8 +440,14 @@ export const meshTransferMethods = {
         return;
       }
     } else {
-      if (Skills.hpFraction() < 0.30 || (Game.inCombat() && tx.phase !== "travel")) {
+      const fighting = Game.inCombat() && tx.phase !== "travel";
+      if (Skills.hpFraction() < 0.30 || (fighting && this.isQmFightTooLong(now))) {
         await this.abortMeshTransfer("combat_or_low_hp", true);
+        return;
+      }
+      if (fighting && !Trade.active() && !tx.confirmed) { // every hit would close the trade again
+        this.status = "QM: waiting for the fight to end";
+        await Execution.delayTicks(1);
         return;
       }
     }

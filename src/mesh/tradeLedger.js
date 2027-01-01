@@ -9,6 +9,8 @@ const DONE_MAX = 80;
 const APPLIED_MAX = 120;
 const DONE_KEEP_MS = 172800000;
 const WARN_MS = 600000;
+const PEER_SETTLED_MS = 60000; // by then it has put the things in its bank and counted again
+const RELEASE_MS = 7200000; // a trade that nothing can clear up holds its items back for so long, and no longer
 const STORAGE_RETRY_MS = 30000;
 
 function ledgerKey(name) {
@@ -171,13 +173,32 @@ export const tradeLedgerMethods = {
     const { state, value } = storeReadStrict(ledgerKey(rec.peer), isLedger);
     if (state === "unreadable" || state === "damaged")
       return "unreadable";
-    const theirs = value?.done.find((r) => r.txId === rec.txId);
+    const closed = value?.done.find((r) => r.txId === rec.txId && !r.released);
+    const theirs = closed ?? value?.open.find((r) => r.txId === rec.txId);
     if (!theirs)
       return "unknown";
     const sum = (r) => JSON.stringify([...(r.items ?? [])].sort((a, b) => a[0] - b[0]));
     const same = theirs.peer === normalizeName(this.getMyName()) && theirs.role !== rec.role && !!theirs.collect === !!rec.collect
       && theirs.world === rec.world && theirs.rev === rec.rev && sum(theirs) === sum(rec);
-    return same ? theirs.state : "conflict";
+    return !same ? "conflict" : closed ? theirs.state : this.ledgerPeerCount(theirs, rec.peer);
+  },
+
+  // The other bot has not made up its mind either: its count before the trade against the bank list it has shared since.
+  ledgerPeerCount(theirs, name) {
+    const peer = [...this.mesh?.peers?.values() ?? []].find((p) => (p.normName || normalizeName(p.name)) === name);
+    const cache = peer && this.readPeerBankCache?.(peer.peerId);
+    if (!Array.isArray(cache?.bank) || !Array.isArray(cache.inv) || !(cache.at > theirs.at + PEER_SETTLED_MS))
+      return "unknown";
+    const sum = (rows, ids) => (rows ?? []).reduce((total, [id, qty]) => total + (ids.has(id) ? qty : 0), 0);
+    const sign = theirs.role === "donor" ? -1 : 1;
+    const moved = [];
+    for (const [id, qty] of theirs.items) {
+      const ids = new Set(idsForItem(id));
+      if (sum(cache.equip, ids) > 0)
+        return "unknown"; // worn things are not in the count before the trade
+      moved.push([sign * (sum(cache.bank, ids) + sum(cache.inv, ids) - theirs.before.find((b) => b[0] === id)[1]), qty]);
+    }
+    return moved.every(([d, qty]) => d === qty) ? "traded" : moved.every(([d]) => d === 0) ? "canceled" : "unknown";
   },
 
   // With a fresh look into the bank: closes what is certain and leaves the rest open, for everybody to see.
@@ -197,6 +218,17 @@ export const tradeLedgerMethods = {
       const result = mine === theirs || theirs === "unknown" ? mine : mine === "unclear" && theirs !== "conflict" && theirs !== "unreadable" ? theirs : "unclear";
       if (result !== "traded" && result !== "canceled") {
         rec.state = "uncertain";
+        if (!rec.unclearAt) {
+          rec.unclearAt = now;
+          this.writeLedger();
+        }
+        if (now - rec.unclearAt >= RELEASE_MS) {
+          // The stock marks stay as they are: trimFleetStock() takes off what is not there any more.
+          this.log(`trade with ${rec.peer} could not be cleared up in ${Math.round(RELEASE_MS / 3600000)} hours: ${rowsText(rec.items)}. I go by what is in the bank now and give these things out again`, "warn");
+          rec.released = true; // no proof of anything for the other bot
+          this.closeLedger(rec.txId, "canceled");
+          continue;
+        }
         if (now - (rec.warnedAt ?? 0) > WARN_MS) {
           rec.warnedAt = now;
           this.log(`UNRESOLVED trade with ${rec.peer}: ${rowsText(rec.items)} (my count says ${mine}, its record says ${theirs}). Nothing of it is sent again or given away until that is clear`, "warn");
