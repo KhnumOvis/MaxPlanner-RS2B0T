@@ -11,6 +11,7 @@ import { PROTECT_MELEE, PROTECT_MISSILES, findQuestItem, findQuestLoc, questClos
 import { cornerOf, gapTo, pickBowKit, wearBowKit } from "./safespot.js";
 import { ARROWS, BOWS } from "./safespotData.js";
 import { walkRouteLeg } from "./trollromance.js";
+import { walkLimitMs } from "../services/navigation/longWalks.js";
 
 const MKY_SEAL = 4004;
 const MKY_ORDERS = 4005;
@@ -78,7 +79,7 @@ const MKY_VILLAGE = [
     [2736, 2773], [2738, 2768], [2743, 2763], [2746, 2759], [2751, 2759], [2756, 2760], [2761, 2762], [2764, 2763], [2774, 2763], [2784, 2761], [2788, 2764], [2793, 2767], [2799, 2769], [2805, 2768], [2806, 2764], [2805, 2762]],
   [[2749, 2803], [2746, 2801], [2746, 2797], [2743, 2794]],
   [[2759, 2803], [2763, 2804], [2772, 2805], [2777, 2803], [2781, 2798], [2783, 2793], [2784, 2788], [2789, 2786], [2794, 2784], [2799, 2783]],
-  [[2784, 2788], [2779, 2785], [2777, 2777], [2776, 2770], [2774, 2763]], // away from the ravine: only its archers knock us out
+  [[2784, 2788], [2783, 2782], [2780, 2776], [2776, 2770], [2774, 2763]], // away from the ravine: only its archers knock us out
   [[2736, 2773], [2729, 2775], [2723, 2774], [2721, 2768]],
   [[2723, 2774], [2714, 2775], [2707, 2770], [2700, 2763], [2697, 2755], [2696, 2748], [2704, 2745], [2711, 2746], [2712, 2754], [2713, 2768]]
 ];
@@ -94,6 +95,19 @@ for (const line of MKY_VILLAGE) {
 
 const mkyIn = (t, x0, x1, z0, z1) => t.x >= x0 && t.x <= x1 && t.z >= z0 && t.z <= z1;
 
+// On the ground of the atoll: the village, the ravine with the beach ("south"), and Kruk's side behind the ravine. The ravine runs
+// aslant to the beach. tests/r60-monkey-madness-paths.mjs holds all these borders against the server's map.
+function mkySide({ x, z }) {
+  if (z <= 2727)
+    return z >= 2723 && x >= 2749 && x <= 2765 ? "kruk" : "south";
+  const straight = z >= 2747;
+  if (z > 2769 || x < (straight ? 2717 : z - 28))
+    return "village";
+  if (x < (straight ? 2726 : 5473 - z))
+    return z <= 2765 ? "south" : "village";
+  return x <= (straight ? 2733 : z >= 2741 ? 5483 - z : 2763) ? "kruk" : "village";
+}
+
 function mkyZone(t = localTile()) {
   if (!t)
     return "world";
@@ -108,24 +122,28 @@ function mkyZone(t = localTile()) {
   if (mkyIn(t, 2688, 2815, 9088, 9151))
     return "dungeon";
   if (mkyIn(t, 2752, 2815, 9152, 9215))
-    return t.x >= 2806 && t.z >= 9186 ? "crypt" : "cavern";
+    return t.x >= 2777 && t.z >= 9186 ? "crypt" : "cavern";
   if (!mkyIn(t, 2688, 2815, 2688, 2815))
     return "world";
   if ((t.level ?? 0) > 0)
     return mkyIn(t, 2802, 2804, 2727, 2734) ? "bridge" : mkyIn(t, 2708, 2733, 2762, 2770) ? "watchtower" : "upstairs";
   if (mkyIn(t, 2770, 2776, 2793, 2795))
     return "cell";
-  if (mkyIn(t, 2797, 2804, 2759, 2766))
+  if (mkyIn(t, 2800, 2804, 2759, 2766))
     return "palace";
-  if (mkyIn(t, 2726, 2733, 2749, 2769))
-    return "kruk";
-  if (t.z <= 2725 || mkyIn(t, 2716, 2725, 2726, 2766) || mkyIn(t, 2726, 2728, 2726, 2748) || mkyIn(t, 2703, 2746, 2726, 2739))
-    return "south";
-  return "village";
+  return mkySide(t);
 }
 
+// Behind the shipyard's fence, which is no square: [x from, x to, z from, z to]. The jungle comes up to it on the west and south.
+const MKY_YARD = [[2949, 3010, 3060, 3066], [2948, 3010, 3059, 3059], [2947, 3010, 3054, 3058], [2948, 3010, 3052, 3053], [2947, 3010, 3048, 3051],
+  [2945, 3010, 3034, 3047], [2946, 3010, 3029, 3033], [2947, 3010, 3023, 3028], [2950, 3010, 3022, 3022], [2950, 2966, 3021, 3021], [2950, 2963, 3020, 3020], [2950, 2961, 3018, 3019], [2955, 2959, 3015, 3017]];
+const mkyInYard = (t) => (t.level ?? 0) === 0 && MKY_YARD.some((r) => mkyIn(t, ...r));
+
 const mkyInWarehouse = (t) => (t.level ?? 0) === 0 && mkyIn(t, 2760, 2770, 2764, 2772);
-const mkyInCage = (t) => mkyIn(t, 2598, 2600, 3274, 3278) || mkyIn(t, 2600, 2604, 3276, 3282) || mkyIn(t, 2605, 2606, 3276, 3281);
+// The server takes this tile outside the bars for one of the cage's, and its minder brings nobody in from there.
+const MKY_CAGE_CORNER = mkyAt(2606, 3276);
+const mkyAtCorner = (t) => t.x === MKY_CAGE_CORNER.x && t.z === MKY_CAGE_CORNER.z;
+const mkyInCage = (t) => !mkyAtCorner(t) && (mkyIn(t, 2598, 2600, 3274, 3278) || mkyIn(t, 2600, 2604, 3276, 3282) || mkyIn(t, 2605, 2606, 3276, 3281));
 const mkyAway = (zone) => zone !== "world";
 const mkyOnAtoll = (zone) => !["world", "hangar", "crash", "cutscene"].includes(zone);
 const mkyHas = (id) => invCountById(id) > 0;
@@ -379,6 +397,28 @@ async function mkyTrapWalk(goal, reach) {
   return isWithinTile(goal, reach);
 }
 
+// The stretch of `route` we are on: the first of its tiles that is reached on foot. The tunnels lie side by side, and the nearest
+// one as the crow flies may be 270 steps away.
+function mkyRouteIndex(here, route) {
+  const nodes = new Map(route.map((t, i) => [mkyKey(t.x, t.z), i]));
+  const seen = new Set([mkyKey(here.x, here.z)]);
+  const queue = [here];
+  for (const at of queue) {
+    if (nodes.has(mkyKey(at.x, at.z)))
+      return nodes.get(mkyKey(at.x, at.z));
+    if (queue.length > 1500)
+      break;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const next = mkyAt(at.x + dx, at.z + dz);
+      if (!seen.has(mkyKey(next.x, next.z)) && Reachability.canStep(at, next)) {
+        seen.add(mkyKey(next.x, next.z));
+        queue.push(next);
+      }
+    }
+  }
+  return route.reduce((best, t, i) => (planarDist(here, t) < planarDist(here, route[best]) ? i : best), 0);
+}
+
 // To Zooknock, or back to the ladder, without a stop: rocks fall every 20 to 30 ticks, so time is what costs health here.
 async function mkyTunnel(bot, job, label, back = false) {
   const route = back ? [...MKY_DUNGEON].reverse() : MKY_DUNGEON;
@@ -389,9 +429,9 @@ async function mkyTunnel(bot, job, label, back = false) {
     job.data.retreat = true;
     return false;
   }
-  const near = route.reduce((best, t, i) => (planarDist(here, t) < planarDist(here, route[best]) ? i : best), 0);
+  const near = mkyRouteIndex(here, route);
   bot.status = `walking to ${label}`;
-  for (let i = near === route.length - 1 || planarDist(here, route[near]) > 5 ? near : near + 1; i < route.length; i++) {
+  for (let i = near === route.length - 1 || planarDist(here, route[near]) > 14 ? near : near + 1; i < route.length; i++) {
     if (!mkyOnTrap()) { // spikes and spring traps strike every tick: whoever stops there to eat dies of it
       if (Skills.hpFraction() < 0.55 && bot.heldFood())
         await sustainQuestHp(bot, 0.55);
@@ -888,7 +928,7 @@ async function mkyToAtoll(bot, job) {
     if (mkyHas(MKY_MONKEY)) { // a teleport would make it vanish, so on foot
       bot.status = "Monkey Madness: carrying the monkey to the Grand Tree";
       if (!isWithinTile(MKY_DAERO, 5))
-        await Traversal.walkResilient(MKY_DAERO, { radius: 3, attempts: 3, timeoutMs: 90000, avoidZones: MKY_SPIRIT_TREES });
+        await Traversal.walkResilient(MKY_DAERO, { radius: 3, attempts: 3, timeoutMs: walkLimitMs(localTile(), MKY_DAERO), avoidZones: MKY_SPIRIT_TREES });
     } else if (!await questTravel(bot, MKY_DAERO, 5, "Daero", 0))
       return false;
     if (isWithinTile(MKY_DAERO, 6) && await mkyTalk(bot, job, 1407, MKY_DAERO, "Daero") !== null)
@@ -1046,12 +1086,12 @@ async function mkyPuzzle(bot, job) {
 
 async function mkyShipyard(bot, job, f) {
   const here = localTile();
-  const inYard = mkyIn(here, 2945, 3010, 3005, 3070);
+  const inYard = mkyInYard(here);
   const onKaramja = inYard || mkyIn(here, 2820, 2990, 2950, 3070);
   if (f.seenCaranock) {
     job.stage = "back_from_shipyard";
     if (inYard)
-      await mkyYardGate(bot, job, MKY_GATE_EAST, () => !mkyIn(localTile(), 2945, 3010, 3005, 3070));
+      await mkyYardGate(bot, job, MKY_GATE_EAST, () => !mkyInYard(localTile()));
     else if (onKaramja) {
       if (!isWithinTile(MKY_GANDIUS, 5))
         await walkNear(MKY_GANDIUS, 3, false);
@@ -1078,7 +1118,7 @@ async function mkyShipyard(bot, job, f) {
   } else if (!mkyOwns(bot, MKY_BONES) && here.z < 3010 && await mkyHuntMonkey(bot, job)) {
     job.stage = "monkey_bones";
   } else
-    await mkyYardGate(bot, job, MKY_GATE_WEST, () => mkyIn(localTile(), 2945, 3010, 3005, 3070));
+    await mkyYardGate(bot, job, MKY_GATE_WEST, () => mkyInYard(localTile()));
 }
 
 async function mkyYardGate(bot, job, stand, done) {
@@ -1613,6 +1653,10 @@ async function mkyZoo(bot, job) {
   }
   if (!await questTravel(bot, MKY_MINDER, 6, "Ardougne Zoo", 60))
     return;
+  if (mkyAtCorner(localTile())) {
+    await walkNear(MKY_MINDER, 0, false);
+    return;
+  }
   if (await mkyDisguise(true) && await mkyTalk(bot, job, 1469, MKY_MINDER, "the Monkey Minder") !== null)
     await Execution.delayUntil(() => mkyInCage(localTile()), 6000);
 }
