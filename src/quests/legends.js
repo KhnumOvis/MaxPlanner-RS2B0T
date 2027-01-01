@@ -26,7 +26,7 @@ import { ensureQuestLoadout, findQuestItem, questClearFailure, questCloseWindow,
 import {
   LEG_AT, LEG_AXES, LEG_BLESSED_BOWLS, LEG_BOWLS, LEG_GEMS, LEG_GUARDIANS, LEG_ID, LEG_KEEP, LEG_LOC, LEG_NAME, LEG_NPC, LEG_ORB_CAST, LEG_PICKAXES,
   LEG_PRAYER_POTS, LEG_S, legBanked, legCombine, legDrinkPrayer, legEat, legFight, legFindLoc, legFindNpc, legFlat, legFood,
-  legHas, legInJungle, legOwned, legPocket, legPrayerDoses, legPrayerOff, legRoom, legRung, legTalk, legTile, legUseLoc, legWalk, legWorn, legZone
+  legHas, legInGuild, legInJungle, legOwned, legPocket, legPrayerDoses, legPrayerOff, legRoom, legRung, legTalk, legTile, legUseLoc, legWalk, legWorn, legZone
 } from "./legendsCommon.js";
 import {
   legAtUngadulu, legCaveMove, legChargeHeart, legClimbOut, legEnterOctagram, legFillRecess, legFireDemon, legGemRoom,
@@ -34,7 +34,7 @@ import {
 } from "./legendsCaves.js";
 import {
   LEG_GUJUO_GIFT, LEG_GUJUO_RESCUE, LEG_GUJUO_SOURCE, LEG_GUJUO_WATER, legBlessAnswers, legBraveryPotion, legChopBand,
-  legEnterCave, legForester, legGrowTotem, legGujuo, legHasMap, legHasMachete, legMakeBowl, legMapJungle, legReplaceTotem, legUsePool
+  legEnterCave, legForester, legGrowTotem, legGujuo, legHasMap, legHasMachete, legLeaveVillage, legMakeBowl, legMapJungle, legReplaceTotem, legUsePool
 } from "./legendsJungle.js";
 
 const LEG_AIO = "legends";
@@ -434,6 +434,8 @@ async function legToJungle(bot, job) {
     return false;
   }
   if (zone === "mainland" && !isWithinTile(LEG_AT.mouth, 3)) {
+    if (await legLeaveVillage(bot, job))
+      return false;
     job.stage = "to_jungle_mouth";
     await questTravel(bot, LEG_AT.mouth, 0, "the Kharazi Jungle mouth", 60);
     return false;
@@ -465,7 +467,6 @@ async function legToCave(bot, job, pocket) {
 }
 
 // ---- The guild ----
-const legInGuild = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2712 && t.x <= 2747 && t.z >= 3350 && t.z <= 3395;
 const legInHall = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2722 && t.x <= 2733 && t.z >= 3373 && t.z <= 3384;
 
 async function legToGuild(bot, job, stage) {

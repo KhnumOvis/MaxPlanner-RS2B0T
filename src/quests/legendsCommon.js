@@ -87,7 +87,7 @@ export const LEG_AT = {
   hall: legTile(2726, 3378), altar: legTile(2617, 3309), // East Ardougne church, for the prayer Gujuo's trance spends
   shiloBank: legTile(2852, 2954), obli: legTile(2824, 2959), gemRocks: legTile(2822, 3000), anvil: legTile(2790, 3102),
   snakeVine: legTile(2761, 3015), ardrigalPalm: legTile(2869, 3115),
-  mouth: legTile(2816, 2940), inside: legTile(2816, 2936), forester: legTile(2820, 2941),
+  villageOut: legTile(2880, 2952), mouth: legTile(2816, 2940), inside: legTile(2816, 2936), forester: legTile(2820, 2941),
   mapWest: legTile(2790, 2910), mapMiddle: legTile(2840, 2910), mapEast: legTile(2900, 2910), roarer: legTile(2820, 2920),
   mossy: legTile(2783, 2936), pool: legTile(2836, 2915), reeds: legTile(2836, 2916),
   caveMouth: legTile(2773, 9341), fireOut: legTile(2786, 9328), fireIn: legTile(2788, 9329), ungadulu: legTile(2792, 9327)
@@ -95,11 +95,20 @@ export const LEG_AT = {
 export const LEG_SOILS = [legTile(2778, 2916), legTile(2808, 2904), legTile(2831, 2921), legTile(2867, 2923), legTile(2894, 2921), legTile(2911, 2905)];
 export const LEG_TOTEMS = [legTile(2793, 2908), legTile(2852, 2917), legTile(2875, 2913), legTile(2918, 2922), legTile(2950, 2901)];
 
-// ---- Where we are. The jungle: x 2757-3006 south of the dense band; the band rows themselves count as jungle ----
-export const legInJungle = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2757 && t.x <= 3006 && t.z >= 2882 && t.z <= 2939;
+// ---- Where we are. The jungle: x 2757-3006 south of the dense band; the band rows themselves count as jungle, but for a few tiles
+// of open ground north of it. In the east the jungle goes on behind the band. tests/r59-legends-paths.mjs checks it on the map ----
+const LEG_OPEN_GROUND = [[2825, 2826], [2845, 2846], [2855, 2858]]; // on z 2939
+export const legInJungle = (t) => !!t && (t.level ?? 0) === 0 && (t.x >= 2757 && t.x <= 3006 && t.z >= 2881 && t.z <= 2939
+  ? t.z < 2939 || !LEG_OPEN_GROUND.some(([from, to]) => t.x >= from && t.x <= to)
+  : t.x >= 2941 && t.x <= 2960 && t.z >= 2940 && t.z <= 2946);
 export const legInBand = (t) => legInJungle(t) && t.z >= 2937;
 export const legInCaves = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2752 && t.x <= 2815 && t.z >= 9280 && t.z <= 9343;
 export const legInViyeldi = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2368 && t.x <= 2431 && t.z >= 4672 && t.z <= 4735;
+
+// Behind the fence of the Legends' Guild: the path up from the gate, and the house
+export const legInGuild = (t) => !!t && (t.level ?? 0) === 0 && (t.z >= 3364 ? t.x >= 2720 && t.x <= 2737 && t.z <= 3384 : t.z >= 3350 && t.x >= 2726 && t.x <= 2731);
+// Shilo Village with its bank and Obli's store. On foot its only way out is the gate in the east
+export const legInVillage = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2820 && t.x <= 2867 && t.z >= 2948 && t.z <= 3006;
 
 // Tiles of each sealed pocket as "z,xFrom,xTo" runs; only scripted crossings join them.
 const LEG_POCKET_RUNS = {
@@ -228,11 +237,13 @@ export async function legWalk(dest, radius) {
   return isWithinTile(dest, radius) && Reachability.canReach(dest) || await Traversal.walkResilient(dest, { radius, attempts: 4, timeoutMs: 60000 });
 }
 
-// A tile one step aside, to close a conversation we have no answer for.
+// A tile one step aside, to a side that is open, to close a conversation we have no answer for.
 export async function legStepAside() {
   const t = localTile();
-  if (t)
-    await legWalk(new Tile(t.x + 1, t.z, t.level ?? 0), 0);
+  if (!t)
+    return;
+  const sides = [[1, 0], [-1, 0], [0, -1], [0, 1]].map(([dx, dz]) => new Tile(t.x + dx, t.z + dz, t.level ?? 0));
+  await legWalk(sides.find((side) => Reachability.canStep(t, side)) ?? sides[0], 0);
 }
 
 // Drives the open chat (pages, message boxes, menus). `matchers` are tried in order on every menu; an answer already
