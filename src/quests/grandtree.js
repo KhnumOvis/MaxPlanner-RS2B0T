@@ -327,7 +327,7 @@ async function gtFightDemon(bot, job) {
   }
   job.data.noDemon = 0;
   const fight = await questSafespotFight(bot, "grandtree", "demon", {
-    npcNames: ["Black Demon"], npcIds: [GT_DEMON_NPC], anchorTile: GT_CAVE_LANDING, radius: 18, minFoodHp: 0.55, retreatHp: 0.35,
+    npcNames: ["Black Demon"], npcIds: [GT_DEMON_NPC], anchorTile: GT_CAVE_LANDING, radius: 24, minFoodHp: 0.55, retreatHp: 0.35,
     dialogMatchers: GT_ANSWERS, needs: 0, label: "Black Demon"
   });
   if (fight === "retreat_low_hp") {

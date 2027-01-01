@@ -163,8 +163,7 @@ async function tbFishBait(bot, job, want) {
     return "in_progress";
   }
   bot.status = `Tai Bwo Wannai Trio: netting Karambwanji (${invCountById(TB_FISH)}/${want})`;
-  const before = invCountById(TB_FISH);
-  await Execution.delayUntil(() => invCountById(TB_FISH) >= want || invCountById(TB_FISH) >= before + 3 || invFree() === 0 || ChatDialog.isOpen() || bot.hasUrgentQmInterrupt(), 20000);
+  await Execution.delayUntil(() => invCountById(TB_FISH) >= want || invFree() === 0 || ChatDialog.isOpen() || bot.hasUrgentQmInterrupt(), 20000);
   if (ChatDialog.isOpen())
     await advanceQuestDialog(bot, [], { label: "Fishing spot" });
   return "in_progress";

@@ -3,7 +3,7 @@ import { DirectNavigator, Execution, Game, GroundItems, Inventory, Locs, Npcs, T
 import { interactAny, invCountById, invFree, isWithinTile, localTile, safeDepositAllExcept } from "../core/abiHelpers.js";
 import { isQuestComplete } from "../data/quests.js";
 import { FALADOR_WEST_BANK } from "../data/world.js";
-import { advanceQuestDialog, ensureQuestLoadout, findQuestItem, findQuestLoc, questFitForFight, questPrepCombatAtBank, questProgress, questSetProgress, sustainQuestHp, talkThrough } from "./helpers.js";
+import { advanceQuestDialog, ensureQuestLoadout, findQuestItem, findQuestLoc, questCloseWindow, questFitForFight, questMainModal, questPrepCombatAtBank, questProgress, questSetProgress, sustainQuestHp, talkThrough } from "./helpers.js";
 import { questSafespotFight } from "./safespot.js";
 
 const WH_GLOVES_ID = 1059;
@@ -241,6 +241,10 @@ async function whReadDiary(bot, job) {
   if (diary) {
     await interactAny(diary, ["Read"]);
     await Execution.delayTicks(3);
+    if (questMainModal() !== -1) {
+      questCloseWindow(bot);
+      await Execution.delayTicks(1);
+    }
     job.data.diaryRead = true;
     await interactAny(diary, ["Drop"]);
     return;
@@ -402,8 +406,11 @@ export const WITCHS_HOUSE_QUEST = {
           await whCrossShedDoor(bot, true, true);
         return "in_progress";
       }
-      if (invFree() === 0)
-        await interactAny(bot.heldFood() ?? Inventory.items()[0], ["Eat", "Drop"]);
+      if (invFree() === 0) {
+        const drop = bot.heldFood() ?? Inventory.items().find((i) => i && !WH_KEEP_IDS.includes(i.id));
+        if (drop)
+          await interactAny(drop, ["Eat", "Drop"]);
+      }
       const ball = GroundItems.query().where((g) => g.id === WH_BALL_ID).within(8).nearest();
       if (ball && await interactAny(ball, ["Take"]))
         await Execution.delayUntil(() => whHeld(WH_BALL_ID), 4000);

@@ -731,6 +731,8 @@ export const MURDER_MYSTERY_QUEST = {
     // 3. Poison alibi: salesman -> suspect -> the spot they claim to have used it
     if (!data.salesman) {
       job.stage = "talk_poison_salesman";
+      if (!await mmGoToLevel(bot, 0))
+        return "in_progress";
       const res = await talkThrough(bot, "Poison Salesman", MM_POISON_SALESMAN, [/who did you sell/i, /murder mystery/i], { label: "Poison salesman" });
       if (res.optionsPicked.some((o) => /who did you sell/i.test(o)))
         data.salesman = true;

@@ -427,7 +427,7 @@ export const HOLY_GRAIL_QUEST = {
       return "in_progress";
     }
     if (p === 8) {
-      if (!hgHas(HG_WHISTLE)) {
+      if (invCountById(HG_WHISTLE) < 2) {
         const prep = await hgPrepare(bot, job, 2);
         if (prep !== "ready")
           return prep;

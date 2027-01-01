@@ -421,8 +421,10 @@ async function myqBridgeStep(bot, job, dz) {
   const canMend = myqHas(MYQ_PLANK) && myqHas(MYQ_NAILS, 10) && myqHas(MYQ_HAMMER);
   const mended = (job.data.rungs ??= {});
   const ops = rung.id === 5003 || (dz > 0 && canMend && !mended[z]) ? ["Repair"] : ["Walk-here"];
-  if (ops[0] === "Repair" && !canMend)
+  if (ops[0] === "Repair" && !canMend) {
+    await Execution.delayTicks(5);
     return "need_bank";
+  }
   bot.status = `In Search of the Myreque: ${ops[0] === "Repair" ? "mending" : "crossing"} the rope bridge (${z})`;
   await interactAny(rung, ops);
   await Execution.delayUntil(() => moved() || ChatDialog.isOpen(), 5000);

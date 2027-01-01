@@ -539,14 +539,15 @@ async function fcJohnathonStep(bot, job, stage) {
 
 // A lost piece is replaced by the brother who gave it, but only when it is not in the bank either.
 async function fcRecoverPiece(bot, job, pieceId, talk) {
-  if (!job.data.bankChecked) {
+  const checked = job.data.bankChecked ??= {};
+  if (!checked[pieceId]) {
     if (await fcFetch(bot, job, [{ id: pieceId, qty: 1 }], null) === "missing_items")
-      job.data.bankChecked = true;
+      checked[pieceId] = true;
     return;
   }
   const res = await talk([/i have lost the (?:piece|fragment) you gave me/i]);
   if (res.talked && invCountById(pieceId) === 0)
-    job.data.bankChecked = false;
+    checked[pieceId] = false;
 }
 
 async function fcTeleportOut(bot) {
@@ -628,12 +629,14 @@ async function fcKillChronozon(bot, job) {
   };
   const unsubscribe = events.on("chat.message", listener);
   let fight;
+  const probeRune = spell === "Fire Blast" || spell === "Earth Blast" || spell === "Water Blast" || spell === "Wind Blast" ? 560 : 558;
+  const beforeRune = invCountById(probeRune);
   try {
     fight = await questSafespotFight(bot, "familycrest", "chronozon", {
       npcNames: ["Chronozon"], npcIds: [667], anchorTile: FC_CHRONOZON_TILE, radius: 16, lootIds: [FC_CREST_JOHNATHON_ID],
       minFoodHp: 0.65, retreatHp: 0.35, needs: { needs: 6, weapon: false }, label: `Chronozon (${spell ?? "melee"})`
     }, { spell });
-    if (spell && fight === "fought")
+    if (spell && fight === "fought" && invCountById(probeRune) < beforeRune)
       await Execution.delayUntil(() => weakened, 2400);
   } finally {
     unsubscribe();

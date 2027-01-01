@@ -241,6 +241,15 @@ async function nsPrepare(bot, job, progress) {
 }
 
 async function nsPick(bot, onlyFungi = false) {
+  if (invFree() === 0) {
+    const food = bot.heldFood();
+    if (food) {
+      await interactAny(food, ["Eat"]);
+      await Execution.delayTicks(2);
+    } else {
+      return false;
+    }
+  }
   for (const [id, op] of onlyFungi ? NS_BLOOMED.slice(2) : NS_BLOOMED) {
     const loc = Locs.query().where((l) => l.id === id).within(4).nearest();
     if (!loc)
@@ -388,7 +397,8 @@ async function nsHuntGhasts(bot, job, progress) {
     return;
   job.stage = `kill_ghasts (${3 - left}/3)`;
   if (visible() || !nsHas(NS_POUCH)) {
-    const fight = await questFightAndLoot(bot, { npcNames: ["Ghast"], npcIds: visible() ? [visible().id] : null, anchorTile: localTile(), radius: 10, minFoodHp: 0.5, retreatHp: 0.3, needs: 4, label: "Ghast" });
+    const vis = visible();
+    const fight = await questFightAndLoot(bot, { npcNames: ["Ghast"], npcIds: vis ? [vis.id] : null, anchorTile: localTile(), radius: 10, minFoodHp: 0.5, retreatHp: 0.3, needs: 4, label: "Ghast" });
     if (fight === "retreat_low_hp")
       job.data.retreating = true;
     if (!visible())

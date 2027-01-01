@@ -178,12 +178,12 @@ export const OBSERVATORY_QUEST = {
       need.push({ id: OB_BAR_ID, qty: 1 });
     if (progress <= 3 || (progress === 5 && !held(OB_LENS_ID)))
       need.push({ id: OB_GLASS_ID, qty: 1 });
+    for (const id of [OB_MOULD_ID, OB_LENS_ID, OB_KEY_ID]) {
+      if ((bot.cachedBankOnly.get(id) ?? 0) > 0 && !held(id))
+        need.push({ id, qty: 1 });
+    }
     if (!obBelow() && (need.some((r) => held(r.id) < r.qty) || !job.data.packed)) {
       job.stage = "pack";
-      for (const id of [OB_MOULD_ID, OB_LENS_ID, OB_KEY_ID]) {
-        if ((bot.cachedBankOnly.get(id) ?? 0) > 0)
-          need.push({ id, qty: 1 });
-      }
       const prep = await questPrepCombatAtBank(bot, { required: need, optionalFood: 10, minFood: (progress < 5 || (!held(OB_MOULD_ID) && !held(OB_LENS_ID))) ? 4 : 0, keepIds: OB_KEEP_IDS, label: "Observatory Quest" });
       if (prep === "missing_items")
         return "abort_missing_items";

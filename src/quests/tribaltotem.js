@@ -151,10 +151,10 @@ export const TRIBAL_TOTEM_QUEST = {
     if (questMainModal() !== -1 && questMainModal() !== TT_LOCK_WINDOW)
       questCloseWindow(bot);
 
-    if (!job.data.packed && !held(TT_TOTEM_ID) && !ttInMansion() && !isWithinTile(TT_KANGAI_TILE, 60)) {
+    const banked = (bot.cachedBankOnly.get(TT_TOTEM_ID) ?? 0) > 0; // the chest gives no second one
+    if (!job.data.packed && !held(TT_TOTEM_ID) && !ttInMansion() && (banked || !isWithinTile(TT_KANGAI_TILE, 60))) {
       job.stage = "pack";
       const required = [{ id: COINS_ID, qty: progress <= 0 ? TT_COINS : 70 }];
-      const banked = (bot.cachedBankOnly.get(TT_TOTEM_ID) ?? 0) > 0; // the chest gives no second one
       if (banked)
         required.push({ id: TT_TOTEM_ID, qty: 1 });
       const prep = await ensureQuestLoadout(bot, { required, optionalFood: 5, keepIds: TT_KEEP_IDS });

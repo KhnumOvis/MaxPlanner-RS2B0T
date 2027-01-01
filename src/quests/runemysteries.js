@@ -69,7 +69,8 @@ function rmResolveStage(bot, job) {
 async function rmFetchFromBank(bot, job, itemId) {
   if (!await rmEnsureOutOfBasement(bot))
     return;
-  const res = await ensureQuestLoadout(bot, { required: [{ id: itemId, qty: 1 }], bankTile: BANKS_2004.draynor.tile, keepIds: RM_ALL_ITEM_IDS });
+  const bankTile = bot.resolveNearestBank(true)?.tile ?? BANKS_2004.draynor.tile;
+  const res = await ensureQuestLoadout(bot, { required: [{ id: itemId, qty: 1 }], bankTile, keepIds: RM_ALL_ITEM_IDS });
   if (res === "missing_items")
     job.journalDirty = true;
 }
@@ -80,9 +81,10 @@ async function rmEnsureFreeSlot(bot) {
     return true;
   if (!await rmEnsureOutOfBasement(bot))
     return false;
-  if (!isWithinTile(BANKS_2004.draynor.tile, 6)) {
+  const bankTile = bot.resolveNearestBank(true)?.tile ?? BANKS_2004.draynor.tile;
+  if (!isWithinTile(bankTile, 6)) {
     bot.status = "Rune Mysteries: banking to free a slot";
-    await bot.safeWalkNear(BANKS_2004.draynor.tile, 2, "Draynor bank");
+    await bot.safeWalkNear(bankTile, 2, "nearest bank");
     return false;
   }
   if (await bot.openBankReady()) {
