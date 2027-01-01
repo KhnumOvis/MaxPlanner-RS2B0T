@@ -36,7 +36,7 @@ const from = (x, z, level = 0, o = {}) => { here = new Tile(x, z, level); return
 test("in a dungeon: the bank nearest to its way out, not the one furthest north", () => {
   assert.equal(from(3025, 9735), "Falador East bank", "Dwarven Mine");
   assert.equal(from(3040, 9775), "Falador East bank", "Dwarven Mine, north");
-  assert.equal(from(3113, 9838), "Varrock West bank", "hill giants");
+  assert.equal(from(3113, 9838), "Edgeville bank", "hill giants: the hut above them needs a key");
   assert.equal(from(3183, 9884), "Varrock East bank", "Varrock sewers");
   assert.equal(from(2892, 9907), "Falador West bank", "below the Heroes' Guild");
   assert.equal(from(2580, 9520), "Yanille bank", "Yanille agility dungeon");
