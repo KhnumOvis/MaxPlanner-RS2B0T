@@ -23,6 +23,8 @@ const ORDER = [
   "services/shopUnlocks.js",
   "services/navigation/bankDistance.js",
   "services/navigation/longWalks.js",
+  "services/navigation/shortcuts.js",
+  "services/navigation/travelPlanner.js",
   "services/navigation/navigation.js",
   "services/navigation/zanaris.js",
   "services/navigation/boatBridge.js",

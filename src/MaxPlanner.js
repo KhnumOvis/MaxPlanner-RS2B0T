@@ -280,7 +280,7 @@ export class MaxPlanner extends LoopingBot {
   };
   errorTelemetry = { total: 0, counts: new Map(), recent: [] };
   spellTeleFails = new Map();
-  navTelemetry = { spellTeleports: 0, jewelryTeleports: 0, lastSpellTeleport: null };
+  navTelemetry = { spellTeleports: 0, jewelryTeleports: 0, shortcutsUsed: 0, failedTeleports: 0, tilesSaved: 0, lastSpellTeleport: null, lastShortcut: null };
   meshTransfer = null;
   qmSession = null;
   resupply = null; // waiting on the spot for the Quartermaster: { aioId, since, items, food }

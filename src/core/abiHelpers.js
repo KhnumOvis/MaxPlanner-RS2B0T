@@ -135,6 +135,14 @@ export function isWildernessTile(tile) {
   return isInRect(tile, minX, maxX, minZ, maxZ);
 }
 
+// 2004scape r289 wilderness level above ground (1 at z=3520..3527, +1 every 8 tiles north).
+export function wildernessLevelOfTile(tile) {
+  if (!isWildernessTile(tile))
+    return 0;
+  const c = getTileCoords(tile);
+  return c ? Math.max(1, Math.floor((c.z - 3520) / 8) + 1) : 0;
+}
+
 // The zone to walk round, or nothing for a walk that is meant to end in there or has to get out of there.
 export function wildernessToAvoid(dest, from = localTile()) {
   return isWildernessTile(dest) || isWildernessTile(from) ? [] : [WILDERNESS_ZONE];

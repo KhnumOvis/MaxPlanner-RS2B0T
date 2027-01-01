@@ -100,6 +100,7 @@ export var TELEPORT_JEWELRY = {
     key: "glory",
     label: "Amulet of glory",
     slot: "amulet",
+    maxWildy: 30,
     ids: [1706, 1708, 1710, 1712],
     dests: {
       edgeville: { key: "edgeville", label: "Edgeville", tile: new Tile(3087, 3496, 0), optionMatch: ["edgeville"], side: "east", bankTile: BANKS_2004.edgeville.tile },
@@ -112,6 +113,7 @@ export var TELEPORT_JEWELRY = {
     key: "dueling",
     label: "Ring of dueling",
     slot: "ring",
+    maxWildy: 20,
     ids: [2566, 2564, 2562, 2560, 2558, 2556, 2554, 2552],
     dests: {
       duel_arena: { key: "duel_arena", label: "Al Kharid Duel Arena", tile: new Tile(3315, 3235, 0), optionMatch: ["duel arena", "al kharid"], side: "east", bankTile: BANKS_2004.alKharid.tile },
@@ -122,6 +124,7 @@ export var TELEPORT_JEWELRY = {
     key: "games",
     label: "Games necklace",
     slot: "amulet",
+    maxWildy: 20,
     ids: [3867, 3865, 3863, 3861, 3859, 3857, 3855, 3853],
     dests: {
       burthorpe: { key: "burthorpe", label: "Burthorpe Games Room", tile: new Tile(2207, 4940, 0), surfaceTile: new Tile(2897, 3565, 0), optionMatch: ["burthorpe", "games"], side: "east", bankTile: BANKS_2004.faladorWest.tile }
@@ -130,6 +133,16 @@ export var TELEPORT_JEWELRY = {
 };
 
 export var ALL_TELE_JEWELRY_IDS = new Set(Object.values(TELEPORT_JEWELRY).flatMap((j) => j.ids));
+// r289 teleport.rs2 post_tele_checks: teleporting breaks Karamjan rum (431) and disintegrates Biohazard's plague sample (418).
+export var TELEPORT_FRAGILE_ITEM_IDS = new Set([431, 418]);
+export var SPELLBOOK_MAX_WILDY = 20;
+// Regular staves and battlestaves that supply unlimited elemental runes in r289.
+export var ELEMENTAL_STAFF_IDS = {
+  1381: [1381, 1397], // Air
+  1383: [1383, 1395], // Water
+  1385: [1385, 1399], // Earth
+  1387: [1387, 1393]  // Fire
+};
 
 // Server-verified Standard Spellbook Teleports (r289 / 2004scape) for Game.teleport(name).
 // Camelot Teleport lands ~35 tiles east of Seers' Village bank (ideal for cross-mountain travel & QM summons!).
@@ -160,12 +173,23 @@ export var SPELLBOOK_TELEPORTS = {
     label: "Watchtower Teleport",
     castNames: ["Watchtower", "Watchtower Teleport"],
     level: 58,
-    reqQuest: "watchtower",
+    reqQuest: "watch tower",
     side: "west",
     tile: new Tile(2549, 3113, 2),
     surfaceTile: new Tile(2549, 3113, 0),
     bankTile: BANKS_2004.yanille.tile,
     runes: [{ id: 563, qty: 2 }, { id: 557, qty: 2, staffId: 1385 }]
+  },
+  trollheim: {
+    key: "trollheim",
+    label: "Trollheim Teleport",
+    castNames: ["Trollheim", "Trollheim Teleport"],
+    level: 61,
+    reqQuest: "eadgar's ruse",
+    side: "east",
+    tile: new Tile(2890, 3679, 0),
+    bankTile: BANKS_2004.faladorWest.tile,
+    runes: [{ id: 563, qty: 2 }, { id: 554, qty: 2, staffId: 1387 }]
   },
   varrock: {
     key: "varrock",
