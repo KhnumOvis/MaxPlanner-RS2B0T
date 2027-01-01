@@ -42,6 +42,8 @@ const HM_START_CART_STAND = new Tile(2777, 4505, 0);
 const HM_END_CART = { ids: [4974], tile: new Tile(2774, 4537, 0), tolerance: 0 };
 const HM_END_CART_STAND = new Tile(2773, 4537, 0);
 const HM_FUNGUS_LOCS = [4932, 4933];
+// Twelve of the eighteen around there stand in the water where no dry tile touches them, and one of those is often the nearest.
+const HM_FUNGUS_DRY = [[2781, 4488], [2782, 4493], [2782, 4494], [2791, 4496], [2793, 4493], [2793, 4494]];
 const HM_FUNGUS_TILE = new Tile(2784, 4489, 0);
 const HM_VALVE = { ids: [4924], tile: new Tile(2808, 4496, 0), tolerance: 0 };
 const HM_VALVE_STAND = new Tile(2807, 4496, 0);
@@ -49,6 +51,8 @@ const HM_CHISEL_CRATE = { ids: [4975], tile: new Tile(2800, 4500, 0), tolerance:
 const HM_CHISEL_CRATE_STAND = new Tile(2799, 4499, 0);
 const HM_CRYSTALS = [4926, 4927, 4928];
 const HM_CRYSTAL_TILE = new Tile(2788, 4429, 0);
+const HM_CRYSTALS_WALLED = [[2792, 4423], [2794, 4424], [2796, 4437]]; // nobody gets beside these
+const hmIsOneOf = (loc, spots) => spots.some(([x, z]) => loc.tile().x === x && loc.tile().z === z);
 const HM_REWARD_DOOR_STAND = new Tile(2772, 4450, 0); // the door only counts when opened from 2772-2773,4449-4450
 
 const hmOutcome = (s) => (!(s & 1) || (s & 2) ? "sink" : !(s & 4) ? "back" : (s & 8) || (s & 16) ? "sink" : "win");
@@ -71,6 +75,7 @@ const HM_ZONES = {
   b: { anchor: new Tile(2775, 4538, 0) }, // the end cart
   c: { anchor: new Tile(2803, 4509, 0) }, // the lift, its valve and the chisel crates
   d: { anchor: new Tile(2765, 4500, 0) },
+  nook: { anchor: new Tile(2795, 4529, 0) }, // one walled-in tile beside the ladder up from c: where its top's west side leads
   lift: { anchor: new Tile(2723, 4438, 0) }, // the flooded level the lift drops into
   dark: { anchor: new Tile(2725, 4563, 0) },
   west: { anchor: new Tile(2767, 4453, 0) }, // west stairs up: the crystal-room door
@@ -84,7 +89,7 @@ const HM_REGIONS = [
   hmRegion(3392, 3455, 9600, 9663, ["p", "q"]),
   hmRegion(2752, 2815, 4544, 4607, ["r", "s"]),
   hmRegion(2688, 2751, 4480, 4543, ["e", "f"]),
-  hmRegion(2752, 2815, 4480, 4543, ["a", "b", "c", "d"]),
+  hmRegion(2752, 2815, 4480, 4543, ["a", "b", "c", "d", "nook"]),
   hmRegion(2688, 2751, 4416, 4479, ["lift"]),
   hmRegion(2688, 2751, 4544, 4607, ["dark"]),
   hmRegion(2752, 2815, 4416, 4479, ["boss", "crystals", "west", "east"])
@@ -125,7 +130,7 @@ function hmEdges(p, job) {
   // Below stage 8 the stairs need a glowing fungus; 7 and 8 read the same, so at 7 we try once without.
   const lit = invCountById(HM_FUNGUS) > 0 || p >= 8 || job.data.bossFound || (p >= 7 && !job.data.needLight);
   const powered = p >= 5 || job.data.powered;
-  const hop = (ids, x, z, op, sx, sz, open = true) => ({ ids, tile: new Tile(x, z, 0), op, stand: new Tile(sx, sz, 0), open });
+  const hop = (ids, x, z, op, sx, sz, open = true, exact = false) => ({ ids, tile: new Tile(x, z, 0), op, stand: new Tile(sx, sz, 0), open, exact });
   return {
     world: { ledge: hop([4918], 3445, 3236, "Climb over", 3446, 3236) },
     ledge: { world: hop([4918], 3445, 3236, "Climb over", 3444, 3236), p: hop([4913], 3440, 3232, "Crawl down", 3441, 3232) },
@@ -137,14 +142,16 @@ function hmEdges(p, job) {
     e: { s: hop([4970], 2734, 4503, "Climb-up", 2733, 4502), a: hop([4967], 2725, 4486, "Climb-down", 2724, 4485) },
     f: {
       r: hop([4970], 2733, 4535, "Climb-up", 2732, 4534), b: hop([4967], 2710, 4540, "Climb-down", 2709, 4539),
-      c: hop([4967], 2732, 4529, "Climb-down", 2731, 4528), d: hop([4967], 2696, 4497, "Climb-down", 2695, 4496)
+      // A ladder keeps the side it is taken from, and the west side of this one comes down in the nook
+      c: hop([4967], 2732, 4529, "Climb-down", 2732, 4528, true, true), d: hop([4967], 2696, 4497, "Climb-down", 2695, 4496)
     },
     a: { e: hop([4968], 2789, 4486, "Climb-up", 2788, 4485) },
     b: { f: hop([4968], 2774, 4540, "Climb-up", 2773, 4539) },
     c: { f: hop([4968], 2796, 4529, "Climb-up", 2796, 4528), lift: hop([4940, 4937, 4938], 2808, 4493, "Go down in", 2806, 4493, powered) },
+    nook: { f: hop([4968], 2796, 4529, "Climb-up", 2795, 4529) },
     d: { f: hop([4968], 2760, 4497, "Climb-up", 2759, 4496) },
     lift: {
-      c: hop([4942], 2726, 4456, "Go up in", 2725, 4452),
+      c: hop([4942], 2726, 4456, "Go up in", 2725, 4452, true, true), // from more than 4 tiles away the server does nothing
       east: hop([4971], 2746, 4436, "Walk-down", 2745, 4435, lit), west: hop([4971], 2692, 4436, "Walk-down", 2691, 4437, lit)
     },
     dark: { lift: hop([4972], 2731, 4561, "Walk-up", 2730, 4562) },
@@ -305,10 +312,11 @@ async function hmGoTo(bot, job, target, p) {
     return false;
   if (zone === "f" && !await hmPassShortCart(bot, job, next === "c"))
     return false;
-  if (!isWithinTile(edge.stand, 1)) {
+  const near = edge.exact ? 0 : 1;
+  if (!isWithinTile(edge.stand, near)) {
     bot.status = `Haunted Mine: walking to the ${next} way`;
-    await walkNear(edge.stand, 1, false);
-    if (!isWithinTile(edge.stand, 4))
+    await walkNear(edge.stand, near, false);
+    if (!isWithinTile(edge.stand, edge.exact ? 0 : 4))
       return false;
   }
   const loc = findQuestLoc({ ids: edge.ids, tile: edge.tile, tolerance: 2 });
@@ -623,7 +631,7 @@ async function hmPickFungus(bot, job) {
   job.stage = "pick_fungus";
   if (!await hmMakeRoom(bot, 1))
     return;
-  const fungus = Locs.query().where((l) => HM_FUNGUS_LOCS.includes(l.id)).withinOf(HM_FUNGUS_TILE, 10).nearest();
+  const fungus = Locs.query().where((l) => HM_FUNGUS_LOCS.includes(l.id) && hmIsOneOf(l, HM_FUNGUS_DRY)).withinOf(HM_FUNGUS_TILE, 10).nearest();
   if (!fungus) {
     if (!isWithinTile(HM_FUNGUS_TILE, 3))
       await walkNear(HM_FUNGUS_TILE, 2, false);
@@ -961,7 +969,7 @@ async function hmMine(bot, job, p) {
       return;
     if (!await hmMakeRoom(bot, 1))
       return;
-    const crystal = Locs.query().where((l) => HM_CRYSTALS.includes(l.id)).withinOf(HM_CRYSTAL_TILE, 14).nearest();
+    const crystal = Locs.query().where((l) => HM_CRYSTALS.includes(l.id) && !hmIsOneOf(l, HM_CRYSTALS_WALLED)).withinOf(HM_CRYSTAL_TILE, 14).nearest();
     if (crystal && await interactAny(crystal, ["Cut"]))
       await Execution.delayUntil(() => hmHas(HM_SHARD), 6000);
     else if (!isWithinTile(HM_CRYSTAL_TILE, 3))
@@ -1001,7 +1009,7 @@ async function hmMine(bot, job, p) {
   }
   // Stages 3-6 (and 7 without light): a fungus, carried down by cart and lift.
   const zone = hmZone();
-  if (hmHas(HM_FUNGUS) && ["b", "c", "f", "lift", "east", "boss", "r", "p", "d"].includes(zone)) {
+  if (hmHas(HM_FUNGUS) && ["b", "c", "nook", "f", "lift", "east", "boss", "r", "p", "d"].includes(zone)) {
     job.stage = p < 5 ? "lift" : "dark_stairs";
     if (zone === "c" && !hmHas(HM_CHISEL)) {
       await hmTakeChisel(bot, job);
