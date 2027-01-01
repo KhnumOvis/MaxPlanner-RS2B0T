@@ -1,0 +1,20 @@
+v24.24.0 win32 x64
+{"method":"Chop down","lag":[0],"ticks":600,"batches":200,"follows":0,"ops":800,"stop":""}
+{"method":"Chop down","lag":[1],"ticks":600,"batches":200,"follows":0,"ops":800,"stop":""}
+{"method":"Chop down","lag":[2],"ticks":600,"batches":200,"follows":0,"ops":800,"stop":""}
+{"method":"Chop down","lag":[0,1,2,0],"ticks":600,"batches":185,"follows":0,"ops":740,"stop":""}
+{"method":"Chop down","lag":[4],"ticks":600,"batches":1,"follows":0,"ops":4,"stop":"timeout"}
+{"method":"Lure","lag":[0],"ticks":600,"batches":200,"follows":0,"ops":800,"stop":""}
+{"method":"Lure","lag":[1],"ticks":600,"batches":200,"follows":0,"ops":800,"stop":""}
+{"method":"Lure","lag":[2],"ticks":600,"batches":200,"follows":0,"ops":800,"stop":""}
+{"method":"Lure","lag":[0,1,2,0],"ticks":600,"batches":185,"follows":0,"ops":740,"stop":""}
+{"method":"Lure","lag":[4],"ticks":600,"batches":1,"follows":0,"ops":4,"stop":"timeout"}
+{"method":"Harpoon","lag":[0],"ticks":600,"batches":200,"follows":200,"ops":1000,"stop":""}
+{"method":"Harpoon","lag":[1],"ticks":600,"batches":200,"follows":200,"ops":1000,"stop":""}
+{"method":"Harpoon","lag":[2],"ticks":600,"batches":1,"follows":0,"ops":4,"stop":"late follow"}
+{"method":"Harpoon","lag":[0,1,2,0],"ticks":600,"batches":3,"follows":2,"ops":14,"stop":"late follow"}
+{"method":"Harpoon","lag":[4],"ticks":600,"batches":1,"follows":0,"ops":4,"stop":"timeout"}
+{ bots: 1, enabled: false, medianUsPerGroup: 0.147 }
+{ bots: 1, enabled: true, medianUsPerGroup: 0.459 }
+{ bots: 30, enabled: false, medianUsPerGroup: 3.647 }
+{ bots: 30, enabled: true, medianUsPerGroup: 15.591 }

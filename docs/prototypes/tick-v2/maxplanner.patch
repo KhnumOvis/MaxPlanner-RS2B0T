@@ -1,0 +1,440 @@
+diff --git a/scripts/build-bundle.mjs b/scripts/build-bundle.mjs
+index e8548c1..32c7638 100644
+--- a/scripts/build-bundle.mjs
++++ b/scripts/build-bundle.mjs
+@@ -34,6 +34,15 @@ const ORDER = [
+   "planner/engine.js",
+   "planner/accountPlan.js",
+   "planner/skills/milestones.js",
++  "core/tickManipulation/strategies/woodcutting.js",
++  "core/tickManipulation/strategies/fishing.js",
++  "core/tickManipulation/strategies/cooking.js",
++  "core/tickManipulation/strategies/dropping.js",
++  "core/tickManipulation/inventory.js",
++  "core/tickManipulation/timing.js",
++  "core/tickManipulation/eligibility.js",
++  "core/tickManipulation/clientAdapter.js",
++  "core/tickManipulation/controller.js",
+   "planner/audit.js",
+   "planner/skills/preferences.js",
+   "planner/skills/taskManager.js",
+diff --git a/src/activities/skills/gatheringEconomy.js b/src/activities/skills/gatheringEconomy.js
+index c5d849e..21ce35e 100644
+--- a/src/activities/skills/gatheringEconomy.js
++++ b/src/activities/skills/gatheringEconomy.js
+@@ -6,6 +6,8 @@ import { isQuestComplete, normQuest } from "../../data/quests.js";
+ import { FALLBACK_ROCK_IDS, FISHING_GEAR_IDS, GATHER_SKILL, GATHER_SOURCES } from "../../data/world.js";
+ import { xpForLevel } from "../../planner/engine.js";
+
++import { tryTickGather } from "../../core/tickManipulation/controller.js";
++
+ export const gatheringEconomyMethods = {
+   gatherSpotKey(id, tile) {
+     const c = getTileCoords(tile);
+@@ -148,7 +150,7 @@ export const gatheringEconomyMethods = {
+           // Can catch this quest fish, but Cooking level is too low to cook it yet — skip so we don't fish 10 uncookable trips.
+           continue;
+         }
+-        return { id, qty, source: src };
++        return { id, qty, source: src, tickBulk: true };
+       }
+
+       // Level too low. If hub trading is ON and the market sells it at a fair price, let the hub buy it; otherwise train up to it.
+@@ -362,6 +364,7 @@ export const gatheringEconomyMethods = {
+
+     const beforeXp = Skills.xp("woodcutting");
+     const beforeUsed = invUsed();
++    if (this.tickGatherPort && await tryTickGather(this, job, tree, "Chop down", () => invCountById(job.id))) return;
+     await tree.interact("Chop down");
+     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("woodcutting") > beforeXp || invFull(), 6500);
+   },
+@@ -638,6 +641,7 @@ export const gatheringEconomyMethods = {
+
+     const beforeXp = Skills.xp("fishing");
+     const beforeUsed = invUsed();
++    if (this.tickGatherPort && await tryTickGather(this, job, spot, source.action, () => invCountById(job.id))) return;
+     await spot.interact(source.action);
+     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("fishing") > beforeXp || invFull() || ChatDialog.canContinue(), 8000);
+     if (ChatDialog.canContinue())
+diff --git a/src/core/tickManipulation/clientAdapter.js b/src/core/tickManipulation/clientAdapter.js
+new file mode 100644
+index 0000000..df71202
+--- /dev/null
++++ b/src/core/tickManipulation/clientAdapter.js
+@@ -0,0 +1,11 @@
++/**
++ * Optional client contract, implemented only by the offline replay.
++ * drive() owns an exclusive, deadline-limited lease. It feeds one snapshot
++ * per completed server tick and atomically accepts a whole intent or stops.
++ * It must fence outstanding writes across cancellation and target changes.
++ */
++export function tickClient(bot) {
++  const port = bot.tickGatherPort;
++  return port?.version === 1 && typeof port.drive === "function" &&
++    typeof port.route === "string" && port.route.length ? port : null;
++}
+diff --git a/src/core/tickManipulation/controller.js b/src/core/tickManipulation/controller.js
+new file mode 100644
+index 0000000..d223a85
+--- /dev/null
++++ b/src/core/tickManipulation/controller.js
+@@ -0,0 +1,47 @@
++import { tickClient } from "./clientAdapter.js";
++import { tickEligible } from "./eligibility.js";
++import { gatherClock } from "./timing.js";
++
++const gatherSessions = new WeakMap();
++
++export async function tryTickGather(bot, job, target, method, held = () => NaN) {
++  const port = tickClient(bot);
++  let s = gatherSessions.get(bot);
++  if (s?.active) return true;
++  if (!port || !tickEligible(bot, job, method, held, port)) return false;
++  if (!s || s.route !== port.route || s.method !== method) {
++    s = { clock: gatherClock(), route: port.route, method };
++    gatherSessions.set(bot, s);
++  }
++  if (s.cooldown > 0) { s.cooldown--; return false; }
++  s.active = true;
++  s.clock.resetTarget();
++  let progress = false, yielded = false, attempted = false, done = false, frames = 0;
++  try {
++    await port.drive(target, method, 6000, f => {
++      if (done || ++frames > 10 || f.progress || !f.safe || f.busy || bot.activeJob !== job ||
++          bot.tickGatherPort !== port || port.route !== s.route ||
++          bot.hasUrgentQmInterrupt() || bot.skipRequest || bot.isPausedByPlayer?.() ||
++          !tickEligible(bot, job, method, held, port)) {
++        yielded = true;
++        progress = f.progress === true;
++        done = true;
++        return { stop: "yield" };
++      }
++      const intent = s.clock.step(f, method);
++      if (intent?.ops) attempted = true;
++      if (intent?.stop) done = true;
++      return intent;
++    });
++  } catch (err) {
++    if (err?.name === "ScriptAborted" || err?.name === "WalkStopped") throw err;
++    // An uncertain write must never be followed by an immediate second click.
++    attempted = true;
++    s.cooldown = 3;
++  } finally {
++    done = true;
++    s.active = false;
++  }
++  if (attempted) s.cooldown = Math.max(s.cooldown || 0, progress ? 0 : 3);
++  return yielded || attempted || bot.activeJob !== job || bot.hasUrgentQmInterrupt();
++}
+diff --git a/src/core/tickManipulation/eligibility.js b/src/core/tickManipulation/eligibility.js
+new file mode 100644
+index 0000000..2d82c36
+--- /dev/null
++++ b/src/core/tickManipulation/eligibility.js
+@@ -0,0 +1,48 @@
++// Capture the planner's net need and its matching stock snapshot together.
++// Never subtract the entire bank a second time from an already net shortage.
++const tickPlans = new WeakMap();
++export function captureTickPlan(bot, reports, stock) {
++  tickPlans.delete(bot);
++  if (!bot.tickGatherPort || !bot.settings.bool("enableTickManipulation", false)) return;
++  const needs = new Map();
++  for (const row of reports) for (const {id, qty} of row.need) {
++    needs.set(id, (needs.get(id) ?? 0) + qty);
++  }
++  tickPlans.set(bot, { reports, needs, stock: new Map(stock) });
++}
++
++export function tickDeficit(bot, job, held) {
++  const p = tickPlans.get(bot);
++  const id = job.id;
++  if (!p || p.reports !== bot.reports || bot.needsReaudit || !job.tickBulk ||
++      bot.fleetStock?.get(id) || bot.readyQuestNeeds?.get(id) || bot.questWantedIds?.has(id))
++    return 0;
++  const need = p.needs.get(id);
++  if (!Number.isSafeInteger(need) || need <= 0 || need !== job.qty ||
++      need !== bot.wantedMap.get(id) || !Number.isSafeInteger(held) || held < 0) return 0;
++  const base = p.stock.get(id) ?? 0;
++  const live = (bot.cachedBankOnly.get(id) ?? 0) + held;
++  if (!Number.isSafeInteger(live) || live < base) return 0;
++  return Math.max(0, need - (live - base));
++}
++
++export function tickEligible(bot, job, method, held, port) {
++  const s = bot.settings;
++  if (!s.bool("enableTickManipulation", false) || job.levelUpFor || job.isQuest ||
++      job.qmJob || job.coalResupply || bot.focus?.foodRun || job.source?.cookAfterCatch ||
++      bot.needsReaudit || bot.pendingOrder) return false;
++  const key = method === "Chop down" ? "tickWoodcutting" :
++    method === "Lure" ? "tickFlyFishing" : method === "Harpoon" ? "tickHarpoon" : null;
++  if (!key || !s.bool(key, method !== "Harpoon")) return false;
++  const mode = s.str("tickMode", "resources");
++  if (!["resources","training","both","adaptive"].includes(mode)) return false;
++  if (mode === "adaptive") {
++    const m = port.metrics?.[method];
++    if (m?.route !== port.route || !(m.normalRate > 0 && m.timedRate > m.normalRate) ||
++        !Number.isFinite(m.timedRate) || !(m.pairedRuns >= 3)) return false;
++  }
++  if (job.training) return mode !== "resources";
++  const min = s.num("tickMinDeficit", 50);
++  return mode !== "training" && Number.isSafeInteger(min) && min >= 1 &&
++    tickDeficit(bot, job, held()) >= min;
++}
+diff --git a/src/core/tickManipulation/inventory.js b/src/core/tickManipulation/inventory.js
+new file mode 100644
+index 0000000..61b3b05
+--- /dev/null
++++ b/src/core/tickManipulation/inventory.js
+@@ -0,0 +1,16 @@
++import { previewCook } from "./strategies/cooking.js";
++import { previewDrops } from "./strategies/dropping.js";
++
++export function tickGearReady(f) {
++  return f.freeSlots > 0 && f.canFletch && Number.isInteger(f.knife) &&
++    Number.isInteger(f.log) && f.knife >= 0 && f.log >= 0 &&
++    f.knife < 28 && f.log < 28 && f.knife !== f.log;
++}
++
++// Offline only. No live cooking or dropping hooks.
++export function inventoryPlan(f, settings) {
++  if (settings && !settings.bool("enableTickManipulation", false)) return [];
++  if (f.mode === "cook" && settings?.bool("tickCooking", false)) return previewCook(f);
++  if (f.mode === "drop" && settings?.bool("tickDropping", false)) return previewDrops(f);
++  return [];
++}
+diff --git a/src/core/tickManipulation/strategies/cooking.js b/src/core/tickManipulation/strategies/cooking.js
+new file mode 100644
+index 0000000..e6dec31
+--- /dev/null
++++ b/src/core/tickManipulation/strategies/cooking.js
+@@ -0,0 +1,9 @@
++export function previewCook(f) {
++  if (!f.safe || f.busy || f.opsUsed !== 0 || f.tick <= f.lastWrite) return [];
++  if (f.mode === "cook") {
++    if (f.raw <= f.keep || f.menu || f.raw >= f.previousRaw ||
++        f.tick < f.lastWrite + 3) return [];
++    return [["cook", f.rawSlot]];
++  }
++  return [];
++}
+diff --git a/src/core/tickManipulation/strategies/dropping.js b/src/core/tickManipulation/strategies/dropping.js
+new file mode 100644
+index 0000000..7890943
+--- /dev/null
++++ b/src/core/tickManipulation/strategies/dropping.js
+@@ -0,0 +1,6 @@
++export function previewDrops(f) {
++  if (!f.safe || f.busy || f.opsUsed !== 0 || f.tick <= f.lastWrite) return [];
++  if (f.mode !== "drop") return [];
++  return f.items.filter(i => i.disposable === true && !i.reserved &&
++    i.slot !== f.knife && i.slot !== f.log).slice(0, 5).map(i => ["drop", i.slot]);
++}
+diff --git a/src/core/tickManipulation/strategies/fishing.js b/src/core/tickManipulation/strategies/fishing.js
+new file mode 100644
+index 0000000..533ce06
+--- /dev/null
++++ b/src/core/tickManipulation/strategies/fishing.js
+@@ -0,0 +1,4 @@
++export function fishIntent(f, method, follow = false) {
++  if (follow) return [["Harpoon"]];
++  return [["use", f.knife, f.log], ["make", 8889], ["close"], [method]];
++}
+diff --git a/src/core/tickManipulation/strategies/woodcutting.js b/src/core/tickManipulation/strategies/woodcutting.js
+new file mode 100644
+index 0000000..8fd0776
+--- /dev/null
++++ b/src/core/tickManipulation/strategies/woodcutting.js
+@@ -0,0 +1,3 @@
++export function chopIntent(f) {
++  return [["use", f.knife, f.log], ["make", 8889], ["close"], ["Chop down"]];
++}
+diff --git a/src/core/tickManipulation/timing.js b/src/core/tickManipulation/timing.js
+new file mode 100644
+index 0000000..56d6daf
+--- /dev/null
++++ b/src/core/tickManipulation/timing.js
+@@ -0,0 +1,49 @@
++import { chopIntent } from "./strategies/woodcutting.js";
++import { fishIntent } from "./strategies/fishing.js";
++import { tickGearReady } from "./inventory.js";
++
++export function gatherClock() {
++  const samples = [];
++  let pending = null, follow = null, due = -Infinity, last = -Infinity;
++  function estimate() {
++    let best = 0, votes = 0;
++    for (const n of samples) {
++      const count = samples.filter(v => v === n).length;
++      if (count >= votes) { best = n; votes = count; }
++    }
++    return best;
++  }
++  function step(f, method) {
++    if (!f.safe || !f.inRange || !tickGearReady(f) || f.busy ||
++        !Number.isSafeInteger(f.tick) || !Number.isFinite(f.ms))
++      return { stop: "precondition" };
++    if (f.tick <= last) return null;
++    last = f.tick;
++    if (pending) {
++      const late = last - pending.tick - 1;
++      if (f.newAnim === 1248 && late <= 2) {
++        samples.push(late);
++        if (samples.length > 6) samples.shift();
++        // Predict the send boundary for arrival three ticks after confirmation.
++        due = last + 3 - 1 - estimate();
++        if (method === "Harpoon") follow = due - 1;
++        pending = null;
++      } else if (late >= 3 && f.ms - pending.ms >= 1800) {
++        return { stop: "timeout" };
++      } else return null;
++    }
++    if (follow !== null) {
++      if (last > follow) return { stop: "late follow" };
++      if (last < follow) return null;
++      follow = null;
++      return { ops: fishIntent(f, method, true) };
++    }
++    if (last < due) return null;
++    if (due !== -Infinity && last > due) return { stop: "lost phase" };
++    pending = { tick: last, ms: f.ms };
++    return { ops: method === "Chop down" ? chopIntent(f) : fishIntent(f, method) };
++  }
++  return { step, estimate, resetTarget() {
++    pending = null; follow = null; due = last = -Infinity;
++  } };
++}
+diff --git a/src/planner/audit.js b/src/planner/audit.js
+index 378d36e..429a46e 100644
+--- a/src/planner/audit.js
++++ b/src/planner/audit.js
+@@ -1,4 +1,5 @@
+ // src/planner/audit.js: Skill-Scoped NPC Shopping & Ready-Quest-Only Quest Prep
++import { captureTickPlan } from "../core/tickManipulation/eligibility.js";
+ import { Bank, Banking, Execution, Quests, Skills } from "@rs2b0t/api";
+ import { brimhavenRoom, inWaterfallDungeon, invUsed, localTile, safeDepositAllExcept, rethrowStop } from "../core/abiHelpers.js";
+ import { GAUNTLETS, MAX_XP, itemName, n } from "../data/items.js";
+@@ -157,6 +158,7 @@ export const auditMethods = {
+       questMap: this.questMap
+     });
+     this.reports = reports;
++    captureTickPlan(this, reports, rawStock);
+
+     this.wantedMap.clear();
+     this.readyQuestNeeds = new Map;
+diff --git a/src/settings.js b/src/settings.js
+index 91aeac3..d679dfe 100644
+--- a/src/settings.js
++++ b/src/settings.js
+@@ -1,6 +1,111 @@
+-// src/settings.js: 35-Parameter Schema (grouped below)
++// src/settings.js: Parameter Schema (grouped below)
+
+ export var SETTINGS = {
++  enableTickManipulation: {
++    "type": "boolean",
++    "default": false,
++    "group": "Tick Manipulation",
++    "label": "Enable timed gathering"
++  },
++  tickMode: {
++    "type": "string",
++    "default": "resources",
++    "group": "Tick Manipulation",
++    "label": "Operating mode",
++    "showIf": {
++      "key": "enableTickManipulation",
++      "anyOf": [
++        "true"
++      ]
++    },
++    "options": [
++      "resources",
++      "training",
++      "both",
++      "adaptive"
++    ],
++    "optionLabels": {
++      "resources": "Resource gathering only",
++      "training": "Training only",
++      "both": "Resources and training",
++      "adaptive": "Adaptive (requires paired measurements)"
++    }
++  },
++  tickMinDeficit: {
++    "type": "number",
++    "default": 50,
++    "group": "Tick Manipulation",
++    "label": "Minimum outstanding resource units",
++    "showIf": {
++      "key": "enableTickManipulation",
++      "anyOf": [
++        "true"
++      ]
++    },
++    "min": 1,
++    "max": 1000000
++  },
++  tickWoodcutting: {
++    "type": "boolean",
++    "default": true,
++    "group": "Tick Manipulation",
++    "label": "Woodcutting",
++    "showIf": {
++      "key": "enableTickManipulation",
++      "anyOf": [
++        "true"
++      ]
++    }
++  },
++  tickFlyFishing: {
++    "type": "boolean",
++    "default": true,
++    "group": "Tick Manipulation",
++    "label": "Fly fishing",
++    "showIf": {
++      "key": "enableTickManipulation",
++      "anyOf": [
++        "true"
++      ]
++    }
++  },
++  tickHarpoon: {
++    "type": "boolean",
++    "default": false,
++    "group": "Tick Manipulation",
++    "label": "Harpoon fishing",
++    "showIf": {
++      "key": "enableTickManipulation",
++      "anyOf": [
++        "true"
++      ]
++    }
++  },
++  tickCooking: {
++    "type": "boolean",
++    "default": false,
++    "group": "Tick Manipulation",
++    "label": "Cooking (offline preview only)",
++    "showIf": {
++      "key": "enableTickManipulation",
++      "anyOf": [
++        "true"
++      ]
++    }
++  },
++  tickDropping: {
++    "type": "boolean",
++    "default": false,
++    "group": "Tick Manipulation",
++    "label": "Dropping (offline preview only)",
++    "showIf": {
++      "key": "enableTickManipulation",
++      "anyOf": [
++        "true"
++      ]
++    }
++  },
++
+   // ---- Core & Navigation (6) -----------------------------------------------------------------
+   allowCrossWhiteWolf: {
+     type: "boolean", default: false, group: "Core & Navigation",

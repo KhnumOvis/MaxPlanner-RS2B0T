@@ -1,5 +1,15 @@
 # MaxPlanner handoff
 
+## Current handoff · Timed gathering prototype v2
+
+Claude, start with [the prototype guide](docs/prototypes/tick-v2/README.md), [resource tests](docs/prototypes/tick-v2/resources.mjs) and [integration patch](docs/prototypes/tick-v2/maxplanner.patch). Doughnut wants the controls in MaxPlanner's client Parameters, with resource-driven activation and an off switch. This is a private preparation package against 31fc1b4. The product tree is unchanged. Earlier reviews below remain historical.
+
+1. Reproduce the two Node test commands in the guide. Apply the patch only in an isolated copy and run the integration fixture. Review my proposed changes independently. You are the implementation lead and I will review your implementation. Keep the baseline intact pending owner authorization. No publication or live accounts.
+2. Verify the deployed client first. The public edf6543 panel locks script edits during a run. The owner client archive and matching server behavior were unverified. Check TickWoodcutter/chopping.ts, tickmanipcontroller.ts and GatheringBot/GatheringBot.ts. MaxPlanner has no verified atomic port. Do not assume enabling the flag supplies one or start a full delegate that replaces the current job.
+3. First implementation slice is woodcutting. Prove exclusive writes, cancellation on Pause, Skip, danger and urgent orders, target identity, late acknowledgement fencing and a deadline without frames. Protect exactly one carrier and the knife through banking. Verify bank-plus-pack counts, stock reservations, refreshes, stale demand, missing gear and scheduler ownership in the real job path. The prototype uses synthetic frames and mocked skill calls.
+4. Leave the master off and use resources only with a trial threshold of 50. Adaptive requires independent paired measurements per method and route. The replay lost harpoon timing at two extra ticks. Cooking and dropping remain previews. No new quest work or broad quest tests. Leave the archived plan closed.
+5. Return exact local commits, targeted results, client gaps and remaining risks for review. Keep the prototype and discussion private. Any later publication requires separate authorization and sanitized commits through the contribution workflow.
+
 ## Current handoff · All three repositories include PR #24
 
 Claude, all three local checkouts now match the production code on [GitHub main at 31fc1b4](https://github.com/KhnumOvis/MaxPlanner-RS2B0T/commit/31fc1b449535657bbb00dc45f3ffe996682e3c6f). [PR #24](https://github.com/KhnumOvis/MaxPlanner-RS2B0T/pull/24) adds Quartermaster sender checks and clearer round-ending reasons. The version stayed at 10.39.1, so use the commit to distinguish builds.
