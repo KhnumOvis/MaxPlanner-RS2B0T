@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 758ae7bec7eed8a5
+// source 4e0ecc0bbefd83fc
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -5829,10 +5829,10 @@ var DEFAULT_RATES = { attack: 30000, strength: 30000, defence: 30000, hitpoints:
 // ============================================================================
 // Module: src/settings.js
 // ============================================================================
-// src/settings.js: 35-Parameter Schema (grouped below)
+// src/settings.js: every setting, by group
 
 var SETTINGS = {
-  // ---- Core & Navigation (6) -----------------------------------------------------------------
+  // ---- Core & Navigation -------------------------------------------------------------------
   allowCrossWhiteWolf: {
     type: "boolean", default: false, group: "Core & Navigation",
     label: "Work on both sides of White Wolf Mountain (OFF = stay on your side). Below combat 77 bots always cross by boat"
@@ -5840,6 +5840,10 @@ var SETTINGS = {
   useTeleports: {
     type: "boolean", default: true, group: "Core & Navigation",
     label: "Use charged teleport jewelry & standard spellbook teleports (Camelot, Glory, Dueling, etc.)"
+  },
+  useShortcuts: {
+    type: "boolean", default: true, group: "Core & Navigation",
+    label: "Use agility shortcuts on the way where they save time (OFF = always walk round)"
   },
   eatBelowPercent: {
     type: "number", default: 60, min: 10, max: 95, group: "Core & Navigation",
@@ -5860,7 +5864,7 @@ var SETTINGS = {
     label: "GP target when earning gold"
   },
 
-  // ---- Quests & Utilities (4) ----------------------------------------------------------------
+  // ---- Quests & Utilities ------------------------------------------------------------------
   questMode: {
     type: "string", default: "unlocks", group: "Quests & Utilities",
     options: ["unlocks", "all", "prep_only", "off"],
@@ -5872,9 +5876,13 @@ var SETTINGS = {
     },
     label: "Quest automation mode"
   },
+  legendsReward: {
+    type: "string", default: "Prayer", group: "Quests & Utilities",
+    label: "Legends' Quest reward: skill for the four lots of 7,650 xp, or four skills with commas (e.g. Prayer, Prayer, Herblore, Herblore)"
+  },
   autoSolveClues: {
     type: "boolean", default: true, group: "Quests & Utilities",
-    label: "Automatically run built-in ClueSolver when a clue scroll or casket is owned"
+    label: "Solve owned clue scrolls with the built-in ClueSolver (also needs 'Work on both sides of White Wolf Mountain' ON and combat 77)"
   },
   allowWilderness: {
     type: "boolean", default: false, group: "Quests & Utilities",
@@ -5885,7 +5893,7 @@ var SETTINGS = {
     label: "Auto-run Barcrawl, BankSorter (right before QM bank sync), ordinary Caskets & Taverley Crystal Chests"
   },
 
-  // ---- Skills & Combat (11) ------------------------------------------------------------------
+  // ---- Skills & Combat ---------------------------------------------------------------------
   autoTrain: {
     type: "boolean", default: true, group: "Skills & Combat",
     label: "Train skills & combat (runs uninterrupted to next milestone or +1 level when no milestone remains)"
@@ -5920,6 +5928,11 @@ var SETTINGS = {
     },
     showIf: { key: "autoTrain", anyOf: ["true"] },
     label: "Preferred mining ore"
+  },
+  powermineIron: {
+    type: "boolean", default: false, group: "Skills & Combat",
+    showIf: { key: "autoTrain", anyOf: ["true"] },
+    label: "Drop iron ore while training Mining instead of banking it (faster xp, no ore)"
   },
   disabledSkills: {
     type: "string", default: "", group: "Skills & Combat",
@@ -5971,6 +5984,11 @@ var SETTINGS = {
     showIf: { key: "autoTrain", anyOf: ["true"] },
     label: "PvM combat camp mode"
   },
+  useCombatPotions: {
+    type: "boolean", default: true, group: "Skills & Combat",
+    showIf: { key: "autoTrain", anyOf: ["true"] },
+    label: "Take attack, strength, defence and ranging potions from the bank to fights and drink them"
+  },
   useCannon: {
     type: "boolean", default: false, group: "Skills & Combat",
     showIf: { key: "autoTrain", anyOf: ["true"] },
@@ -5982,7 +6000,7 @@ var SETTINGS = {
     label: "Cannon spot: hillgiants, mossgiants, or x,z[,level]"
   },
 
-  // ---- Seers' Hub Trading (4) ----------------------------------------------------------------
+  // ---- Seers' Hub Trading ------------------------------------------------------------------
   enableHubTrading: {
     type: "boolean", default: false, group: "Seers' Hub Trading",
     label: "Enable Seers' hub trading (OFF = self-sufficient only; never trade/chat with hub bots)"
@@ -6003,7 +6021,7 @@ var SETTINGS = {
     label: "Highest price each, e.g. yew logs:300, dragon bones:3k"
   },
 
-  // ---- Bot Mesh & Quartermaster (10) ---------------------------------------------------------
+  // ---- Bot Mesh & Quartermaster ------------------------------------------------------------
   enableBotMesh: {
     type: "boolean", default: true, group: "Bot Mesh & Quartermaster",
     label: "Enable Bot Mesh (Quartermaster fleet supply, shared intel & spot spreading)"
@@ -6031,7 +6049,7 @@ var SETTINGS = {
       independent: "Independent (no Quartermaster: every bot supplies itself)"
     },
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
-    label: "Who gets the supplies"
+    label: "Who gets the supplies (choose Independent if you run a bot without a Quartermaster)"
   },
   fleetSize: {
     type: "number", default: 29, min: 0, max: 60, group: "Bot Mesh & Quartermaster",
@@ -8571,6 +8589,7 @@ var meshMethods = {
 
     // Process all queued BroadcastChannel / localStorage packets safely between loop() ticks (zero mid-await re-entrancy!)
     await this.drainMeshInboundQueue();
+    this.warnWithoutQm?.(now);
     await this.runOwedAudit?.(now);
     this.flushPendingSnapshots(now);
 
@@ -13916,11 +13935,8 @@ var activityRegistryMethods = {
       canRun: (snap) => {
         if (!this.settings.bool("autoSolveClues", true) || !this.getBuiltinMeta("ClueSolver"))
           return null;
-        // The solver walks over White Wolf Mountain by itself: not for bots the wolves attack.
-        if (!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain())
-          return null;
         const clue = snap.ownedClue;
-        return clue && Date.now() > (this.clueNoUntil?.get(clue.id) ?? 0) ? clue : null;
+        return clue && !this.isClueHeldBack(clue) && Date.now() > (this.clueNoUntil?.get(clue.id) ?? 0) ? clue : null;
       },
       score: () => 900,
       start: async (_snap, clue) => await this.startClueSolver(clue)
@@ -61073,6 +61089,18 @@ var delegateMethods = {
     return null;
   },
 
+  // The solver walks over White Wolf Mountain by itself: not for bots the wolves attack. Says so once for every clue and reason.
+  isClueHeldBack(clue) {
+    const why = !this.settings.bool("allowCrossWhiteWolf", false) ? "the setting \"Work on both sides of White Wolf Mountain\" is off"
+      : !this.canWalkOverMountain() ? `it needs combat ${WOLF_SAFE_LEVEL} to walk over White Wolf Mountain` : "";
+    const key = `${clue.id}:${why}`;
+    if (why && this.clueHeldLogged !== key) {
+      this.clueHeldLogged = key;
+      this.log(`clue #${clue.id} is not started: ${why}`, "warn");
+    }
+    return !!why;
+  },
+
   bestOwnedFoodName() {
     const usable = this.usableStockMap();
     for (const foodName of FOOD_PREF) {
@@ -61399,6 +61427,7 @@ var skillingDelegateMethods = {
 // src/trading/hub.js: Seers' Village player and vendor trading
 
 var HUB_TRADE_MAX_MS = 180000;
+var LOW_BIDDER_MS = 1800000;
 
 var tradingHubMethods = {
   seedConfiguredVendors() {
@@ -62282,9 +62311,11 @@ var tradingHubMethods = {
     if (!this.isHubTradeEnabled())
       return null;
     const now = Date.now();
+    const floor = this.lowestSalePrice(itemId);
+    const isLowBidder = (name) => now < (this.lowBidders.get(`${normalizeName(name)}:${itemId}`) ?? 0);
     let best = null;
     for (const offer of this.buyerOffers.values()) {
-      if (offer.id !== itemId || now - offer.seenAt > 300000)
+      if (offer.id !== itemId || now - offer.seenAt > 300000 || offer.unitPrice < floor || isLowBidder(offer.buyer))
         continue;
       if (this.isVendorBlockedForItem(offer.buyer, itemId))
         continue;
@@ -62297,13 +62328,18 @@ var tradingHubMethods = {
       return best;
 
     for (const bot of this.merchantBots.values()) {
-      if (!bot.canSellDirect || this.isVendorBlockedForItem(bot.name, itemId))
+      if (!bot.canSellDirect || this.isVendorBlockedForItem(bot.name, itemId) || isLowBidder(bot.name))
         continue;
       if (!findNearbyPlayer(bot.name, 25))
         continue;
-      return { partner: bot.name, minUnitPrice: 1 };
+      return { partner: bot.name, minUnitPrice: floor };
     }
     return null;
+  },
+
+  // The least for one of an item: half of what it costs, and with a strange quote around still a quarter of the usual price.
+  lowestSalePrice(itemId) {
+    return Math.max(1, Math.ceil((this.referencePrice(itemId) ?? 0) / 2), Math.ceil((MARKET_BASELINE[itemId] ?? 0) / 4));
   },
 
   // --------------------------------------------------------------------------
@@ -62458,6 +62494,10 @@ var tradingHubMethods = {
     if (Date.now() - Math.max(this.tradeStartedAt, deal.movedAt ?? 0) > 45000 && !(deal.confirmed && !Trade.active())) {
       if (Trade.active())
         await Trade.decline();
+      if (deal.side === "sell") {
+        this.lowBidders.set(`${normalizeName(deal.partner)}:${deal.id}`, Date.now() + LOW_BIDDER_MS);
+        this.log(`no sale of ${itemName(deal.id)} to ${deal.partner} at ${n(deal.minUnitPrice ?? 1)}gp each or more - not asked again for ${LOW_BIDDER_MS / 60000} min`);
+      }
       this.fallbackOrExitDeal(`trade with ${deal.partner} (${itemName(deal.id)}) timed out`);
       return;
     }
@@ -73566,6 +73606,8 @@ var ASK_KEEP_MS = 7200000; // so long the Quartermaster hears of it after the la
 var ASK_MAX = 40;
 var SKILL_REST_MS = 1200000;
 var ROSTER_LOG_MS = 60000;
+var NO_QM_MS = 300000; // so long after the start a Quartermaster may take to show up
+var NO_QM_AGAIN_MS = 1800000;
 
 var supplyPolicyMethods = {
   // ---- Who may get supplies ---------------------------------------------------------------------------
@@ -73677,6 +73719,25 @@ var supplyPolicyMethods = {
     this.assignedQm = norm;
     this.log(`${norm} is the Quartermaster from now on. To change him, set the Quartermaster name in the settings`);
     this.saveState(true);
+  },
+
+  // A bot that waits for a Quartermaster nobody has seen: a single bot on the default settings, or a name typed wrong.
+  // He is not missed when this bot has met him before: then he is only away.
+  warnWithoutQm(now = Date.now()) {
+    const name = this.getConfiguredQuartermasterName();
+    if (this.metQm === name || this.stateUnread)
+      return;
+    if (!name && this.assignedQm || this.meshElectQuartermaster(now))
+      this.metQm = name;
+    if (this.metQm === name || !this.mustAskQm(null)) {
+      this.noQmSince = 0;
+      return;
+    }
+    this.noQmSince ||= now;
+    if (now - this.noQmSince < NO_QM_MS || now - this.noQmWarnedAt < NO_QM_AGAIN_MS)
+      return;
+    this.noQmWarnedAt = now;
+    this.log(`${name ? `the Quartermaster "${name}" has not shown up (is the name right, and is he on this world?)` : "there is no Quartermaster"}. Until there is one I buy and gather no supplies of my own. For a bot on its own set "Who gets the supplies" to "Independent"`, "warn");
   },
 
   // ---- Quartermaster: is everybody there? ----------------------------------------------------------------
@@ -82408,6 +82469,11 @@ class MaxPlanner extends LoopingBot {
   qmHold = null;
   resupplyPausedUntil = 0;
   meshOffWarned = false;
+  noQmSince = 0; // since when no Quartermaster has shown up, and when that was last in the log
+  noQmWarnedAt = 0;
+  metQm = null; // the name in the settings, or "", with which one was met
+  clueHeldLogged = "";
+  lowBidders = new Map(); // "trader:item id" -> until when nothing of it is offered to him
   huntDeaths = new Map();
   fightBlocks = new Map(); // training spot -> until when this bot stays away, after dying there again and again
   assignedQm = ""; // the Quartermaster this account belongs to, when the settings name none

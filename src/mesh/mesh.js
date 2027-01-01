@@ -1106,6 +1106,7 @@ export const meshMethods = {
 
     // Process all queued BroadcastChannel / localStorage packets safely between loop() ticks (zero mid-await re-entrancy!)
     await this.drainMeshInboundQueue();
+    this.warnWithoutQm?.(now);
     await this.runOwedAudit?.(now);
     this.flushPendingSnapshots(now);
 

@@ -143,11 +143,8 @@ export const activityRegistryMethods = {
       canRun: (snap) => {
         if (!this.settings.bool("autoSolveClues", true) || !this.getBuiltinMeta("ClueSolver"))
           return null;
-        // The solver walks over White Wolf Mountain by itself: not for bots the wolves attack.
-        if (!this.settings.bool("allowCrossWhiteWolf", false) || !this.canWalkOverMountain())
-          return null;
         const clue = snap.ownedClue;
-        return clue && Date.now() > (this.clueNoUntil?.get(clue.id) ?? 0) ? clue : null;
+        return clue && !this.isClueHeldBack(clue) && Date.now() > (this.clueNoUntil?.get(clue.id) ?? 0) ? clue : null;
       },
       score: () => 900,
       start: async (_snap, clue) => await this.startClueSolver(clue)
