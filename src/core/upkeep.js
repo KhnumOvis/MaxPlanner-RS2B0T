@@ -6,16 +6,23 @@ import { QUEST_CATALOG } from "../data/quests.js";
 import { RECIPES } from "../data/recipes.js";
 import { ALL_TELE_JEWELRY_IDS, CAKE_STALL, COOK_SPOTS, GATHER_SOURCES, SHOP_OPTIONS, isArdougneTarget } from "../data/world.js";
 
-// An Eat action alone is insufficient. Keep the unbanked portion of quest reservations.
+const STARVING_HP = 0.35; // below this his life comes before the delivery
+
+// An Eat action alone is insufficient. Keep the unbanked portion of quest reservations, and of what the Quartermaster
+// has for the others. The food of a delivery under way is not his at all.
 function usablePackedFood(bot) {
+  const starving = Skills.hpFraction() < STARVING_HP;
+  const tx = bot.meshTransfer?.role === "donor" ? bot.meshTransfer : null;
+  const handingOver = new Set(starving ? [] : (tx?.bundle ?? []).flatMap((b) => b.itemIds ?? [b.id]));
+  const forOthers = (id) => starving ? 0 : bot.fleetStock?.get(id) ?? 0;
   const keep = new Map();
   const available = [];
   for (const item of Inventory.items()) {
     const rank = FOOD_RANK.get(lcName(item.name));
-    if (rank === undefined)
+    if (rank === undefined || handingOver.has(item.id))
       continue;
     const remaining = keep.get(item.id) ?? Math.max(0,
-      (bot.questReserved?.get(item.id) ?? 0) - (bot.cachedBankOnly?.get(item.id) ?? 0));
+      (bot.questReserved?.get(item.id) ?? 0) + forOthers(item.id) - (bot.cachedBankOnly?.get(item.id) ?? 0));
     const count = item.count ?? 1;
     keep.set(item.id, Math.max(0, remaining - count));
     if (count > remaining)

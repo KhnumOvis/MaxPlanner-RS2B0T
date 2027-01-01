@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source da9d65c445360713
+// source 811cc9fb3f5b1429
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -10276,16 +10276,23 @@ var mountainTunnelMethods = {
 // ============================================================================
 // src/core/upkeep.js: Food, HP, coins and pack clean-up
 
-// An Eat action alone is insufficient. Keep the unbanked portion of quest reservations.
+var STARVING_HP = 0.35; // below this his life comes before the delivery
+
+// An Eat action alone is insufficient. Keep the unbanked portion of quest reservations, and of what the Quartermaster
+// has for the others. The food of a delivery under way is not his at all.
 function usablePackedFood(bot) {
+  const starving = Skills.hpFraction() < STARVING_HP;
+  const tx = bot.meshTransfer?.role === "donor" ? bot.meshTransfer : null;
+  const handingOver = new Set(starving ? [] : (tx?.bundle ?? []).flatMap((b) => b.itemIds ?? [b.id]));
+  const forOthers = (id) => starving ? 0 : bot.fleetStock?.get(id) ?? 0;
   const keep = new Map();
   const available = [];
   for (const item of Inventory.items()) {
     const rank = FOOD_RANK.get(lcName(item.name));
-    if (rank === undefined)
+    if (rank === undefined || handingOver.has(item.id))
       continue;
     const remaining = keep.get(item.id) ?? Math.max(0,
-      (bot.questReserved?.get(item.id) ?? 0) - (bot.cachedBankOnly?.get(item.id) ?? 0));
+      (bot.questReserved?.get(item.id) ?? 0) + forOthers(item.id) - (bot.cachedBankOnly?.get(item.id) ?? 0));
     const count = item.count ?? 1;
     keep.set(item.id, Math.max(0, remaining - count));
     if (count > remaining)
@@ -70107,6 +70114,8 @@ var DONE_MAX = 80;
 var APPLIED_MAX = 120;
 var DONE_KEEP_MS = 172800000;
 var WARN_MS = 600000;
+var PEER_SETTLED_MS = 60000; // by then it has put the things in its bank and counted again
+var RELEASE_MS = 7200000; // a trade that nothing can clear up holds its items back for so long, and no longer
 var STORAGE_RETRY_MS = 30000;
 
 function ledgerKey(name) {
@@ -70269,13 +70278,32 @@ var tradeLedgerMethods = {
     const { state, value } = storeReadStrict(ledgerKey(rec.peer), isLedger);
     if (state === "unreadable" || state === "damaged")
       return "unreadable";
-    const theirs = value?.done.find((r) => r.txId === rec.txId);
+    const closed = value?.done.find((r) => r.txId === rec.txId && !r.released);
+    const theirs = closed ?? value?.open.find((r) => r.txId === rec.txId);
     if (!theirs)
       return "unknown";
     const sum = (r) => JSON.stringify([...(r.items ?? [])].sort((a, b) => a[0] - b[0]));
     const same = theirs.peer === normalizeName(this.getMyName()) && theirs.role !== rec.role && !!theirs.collect === !!rec.collect
       && theirs.world === rec.world && theirs.rev === rec.rev && sum(theirs) === sum(rec);
-    return same ? theirs.state : "conflict";
+    return !same ? "conflict" : closed ? theirs.state : this.ledgerPeerCount(theirs, rec.peer);
+  },
+
+  // The other bot has not made up its mind either: its count before the trade against the bank list it has shared since.
+  ledgerPeerCount(theirs, name) {
+    const peer = [...this.mesh?.peers?.values() ?? []].find((p) => (p.normName || normalizeName(p.name)) === name);
+    const cache = peer && this.readPeerBankCache?.(peer.peerId);
+    if (!Array.isArray(cache?.bank) || !Array.isArray(cache.inv) || !(cache.at > theirs.at + PEER_SETTLED_MS))
+      return "unknown";
+    const sum = (rows, ids) => (rows ?? []).reduce((total, [id, qty]) => total + (ids.has(id) ? qty : 0), 0);
+    const sign = theirs.role === "donor" ? -1 : 1;
+    const moved = [];
+    for (const [id, qty] of theirs.items) {
+      const ids = new Set(idsForItem(id));
+      if (sum(cache.equip, ids) > 0)
+        return "unknown"; // worn things are not in the count before the trade
+      moved.push([sign * (sum(cache.bank, ids) + sum(cache.inv, ids) - theirs.before.find((b) => b[0] === id)[1]), qty]);
+    }
+    return moved.every(([d, qty]) => d === qty) ? "traded" : moved.every(([d]) => d === 0) ? "canceled" : "unknown";
   },
 
   // With a fresh look into the bank: closes what is certain and leaves the rest open, for everybody to see.
@@ -70295,6 +70323,17 @@ var tradeLedgerMethods = {
       const result = mine === theirs || theirs === "unknown" ? mine : mine === "unclear" && theirs !== "conflict" && theirs !== "unreadable" ? theirs : "unclear";
       if (result !== "traded" && result !== "canceled") {
         rec.state = "uncertain";
+        if (!rec.unclearAt) {
+          rec.unclearAt = now;
+          this.writeLedger();
+        }
+        if (now - rec.unclearAt >= RELEASE_MS) {
+          // The stock marks stay as they are: trimFleetStock() takes off what is not there any more.
+          this.log(`trade with ${rec.peer} could not be cleared up in ${Math.round(RELEASE_MS / 3600000)} hours: ${rowsText(rec.items)}. I go by what is in the bank now and give these things out again`, "warn");
+          rec.released = true; // no proof of anything for the other bot
+          this.closeLedger(rec.txId, "canceled");
+          continue;
+        }
         if (now - (rec.warnedAt ?? 0) > WARN_MS) {
           rec.warnedAt = now;
           this.log(`UNRESOLVED trade with ${rec.peer}: ${rowsText(rec.items)} (my count says ${mine}, its record says ${theirs}). Nothing of it is sent again or given away until that is clear`, "warn");
@@ -75554,10 +75593,10 @@ var meshQuartermasterMethods = {
           await this.reachQmBase(qm);
           return;
         }
-        if (await this.openBankReady()) {
-          await safeDepositAllExcept([]);
-          await this.closeBankAndSync();
-        }
+        if (!await this.openQmBank(qm))
+          return; // with the purchases in the pack nobody could be served
+        await safeDepositAllExcept([]);
+        await this.closeBankAndSync();
         qm.phase = "distribute";
         qm.capFrom = now;
         return;
@@ -75791,17 +75830,14 @@ var meshQuartermasterMethods = {
       // Items left in the pack by a canceled trade are missing from the bank count and would never be offered again
       // On the way to the other side the pack holds food for the trip: taking that for a leftover sent him back from the dock for good.
       if (!qm.pingPending && !qm.crossTo && hasNonCoinItemsInPack() && qm.packClearTries < 4) {
-        if (!this.isAtQmBase()) {
-          if (await this.stepToQmBase() === "failed")
-            qm.packClearTries++;
+        if (!await this.reachQmBase(qm))
           return;
-        }
-        qm.packClearTries++;
         this.status = "QM: putting leftover items back in the bank";
-        if (await this.openBankReady()) {
-          await safeDepositAllExcept([]);
-          await this.closeBankAndSync();
-        }
+        if (!await this.openQmBank(qm))
+          return;
+        qm.packClearTries++; // the bank can be full
+        await safeDepositAllExcept([]);
+        await this.closeBankAndSync();
         return;
       }
       qm.packClearTries = 0;
