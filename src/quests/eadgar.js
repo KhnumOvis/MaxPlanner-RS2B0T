@@ -1086,7 +1086,7 @@ export const EADGARS_RUSE_QUEST = {
     }
     // 100: the door is open for good; the crate is behind the patrols.
     const hereStore = localTile();
-    if (erZone() !== "store" || !hereStore || hereStore.x > 2868 || hereStore.z > 10093) {
+    if (erZone() !== "store" || !hereStore || hereStore.x < 2855 || hereStore.x > 2868 || hereStore.z < 10073 || hereStore.z > 10093) {
       job.stage = "to_the_storeroom";
       if (await erGoTo(bot, job, "store", ER_STORE_DOOR_OUT, 1, "the storeroom door"))
         await erLoc(bot, ER_LOC.storeDoor, ER_STORE_DOOR_OUT, ["Open"], "opening the storeroom", 2);

@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 99c4b14ccc357217
+// source e92217e68c452575
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -29280,7 +29280,7 @@ async function gcSearchCrates(bot, job) {
       await interactAny(food, ["Eat"]);
       await Execution.delayTicks(2);
     } else if (await gcLeaveYard(bot, job)) {
-      await bot.safeWalkNear(BANKS_2004.varrockEast.tile, 2, "Varrock East bank");
+      await ensureQuestLoadout(bot, { required: [], bankTile: BANKS_2004.varrockEast.tile, keepIds: GC_ALL_ITEM_IDS });
     }
     return;
   }
@@ -31288,7 +31288,7 @@ var ELEMENTAL_WORKSHOP_QUEST = {
         ...(needOre && !banked(EW_ORE_ID) ? [{ id: pick[0], qty: 1, anyOf: pick }] : []),
         ...(bellows ? [] : [{ id: EW_THREAD_ID, qty: 1 }]),
         ...crateItem(EW_NEEDLE_ID), ...crateItem(EW_LEATHER_ID),
-        ...[EW_BOOK_ID, EW_KEY_ID, EW_ORE_ID, EW_BAR_ID, EW_BOWL_ID].filter((id) => banked(id)).map((id) => ({ id, qty: 1 }))
+        ...[EW_BOOK_ID, EW_KEY_ID, EW_ORE_ID, EW_BAR_ID, EW_BOWL_ID, EW_LAVA_BOWL_ID].filter((id) => banked(id)).map((id) => ({ id, qty: 1 }))
       ];
       const prep = await questPrepCombatAtBank(bot, { bankTile: BANKS_2004.seers.tile, required, keepIds: EW_KEEP_IDS, optionalFood: 10, minFood: needOre ? 4 : 0, label: "Elemental Workshop" });
       if (prep === "not_ready")
@@ -31943,11 +31943,11 @@ var IK_JOURNAL_STAGES = [
   [10, /asked me to retrieve the staff/]
 ];
 
-// Both gates close behind us. `outer` lies outside the entrance hall, `inner` within it.
-async function ikPassGate(bot, ids, outer, inner) {
-  const wasInHall = ikInHall(localTile());
-  const near = wasInHall ? inner : outer;
-  const through = () => ikInHall(localTile()) !== wasInHall;
+// Both gates close behind us. `outer` lies outside `inside`, `inner` within it.
+async function ikPassGate(bot, ids, outer, inner, inside = ikInHall) {
+  const wasIn = inside(localTile());
+  const near = wasIn ? inner : outer;
+  const through = () => inside(localTile()) !== wasIn;
   bot.status = "Temple of Ikov: passing a gate";
   if (!isWithinTile(near, 1) && !await Traversal.walkResilient(near, { radius: 1, attempts: 1, timeoutMs: 15000, avoidZones: [IK_BRIDGE] }))
     return false;
@@ -31955,7 +31955,7 @@ async function ikPassGate(bot, ids, outer, inner) {
   if (gate && await interactAny(gate, ["Open"]))
     await Execution.delayUntil(() => through() || ChatDialog.isOpen(), 4000);
   if (!through() && !ChatDialog.isOpen())
-    await DirectNavigator.walkTo(wasInHall ? outer : inner, 0, 4000);
+    await DirectNavigator.walkTo(wasIn ? outer : inner, 0, 4000);
   return through();
 }
 
@@ -32379,7 +32379,7 @@ async function ikTalkWinelda(bot, job, progress) {
     }
     if (!await ikEnter(bot, job) || !await ikEscapeCorner(bot, job))
       return "in_progress";
-    if (ikInWarriorRoom(localTile()) && ikLoc([93], 8) && !await ikPassGate(bot, [93], IK_WINELDA, IK_FIRE_DOOR))
+    if (ikInWarriorRoom(localTile()) && ikLoc([93], 8) && !await ikPassGate(bot, [93], IK_WINELDA, IK_FIRE_DOOR, ikInWarriorRoom))
       return "in_progress";
     if (!await ikWalk(bot, IK_WINELDA, 3, "Winelda"))
       return "in_progress";
@@ -34261,7 +34261,9 @@ var DWARF_CANNON_QUEST = {
       const prep = await ensureQuestLoadout(bot, { required, optionalFood: 8, bankTile, keepIds: DC_KEEP });
       if (prep === "in_progress")
         return "in_progress";
-      job.data.packed = true;
+      if (prep === "missing_items")
+        return "abort_missing_items";
+      job.data.packed = prep === "ready";
     }
 
     if (p === 0) {
@@ -36445,8 +36447,13 @@ async function mtStep(bot, job, p) {
     return "in_progress";
   }
   // Razmire stays himself for two minutes after the handover, so the first load is bought at once.
-  if (p < 60 && await mtStock(bot, job, { building: true, oil: true }))
+  if (p < 60 && await mtStock(bot, job, { building: true, oil: true })) {
+    if (job.data.needBank) {
+      job.data.needBank = false;
+      return "need_bank";
+    }
     return "in_progress";
+  }
   if (p < 50) {
     job.stage = "talk_ulsquire";
     const said = await mtVisit(bot, job, MT_ULSQUIRE, [/about that temple/i]);
@@ -36462,6 +36469,10 @@ async function mtStep(bot, job, p) {
   }
   if (p === 60) {
     await mtSanctify(bot, job);
+    if (job.data.needBank) {
+      job.data.needBank = false;
+      return "need_bank";
+    }
     return "in_progress";
   }
   if (p < 80)
@@ -36510,7 +36521,7 @@ var MORTTON_QUEST = {
     const res = await mtStep(bot, job, p);
     if (res !== "need_bank")
       return res;
-    job.data.prepped = false;
+    Object.assign(job.data, { prepped: false, needBank: false });
     return "in_progress";
   }
 };
@@ -40425,7 +40436,7 @@ var EADGARS_RUSE_QUEST = {
     }
     // 100: the door is open for good; the crate is behind the patrols.
     const hereStore = localTile();
-    if (erZone() !== "store" || !hereStore || hereStore.x > 2868 || hereStore.z > 10093) {
+    if (erZone() !== "store" || !hereStore || hereStore.x < 2855 || hereStore.x > 2868 || hereStore.z < 10073 || hereStore.z > 10093) {
       job.stage = "to_the_storeroom";
       if (await erGoTo(bot, job, "store", ER_STORE_DOOR_OUT, 1, "the storeroom door"))
         await erLoc(bot, ER_LOC.storeDoor, ER_STORE_DOOR_OUT, ["Open"], "opening the storeroom", 2);
@@ -42011,7 +42022,7 @@ async function hmBossFight(bot, job, p) {
     }
     bot.status = `Haunted Mine: ${spell} on Treus Dayth`;
     const from = localTile();
-    const probeRune = spell.includes("Bolt") ? 562 : 558;
+    const probeRune = spell.includes("Blast") ? 560 : spell.includes("Bolt") ? 562 : 558;
     const probeBefore = invCountById(probeRune);
     await Game.castOnNpc(spell, boss);
     await Execution.delayUntil(() => invCountById(probeRune) < probeBefore, 1800);
@@ -46299,8 +46310,17 @@ async function regOnMainland(bot, job, stage) {
   if (stage >= REG_GATE_SOUTH && regHas(REG_LETTER)) {
     if (stage === REG_GATE_SOUTH)
       await regArianwyn(bot, job);
-    else
+    else {
+      if (invCountById(995) === 0 && invFree() < 1) {
+        if (bot.heldFood()) {
+          await interactAny(bot.heldFood(), ["Eat"]);
+          await Execution.delayTicks(2);
+          return "in_progress";
+        }
+        return await regPack(bot, job, [{ id: REG_LETTER, qty: 1 }], 0, 0, "reward", [REG_LETTER]);
+      }
       await regLathas(bot, job);
+    }
     return "in_progress";
   }
   const banked = regBanked(bot, stage);
@@ -47599,6 +47619,11 @@ async function wtCombine(bot, useId, ontoId, outId) {
 }
 
 async function wtBrew(bot, job, F, p) {
+  if (wtHas(WT_MAGIC_POTION)) {
+    questSetProgress(job, 10);
+    job.data.allKilled = false;
+    return "in_progress";
+  }
   if (wtHas(WT_OGRE_POTION)) {
     job.stage = "infuse_potion";
     await wtGiveWizard(bot, job, F, p, WT_OGRE_POTION);
@@ -48422,8 +48447,9 @@ async function svEnterTomb(bot, job) {
   }
   // From stage 10 on the carved doors open for anyone; the bone key opens them the first time.
   if (svHas(SV_KEY) && !job.data.keyUsed) {
-    await svLoc(bot, job, { ids: SV_LOC_DOORS_SHUT, stand: SV_DOORS, itemId: SV_KEY, label: "the carved doors (bone key)", radius: 1, tolerance: 4, waitMs: 5000, done: () => !!Locs.query().where((l) => !!l && SV_LOC_DOORS_OPEN.includes(l.id)).withinOf(SV_DOORS, 4).nearest() });
-    job.data.keyUsed = true;
+    const opened = await svLoc(bot, job, { ids: SV_LOC_DOORS_SHUT, stand: SV_DOORS, itemId: SV_KEY, label: "the carved doors (bone key)", radius: 1, tolerance: 4, waitMs: 5000, done: () => !!Locs.query().where((l) => !!l && SV_LOC_DOORS_OPEN.includes(l.id)).withinOf(SV_DOORS, 4).nearest() });
+    if (opened)
+      job.data.keyUsed = true;
     return;
   }
   await svLoc(bot, job, { ids: SV_LOC_DOORS_SHUT, stand: SV_DOORS, op: "Open", label: "the carved doors", radius: 1, tolerance: 4, waitMs: 5000, done: () => !!Locs.query().where((l) => !!l && SV_LOC_DOORS_OPEN.includes(l.id)).withinOf(SV_DOORS, 4).nearest() });
@@ -51426,7 +51452,7 @@ var MONKEY_MADNESS_QUEST = {
       job.stage = "report_to_narnode";
       if (mkyAway(zone))
         await mkyHome(bot, job);
-      else if (await mkyRoom(bot, 3) && await questTravel(bot, MKY_NARNODE, 5, "King Narnode"))
+      else if (await mkyRoom(bot, invCountById(995) > 0 ? 3 : 4) && await questTravel(bot, MKY_NARNODE, 5, "King Narnode"))
         await mkyTalk(bot, job, Npcs.query().name("King Narnode Shareen").within(12).nearest()?.id, MKY_NARNODE, "King Narnode");
       return "in_progress";
     }
@@ -52984,7 +53010,7 @@ var HERO_PICKAXES = [1275, 1271, 1273, 1269, 1267, 1265];
 var HERO_COINS = 995;
 var HERO_TRADE_ORDER = [HERO_MISC_KEY, HERO_CANDLE];
 var HERO_KEEP = [HERO_MISC_KEY, HERO_KEYRING, HERO_PAPERS, HERO_CANDLE, HERO_ARMBAND, HERO_PLATEBODY, HERO_PLATELEGS, HERO_HELM, HERO_GLOVES, HERO_FEATHER,
-  HERO_SLIME, HERO_OIL, HERO_OILY_ROD, HERO_ROD, HERO_BAIT, HERO_GRIMY, HERO_HERB, HERO_UNF, HERO_VIAL, HERO_RAW_EEL, HERO_EEL, HERO_JAIL_KEY, HERO_DUSTY_KEY, HERO_COINS];
+  HERO_SLIME, HERO_OIL, HERO_OILY_ROD, HERO_ROD, HERO_BAIT, HERO_GRIMY, HERO_HERB, HERO_UNF, HERO_VIAL, HERO_RAW_EEL, HERO_EEL, HERO_JAIL_KEY, HERO_DUSTY_KEY, HERO_COINS, ...HERO_PICKAXES];
 
 // ---- Places ----
 var HERO_ACHIETTIES = new Tile(2903, 3510, 0);
@@ -53615,7 +53641,7 @@ async function heroInDungeonTo(bot, job, tile, radius, label) {
 }
 
 async function heroFightPack(bot, job, label, required = []) {
-  if (job.data.packedFor === label && bot.foodInPack() >= 6 && required.every((r) => invCountById(r.id) >= r.qty))
+  if (job.data.packedFor === label && bot.foodInPack() >= 4 && required.every((r) => invCountById(r.id) >= r.qty))
     return true;
   if (heroPocket() !== "world")
     return true; // what we carry has to do
@@ -54519,7 +54545,6 @@ async function legFight(bot, job, npcIds, { won, label, anchor = null, radius = 
   const foe = legFindNpc(npcIds, anchor, radius);
   if (!foe)
     return "none";
-  if (Prayer.available(PROTECT_MELEE) && Prayer.points() > 0)
   if (potions && await legDrinkPrayer(bot, 12))
     return "fighting";
   if (Prayer.available(PROTECT_MELEE) && !Prayer.active(PROTECT_MELEE) && Prayer.points() > 0)
@@ -56753,7 +56778,7 @@ var LEGENDS_QUEST = {
       if (job.data.needOut)
         bot.log(`${LEG_NAME}: out of the jungle for ${job.data.needOut}`);
       const retreats = job.data.retreat ? questNoteFailure(bot, job.data, "retreat") : 0;
-      Object.assign(job.data, { retreat: false, needOut: null, packedFor: -1 });
+      Object.assign(job.data, { retreat: false, needOut: null, packedFor: -1, wallFed: false, wallAllTried: false });
       if (retreats >= 4)
         return "abort_not_ready";
     }

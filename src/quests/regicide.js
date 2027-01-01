@@ -1165,8 +1165,17 @@ async function regOnMainland(bot, job, stage) {
   if (stage >= REG_GATE_SOUTH && regHas(REG_LETTER)) {
     if (stage === REG_GATE_SOUTH)
       await regArianwyn(bot, job);
-    else
+    else {
+      if (invCountById(995) === 0 && invFree() < 1) {
+        if (bot.heldFood()) {
+          await interactAny(bot.heldFood(), ["Eat"]);
+          await Execution.delayTicks(2);
+          return "in_progress";
+        }
+        return await regPack(bot, job, [{ id: REG_LETTER, qty: 1 }], 0, 0, "reward", [REG_LETTER]);
+      }
       await regLathas(bot, job);
+    }
     return "in_progress";
   }
   const banked = regBanked(bot, stage);

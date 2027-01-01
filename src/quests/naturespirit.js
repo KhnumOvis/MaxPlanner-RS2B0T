@@ -1,7 +1,7 @@
 // src/quests/naturespirit.js: Native Nature Spirit — Filliman's mirror and journal, the three stones, the blessed sickle, three ghasts
 // Stages, ids and tiles from the 289 content (quest_druidspirit, area_mausoleum).
 import { ChatDialog, Execution, GroundItems, Locs, Npcs, Skills, Tile } from "@rs2b0t/api";
-import { interactAny, invCountById, isWithinTile, localTile } from "../core/abiHelpers.js";
+import { interactAny, invCountById, invFree, isWithinTile, localTile } from "../core/abiHelpers.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004 } from "../data/world.js";
 import { advanceQuestDialog, findQuestItem, findQuestLoc, questFightAndLoot, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, sustainQuestHp, talkThrough } from "./helpers.js";

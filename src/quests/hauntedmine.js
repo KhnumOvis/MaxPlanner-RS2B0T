@@ -804,7 +804,7 @@ async function hmBossFight(bot, job, p) {
     }
     bot.status = `Haunted Mine: ${spell} on Treus Dayth`;
     const from = localTile();
-    const probeRune = spell.includes("Bolt") ? 562 : 558;
+    const probeRune = spell.includes("Blast") ? 560 : spell.includes("Bolt") ? 562 : 558;
     const probeBefore = invCountById(probeRune);
     await Game.castOnNpc(spell, boss);
     await Execution.delayUntil(() => invCountById(probeRune) < probeBefore, 1800);

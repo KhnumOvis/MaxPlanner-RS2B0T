@@ -1202,6 +1202,11 @@ async function wtCombine(bot, useId, ontoId, outId) {
 }
 
 async function wtBrew(bot, job, F, p) {
+  if (wtHas(WT_MAGIC_POTION)) {
+    questSetProgress(job, 10);
+    job.data.allKilled = false;
+    return "in_progress";
+  }
   if (wtHas(WT_OGRE_POTION)) {
     job.stage = "infuse_potion";
     await wtGiveWizard(bot, job, F, p, WT_OGRE_POTION);

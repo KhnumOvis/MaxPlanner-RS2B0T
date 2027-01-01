@@ -33,7 +33,7 @@ const HERO_PICKAXES = [1275, 1271, 1273, 1269, 1267, 1265];
 const HERO_COINS = 995;
 const HERO_TRADE_ORDER = [HERO_MISC_KEY, HERO_CANDLE];
 const HERO_KEEP = [HERO_MISC_KEY, HERO_KEYRING, HERO_PAPERS, HERO_CANDLE, HERO_ARMBAND, HERO_PLATEBODY, HERO_PLATELEGS, HERO_HELM, HERO_GLOVES, HERO_FEATHER,
-  HERO_SLIME, HERO_OIL, HERO_OILY_ROD, HERO_ROD, HERO_BAIT, HERO_GRIMY, HERO_HERB, HERO_UNF, HERO_VIAL, HERO_RAW_EEL, HERO_EEL, HERO_JAIL_KEY, HERO_DUSTY_KEY, HERO_COINS];
+  HERO_SLIME, HERO_OIL, HERO_OILY_ROD, HERO_ROD, HERO_BAIT, HERO_GRIMY, HERO_HERB, HERO_UNF, HERO_VIAL, HERO_RAW_EEL, HERO_EEL, HERO_JAIL_KEY, HERO_DUSTY_KEY, HERO_COINS, ...HERO_PICKAXES];
 
 // ---- Places ----
 const HERO_ACHIETTIES = new Tile(2903, 3510, 0);
@@ -664,7 +664,7 @@ async function heroInDungeonTo(bot, job, tile, radius, label) {
 }
 
 async function heroFightPack(bot, job, label, required = []) {
-  if (job.data.packedFor === label && bot.foodInPack() >= 6 && required.every((r) => invCountById(r.id) >= r.qty))
+  if (job.data.packedFor === label && bot.foodInPack() >= 4 && required.every((r) => invCountById(r.id) >= r.qty))
     return true;
   if (heroPocket() !== "world")
     return true; // what we carry has to do

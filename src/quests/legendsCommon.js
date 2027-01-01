@@ -416,7 +416,6 @@ export async function legFight(bot, job, npcIds, { won, label, anchor = null, ra
   const foe = legFindNpc(npcIds, anchor, radius);
   if (!foe)
     return "none";
-  if (Prayer.available(PROTECT_MELEE) && Prayer.points() > 0)
   if (potions && await legDrinkPrayer(bot, 12))
     return "fighting";
   if (Prayer.available(PROTECT_MELEE) && !Prayer.active(PROTECT_MELEE) && Prayer.points() > 0)

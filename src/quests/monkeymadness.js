@@ -1858,7 +1858,7 @@ export const MONKEY_MADNESS_QUEST = {
       job.stage = "report_to_narnode";
       if (mkyAway(zone))
         await mkyHome(bot, job);
-      else if (await mkyRoom(bot, 3) && await questTravel(bot, MKY_NARNODE, 5, "King Narnode"))
+      else if (await mkyRoom(bot, invCountById(995) > 0 ? 3 : 4) && await questTravel(bot, MKY_NARNODE, 5, "King Narnode"))
         await mkyTalk(bot, job, Npcs.query().name("King Narnode Shareen").within(12).nearest()?.id, MKY_NARNODE, "King Narnode");
       return "in_progress";
     }

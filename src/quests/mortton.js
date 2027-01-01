@@ -581,8 +581,13 @@ async function mtStep(bot, job, p) {
     return "in_progress";
   }
   // Razmire stays himself for two minutes after the handover, so the first load is bought at once.
-  if (p < 60 && await mtStock(bot, job, { building: true, oil: true }))
+  if (p < 60 && await mtStock(bot, job, { building: true, oil: true })) {
+    if (job.data.needBank) {
+      job.data.needBank = false;
+      return "need_bank";
+    }
     return "in_progress";
+  }
   if (p < 50) {
     job.stage = "talk_ulsquire";
     const said = await mtVisit(bot, job, MT_ULSQUIRE, [/about that temple/i]);
@@ -598,6 +603,10 @@ async function mtStep(bot, job, p) {
   }
   if (p === 60) {
     await mtSanctify(bot, job);
+    if (job.data.needBank) {
+      job.data.needBank = false;
+      return "need_bank";
+    }
     return "in_progress";
   }
   if (p < 80)
@@ -646,7 +655,7 @@ export const MORTTON_QUEST = {
     const res = await mtStep(bot, job, p);
     if (res !== "need_bank")
       return res;
-    job.data.prepped = false;
+    Object.assign(job.data, { prepped: false, needBank: false });
     return "in_progress";
   }
 };

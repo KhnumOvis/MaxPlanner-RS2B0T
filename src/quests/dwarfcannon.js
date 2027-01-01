@@ -229,7 +229,9 @@ export const DWARF_CANNON_QUEST = {
       const prep = await ensureQuestLoadout(bot, { required, optionalFood: 8, bankTile, keepIds: DC_KEEP });
       if (prep === "in_progress")
         return "in_progress";
-      job.data.packed = true;
+      if (prep === "missing_items")
+        return "abort_missing_items";
+      job.data.packed = prep === "ready";
     }
 
     if (p === 0) {
