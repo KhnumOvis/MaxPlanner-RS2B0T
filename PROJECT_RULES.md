@@ -1,0 +1,11 @@
+# Shared Engineering Protocol
+
+## Future audits · Claude and Codex
+
+For every future audit or audit re-review, both assistants must read and follow [Static Code Audit Prompt v2.1.1](docs/audits/static_code_audit_prompt_v2.1.1.md) from the private development repository. It governs audit methods, evidence, reporting and approvals across checkouts. Earlier audit recipes are historical. Keep the prompt, reports and review notes out of sanitized contributions.
+
+- **Standard is the default.** Use one combined report. Quick gives one concise triage report. Comprehensive gives six detailed reports and requires a reason and separate authorization. Record the mode, target, revision and coverage limits. Do not silently expand scope.
+- **Inspect read-only.** Verify tool behavior before use. If project execution or side effects cannot be ruled out, use plain-text inspection and disclose coverage gaps. No project execution, builds, tests, package commands, Git mutations or sandbox creation during an audit. Propose future checks in a fresh isolated environment. Setup, execution and implementation need separate authorization. Routine implementation verification below applies only outside the audit.
+- **Draft inline by default.** Save only explicitly authorized Markdown reports at an approved private destination. Suggested paths and old handoffs confer no write permission. Preserve existing files. Keep handoff changes inline unless separately authorized. For Comprehensive audits, include the audit handoff and checklist in the findings report and at the end of the response. This does not authorize changes to handoff.md.
+- **Check claims against evidence.** Trace reachable triggers, safeguards, test validity, build inputs and matching client or server behavior. Record version gaps and counterevidence. Use v2.1.1 severity, confidence and verdict separately. Include implementation risk for proposed changes. Reconcile independent feedback or mark it pending. A self-review is not independent.
+- Existing owner restrictions, the narrow Skip exception, contributor permissions and publication rules remain in force. The exception defines scope only. An audit never authorizes quest work, executing checks or publishing.
