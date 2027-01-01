@@ -1301,6 +1301,7 @@ export const skillPlannerMethods = {
           : xpOf(f.skill) >= MAX_XP || this.isSkillDisabled(f.skill) || (f.foodRun && f.untilLevel && Skills.level(f.skill) >= f.untilLevel);
       const stillRunnable = f.mode === "combat" ? this.combatReady()
         : f.mode === "cannon" ? this.cannonReady()
+        : f.mode === "fight" ? this.canTrainStyle(f.skill)
         : f.mode === "tan" ? !!this.pickTanJob()
         : f.mode === "superheat" ? (!!this.pickSuperheatJob() && !this.pickSuperheatJob().needCoal)
         : f.mode === "smelt" ? (!!this.pickSmeltJob() && !this.pickSmeltJob().needCoal && !this.pickSuperheatJob())
@@ -1520,6 +1521,9 @@ export const skillPlannerMethods = {
       const tier = this.combatTier();
       const lowestGather = gatherable.length ? Skills.level(gatherable[0]) : 99;
       const wantCombat = this.meleeAvg() <= lowestGather + 10;
+      const style = this.pickStyleToTrain(open, lowestGather, !!tier && wantCombat);
+      if (style)
+        return this.focusOnStyle(style);
       if (tier && wantCombat) {
         if (this.isHubTradeEnabled() && this.settings.bool("buyGear", false))
           this.requestGear();
@@ -1567,6 +1571,12 @@ export const skillPlannerMethods = {
       return this.focus;
     }
     return null;
+  },
+
+  focusOnStyle(style) {
+    this.focus = this.attachFocusGoal({ skill: style, mode: "fight" });
+    this.log(`TRAINING FOCUS: ${style} ${Skills.level(style)}${this.formatFocusGoalTag(this.focus)} with ${style === "magic" ? "strike spells" : "bow and arrows"}`);
+    return this.focus;
   },
 
   launchFocusMode(mode, focus) {
@@ -1795,6 +1805,7 @@ export const skillPlannerMethods = {
         this.log(`combat: ${tier.name}${this.formatFocusGoalTag(this.focus)}`);
         return true;
       },
+      fight: () => this.startStyleTraining(focus.skill),
       gather: () => {
         const trainer = this.bestSourceFor(focus.skill);
         if (!trainer) return false;

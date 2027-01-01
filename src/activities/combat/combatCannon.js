@@ -439,7 +439,7 @@ export const combatCannonMethods = {
       return true;
     const kit = this.trainingKit(job.style);
     for (const { id, qty } of kit.items)
-      await safeWithdrawById(id, Math.min(qty, bankCount(id)));
+      await safeWithdrawById(id, Math.min(qty, Math.max(0, bankCount(id) - (this.fleetStock?.get(id) ?? 0)))); // the rest is for the other bots
     job.spell = kit.spell;
     job.arrowId = job.style === "ranged" ? kit.items[1].id : null;
     job.wear = job.style === "ranged" ? kit.items.map(({ id }) => ({ id, name: itemName(id) })) : [];
@@ -520,13 +520,18 @@ export const combatCannonMethods = {
         this.log(`combat: ${gap} - back to a food run`);
         this.endCombatJob(job);
       } else {
-        this.restSkill("combat", gap);
+        this.restSkill(this.fightSkill(job), gap);
       }
       return;
     }
     job.phase = "walk";
     job.walkTries = 0;
     job.styleAt = 0;
+  },
+
+  // What rests when the gear for this fight can't be had. A camp is chosen for its loot, whatever the style: all fights.
+  fightSkill(job) {
+    return !job?.style || job.style === "melee" || job.campKey ? "combat" : job.style;
   },
 
   trainingKitHeld(job) {
@@ -622,6 +627,7 @@ export const combatCannonMethods = {
       return;
     const anchor = new Tile(tier.anchor.x, tier.anchor.z, tier.anchor.level);
     const now = Date.now();
+    const trainsStyle = !job.questGoal && this.fightSkill(job) !== "combat";
     if (job.questGoal) {
       if (this.questGoalReached(job.questGoal)) {
         this.log(`trained enough for ${job.questGoal.quest}`);
@@ -629,16 +635,16 @@ export const combatCannonMethods = {
         return;
       }
     } else {
-      const meleeGoalHit = this.checkJobSkillGoal(job, job.meleeStyle || null, true);
-      if (meleeGoalHit)
-        job.goalHit = meleeGoalHit;
+      const goalHit = trainsStyle ? this.checkJobSkillGoal(job, job.style, false) : this.checkJobSkillGoal(job, job.meleeStyle || null, true);
+      if (goalHit)
+        job.goalHit = goalHit;
       if (job.goalHit) {
         job.phase = "finish";
         return;
       }
     }
-    const upgradedTier = job.questGoal ? this.questTrainingTier(job.style, job.questGoal.food) : this.combatTier();
-    if (upgradedTier && upgradedTier !== tier && (!upgradedTier.food || this.foodCount() >= 8)) {
+    const upgradedTier = job.questGoal ? this.questTrainingTier(job.style, job.questGoal.food) : trainsStyle ? this.styleTrainingTier(job.style) : this.combatTier();
+    if (upgradedTier && (!trainsStyle || upgradedTier.minAvg > tier.minAvg) && upgradedTier !== tier && (!upgradedTier.food || this.foodCount() >= 8)) {
       this.log(`combat tier upgrade: ${tier.name} -> ${upgradedTier.name} (continuing toward ${this.formatJobGoalTag(job).trim() || "goal"})`);
       job.tier = upgradedTier;
       job.phase = "bank";

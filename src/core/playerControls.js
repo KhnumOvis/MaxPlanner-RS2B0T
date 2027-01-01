@@ -283,14 +283,14 @@ export const playerControlMethods = {
   },
 
   // First the task is forgotten, then its windows are closed: what begins meanwhile is not part of it any more.
-  async giveUpTask(key) {
+  async giveUpTask(key, why = "skipped by the player") {
     const { activeJob: job, delegate } = this;
     const work = { transfer: this.meshTransfer, session: this.qmSession, sync: this.mesh?.pendingBankSync, resupply: this.resupply, hold: this.qmHold };
     const name = key ? key.slice(key.indexOf(":") + 1).replaceAll("_", " ") : "";
     const id = Number(key.slice(key.indexOf(":") + 1));
     const isQuest = key.startsWith("quest:");
     if (key) {
-      this.log(`skipped by the player: ${name}`);
+      this.log(`${why}: ${name}`);
       this.markSkipped(key);
     }
     const own = (task) => task && (key === `activity:${task.activityId}` || key === `skill:${task.skill}`);
@@ -316,7 +316,7 @@ export const playerControlMethods = {
       if (Shop.isOpen())
         await Shop.close();
       if (delegate && this.delegate === delegate)
-        await this.finishBuiltinDelegate(delegate, "skipped by the player");
+        await this.finishBuiltinDelegate(delegate, why);
       if (key === "activity:mesh" || key === "activity:mesh_quartermaster")
         await this.dropMeshWork(work);
       if (isQuest) {

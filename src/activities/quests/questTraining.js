@@ -3,12 +3,15 @@
 import { Skills } from "@rs2b0t/api";
 import { itemName } from "../../data/items.js";
 import { COMBAT_TIERS, SHORTBOWS, STRIKE_SPELLS } from "../../data/combat.js";
+import { planarDist, localTile } from "../../core/abiHelpers.js";
 import { meleeCombatLevel, questSafeStyles, questStylePlan } from "../../data/quests.js";
 import { xpForLevel } from "../../planner/engine.js";
 import { getNativeQuest, isNativeQuest } from "../../quests/registry.js";
 
 const MAX_TRAINING_HOURS = 12; // longer gaps are left to the ordinary skill plan
 const TRAINING_CASTS = 250; // Wind Strikes bought per trip
+const STYLE_UNTIL = { ranged: 40, magic: 25 }; // from there on the Ranging Guild, alchemy and enchanting train better
+const SHOTS = [150, 60]; // arrows or casts bought for ordinary training, fewer when money is short
 const MELEE_GROWTH = ["attack", "strength", "defence"];
 
 const levelNow = (skill) => Skills.level(skill);
@@ -109,8 +112,66 @@ export const questTrainingMethods = {
   trainingKit(style) {
     if (style === "magic")
       return { style, spell: "Wind Strike", items: [{ id: 556, qty: TRAINING_CASTS }, { id: 558, qty: TRAINING_CASTS }] };
-    const arrow = [884, 882].find((id) => (this.bankStock.get(id) ?? 0) >= 60) ?? ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
+    const arrow = [60, 30].flatMap((least) => [884, 882].filter((id) => (this.bankStock.get(id) ?? 0) >= least))[0] ?? ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
     return { style, spell: null, items: [{ id: this.bestShortbow() ?? 841, qty: 1 }, { id: arrow, qty: 150 }] };
+  },
+
+  // Enough to begin with.
+  hasTrainingKit(style) {
+    const items = this.trainingKit(style).items.map(({ id, qty }) => ({ id, qty: qty === 1 ? 1 : style === "magic" ? 25 : 30 }));
+    return this.styleKitMissing({ items }).length === 0;
+  },
+
+  // ---- Ranged and Magic without a quest ---------------------------------------------------------
+  // What to fetch first: [] when all is there, null when it can't be had now.
+  trainingPurchases(style) {
+    if (this.hasTrainingKit(style))
+      return [];
+    if (style === "ranged" && this.mustAskQm?.() && [882, 884].some((id) => this.isAskPending(id)))
+      return null; // one kind of arrow is on its way: not the other one as well
+    for (const shots of SHOTS) {
+      const need = this.styleKitMissing({ items: this.trainingKit(style).items.map(({ id, qty }) => ({ id, qty: Math.min(qty, shots) })) });
+      const cost = need.reduce((sum, { id, qty }) => sum + 50 + qty * (this.resolveShopSource(id)?.approxCost ?? 5), 0);
+      if (need.every(({ id, qty }) => this.canBuySkillSupplyNow(id, qty)) && (this.mustAskQm?.() || cost <= this.spendableCoins()))
+        return need;
+    }
+    return null;
+  },
+
+  // Opponents that hit softly enough to need no food: the best for these levels, and the nearest of those.
+  styleTrainingTier(style) {
+    const level = Math.min(Skills.level(style), this.meleeAvg());
+    const here = localTile();
+    return COMBAT_TIERS.filter((t) => !t.food && !t.freeHealNpc && !this.isFightSpotBlocked(t.name) && this.canTravelTo(t.anchor) && level >= t.minAvg)
+      .sort((a, b) => b.minAvg - a.minAvg || (here ? planarDist(here, a.anchor) - planarDist(here, b.anchor) : 0))[0] ?? null;
+  },
+
+  canTrainStyle(style) {
+    return Skills.level(style) < (STYLE_UNTIL[style] ?? 0) && !this.isCombatOff() && !this.isSkillDisabled(style)
+      && !!this.styleTrainingTier(style) && this.trainingPurchases(style) !== null;
+  },
+
+  // Ranged or Magic when it lags behind the gathering skills, and behind melee as long as that has its turn as well.
+  pickStyleToTrain(open, lowestGather, meleeWanted) {
+    return ["ranged", "magic"]
+      .filter((style) => open.some((row) => row.skill === style) && Skills.level(style) <= lowestGather + 10
+        && (!meleeWanted || Skills.level(style) < this.meleeAvg()) && this.canTrainStyle(style))
+      .sort((a, b) => Skills.level(a) - Skills.level(b))[0] ?? null;
+  },
+
+  startStyleTraining(style) {
+    const tier = this.styleTrainingTier(style);
+    const need = this.trainingPurchases(style);
+    if (!tier || !need)
+      return false;
+    if (need.length > 0) {
+      if (this.mustAskQm?.())
+        need.slice(1).forEach(({ id, qty }) => this.askQm(id, qty, `${style} training`)); // all at once, so that he brings them together
+      return this.startSkillShopJob(need[0].id, need[0].qty, style, `${style} training`);
+    }
+    this.startCombatTraining(tier, { style });
+    this.log(`${style} training: ${tier.name}${this.formatFocusGoalTag(this.focus)}`);
+    return true;
   },
 
   planQuestLevelUp(snap) {
@@ -144,10 +205,8 @@ export const questTrainingMethods = {
 
   startQuestLevelUp({ quest, style, level, hours, tier }) {
     if (style !== "melee") {
-      const kit = this.trainingKit(style);
-      const enough = style === "magic" ? kit.items.every(({ id }) => (this.bankStock.get(id) ?? 0) >= 25) : this.styleKitMissing({ items: [kit.items[0], { ...kit.items[1], qty: 30 }] }).length === 0;
-      if (!enough) {
-        const need = this.styleKitMissing(kit)[0];
+      if (!this.hasTrainingKit(style)) {
+        const need = this.styleKitMissing(this.trainingKit(style))[0];
         return this.startSkillShopJob(need.id, need.qty, style, `${style} training for ${quest.name}`);
       }
     }
