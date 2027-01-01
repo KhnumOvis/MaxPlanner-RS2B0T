@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 82fa55fd46e258bc
+// source 7aaac376f241f09e
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -54875,6 +54875,82 @@ var tomUpstairs = (t) => !!t && (t.level ?? 0) > 0;
 // The first floor of Vargas' castle falls in three parts: the throne room has guarded doors to the south and north halls.
 var tomMiscPart = (t) => (tomThroneRoom(t) ? "throne" : t.z < 3857 ? "south" : "north");
 
+// The rooms, alike on both floors but for the middle of Vargas' castle. "out" is everything else.
+function tomRoom(t) {
+  const { x, z } = t, up = tomUpstairs(t);
+  if (x >= 2548 && x <= 2552 && z >= 3894 && z <= 3898)
+    return "smithy";
+  if (x >= 2498 && x <= 2510 && z >= 3846 && z <= 3874) {
+    if (!up && z >= 3873)
+      return x === 2505 || x === 2506 ? "pocket" : "out"; // walled in behind the north stairs: the way out is back up
+    if (x >= 2509 && (z <= 3856 || z >= 3864))
+      return "out";
+    if (z <= 3851 && (x >= 2504 || (x === 2503 && z >= 3848 && z <= 3849)))
+      return "stairsSouth";
+    if (z >= 3869 && (x >= 2504 || (x === 2503 && z >= 3871)))
+      return "stairsNorth";
+    if (x <= 2504 && z >= 3849 && z <= 3854)
+      return "brand";
+    if (x <= 2504 && z >= 3866 && z <= 3871)
+      return "astrid";
+    if (up)
+      return tomMiscPart(t);
+    if (z >= 3857 && z <= 3863 && x >= 2505 && ((z >= 3858 && z <= 3862) || x === 2507 || x === 2508))
+      return "entrance";
+    return x <= 2507 && z >= 3852 && z <= 3868 ? "hall" : "out";
+  }
+  if (x >= 2608 && x <= 2617 && z >= 3864 && z <= 3885) {
+    const west = z >= 3872 && z <= 3878 ? 2608 : z === 3871 || z === 3879 ? 2609 : 2610; // the passage bends round the middle
+    if (x < west)
+      return "out";
+    if (x <= west + 1)
+      return "etcPassage";
+    return z <= 3870 ? "etcStairs" : z <= 3879 ? "sigrid" : "etcNorth";
+  }
+  return "out";
+}
+
+// [floor or null for both, room, its tile at the door, the next room, its tile]
+var TOM_DOORS = [
+  [0, "out", [2511, 3860], "entrance", [2510, 3860]],
+  [0, "entrance", [2505, 3860], "hall", [2504, 3860]],
+  [0, "hall", [2506, 3852], "stairsSouth", [2506, 3851]],
+  [0, "hall", [2506, 3868], "stairsNorth", [2506, 3869]],
+  [0, "hall", [2505, 3853], "brand", [2504, 3853]],
+  [0, "hall", [2505, 3867], "astrid", [2504, 3867]],
+  [1, "south", [2506, 3852], "stairsSouth", [2506, 3851]],
+  [1, "south", [2505, 3853], "brand", [2504, 3853]],
+  [1, "north", [2506, 3868], "stairsNorth", [2506, 3869]],
+  [1, "north", [2505, 3867], "astrid", [2504, 3867]],
+  [0, "out", [2551, 3893], "smithy", [2551, 3894]],
+  [0, "out", [2607, 3875], "etcPassage", [2608, 3875]],
+  [null, "etcPassage", [2611, 3866], "etcStairs", [2612, 3866]],
+  [null, "etcPassage", [2609, 3875], "sigrid", [2610, 3875]],
+  [null, "etcPassage", [2611, 3883], "etcNorth", [2612, 3883]],
+  [null, "sigrid", [2615, 3871], "etcStairs", [2615, 3870]],
+  [null, "sigrid", [2615, 3879], "etcNorth", [2615, 3880]]
+];
+
+// The first door on the way to another room of this floor: our side of it and the far side. Null when there is none.
+function tomNextDoor(from, to, level) {
+  const seen = new Map([[from, null]]);
+  for (const room of seen.keys()) {
+    for (const [floor, a, atA, b, atB] of TOM_DOORS) {
+      if ((floor ?? level) !== level || (a !== room && b !== room))
+        continue;
+      const next = a === room ? b : a;
+      if (!seen.has(next)) {
+        const [near, far] = (a === room ? [atA, atB] : [atB, atA]).map(([x, z]) => new Tile(x, z, level));
+        seen.set(next, seen.get(room) ?? { near, far });
+      }
+    }
+  }
+  return seen.get(to) ?? null;
+}
+
+// Near enough, and on the same side of the walls
+var tomAt = (tile, radius) => isWithinTile(tile, radius) && (!tomOnIslands(tile) || tomRoom(localTile()) === tomRoom(tile));
+
 var tomHas = (id) => invCountById(id) > 0;
 var tomHasAny = (ids) => ids.some(tomHas);
 var tomWorn = (ids) => Equipment.items().some((i) => i && ids.includes(i.id));
@@ -54946,114 +55022,79 @@ var TOM_ROUTES = [
   [[2513, 3850], [2512, 3857], [2512, 3864]]
 ].map((route) => route.map(([x, z]) => new Tile(x, z, 0)));
 
-// One stone further towards `tile`; false when we stand at the end of its route.
+// Some stones further towards `tile`; false when we stand at the end of its route.
 async function tomNextStone(tile) {
   const here = localTile();
   const goal = [...TOM_ROUTES].sort((p, q) => planarDist(p.at(-1), tile) - planarDist(q.at(-1), tile))[0];
-  const target = tomMiscCastle(tile) ? goal.slice(0, 1) : goal;
   let best = null;
-  for (const route of [target, ...TOM_ROUTES]) {
+  for (const route of [goal, ...TOM_ROUTES]) {
     route.forEach((stone, i) => {
       const d = planarDist(here, stone);
       if (d < (best?.d ?? 30) && (d === 0 || Reachability.canReach(stone)))
         best = { d, route, i };
     });
   }
-  if (!best || (best.route === target && best.i === target.length - 1 && best.d <= 1))
+  if (!best)
     return false;
-  const step = best.d > 2 ? 0 : best.route === target ? 1 : -1;
-  const next = best.route[best.i + step] ?? target[Math.min(1, target.length - 1)];
-  return await DirectNavigator.walkTo(next, 1, 9000);
+  // Back along our route to where it meets the goal's, then along that one
+  const way = [];
+  for (let i = best.i; i >= 0; i--) {
+    const on = goal.findIndex((s) => s.x === best.route[i].x && s.z === best.route[i].z);
+    if (on >= 0) {
+      way.push(...goal.slice(on));
+      break;
+    }
+    way.push(best.route[i]);
+  }
+  // The furthest in reach. One a step away counts as reached: the walk to it would end before it began.
+  const next = way.findLast((stone) => planarDist(here, stone) > 1 && Reachability.canReach(stone));
+  return next ? await DirectNavigator.walkTo(next, 1, 9000) : false;
 }
 
-// Hall, middle room, west passage, stairs: [where we are, the door ahead, the tile behind it].
-var TOM_INNER_DOORS = [
-  [(t) => t.x >= 2510, new Tile(2510, 3860, 0), new Tile(2508, 3860, 0)],
-  [(t) => t.x >= 2505 && t.z >= 3858, new Tile(2505, 3860, 0), new Tile(2504, 3860, 0)],
-  [(t) => t.z >= 3852, new Tile(2506, 3851, 0), new Tile(2506, 3850, 0)]
-];
-var TOM_WAY_OUT = [
-  [(t) => t.z <= 3851 && t.x <= 2508, new Tile(2506, 3851, 0), new Tile(2506, 3852, 0)],
-  [(t) => t.x <= 2505, new Tile(2505, 3860, 0), new Tile(2508, 3860, 0)],
-  [(t) => t.x <= 2509, new Tile(2510, 3860, 0), new Tile(2511, 3860, 0)],
-  [() => true, new Tile(2512, 3850, 0), new Tile(2513, 3850, 0)]
-];
-var TOM_ETC_DOORS = [
-  [(t) => t.x >= 2610 && t.x <= 2611 && t.z >= 3864 && t.z <= 3871, new Tile(2611, 3866, 0), new Tile(2612, 3866, 0)],
-  [(t) => t.x >= 2608 && t.x <= 2609 && t.z >= 3871 && t.z <= 3875, new Tile(2610, 3871, 0), new Tile(2611, 3868, 0)],
-  [(t) => t.x >= 2605 && t.x <= 2607 && t.z >= 3872 && t.z <= 3876, new Tile(2608, 3875, 0), new Tile(2609, 3873, 0)]
-];
-async function tomOpenDoor(doorTile, beyond) {
-  if (!Reachability.canReach(beyond)) {
-    const door = Locs.query().name("Door", "Large door").action("Open").withinOf(doorTile, 1).nearest();
+async function tomOpenDoor({ near, far }) {
+  if (!Reachability.canReach(far)) {
+    const door = Locs.query().name("Door", "Large door").action("Open")
+      .where((l) => [near, far].some((t) => planarDist(l.tile(), t) === 0)).nearest();
     if (door && await interactAny(door, ["Open"]))
-      await Execution.delayUntil(() => Reachability.canReach(beyond), 9000);
+      await Execution.delayUntil(() => Reachability.canReach(far), 9000);
   }
-  await DirectNavigator.walkTo(beyond, 0, 9000);
+  await DirectNavigator.walkTo(far, 0, 9000);
 }
 
-// A click behind a closed door goes nowhere. Doors are opened one by one, the one nearest to the goal first, until the way
-// is free; those tried in the last half minute wait their turn.
-async function tomWalkInView(bot, job, tile, radius) {
-  const near = { adjacentOk: true };
-  if (tomUpstairs(localTile())) {
-    if (!await DirectNavigator.walkTo(tile, radius, 9000))
-      await openNearbyDoor(bot, localTile(), 6);
+// A click behind a closed door goes nowhere: from room to room, opening the doors on the way one by one.
+async function tomWalkInView(tile, radius) {
+  const level = localTile().level ?? 0;
+  const from = tomRoom(localTile());
+  const door = from === tomRoom(tile) ? null : tomNextDoor(from, tomRoom(tile), level);
+  const goal = door ? door.near : tile;
+  if (from === "out" && level === 0 && !Reachability.canReach(goal, { adjacentOk: true }) && await tomNextStone(goal))
     return;
-  }
-  const door1 = new Tile(2513, 3850, 0); // the east door of Miscellania castle, seen from outside
-  if (tomMiscCastle(tile) && tomMiscCastle(localTile()) && tile.z < 3857) {
-    // From the hall: the inner doors in the order a walk to the south stairs meets them.
-    const next = TOM_INNER_DOORS.find(([from]) => from(localTile()));
-    if (next && !Reachability.canReach(tile, near)) {
-      await tomOpenDoor(next[1], next[2]);
-      return;
-    }
-  }
-  if (tomEtcCastle(tile) && !Reachability.canReach(tile, near)) {
-    const next = TOM_ETC_DOORS.find(([from]) => from(localTile()));
-    if (next) {
-      await tomOpenDoor(next[1], next[2]);
-      return;
-    }
-  }
-  const inside = tomMiscCastle(localTile());
-  if (inside && !tomMiscCastle(tile) && !isWithinTile(door1, 0)) {
-    const next = TOM_WAY_OUT.find(([from]) => from(localTile()));
-    await tomOpenDoor(next[1], next[2]);
-    return;
-  }
-  if (!inside && (planarDist(localTile(), tile) > 20 || !Reachability.canReach(tile, near)) && !(tomMiscCastle(tile) && isWithinTile(door1, 1)) && await tomNextStone(tile))
-    return;
-  if (!Reachability.canReach(tile, near)) {
-    const tried = job.data.doorsTried ??= {};
-    const key = (l) => `${l.tile().x},${l.tile().z}`;
-    const doors = Locs.query().name("Door", "Large door").action("Open").within(25)
-      .where((l) => Date.now() - (tried[key(l)] ?? 0) > 30000 && Reachability.canReach(l.tile(), near)).results();
-    const door = [...doors].sort((p, q) => planarDist(p.tile(), tile) - planarDist(q.tile(), tile))[0];
-    if (door) {
-      tried[key(door)] = Date.now();
-      await interactAny(door, ["Open"]);
-      await Execution.delayUntil(() => isWithinTile(door.tile(), 1), 9000);
-      await Execution.delayTicks(3);
-      return;
-    }
-  }
-  await DirectNavigator.walkTo(tile, radius, 12000);
+  if (door)
+    await tomOpenDoor(door);
+  else
+    await DirectNavigator.walkTo(tile, radius, 12000);
 }
 
 async function tomWalk(bot, job, tile, radius, label) {
-  if (isWithinTile(tile, radius))
+  if (tomAt(tile, radius))
     return true;
   bot.status = `${TOM_Q}: walking to ${label}`;
-  if (tomOnIslands(localTile())) // the islands are missing from the walker's map: walk by what is in view
-    await tomWalkInView(bot, job, tile, radius);
+  const before = localTile();
+  const onIsles = tomOnIslands(before);
+  if (onIsles && tomRoom(before) === "pocket") {
+    await tomClimb(bot, job, before, "up", "Miscellania castle stairs");
+    return false;
+  }
+  if (onIsles) // the islands are missing from the walker's map: walk by what is in view
+    await tomWalkInView(tile, radius);
   else
     await bot.safeWalkNear(tile, radius, label);
-  if (isWithinTile(tile, radius + 1)) {
+  if (tomAt(tile, radius + 1)) {
     questClearFailure(job.data, `walk ${label}`);
     return true;
   }
+  if (onIsles && planarDist(before, localTile()) > 0)
+    return false; // a part of the way
   await openNearbyDoor(bot, localTile(), 4);
   questNoteFailure(bot, job.data, `walk ${label}`, `${TOM_Q}: walk to ${label}`);
   return false;
@@ -55123,14 +55164,14 @@ async function tomSail(bot, job, outward, F) {
 var TOM_STAIRS = {
   miscUp: new Tile(2506, 3850, 0), // spiral stairs 2505,3848 lead to 2504,3849,1
   miscDownSouth: new Tile(2504, 3849, 1),
-  miscDownNorth: new Tile(2507, 3872, 1), // the north-east stairs 2505,3871
+  miscDownNorth: new Tile(2507, 3872, 1), // the north-east stairs 2505,3871: they keep the tile, and behind them is the pocket
   etcUp: new Tile(2613, 3866, 0), // spiral stairs 2613,3867 lead to 2615,3867,1
   etcDown: new Tile(2615, 3867, 1)
 };
 
 async function tomClimb(bot, job, anchor, direction, label) {
   job.stage = `stairs_${direction}`;
-  if (tomOnIslands(localTile()) && !isWithinTile(anchor, 4) && !await tomWalk(bot, job, anchor, 3, label))
+  if (tomOnIslands(localTile()) && !await tomWalk(bot, job, anchor, 0, label))
     return;
   const ok = await climbTransition(bot, {
     locNames: ["Staircase"], direction, anchorTile: anchor, radius: 4, label,
@@ -55204,7 +55245,7 @@ async function tomTravel(bot, job, tile, radius, label, F) {
   const here = localTile();
   if (!here)
     return false;
-  if (isWithinTile(tile, radius))
+  if (tomAt(tile, radius))
     return true;
   const toIsles = tomOnIslands(tile);
   const onIsles = tomOnIslands(here);
@@ -55241,12 +55282,22 @@ async function tomTravel(bot, job, tile, radius, label, F) {
   return await tomWalk(bot, job, tile, radius, label);
 }
 
+// Someone who wandered through an open door is looked for in the room they are in.
+function tomSpot(npc) {
+  const here = localTile();
+  if (!tomOnIslands(here) || (here.level ?? 0) !== (npc.tile.level ?? 0))
+    return npc.tile;
+  const seen = Npcs.query().name(npc.name).within(14).nearest()?.tile();
+  return seen && tomRoom(seen) !== tomRoom(npc.tile) ? seen : npc.tile;
+}
+
 async function tomTalk(bot, job, npc, matchers, F, opts = {}) {
-  const there = await tomTravel(bot, job, npc.tile, 3, npc.name, F);
+  const spot = tomSpot(npc);
+  const there = await tomTravel(bot, job, spot, 3, npc.name, F);
   if (there !== true)
     return typeof there === "string" ? there : null;
   job.data.lastTalk = npc.name;
-  return await ardTalk(bot, job, npc.name, npc.tile, matchers, { label: npc.name, gaps: opts.gaps ?? 0 });
+  return await ardTalk(bot, job, npc.name, spot, matchers, { label: npc.name, gaps: opts.gaps ?? 0 });
 }
 
 // Uses the first held item of `ids` on an NPC and says yes to "Is this for me? Really?".
@@ -55254,7 +55305,7 @@ async function tomGive(bot, job, npc, ids, label, F) {
   const item = ids.map((id) => findQuestItem(id)).find(Boolean);
   if (!item)
     return null;
-  const there = await tomTravel(bot, job, npc.tile, 3, npc.name, F);
+  const there = await tomTravel(bot, job, tomSpot(npc), 3, npc.name, F);
   if (there !== true)
     return typeof there === "string" ? there : null;
   const target = Npcs.query().name(npc.name).within(8).nearest();
