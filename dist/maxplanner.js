@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 1512d883fb5ad7df
+// source 02bf7e7ce51f7cb0
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -4283,6 +4283,87 @@ var BANK_DISTANCES = {
 };
 
 // ============================================================================
+// Module: src/data/shortcutAreas.js
+// ============================================================================
+// Made by scripts/build-shortcut-areas.mjs from the server's map, do not edit. Rectangles: x from, x to, z from, z to.
+// `area`: the shortcut is the only way in or out of it. `legs`: there is another way; by the tile the crossing starts on, `near` and `goals`
+// are the places between which it saves at least 8 tiles.
+var SHORTCUT_AREAS = {
+  coal_trucks_log: { legs: {
+    "2598,3477": { near: [[2574, 2599, 3466, 3469], [2574, 2599, 3471, 3478], [2574, 2599, 3482, 3490], [2575, 2593, 3466, 3495], [2576, 2599, 3463, 3491], [2577, 2587, 3459, 3499], [2581, 2599, 3457, 3491], [2577, 2593, 3459, 3497], [2590, 2593, 3457, 3498]],
+      goals: [[2600, 2653, 3426, 3598], [2648, 2758, 3384, 3388], [2649, 2758, 3381, 3388], [2652, 2758, 3381, 3488], [2656, 2758, 3340, 3342], [2656, 2758, 3346, 3349], [2656, 2758, 3353, 3355], [2657, 2758, 3340, 3350], [2658, 2758, 3340, 3357], [2657, 2758, 3380, 3488], [2659, 2758, 3366, 3371], [2658, 2758, 3379, 3489], [2659, 2758, 3378, 3489], [2661, 2758, 3340, 3491], [2669, 2758, 3335, 3637], [2682, 2758, 3333, 3637], [2686, 2758, 3329, 3637], [2612, 2758, 3410, 3488], [2628, 2630, 3406, 3604], [2628, 2758, 3409, 3488], [2634, 2758, 3405, 3488], [2635, 2758, 3404, 3488], [2636, 2758, 3401, 3488], [2640, 2758, 3399, 3488], [2641, 2758, 3395, 3397], [2643, 2758, 3395, 3488], [2649, 2758, 3393, 3488], [2600, 2655, 3426, 3491], [2600, 2758, 3497, 3598], [2658, 2758, 3496, 3637], [2662, 2758, 3340, 3637], [2629, 2758, 3613, 3615], [2631, 2758, 3613, 3620], [2632, 2758, 3497, 3606], [2632, 2758, 3624, 3631], [2633, 2758, 3497, 3611], [2631, 2758, 3633, 3634], [2634, 2758, 3497, 3637], [2688, 2758, 3317, 3637]] },
+    "2603,3477": { near: [[2600, 2618, 3457, 3491], [2613, 2617, 3494, 3496], [2614, 2616, 3457, 3496], [2613, 2619, 3483, 3492], [2600, 2625, 3457, 3471], [2600, 2623, 3457, 3478], [2600, 2620, 3487, 3487], [2600, 2627, 3457, 3464], [2600, 2626, 3457, 3465], [2600, 2627, 3467, 3467]],
+      goals: [[2443, 2463, 3325, 3432], [2443, 2512, 3335, 3413], [2443, 2448, 3325, 3439], [2444, 2446, 3325, 3441], [2443, 2452, 3325, 3435], [2443, 2450, 3325, 3436], [2443, 2449, 3325, 3437], [2443, 2457, 3325, 3434], [2443, 2468, 3335, 3431], [2443, 2466, 3335, 3432], [2443, 2471, 3335, 3415], [2443, 2470, 3335, 3416], [2488, 2540, 3361, 3415], [2490, 2543, 3363, 3418], [2490, 2599, 3437, 3441], [2491, 2544, 3366, 3441], [2494, 2555, 3379, 3443], [2495, 2555, 3379, 3444], [2491, 2529, 3505, 3542], [2446, 2527, 3517, 3595], [2443, 2513, 3338, 3413], [2443, 2516, 3340, 3413], [2443, 2519, 3341, 3413], [2443, 2520, 3344, 3413], [2443, 2521, 3345, 3413], [2443, 2522, 3346, 3413], [2443, 2523, 3347, 3413], [2443, 2524, 3348, 3413], [2443, 2525, 3349, 3413], [2443, 2526, 3350, 3413], [2443, 2527, 3351, 3413], [2443, 2528, 3352, 3413], [2443, 2531, 3353, 3413], [2443, 2535, 3358, 3413], [2443, 2536, 3359, 3413], [2443, 2537, 3360, 3413], [2491, 2548, 3372, 3441], [2491, 2550, 3373, 3441], [2491, 2552, 3375, 3441], [2496, 2556, 3385, 3462], [2496, 2557, 3386, 3462], [2496, 2558, 3387, 3462], [2496, 2559, 3388, 3462], [2493, 2510, 3456, 3595], [2493, 2599, 3482, 3541], [2513, 2599, 3469, 3541], [2514, 2578, 3404, 3541], [2490, 2528, 3506, 3551], [2443, 2532, 3556, 3595], [2443, 2549, 3557, 3595], [2546, 2549, 3556, 3595], [2443, 2599, 3560, 3588], [2553, 2599, 3425, 3543], [2554, 2599, 3425, 3588], [2496, 2560, 3389, 3462], [2496, 2561, 3390, 3462], [2496, 2562, 3391, 3462], [2496, 2563, 3392, 3462], [2496, 2564, 3393, 3462], [2496, 2565, 3394, 3462], [2496, 2566, 3395, 3462], [2496, 2567, 3397, 3462], [2496, 2568, 3398, 3462], [2496, 2569, 3399, 3462], [2496, 2570, 3400, 3462], [2496, 2573, 3401, 3462], [2512, 2574, 3402, 3465], [2514, 2577, 3403, 3541], [2486, 2582, 3406, 3414], [2443, 2584, 3409, 3413], [2591, 2599, 3424, 3594]] }
+  } },
+  brimhaven_moss_swing_to: { area: [[2690, 2705, 3201, 3219]] },
+  brimhaven_moss_swing_back: { area: [[2690, 2705, 3201, 3219]] },
+  ogre_island_swing: { area: [[2505, 2519, 3079, 3092]] },
+  edgeville_dungeon_monkeybars: { area: [[3115, 3127, 9969, 9999]] },
+  karamja_log_balance: { legs: {
+    "2906,3049": { near: [[2883, 2905, 3040, 3067], [2886, 2903, 3040, 3069], [2887, 2908, 3039, 3059], [2888, 2903, 3039, 3070], [2891, 2909, 3032, 3058], [2893, 2909, 3029, 3058], [2893, 2894, 3029, 3071], [2895, 2900, 3025, 3070], [2897, 2899, 3025, 3072], [2895, 2909, 3026, 3058], [2902, 2909, 3025, 3058]],
+      goals: [[2908, 3004, 2990, 2995], [2910, 3004, 2988, 3010], [2911, 3004, 2950, 2967], [2911, 3004, 2973, 2978], [2913, 3004, 2950, 3012], [2904, 3004, 3057, 3064], [2907, 3004, 3046, 3119], [2910, 3004, 3029, 3119], [2916, 3004, 3023, 3119], [2917, 3004, 2950, 3119], [2889, 3004, 3085, 3097], [2893, 3004, 3108, 3119], [2894, 3004, 3084, 3102], [2895, 3004, 3084, 3119], [2903, 3004, 3081, 3119], [2904, 3004, 3077, 3119]] },
+    "2910,3049": { near: [[2906, 2929, 3056, 3067], [2907, 2929, 3046, 3070], [2910, 2918, 3029, 3072], [2916, 2922, 3026, 3071], [2914, 2930, 3028, 3066], [2907, 2924, 3046, 3071], [2924, 2930, 3027, 3066], [2926, 2929, 3027, 3071], [2907, 2930, 3068, 3068], [2910, 2932, 3033, 3062], [2910, 2934, 3037, 3053], [2907, 2934, 3055, 3060], [2914, 2918, 3028, 3073], [2920, 2923, 3028, 3072]],
+      goals: [[2750, 2888, 3007, 3209], [2750, 2816, 2939, 3209], [2750, 2823, 2939, 2947], [2750, 2841, 2939, 2945], [2750, 2959, 2939, 2944], [2750, 2818, 2967, 2990], [2750, 2818, 3003, 3209], [2750, 2820, 3005, 3209], [2877, 2959, 2939, 2946], [2878, 2913, 2939, 2964], [2878, 2913, 2966, 2983], [2879, 2909, 2939, 3058], [2879, 2915, 2978, 2988], [2878, 2943, 2939, 2950], [2750, 2905, 3007, 3081], [2750, 2909, 3064, 3071], [2877, 2917, 3004, 3030], [2750, 2897, 3007, 3086], [2750, 2893, 3095, 3114], [2750, 2892, 3095, 3209], [2750, 2897, 3100, 3107], [2750, 2904, 3007, 3085], [2750, 2908, 3064, 3074], [2750, 2946, 3120, 3194], [2915, 2951, 3114, 3191], [2750, 2959, 3143, 3191]] }
+  } },
+  yanille_dungeon_ledge: { area: [[2571, 2600, 9494, 9513]] }
+};
+
+// ============================================================================
+// Module: src/data/dangerZones.js
+// ============================================================================
+// Made by scripts/build-danger-zones.mjs from the server's map, do not edit.
+// Monsters beside the roads. They attack up to twice their own level (`upTo`). Walking round one group costs at most 12 tiles.
+// `home` (x from, x to, z from, z to): beside it; for a walk that ends there it does not hold.
+// `cut`: has no other way out than through it; for a walk that starts there it does not hold.
+var DANGER_ZONES = [
+  { name: "Moss giant", upTo: 84, minX: 2549, maxX: 2559, minZ: 3396, maxZ: 3406, level: 0, home: [2537, 2571, 3384, 3418] },
+  { name: "Bear", upTo: 42, minX: 2711, maxX: 2721, minZ: 3331, maxZ: 3341, level: 0, home: [2699, 2733, 3319, 3353] },
+  { name: "Moss giant", upTo: 84, minX: 2551, maxX: 2561, minZ: 3401, maxZ: 3411, level: 0, home: [2539, 2573, 3389, 3423] },
+  { name: "Guard dog", upTo: 88, minX: 2643, maxX: 2649, minZ: 3322, maxZ: 3328, level: 0, home: [2627, 2661, 3310, 3340], cut: [2646, 2646, 3319, 3321] },
+  { name: "Pit Scorpion", upTo: 56, minX: 2599, maxX: 2603, minZ: 3267, maxZ: 3271, level: 0, home: [2587, 2623, 3255, 3287] },
+  { name: "Bear", upTo: 42, minX: 2716, maxX: 2720, minZ: 3328, maxZ: 3332, level: 0, home: [2704, 2732, 3316, 3344] },
+  { name: "Moss giant", upTo: 84, minX: 2551, maxX: 2557, minZ: 3406, maxZ: 3412, level: 0, home: [2539, 2569, 3394, 3424] },
+  { name: "Poison Scorpion", upTo: 40, minX: 2723, maxX: 2743, minZ: 3215, maxZ: 3235, level: 0, home: [2711, 2755, 3203, 3247], cut: [2722, 2750, 3213, 3247] },
+  { name: "Bear", upTo: 42, minX: 2689, maxX: 2699, minZ: 3339, maxZ: 3349, level: 0, home: [2677, 2711, 3327, 3361] },
+  { name: "Jungle spider", upTo: 88, minX: 2792, maxX: 2800, minZ: 3112, maxZ: 3120, level: 0, home: [2780, 2812, 3100, 3132] },
+  { name: "Jungle spider", upTo: 88, minX: 2795, maxX: 2803, minZ: 3111, maxZ: 3119, level: 0, home: [2783, 2815, 3099, 3131] },
+  { name: "Poison Scorpion", upTo: 40, minX: 2710, maxX: 2730, minZ: 3202, maxZ: 3222, level: 0, home: [2698, 2742, 3190, 3234], cut: [2708, 2722, 3209, 3228] },
+  { name: "Poison Scorpion", upTo: 40, minX: 2714, maxX: 2734, minZ: 3205, maxZ: 3225, level: 0, home: [2700, 2750, 3193, 3247], cut: [2708, 2750, 3209, 3247] },
+  { name: "Giant bat", upTo: 54, minX: 2743, maxX: 2763, minZ: 3386, maxZ: 3406, level: 0, home: [2719, 2779, 3362, 3418], cut: [2762, 2779, 3395, 3412] },
+  { name: "The Shaikahan", upTo: 166, minX: 2897, maxX: 2915, minZ: 3086, maxZ: 3104, level: 0, home: [2885, 2927, 3074, 3116], cut: [2889, 2896, 3087, 3099] },
+  { name: "Black unicorn", upTo: 54, minX: 2700, maxX: 2716, minZ: 3664, maxZ: 3680, level: 0, home: [2688, 2728, 3652, 3692] },
+  { name: "Giant bat", upTo: 54, minX: 2569, maxX: 2587, minZ: 3467, maxZ: 3485, level: 0, home: [2557, 2601, 3455, 3497] },
+  { name: "Hobgoblin", upTo: 56, minX: 2905, maxX: 2925, minZ: 3263, maxZ: 3283, level: 0, home: [2893, 2940, 3238, 3299], cut: [2904, 2911, 3284, 3299] },
+  { name: "Ogre", upTo: 106, minX: 2609, maxX: 2619, minZ: 2993, maxZ: 3003, level: 0, home: [2597, 2631, 2981, 3015] },
+  { name: "Bear", upTo: 42, minX: 2693, maxX: 2703, minZ: 3326, maxZ: 3336, level: 0, home: [2681, 2715, 3314, 3348] },
+  { name: "Hobgoblin", upTo: 56, minX: 2899, maxX: 2919, minZ: 3272, maxZ: 3292, level: 0, home: [2887, 2931, 3260, 3304], cut: [2904, 2910, 3293, 3299] },
+  { name: "Hobgoblin", upTo: 56, minX: 2899, maxX: 2919, minZ: 3275, maxZ: 3295, level: 0, home: [2887, 2931, 3263, 3307], cut: [2904, 2908, 3296, 3299] },
+  { name: "Hobgoblin", upTo: 56, minX: 2902, maxX: 2922, minZ: 3269, maxZ: 3289, level: 0, home: [2890, 2940, 3238, 3301], cut: [2904, 2908, 3296, 3299] },
+  { name: "Hobgoblin", upTo: 56, minX: 2443, maxX: 2451, minZ: 3357, maxZ: 3365, level: 0, home: [2431, 2463, 3345, 3379] },
+  { name: "Jogre", upTo: 106, minX: 2912, maxX: 2920, minZ: 3051, maxZ: 3059, level: 0, home: [2900, 2932, 3039, 3071] },
+  { name: "Jogre", upTo: 106, minX: 2913, maxX: 2919, minZ: 3059, maxZ: 3065, level: 0, home: [2901, 2931, 3047, 3077] },
+  { name: "Bear", upTo: 42, minX: 2479, maxX: 2489, minZ: 3150, maxZ: 3160, level: 0, home: [2467, 2501, 3138, 3172], cut: [2490, 2490, 3159, 3162] },
+  { name: "Jungle spider", upTo: 88, minX: 2793, maxX: 2801, minZ: 3108, maxZ: 3116, level: 0, home: [2781, 2813, 3096, 3128] },
+  { name: "Hobgoblin", upTo: 56, minX: 2439, maxX: 2451, minZ: 3356, maxZ: 3368, level: 0, home: [2427, 2463, 3344, 3380] },
+  { name: "Hobgoblin", upTo: 56, minX: 2896, maxX: 2916, minZ: 3278, maxZ: 3298, level: 0, home: [2884, 2928, 3266, 3310], cut: [2905, 2906, 3299, 3299] },
+  { name: "Hobgoblin", upTo: 56, minX: 2908, maxX: 2926, minZ: 3260, maxZ: 3278, level: 0, home: [2896, 2940, 3238, 3290], cut: [2927, 2938, 3267, 3278] },
+  { name: "Hobgoblin", upTo: 56, minX: 2914, maxX: 2926, minZ: 3260, maxZ: 3272, level: 0, home: [2902, 2940, 3238, 3284], cut: [2927, 2938, 3267, 3278] },
+  { name: "Ogre", upTo: 126, minX: 2527, maxX: 2537, minZ: 3368, maxZ: 3378, level: 0, home: [2512, 2549, 3356, 3390], cut: [2521, 2526, 3369, 3377] },
+  { name: "Ogre", upTo: 106, minX: 2502, maxX: 2512, minZ: 3103, maxZ: 3113, level: 0, home: [2490, 2524, 3079, 3125] },
+  { name: "Poison Scorpion", upTo: 40, minX: 2719, maxX: 2739, minZ: 3214, maxZ: 3234, level: 0, home: [2707, 2751, 3202, 3247], cut: [2708, 2750, 3209, 3247] },
+  { name: "Bear", upTo: 42, minX: 3171, maxX: 3181, minZ: 3218, maxZ: 3228, level: 0, home: [3159, 3193, 3206, 3240] },
+  { name: "Ogre", upTo: 106, minX: 2500, maxX: 2510, minZ: 3106, maxZ: 3116, level: 0, home: [2488, 2522, 3094, 3128], cut: [2509, 2509, 3117, 3117] },
+  { name: "Jungle spider", upTo: 88, minX: 2777, maxX: 2783, minZ: 3026, maxZ: 3032, level: 0, home: [2765, 2796, 3014, 3044] },
+  { name: "Bear", upTo: 42, minX: 3154, maxX: 3164, minZ: 3228, maxZ: 3238, level: 0, home: [3142, 3176, 3216, 3250] },
+  { name: "Afflicted", upTo: 60, minX: 3477, maxX: 3485, minZ: 3273, maxZ: 3281, level: 0, home: [3465, 3497, 3261, 3294] },
+  { name: "Afflicted", upTo: 74, minX: 3464, maxX: 3468, minZ: 3304, maxZ: 3308, level: 0, home: [3452, 3480, 3292, 3321] },
+  { name: "Ogre", upTo: 106, minX: 2497, maxX: 2507, minZ: 3109, maxZ: 3119, level: 0, home: [2485, 2519, 3097, 3131], cut: [2509, 2509, 3117, 3117] },
+  { name: "Guard dog", upTo: 88, minX: 2637, maxX: 2645, minZ: 3311, maxZ: 3319, level: 0, home: [2625, 2657, 3299, 3331], cut: [2640, 2646, 3319, 3321] },
+  { name: "Undead One", upTo: 146, minX: 2872, maxX: 2880, minZ: 2943, maxZ: 2951, level: 0, home: [2859, 2892, 2931, 2965] },
+  { name: "Afflicted", upTo: 64, minX: 3471, maxX: 3477, minZ: 3290, maxZ: 3296, level: 0, home: [3459, 3490, 3278, 3308] }
+];
+
+// ============================================================================
 // Module: src/data/quests.js
 // ============================================================================
 // src/data/quests.js: Phase 0-4 Full 35-Quest Unlock + Self-Sufficient QP Catalog
@@ -6550,17 +6631,23 @@ async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   }
   const avoidWolves = !blockWwm && wolvesAttack && !hereInPass && !isInWhiteWolfPass(dest);
   const zones = [...(avoidWolves || (blockWwm && !hereInPass) ? WWM_AVOID_ZONES : []), ...wildernessToAvoid(dest, here)];
-  const avoidOpts = zones.length > 0 ? { avoidZones: zones } : {};
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
   const goal = new Tile(dest.x, dest.z, dest.level ?? 0);
-  // A stop that is not reached is no failure: the walk to the goal itself goes on from wherever that is. With teleports the
-  // client may know a way that passes none of them.
-  for (const stop of legMs > 0 || teleOpts === NAV_WITH_TELES ? [] : walkStops(here, goal)) {
-    if (!isWithinTile(stop, WALK_STOP_RADIUS) && !await walkLeg(stop, WALK_STOP_RADIUS, avoidOpts))
-      break;
-  }
-  return await walkLeg(goal, radius, { ...avoidOpts, ...teleOpts }, avoidOpts, legMs);
+  const walkRound = async (avoidZones) => {
+    const avoidOpts = avoidZones.length > 0 ? { avoidZones } : {};
+    // A stop that is not reached is no failure: the walk to the goal itself goes on from wherever that is. With teleports the
+    // client may know a way that passes none of them.
+    for (const stop of legMs > 0 || teleOpts === NAV_WITH_TELES ? [] : walkStops(localTile(), goal)) {
+      if (!isWithinTile(stop, WALK_STOP_RADIUS) && !await walkLeg(stop, WALK_STOP_RADIUS, avoidOpts))
+        break;
+    }
+    return await walkLeg(goal, radius, { ...avoidOpts, ...teleOpts }, avoidOpts, legMs);
+  };
+  const dangers = dangersOnWay(here, goal);
+  const walked = await walkRound([...zones, ...dangers]);
+  // Not a step nearer: rather past the monsters than not at all
+  return !walked && dangers.length > 0 && here && isWithinTile(here, 6) ? await walkRound(zones) : walked;
 }
 
 var WALK_STOP_RADIUS = 3;
@@ -9319,6 +9406,40 @@ function walkStops(from, to) {
 }
 
 // ============================================================================
+// Module: src/services/navigation/roadDangers.js
+// ============================================================================
+// src/services/navigation/roadDangers.js: Monsters beside the roads that a bot walks round while they would attack it
+
+var WAY_MARGIN = 64; // as far off the straight line as a way is expected to lead
+let walkerLevel = 0;
+
+// The bot's combat level. As long as it is not known, no way leads round anything.
+function setWalkerLevel(level) {
+  walkerLevel = Number(level) || 0;
+}
+
+var inBox = (e, box) => e.x >= box[0] && e.x <= box[1] && e.z >= box[2] && e.z <= box[3];
+
+var touching = (d, o) => o.minX <= d.maxX + 1 && o.maxX >= d.minX - 1 && o.minZ <= d.maxZ + 1 && o.maxZ >= d.minZ - 1;
+
+// The zones to avoid between two places: of monsters that still attack this bot. Not those the walk ends beside, where the detour could
+// be a long one, nor those it can't get away from otherwise. With such a
+// one goes its whole group, which may shut the place in together. Beside one on the way it holds: a walk may start anew anywhere.
+function dangersOnWay(from, to, level = walkerLevel) {
+  const a = getTileCoords(from), b = getTileCoords(to);
+  if (!a || !b || !(level > 0))
+    return [];
+  const [s, e] = [a, b].map((c) => ({ x: c.x, z: c.z >= 6400 ? c.z % 6400 : c.z })); // dungeons lie north of the place above them
+  const [x1, x2] = [Math.min(s.x, e.x) - WAY_MARGIN, Math.max(s.x, e.x) + WAY_MARGIN];
+  const [z1, z2] = [Math.min(s.z, e.z) - WAY_MARGIN, Math.max(s.z, e.z) + WAY_MARGIN];
+  const attacking = DANGER_ZONES.filter((d) => level <= d.upTo);
+  const off = new Set(attacking.filter((d) => inBox(e, d.home) || (d.cut && inBox(s, d.cut))));
+  for (const d of off)
+    attacking.filter((o) => touching(d, o)).forEach((o) => off.add(o));
+  return attacking.filter((d) => !off.has(d) && d.maxX >= x1 && d.minX <= x2 && d.maxZ >= z1 && d.minZ <= z2);
+}
+
+// ============================================================================
 // Module: src/services/navigation/shortcuts.js
 // ============================================================================
 // src/services/navigation/shortcuts.js: Verified 2004scape (r289) agility shortcuts registry & crossing engine
@@ -9338,8 +9459,7 @@ var SHORTCUTS_2004 = Object.freeze([
     twoWay: true,
     sideA: new Tile(2598, 3477, 0),
     sideB: new Tile(2603, 3477, 0),
-    fallDamageFraction: 0,
-    savesTiles: 45
+    fallDamageFraction: 0
   },
   {
     id: "brimhaven_moss_swing_to",
@@ -9351,8 +9471,7 @@ var SHORTCUTS_2004 = Object.freeze([
     twoWay: false,
     sideA: new Tile(2709, 3209, 0),
     sideB: new Tile(2704, 3209, 0),
-    fallDamageFraction: 0,
-    savesTiles: 40
+    fallDamageFraction: 0
   },
   {
     id: "brimhaven_moss_swing_back",
@@ -9364,8 +9483,7 @@ var SHORTCUTS_2004 = Object.freeze([
     twoWay: false,
     sideA: new Tile(2705, 3205, 0),
     sideB: new Tile(2709, 3205, 0),
-    fallDamageFraction: 0,
-    savesTiles: 40
+    fallDamageFraction: 0
   },
   {
     id: "ogre_island_swing",
@@ -9377,8 +9495,7 @@ var SHORTCUTS_2004 = Object.freeze([
     twoWay: false,
     sideA: new Tile(2511, 3091, 0),
     sideB: new Tile(2511, 3096, 0),
-    fallDamageFraction: 0,
-    savesTiles: 40
+    fallDamageFraction: 0
   },
   {
     id: "edgeville_dungeon_monkeybars",
@@ -9390,8 +9507,7 @@ var SHORTCUTS_2004 = Object.freeze([
     twoWay: true,
     sideA: new Tile(3120, 9964, 0),
     sideB: new Tile(3121, 9969, 0),
-    fallDamageFraction: 0.16,
-    savesTiles: 30
+    fallDamageFraction: 0.16
   },
   {
     id: "karamja_log_balance",
@@ -9403,8 +9519,7 @@ var SHORTCUTS_2004 = Object.freeze([
     twoWay: true,
     sideA: new Tile(2906, 3049, 0),
     sideB: new Tile(2910, 3049, 0),
-    fallDamageFraction: 0.08,
-    savesTiles: 35
+    fallDamageFraction: 0.08
   },
   {
     id: "yanille_dungeon_ledge",
@@ -9416,8 +9531,7 @@ var SHORTCUTS_2004 = Object.freeze([
     twoWay: true,
     sideA: new Tile(2580, 9520, 0),
     sideB: new Tile(2580, 9512, 0),
-    fallDamageFraction: 0.15,
-    savesTiles: 30
+    fallDamageFraction: 0.15
   }
 ]);
 
@@ -9440,20 +9554,29 @@ function hasHpForShortcut(shortcut) {
   return curHp > worstHit;
 }
 
+var isInArea = (rects, t) => rects.some(([x1, x2, z1, z2]) => t.x >= x1 && t.x <= x2 && t.z >= z1 && t.z <= z2);
+
+// Does crossing from `entry` to `exit` shorten the way on foot? By the server's map: in a straight line every river looks like a saving.
+function shortcutSaves(id, entry, exit, from, to) {
+  const known = SHORTCUT_AREAS[id];
+  if (!known || [entry, exit, from, to].some((t) => (t.level ?? 0) !== 0))
+    return false;
+  if (known.area)
+    return isInArea(known.area, from) === isInArea(known.area, entry) && isInArea(known.area, to) === isInArea(known.area, exit);
+  const leg = known.legs[`${entry.x},${entry.z}`];
+  return !!leg && isInArea(leg.near, from) && isInArea(leg.goals, to);
+}
+
 // Pure selector so shortcut choices are easy to unit-test without mocking Locs/Execution.
 function selectShortcutForLeg(from, to, {
   agilityLevel = effectiveAgilityLevel(),
   maxApproachDist = 24,
-  minSave = 8,
   isAllowed = () => true,
   isOnCooldown = () => false,
   hasHp = hasHpForShortcut,
   shortcuts = SHORTCUTS_2004
 } = {}) {
   if (!from || !to || (from.level ?? 0) !== (to.level ?? 0))
-    return null;
-  const directDist = planarDist(from, to);
-  if (directDist <= 5)
     return null;
   let best = null;
   for (const shortcut of shortcuts) {
@@ -9470,21 +9593,10 @@ function selectShortcutForLeg(from, to, {
       const entryDist = planarDist(from, entry);
       if (entryDist > maxApproachDist)
         continue;
-      const exitToFrom = planarDist(from, exit);
-      // Already on the exit side of this crossing.
-      if (exitToFrom < entryDist)
+      if (!shortcutSaves(shortcut.id, entry, exit, from, to))
         continue;
-      const afterDist = planarDist(exit, to);
-      // Never cross a shortcut whose exit is no closer to the destination than where we stand.
-      if (afterDist >= directDist)
-        continue;
-      const viaDist = entryDist + afterDist + 4;
-      const saves = directDist - viaDist;
-      const effectiveSave = saves + (shortcut.savesTiles ?? 0);
-      if (effectiveSave < minSave)
-        continue;
-      if (!best || effectiveSave > best.effectiveSave)
-        best = { shortcut, entry, exit, entryDist, exitDist: afterDist, saves, effectiveSave };
+      if (!best || entryDist < best.entryDist)
+        best = { shortcut, entry, exit, entryDist };
     }
   }
   return best;
@@ -10366,6 +10478,7 @@ var navigationMethods = {
     const allowCross = this.settings.bool("allowCrossWhiteWolf", false) || this.isQuestCrossWwmAllowed();
     setWwmWalkBlocked(!allowCross);
     setWolvesAttack(!this.canWalkOverMountain?.());
+    setWalkerLevel(this.combatLevel?.());
     return !allowCross;
   },
 

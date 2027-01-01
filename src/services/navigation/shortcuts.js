@@ -2,6 +2,7 @@
 // Facts verified against LostCityRS/Content@289: scripts/skill_agility/scripts/shortcuts.rs2, configs/shortcuts.loc, pack/loc.pack
 import { Execution, Locs, Skills, Tile } from "@rs2b0t/api";
 import { interactAny, isWithinTile, localTile, planarDist, rethrowStop, walkNear } from "../../core/abiHelpers.js";
+import { SHORTCUT_AREAS } from "../../data/shortcutAreas.js";
 
 const SHORTCUT_MAX_FAILS = 3;
 const SHORTCUT_COOLDOWN_MS = 5 * 60 * 1000;
@@ -17,8 +18,7 @@ export const SHORTCUTS_2004 = Object.freeze([
     twoWay: true,
     sideA: new Tile(2598, 3477, 0),
     sideB: new Tile(2603, 3477, 0),
-    fallDamageFraction: 0,
-    savesTiles: 45
+    fallDamageFraction: 0
   },
   {
     id: "brimhaven_moss_swing_to",
@@ -30,8 +30,7 @@ export const SHORTCUTS_2004 = Object.freeze([
     twoWay: false,
     sideA: new Tile(2709, 3209, 0),
     sideB: new Tile(2704, 3209, 0),
-    fallDamageFraction: 0,
-    savesTiles: 40
+    fallDamageFraction: 0
   },
   {
     id: "brimhaven_moss_swing_back",
@@ -43,8 +42,7 @@ export const SHORTCUTS_2004 = Object.freeze([
     twoWay: false,
     sideA: new Tile(2705, 3205, 0),
     sideB: new Tile(2709, 3205, 0),
-    fallDamageFraction: 0,
-    savesTiles: 40
+    fallDamageFraction: 0
   },
   {
     id: "ogre_island_swing",
@@ -56,8 +54,7 @@ export const SHORTCUTS_2004 = Object.freeze([
     twoWay: false,
     sideA: new Tile(2511, 3091, 0),
     sideB: new Tile(2511, 3096, 0),
-    fallDamageFraction: 0,
-    savesTiles: 40
+    fallDamageFraction: 0
   },
   {
     id: "edgeville_dungeon_monkeybars",
@@ -69,8 +66,7 @@ export const SHORTCUTS_2004 = Object.freeze([
     twoWay: true,
     sideA: new Tile(3120, 9964, 0),
     sideB: new Tile(3121, 9969, 0),
-    fallDamageFraction: 0.16,
-    savesTiles: 30
+    fallDamageFraction: 0.16
   },
   {
     id: "karamja_log_balance",
@@ -82,8 +78,7 @@ export const SHORTCUTS_2004 = Object.freeze([
     twoWay: true,
     sideA: new Tile(2906, 3049, 0),
     sideB: new Tile(2910, 3049, 0),
-    fallDamageFraction: 0.08,
-    savesTiles: 35
+    fallDamageFraction: 0.08
   },
   {
     id: "yanille_dungeon_ledge",
@@ -95,8 +90,7 @@ export const SHORTCUTS_2004 = Object.freeze([
     twoWay: true,
     sideA: new Tile(2580, 9520, 0),
     sideB: new Tile(2580, 9512, 0),
-    fallDamageFraction: 0.15,
-    savesTiles: 30
+    fallDamageFraction: 0.15
   }
 ]);
 
@@ -119,20 +113,29 @@ export function hasHpForShortcut(shortcut) {
   return curHp > worstHit;
 }
 
+const isInArea = (rects, t) => rects.some(([x1, x2, z1, z2]) => t.x >= x1 && t.x <= x2 && t.z >= z1 && t.z <= z2);
+
+// Does crossing from `entry` to `exit` shorten the way on foot? By the server's map: in a straight line every river looks like a saving.
+export function shortcutSaves(id, entry, exit, from, to) {
+  const known = SHORTCUT_AREAS[id];
+  if (!known || [entry, exit, from, to].some((t) => (t.level ?? 0) !== 0))
+    return false;
+  if (known.area)
+    return isInArea(known.area, from) === isInArea(known.area, entry) && isInArea(known.area, to) === isInArea(known.area, exit);
+  const leg = known.legs[`${entry.x},${entry.z}`];
+  return !!leg && isInArea(leg.near, from) && isInArea(leg.goals, to);
+}
+
 // Pure selector so shortcut choices are easy to unit-test without mocking Locs/Execution.
 export function selectShortcutForLeg(from, to, {
   agilityLevel = effectiveAgilityLevel(),
   maxApproachDist = 24,
-  minSave = 8,
   isAllowed = () => true,
   isOnCooldown = () => false,
   hasHp = hasHpForShortcut,
   shortcuts = SHORTCUTS_2004
 } = {}) {
   if (!from || !to || (from.level ?? 0) !== (to.level ?? 0))
-    return null;
-  const directDist = planarDist(from, to);
-  if (directDist <= 5)
     return null;
   let best = null;
   for (const shortcut of shortcuts) {
@@ -149,21 +152,10 @@ export function selectShortcutForLeg(from, to, {
       const entryDist = planarDist(from, entry);
       if (entryDist > maxApproachDist)
         continue;
-      const exitToFrom = planarDist(from, exit);
-      // Already on the exit side of this crossing.
-      if (exitToFrom < entryDist)
+      if (!shortcutSaves(shortcut.id, entry, exit, from, to))
         continue;
-      const afterDist = planarDist(exit, to);
-      // Never cross a shortcut whose exit is no closer to the destination than where we stand.
-      if (afterDist >= directDist)
-        continue;
-      const viaDist = entryDist + afterDist + 4;
-      const saves = directDist - viaDist;
-      const effectiveSave = saves + (shortcut.savesTiles ?? 0);
-      if (effectiveSave < minSave)
-        continue;
-      if (!best || effectiveSave > best.effectiveSave)
-        best = { shortcut, entry, exit, entryDist, exitDist: afterDist, saves, effectiveSave };
+      if (!best || entryDist < best.entryDist)
+        best = { shortcut, entry, exit, entryDist };
     }
   }
   return best;
