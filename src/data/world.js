@@ -382,6 +382,47 @@ export var BRIMHAVEN_AGILITY = {
   ]
 };
 
+// Verified r289 Barbarian Outpost (35+) & Wilderness (52+) Agility Courses (LostCityRS/Content@289).
+export var BARBARIAN_AGILITY = {
+  label: "Barbarian Outpost Agility Course",
+  level: 35,
+  pipeId: 2287,
+  pipeTile: new Tile(2552, 3560, 0),
+  startTile: new Tile(2551, 3554, 0),
+  bankTile: BANKS_2004.ardougneNorth.tile,
+  bounds: { minX: 2528, maxX: 2556, minZ: 3541, maxZ: 3558 },
+  stages: [
+    { key: "swing", name: "Ropeswing", ids: [2282], action: "Swing-on", stand: new Tile(2551, 3554, 0), xp: 20 },
+    { key: "log", name: "Log balance", ids: [2294], action: "Walk-across", stand: new Tile(2551, 3546, 0), xp: 12.5 },
+    { key: "net", name: "Obstacle net", ids: [2284], action: "Climb-over", stand: new Tile(2538, 3546, 0), xp: 7.5 },
+    { key: "ledge", name: "Balancing ledge", ids: [2302], action: "Walk-across", stand: new Tile(2536, 3547, 1), xp: 20 },
+    { key: "wall", name: "Crumbling wall", ids: [1948], action: "Climb-over", stand: new Tile(2536, 3553, 0), xp: 12.5 }
+  ]
+};
+
+export var WILDERNESS_AGILITY = {
+  label: "Wilderness Agility Course",
+  level: 52,
+  gateTile: new Tile(2998, 3916, 0),
+  gateIds: [2309, 2307, 2308],
+  startTile: new Tile(3004, 3937, 0),
+  bankTile: BANKS_2004.edgeville.tile,
+  bounds: { minX: 2987, maxX: 3009, minZ: 3930, maxZ: 3966 },
+  stages: [
+    { key: "pipe", name: "Obstacle pipe", ids: [2288], action: "Squeeze-through", stand: new Tile(3004, 3937, 0), xp: 12.5 },
+    { key: "swing", name: "Ropeswing", ids: [2283], action: "Swing-on", stand: new Tile(3005, 3953, 0), xp: 20 },
+    { key: "stones", name: "Stepping stone", ids: [2311], action: "Jump-from", stand: new Tile(3002, 3960, 0), xp: 20 },
+    { key: "log", name: "Log balance", ids: [2297], action: "Walk-across", stand: new Tile(3002, 3945, 0), xp: 20 },
+    { key: "rocks", name: "Rocks", ids: [2328], action: "Climb", stand: new Tile(2993, 3937, 0), xp: 0 }
+  ]
+};
+
+// Verified r289 Prayer bone-farming targets (feeds burying recipes when bank bones run low).
+export var PRAYER_FARM_SPOTS = [
+  { key: "hillgiant", label: "Edgeville Hill Giants (Big bones)", npc: "Giant", boneId: 532, boneXp: 15, minAvg: 30, food: true, tile: new Tile(3113, 9838, 0), bankTile: BANKS_2004.varrockWest.tile },
+  { key: "goblin", label: "Lumbridge Goblins (Bones)", npc: "Goblin", boneId: 526, boneXp: 4.5, minAvg: 1, food: false, tile: new Tile(3256, 3238, 0), bankTile: BANKS_2004.draynor.tile }
+];
+
 // Verified Brimhaven Agility Arena corridor obstacle rules (r289 agilityarena.rs2 + telejumps.json).
 // Darts are heavily penalized because failure drains Agility by 2; planks carry extra weight due to 2/3 broken boards.
 export var BRIMHAVEN_OBSTACLE_RULES = [
@@ -783,6 +824,32 @@ export var GATHER_SOURCES = {
       { tile: new Tile(2976, 3234, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Gold ore (Rimmington)" },
       { tile: new Tile(3294, 3288, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Gold ore (Al Kharid Mine)" },
       { tile: new Tile(2733, 3224, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Gold ore (North Brimhaven)", preferAlt: true }
+    ]
+  },
+  447: {
+    kind: "mining", level: 55, rockType: "mithril",
+    tile: new Tile(3040, 9736, 0), bankTile: BANKS_2004.faladorEast.tile, reqSkill: { skill: "mining", level: 60 }, label: "Mithril ore (Mining Guild)",
+    altSpots: [
+      { tile: new Tile(3040, 9736, 0), bankTile: BANKS_2004.faladorEast.tile, reqSkill: { skill: "mining", level: 60 }, label: "Mithril ore (Mining Guild)", preferAlt: true },
+      { tile: new Tile(3034, 9768, 0), bankTile: BANKS_2004.faladorEast.tile, minCombat: 65, label: "Mithril ore (Dwarven Mine)" },
+      { tile: new Tile(3302, 3304, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Mithril ore (Al Kharid Mine)" },
+      { tile: new Tile(3229, 3148, 0), bankTile: BANKS_2004.draynor.tile, label: "Mithril ore (Lumbridge Swamp)" }
+    ]
+  },
+  449: {
+    kind: "mining", level: 70, rockType: "adamant",
+    tile: new Tile(3043, 9740, 0), bankTile: BANKS_2004.faladorEast.tile, reqSkill: { skill: "mining", level: 60 }, label: "Adamantite ore (Mining Guild)",
+    altSpots: [
+      { tile: new Tile(3043, 9740, 0), bankTile: BANKS_2004.faladorEast.tile, reqSkill: { skill: "mining", level: 60 }, label: "Adamantite ore (Mining Guild)", preferAlt: true },
+      { tile: new Tile(3299, 3315, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Adamantite ore (Al Kharid Mine)" },
+      { tile: new Tile(3229, 3146, 0), bankTile: BANKS_2004.draynor.tile, label: "Adamantite ore (Lumbridge Swamp)" }
+    ]
+  },
+  451: {
+    kind: "mining", level: 85, rockType: "runite",
+    tile: new Tile(2936, 9884, 0), bankTile: BANKS_2004.faladorWest.tile, reqQuest: "heroes' quest", label: "Runite ore (Heroes' Guild)",
+    altSpots: [
+      { tile: new Tile(2936, 9884, 0), bankTile: BANKS_2004.faladorWest.tile, reqQuest: "heroes' quest", label: "Runite ore (Heroes' Guild)" }
     ]
   }
 };
