@@ -10,7 +10,7 @@ import { interactAny, isWithinTile, localTile } from "../core/abiHelpers.js";
 import { findQuestItem, questFitForFight, questNoteFailure, questSetProgress } from "./helpers.js";
 import {
   LEG_AT, LEG_AXES, LEG_AXE_LEVEL, LEG_ID, LEG_LOC, LEG_NAME, LEG_NPC, LEG_S, LEG_SOILS, LEG_TOTEMS, legCombine, legEat, legFight,
-  legFindLoc, legFindNpc, legGap, legHas, legInBand, legInJungle, legListen, legLocAt, legRoom, legTalk, legTile, legUseLoc, legWalk, legWorn, legZone
+  legFindLoc, legFindNpc, legGap, legHas, legInBand, legInJungle, legInVillage, legListen, legLocAt, legRoom, legTalk, legTile, legUseLoc, legWalk, legWorn, legZone
 } from "./legendsCommon.js";
 
 export const legAxe = () => LEG_AXES.find((id) => (legHas(id) || legWorn(id)) && Skills.level("woodcutting") >= LEG_AXE_LEVEL[id]) ?? null;
@@ -64,9 +64,10 @@ export async function legChopBand(bot, job, into) {
   }).results().sort((a, b) => Math.abs(a.tile().x - here.x) - Math.abs(b.tile().x - here.x) || Math.abs(a.tile().z - here.z) - Math.abs(b.tile().z - here.z));
   const plant = plants.find((l) => l.tile().x === here.x) ?? null; // a diagonal chop lands on blocked ground
   if (!plant) {
-    // Off the crossing column: back onto it. On it, the plant ahead was felled by someone: it grows back in a few ticks.
+    // Off the crossing column, in a gap on the jungle's side of the band: back to where it starts. On it, the plant ahead was felled
+    // by someone: it grows back in a few ticks.
     if (legInBand(here) && here.x !== start.x)
-      await legWalk(legTile(start.x, here.z), 0);
+      await legWalk(LEG_AT.inside, 0);
     else
       await Execution.delayTicks(3);
     if (questNoteFailure(bot, job.data, "band") % 20 === 0)
@@ -128,12 +129,24 @@ export async function legMapJungle(bot, job) {
   return "moving";
 }
 
+// Out of Shilo Village by its gate first: from Obli's store the jungle mouth looks near, and the walk there would get too little time
+// for the way round. True while there is still a walk to do.
+export async function legLeaveVillage(bot, job) {
+  if (!legInVillage(localTile()))
+    return false;
+  job.stage = "out_of_shilo";
+  await bot.safeWalkNear(LEG_AT.villageOut, 2, "the gate of Shilo Village");
+  return true;
+}
+
 // The forester copies the finished map and hands over the bull roarer (only while we own none).
 export async function legForester(bot, job) {
   if (legHas(LEG_ID.ROARER))
     return "done";
   if (legZone() !== "mainland")
     return "outside";
+  if (await legLeaveVillage(bot, job))
+    return "moving";
   const forester = legFindNpc(LEG_NPC.FORESTER, LEG_AT.forester, 16);
   if (!forester) {
     job.stage = "to_forester";

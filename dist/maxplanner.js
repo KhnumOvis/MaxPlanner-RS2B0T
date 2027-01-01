@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source cee298b132c0c3ff
+// source 7c9d50bedc124d6d
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -56457,7 +56457,7 @@ var LEG_AT = {
   hall: legTile(2726, 3378), altar: legTile(2617, 3309), // East Ardougne church, for the prayer Gujuo's trance spends
   shiloBank: legTile(2852, 2954), obli: legTile(2824, 2959), gemRocks: legTile(2822, 3000), anvil: legTile(2790, 3102),
   snakeVine: legTile(2761, 3015), ardrigalPalm: legTile(2869, 3115),
-  mouth: legTile(2816, 2940), inside: legTile(2816, 2936), forester: legTile(2820, 2941),
+  villageOut: legTile(2880, 2952), mouth: legTile(2816, 2940), inside: legTile(2816, 2936), forester: legTile(2820, 2941),
   mapWest: legTile(2790, 2910), mapMiddle: legTile(2840, 2910), mapEast: legTile(2900, 2910), roarer: legTile(2820, 2920),
   mossy: legTile(2783, 2936), pool: legTile(2836, 2915), reeds: legTile(2836, 2916),
   caveMouth: legTile(2773, 9341), fireOut: legTile(2786, 9328), fireIn: legTile(2788, 9329), ungadulu: legTile(2792, 9327)
@@ -56465,11 +56465,20 @@ var LEG_AT = {
 var LEG_SOILS = [legTile(2778, 2916), legTile(2808, 2904), legTile(2831, 2921), legTile(2867, 2923), legTile(2894, 2921), legTile(2911, 2905)];
 var LEG_TOTEMS = [legTile(2793, 2908), legTile(2852, 2917), legTile(2875, 2913), legTile(2918, 2922), legTile(2950, 2901)];
 
-// ---- Where we are. The jungle: x 2757-3006 south of the dense band; the band rows themselves count as jungle ----
-var legInJungle = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2757 && t.x <= 3006 && t.z >= 2882 && t.z <= 2939;
+// ---- Where we are. The jungle: x 2757-3006 south of the dense band; the band rows themselves count as jungle, but for a few tiles
+// of open ground north of it. In the east the jungle goes on behind the band. tests/r59-legends-paths.mjs checks it on the map ----
+var LEG_OPEN_GROUND = [[2825, 2826], [2845, 2846], [2855, 2858]]; // on z 2939
+var legInJungle = (t) => !!t && (t.level ?? 0) === 0 && (t.x >= 2757 && t.x <= 3006 && t.z >= 2881 && t.z <= 2939
+  ? t.z < 2939 || !LEG_OPEN_GROUND.some(([from, to]) => t.x >= from && t.x <= to)
+  : t.x >= 2941 && t.x <= 2960 && t.z >= 2940 && t.z <= 2946);
 var legInBand = (t) => legInJungle(t) && t.z >= 2937;
 var legInCaves = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2752 && t.x <= 2815 && t.z >= 9280 && t.z <= 9343;
 var legInViyeldi = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2368 && t.x <= 2431 && t.z >= 4672 && t.z <= 4735;
+
+// Behind the fence of the Legends' Guild: the path up from the gate, and the house
+var legInGuild = (t) => !!t && (t.level ?? 0) === 0 && (t.z >= 3364 ? t.x >= 2720 && t.x <= 2737 && t.z <= 3384 : t.z >= 3350 && t.x >= 2726 && t.x <= 2731);
+// Shilo Village with its bank and Obli's store. On foot its only way out is the gate in the east
+var legInVillage = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2820 && t.x <= 2867 && t.z >= 2948 && t.z <= 3006;
 
 // Tiles of each sealed pocket as "z,xFrom,xTo" runs; only scripted crossings join them.
 var LEG_POCKET_RUNS = {
@@ -56598,11 +56607,13 @@ async function legWalk(dest, radius) {
   return isWithinTile(dest, radius) && Reachability.canReach(dest) || await Traversal.walkResilient(dest, { radius, attempts: 4, timeoutMs: 60000 });
 }
 
-// A tile one step aside, to close a conversation we have no answer for.
+// A tile one step aside, to a side that is open, to close a conversation we have no answer for.
 async function legStepAside() {
   const t = localTile();
-  if (t)
-    await legWalk(new Tile(t.x + 1, t.z, t.level ?? 0), 0);
+  if (!t)
+    return;
+  const sides = [[1, 0], [-1, 0], [0, -1], [0, 1]].map(([dx, dz]) => new Tile(t.x + dx, t.z + dz, t.level ?? 0));
+  await legWalk(sides.find((side) => Reachability.canStep(t, side)) ?? sides[0], 0);
 }
 
 // Drives the open chat (pages, message boxes, menus). `matchers` are tried in order on every menu; an answer already
@@ -57551,9 +57562,10 @@ async function legChopBand(bot, job, into) {
   }).results().sort((a, b) => Math.abs(a.tile().x - here.x) - Math.abs(b.tile().x - here.x) || Math.abs(a.tile().z - here.z) - Math.abs(b.tile().z - here.z));
   const plant = plants.find((l) => l.tile().x === here.x) ?? null; // a diagonal chop lands on blocked ground
   if (!plant) {
-    // Off the crossing column: back onto it. On it, the plant ahead was felled by someone: it grows back in a few ticks.
+    // Off the crossing column, in a gap on the jungle's side of the band: back to where it starts. On it, the plant ahead was felled
+    // by someone: it grows back in a few ticks.
     if (legInBand(here) && here.x !== start.x)
-      await legWalk(legTile(start.x, here.z), 0);
+      await legWalk(LEG_AT.inside, 0);
     else
       await Execution.delayTicks(3);
     if (questNoteFailure(bot, job.data, "band") % 20 === 0)
@@ -57615,12 +57627,24 @@ async function legMapJungle(bot, job) {
   return "moving";
 }
 
+// Out of Shilo Village by its gate first: from Obli's store the jungle mouth looks near, and the walk there would get too little time
+// for the way round. True while there is still a walk to do.
+async function legLeaveVillage(bot, job) {
+  if (!legInVillage(localTile()))
+    return false;
+  job.stage = "out_of_shilo";
+  await bot.safeWalkNear(LEG_AT.villageOut, 2, "the gate of Shilo Village");
+  return true;
+}
+
 // The forester copies the finished map and hands over the bull roarer (only while we own none).
 async function legForester(bot, job) {
   if (legHas(LEG_ID.ROARER))
     return "done";
   if (legZone() !== "mainland")
     return "outside";
+  if (await legLeaveVillage(bot, job))
+    return "moving";
   const forester = legFindNpc(LEG_NPC.FORESTER, LEG_AT.forester, 16);
   if (!forester) {
     job.stage = "to_forester";
@@ -58363,6 +58387,8 @@ async function legToJungle(bot, job) {
     return false;
   }
   if (zone === "mainland" && !isWithinTile(LEG_AT.mouth, 3)) {
+    if (await legLeaveVillage(bot, job))
+      return false;
     job.stage = "to_jungle_mouth";
     await questTravel(bot, LEG_AT.mouth, 0, "the Kharazi Jungle mouth", 60);
     return false;
@@ -58394,7 +58420,6 @@ async function legToCave(bot, job, pocket) {
 }
 
 // ---- The guild ----
-var legInGuild = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2712 && t.x <= 2747 && t.z >= 3350 && t.z <= 3395;
 var legInHall = (t) => !!t && (t.level ?? 0) === 0 && t.x >= 2722 && t.x <= 2733 && t.z >= 3373 && t.z <= 3384;
 
 async function legToGuild(bot, job, stage) {
