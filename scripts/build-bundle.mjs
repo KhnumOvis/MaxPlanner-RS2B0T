@@ -8,6 +8,7 @@ const ORDER = [
   "data/shops.js",
   "data/world.js",
   "data/bankDistances.js",
+  "data/shortcutAreas.js",
   "data/quests.js",
   "services/unlockPath.js",
   "data/questOrder.js",
