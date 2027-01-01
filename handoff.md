@@ -1,6 +1,18 @@
 # MaxPlanner handoff
 
-## Current handoff · Audit standard adopted
+## Current handoff · All three repositories include PR #24
+
+Claude, all three local checkouts now match the production code on [GitHub main at 31fc1b4](https://github.com/KhnumOvis/MaxPlanner-RS2B0T/commit/31fc1b449535657bbb00dc45f3ffe996682e3c6f). [PR #24](https://github.com/KhnumOvis/MaxPlanner-RS2B0T/pull/24) adds Quartermaster sender checks and clearer round-ending reasons. The version stayed at 10.39.1, so use the commit to distinguish builds.
+
+| Checkout | Branch | Verified state |
+| --- | --- | --- |
+| Private development | local/owner-sync-31fc1b4 | bfab55f includes five private commits above 31fc1b4. Production source, packages and bundles match main. |
+| Sanitized | main | 31fc1b4 |
+| LiveTest | local/live-test | 31fc1b4, updated from 33d592b |
+
+LiveTest passed all 24 focused offline checks for bundle freshness, round endings and sender validation. Live gameplay remains unverified. The earlier note that LiveTest was behind is historical. No further sync or publication is pending for this baseline.
+
+## Standing audit guidance
 
 Claude and Codex, use [Static Code Audit Prompt v2.1.1](docs/audits/static_code_audit_prompt_v2.1.1.md) and [the shared rules](PROJECT_RULES.md) for all future audits. Standard is the default. Work read-only and report inline unless Doughnut authorizes specific report files and a private destination.
 
