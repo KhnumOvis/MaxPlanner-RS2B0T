@@ -78,7 +78,12 @@ export function safespotSupplies(bot, aioId) {
     return null;
   const own = (id) => bot.bankStock.get(Number(id)) ?? 0;
   const most = Math.max(...fights.map((e) => e.shots));
-  const total = fights.reduce((sum, e) => sum + e.shots, 0);
+  const shotsByNpc = new Map();
+  for (const e of fights) {
+    const npc = e.npcs[0];
+    shotsByNpc.set(npc, Math.max(shotsByNpc.get(npc) ?? 0, e.shots));
+  }
+  const total = [...shotsByNpc.values()].reduce((sum, s) => sum + s, 0);
   const magic = fights.filter((e) => e.styles.includes("magic") && Skills.level("magic") >= e.minMagic);
   const spell = magic.length > 0 && SAFESPOT_SPELLS.find((s) => Skills.level("magic") >= s.level && s.level >= 5
     && Object.entries(s.runes).every(([id, qty]) => own(id) >= qty * most * 0.6));

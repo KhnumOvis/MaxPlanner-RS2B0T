@@ -417,16 +417,18 @@ export async function legFight(bot, job, npcIds, { won, label, anchor = null, ra
   if (!foe)
     return "none";
   if (Prayer.available(PROTECT_MELEE) && Prayer.points() > 0)
-    await questProtect(PROTECT_MELEE);
   if (potions && await legDrinkPrayer(bot, 12))
     return "fighting";
+  if (Prayer.available(PROTECT_MELEE) && !Prayer.active(PROTECT_MELEE) && Prayer.points() > 0)
+    await questProtect(PROTECT_MELEE);
   if (await legEat(bot, 0.55))
     return "fighting";
-  if (Skills.hpFraction() < 0.35 && !bot.heldFood() && !(Prayer.active(PROTECT_MELEE) && Prayer.points() > 4)) {
+  const protectedNow = Prayer.active(PROTECT_MELEE) && Prayer.points() > 4;
+  if (Skills.hpFraction() < 0.35 && !bot.heldFood() && !protectedNow) {
     bot.log(`${LEG_NAME}: ${label} - no food left at ${Math.round(Skills.hpFraction() * 100)}% - retreating`);
     return "retreat";
   }
-  const res = await questFightAndLoot(bot, { npcIds: Array.isArray(npcIds) ? npcIds : [npcIds], npcNames: [foe.name ?? ""], anchorTile: anchor ?? foe.tile(), radius, protect: PROTECT_MELEE, needs: 0, label, minFoodHp: 0.55, retreatHp: 0.3 });
+  const res = await questFightAndLoot(bot, { npcIds: Array.isArray(npcIds) ? npcIds : [npcIds], npcNames: [foe.name ?? ""], anchorTile: anchor ?? foe.tile(), radius, protect: PROTECT_MELEE, needs: 0, label, minFoodHp: 0.55, retreatHp: protectedNow ? 0 : 0.3 });
   if (res === "retreat_low_hp")
     return "retreat";
   return won() ? "won" : "fighting";

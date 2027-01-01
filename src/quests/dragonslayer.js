@@ -644,7 +644,8 @@ async function dsPrepElvarg(bot, job) {
   const prep = await questPrepCombatAtBank(bot, {
     bankTile: BANKS_2004.draynor.tile,
     required: [...dsPlanPack(plan, loose).filter((r) => r.qty > 0), ...(coins >= DS_BOAT_FARES ? [{ id: DS_COINS_ID, qty: DS_BOAT_FARES }] : [])],
-    skipSlots: ["shield"], forceEquipIds: [DS_SHIELD_ID], optionalFood: DS_ELVARG_FOOD, label: "Dragon Slayer (Elvarg)"
+    skipSlots: plan.spell || plan.kit ? ["shield", "weapon", "body", "legs", "helm"] : ["shield"],
+    forceEquipIds: [DS_SHIELD_ID], optionalFood: DS_ELVARG_FOOD, label: "Dragon Slayer (Elvarg)"
   });
   if (prep === "ready") {
     if (bot.foodInPack() < 8)

@@ -286,6 +286,10 @@ async function upWalkHushed(bot, click, done, lost = () => false) {
   if (isWithinTile(start, 0))
     return done();
   const button = upJournalButton();
+  if (button < 0) {
+    bot.log(`${UP_NAME}: could not find quest journal button to hold up traps`);
+    return false;
+  }
   questPressButton(button, bot);
   let last = localTile();
   for (let i = 0, still = 0; i < 25 && still < 3 && !done() && !lost(); i++) {
@@ -359,7 +363,7 @@ async function upCrossGrid(bot, job) {
   const lever = { ids: [3337] };
   const across = () => localTile()?.x <= 2466 || upZone() === "orbs";
   if (!across()) {
-    if (localTile().x > 2476 && !isWithinTile(UP_GRID_EDGE, 1)) {
+    if ((localTile()?.x ?? 0) > 2476 && !isWithinTile(UP_GRID_EDGE, 1)) {
       await walkNear(UP_GRID_EDGE, 1, false);
       return;
     }
@@ -575,7 +579,7 @@ async function upTakeOrb(bot, job, orb) {
     const heard = await hmListen(() => ardUseLoc(bot, job, { loc: { ids: [3339], tile: orb.tile }, stand: orb.tile, op: "Search", matchers: [/^yes, i'll give it a go/i], label: "hanging log trap", done: () => upHas(orb.id) }), (h) => upHas(orb.id) || h.some((m) => /resetting|activating/i.test(m)), 4);
     if (/resetting/i.test(heard ?? "") || questNoteFailure(bot, job.data, fails) >= 12)
       job.data.orbs[orb.id] = true;
-  } else if (!await questLootGroundItems(bot, { ids: [orb.id], anchorTile: orb.tile, radius: 3 }) && questNoteFailure(bot, job.data, fails) >= 2) {
+  } else if (!await questLootGroundItems(bot, { ids: [orb.id], anchorTile: orb.tile, radius: 3 }) && isWithinTile(orb.tile, 3) && questNoteFailure(bot, job.data, fails) >= 6) {
     job.data.orbs[orb.id] = true;
   }
   if (upHas(orb.id))
@@ -862,12 +866,21 @@ async function upFetchBlood(bot, job) {
   if (!Game.inCombat() && !await upGo(bot, job, "caves", UP_KALRAG, 8))
     return;
   job.stage = "kalrag"; // her blood goes onto the doll by itself
-  await upFight(bot, job, { names: ["Kalrag"], ids: [997], tile: UP_KALRAG, label: "Kalrag", food: 4 });
+  if (!job.data.kalragDone) {
+    const heard = await hmListen(
+      () => upFight(bot, job, { names: ["Kalrag"], ids: [997], tile: UP_KALRAG, label: "Kalrag", food: 4 }),
+      (h) => h.some((m) => /splatter.*doll|blood.*doll|smeared.*blood/i.test(m)),
+      4
+    );
+    if (/splatter.*doll|blood.*doll|smeared.*blood/i.test(heard ?? "")) {
+      job.data.kalragDone = true;
+      job.journalDirty = true;
+    }
+  }
   if (!Npcs.query().where((n) => n.id === 997).within(20).nearest()) {
-    // Her spiders' bites close the journal, and only the journal tells of the blood.
-    const spider = Npcs.query().where((n) => n.targetsMe()).action("Attack").within(8).nearest();
-    if (spider) {
-      await upFight(bot, job, { names: [spider.name], ids: null, tile: localTile(), label: spider.name, food: 4 });
+    // Retreat out of spider aggro when Kalrag is gone so the journal can refresh out of combat.
+    if (Game.inCombat() && !job.data.kalragDone) {
+      await walkNear(UP_KLANK, 4, false);
       return;
     }
     await Execution.delayTicks(5);
@@ -968,7 +981,7 @@ async function upTemple(bot, job) {
     bot.status = `${UP_NAME}: throwing the doll into the well`;
     // His bolts hit 5 to 10 and knock us back towards the door; they do not reach the tiles just inside it.
     if (Skills.hpFraction() < 0.6 && bot.heldFood()) {
-      if (localTile().x < UP_IBAN_SAFE.x)
+      if ((localTile()?.x ?? Infinity) < UP_IBAN_SAFE.x)
         await walkNear(UP_IBAN_SAFE, 0, false);
       await bot.heldFood()?.interact("Eat");
       await Execution.delayTicks(3);

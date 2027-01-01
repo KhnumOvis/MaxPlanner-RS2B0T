@@ -184,7 +184,7 @@ export const OBSERVATORY_QUEST = {
         if ((bot.cachedBankOnly.get(id) ?? 0) > 0)
           need.push({ id, qty: 1 });
       }
-      const prep = await questPrepCombatAtBank(bot, { required: need, optionalFood: 10, minFood: progress < 5 ? 4 : 0, keepIds: OB_KEEP_IDS, label: "Observatory Quest" });
+      const prep = await questPrepCombatAtBank(bot, { required: need, optionalFood: 10, minFood: (progress < 5 || (!held(OB_MOULD_ID) && !held(OB_LENS_ID))) ? 4 : 0, keepIds: OB_KEEP_IDS, label: "Observatory Quest" });
       if (prep === "missing_items")
         return "abort_missing_items";
       job.data.packed = prep === "ready";
@@ -196,7 +196,7 @@ export const OBSERVATORY_QUEST = {
       await obFetchMould(bot, job);
       return "in_progress";
     }
-    if (progress === 5 && !held(OB_LENS_ID)) {
+    if (progress === 5 && !held(OB_LENS_ID) && held(OB_GLASS_ID)) {
       job.stage = "make_lens";
       await findQuestItem(OB_GLASS_ID)?.useOn(findQuestItem(OB_MOULD_ID));
       await Execution.delayUntil(() => held(OB_LENS_ID) > 0, 4000);

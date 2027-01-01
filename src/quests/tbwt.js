@@ -171,7 +171,7 @@ async function tbFishBait(bot, job, want) {
 }
 
 // ---- What the bank still has to give, for the parts that are left ----------------------------------------------------
-function tbKitNeeds(p) {
+function tbKitNeeds(p, bot = null) {
   const needs = [];
   const add = (id, qty = 1, anyOf = null) => needs.push(anyOf ? { id, qty, anyOf } : { id, qty });
   if (p.tinsay < 7 || p.tiadeche < 3)
@@ -193,8 +193,10 @@ function tbKitNeeds(p) {
   }
   if (!p.armed && !tbReadySpear())
     add(1239, 1, TB_SPEARS.flat());
-  if (!p.agile)
-    add(3034, 2, TB_POTIONS.slice(0, 3)); // four doses
+  if (!p.agile) {
+    const has4 = invCountById(3032) > 0 || (bot?.cachedBankOnly?.get(3032) ?? 0) > 0;
+    add(has4 ? 3032 : 3034, has4 ? 1 : 2, TB_POTIONS.slice(0, 3)); // at least four doses
+  }
   return needs;
 }
 
@@ -203,7 +205,7 @@ async function tbPack(bot, job, p) {
   const here = localTile();
   if (tbOnKaramja(here) && here.level === 1 && !await tbGo(bot, TB_HUT_LADDER, 3, "the village"))
     return "in_progress";
-  const prep = await questPrepCombatAtBank(bot, { bankTile: TB_BANK, required: [{ id: 995, qty: 300 }, ...tbKitNeeds(p)], optionalFood: 9, minFood: 3, keepIds: TB_KEEP, label: "Tai Bwo Wannai Trio" });
+  const prep = await questPrepCombatAtBank(bot, { bankTile: TB_BANK, required: [{ id: 995, qty: 300 }, ...tbKitNeeds(p, bot)], optionalFood: 9, minFood: 3, keepIds: TB_KEEP, label: "Tai Bwo Wannai Trio" });
   if (prep === "missing_items")
     return "abort_missing_items";
   if (prep === "not_ready")
@@ -438,14 +440,21 @@ async function tbHoldBow(bot, wanted) {
     const other = wanted ? Inventory.items().find(isBow) : Inventory.items().find((i) => /sword(?!fish)|scimitar|mace|battleaxe|warhammer|dagger|halberd/i.test(String(i?.name ?? "")));
     if (!other)
       return !wanted;
-    await ardWear(other.id);
+    if (wanted && invFree() === 0 && Equipment.items().some((i) => /shield/i.test(String(i?.name ?? "")))) {
+      await bot.heldFood()?.interact("Eat");
+      await Execution.delayTicks(2);
+      if (invFree() === 0)
+        return false;
+    }
+    if (!await ardWear(other.id) || (wanted && !Equipment.items().some(isBow)))
+      return false;
   }
   if (!wanted)
     return true;
   const arrows = Inventory.items().find((i) => TB_ARROWS.includes(i?.id));
   if (arrows && !TB_ARROWS.some(ardWorn))
     await ardWear(arrows.id);
-  return TB_ARROWS.some(ardWorn);
+  return Equipment.items().some(isBow) && TB_ARROWS.some(ardWorn);
 }
 
 async function tbMakeSandwich(bot, job) {
@@ -563,7 +572,7 @@ export const TAI_BWO_WANNAI_TRIO_QUEST = {
     }
     job.data.last = p;
     if (!job.data.kit && !p.allDone) {
-      const held = tbOnKaramja(localTile()) && bot.foodInPack() > 0 && tbKitNeeds(p).every((n) => (n.anyOf ?? [n.id]).some((id) => tbHas(id) || ardWorn(id)));
+      const held = tbOnKaramja(localTile()) && bot.foodInPack() > 0 && tbKitNeeds(p, bot).every((n) => (n.anyOf ?? [n.id]).reduce((s, id) => s + invCountById(id) + (ardWorn(id) ? 1 : 0), 0) >= n.qty);
       if (!held)
         return await tbPack(bot, job, p);
       job.data.kit = true; // restarted in the middle of the trip

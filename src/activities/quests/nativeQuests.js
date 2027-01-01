@@ -1,5 +1,5 @@
 // src/activities/quests/nativeQuests.js: Phase 0: Native Quest Execution Loop
-import { QUEST_SAFESPOTS } from "../../quests/safespot.js";
+import { QUEST_SAFESPOTS, standDown } from "../../quests/safespot.js";
 import { Bank, ChatDialog, Execution, Game, Inventory, Skills } from "@rs2b0t/api";
 import { getTileCoords, localTile, rethrowStop } from "../../core/abiHelpers.js";
 import { COOKED_MEAT_ID } from "../../data/supplies.js";
@@ -75,7 +75,7 @@ export const nativeQuestMethods = {
     const escapeTile = def?.escapeBank;
     const canEscape = !escapeTile || !!this.bestAnyTeleportFor(escapeTile, false);
     const wanted = Math.max(
-      (canEscape ? quest.combat : quest.combatNoEscape) ?? 0,
+      (canEscape ? quest.combat : (quest.combatNoEscape ?? quest.combat)) ?? 0,
       (deaths?.count ?? 0) >= 2 ? deaths.level + 2 : 0
     );
     const have = meleeCombatLevel((skill) => Skills.level(skill));
@@ -197,6 +197,10 @@ export const nativeQuestMethods = {
   async finishNativeQuest(job, completed, reason = "") {
     if (job?.aioId !== "eadgar")
       await questProtect(null);
+    if (this.safespot) {
+      await standDown(this.safespot);
+      this.safespot = null;
+    }
     this.questPartnerDrop?.(job?.aioId);
     const def = getNativeQuest(job?.aioId);
     if (def && typeof def.onFinish === "function") {
@@ -287,7 +291,14 @@ export const nativeQuestMethods = {
         && !job.data.ptrade?.windowSeen && !Bank.isOpen() && !ChatDialog.isOpen()
         && (!Game.inCombat() || !job.journalText); // resumed under attack: without a first look at it the quest never moves on
       if (shouldRefreshJournal) {
-        const jr = await readQuestJournal(def.name, 4500);
+        let jr = null;
+        try {
+          jr = await readQuestJournal(def.name, 4500);
+        } catch (err) {
+          rethrowStop(err);
+          this.recordError(`nativeQuest:${def.aioId}:journal`, err);
+          jr = { timedOut: true, lines: [], text: "" };
+        }
         if (jr.timedOut) {
           job.journalTimeouts = (job.journalTimeouts ?? 0) + 1;
           job.journalAt = Date.now();
@@ -306,7 +317,7 @@ export const nativeQuestMethods = {
       }
     }
 
-    if (job.aioId !== "eadgar" && !Game.inCombat())
+    if (job.aioId !== "eadgar" && !(job.aioId === "scorpcatcher" && def.isCommitted?.(localTile())) && !Game.inCombat())
       await questProtect(null);
 
     // 3. Execute one state-machine tick of the native quest
@@ -364,7 +375,11 @@ export const nativeQuestMethods = {
       // Every place is taken by our own bots: do something else for two minutes. That is no failure of the quest.
       this.log(`native quest ${def.name}: every place is taken by our own bots - back in 2 min`);
       this.nativeQuestHolds.set(def.aioId, { reason: "crowded", retryAt: Date.now() + 120000, state: this.questRetryState("crowded") });
+      this.questPartnerDrop?.(job.aioId);
+      if (job.aioId !== "eadgar")
+        await questProtect(null);
       this.activeJob = null;
+      this.mode = "waiting";
       this.needsReaudit = true;
       return;
     }

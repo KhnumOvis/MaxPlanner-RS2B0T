@@ -593,4 +593,4 @@ export var QUEST_START = {
 };
 
 // Reusable tools, moulds and staves are NOT destroyed by skilling so they are never locked out of bank plans.
-export var REUSABLE_QUEST_TOOL_IDS = new Set([1349, 1351, 1353, 1355, 1357, 1359, 1361, 301, 590, 946, 952, 1005, 1101, 1139, 1387, 1592, 1595, 1597, 1733, 1735, 1755, 2347]);
+export var REUSABLE_QUEST_TOOL_IDS = new Set([1349, 1351, 1353, 1355, 1357, 1359, 1361, 1265, 1267, 1269, 1271, 1273, 1275, 233, 301, 303, 307, 590, 946, 952, 1005, 1101, 1139, 1387, 1592, 1595, 1597, 1733, 1735, 1755, 1785, 2347]);

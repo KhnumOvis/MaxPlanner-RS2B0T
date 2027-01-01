@@ -121,7 +121,12 @@ async function legBuy(bot, job, wants) {
   for (const [id, qty] of short)
     await safeShopBuy(LEG_OBLI_STOCK[id][0], qty - invCountById(id), [id]);
   await Shop.close();
-  return short.every(([id, qty]) => invCountById(id) >= qty);
+  const ok = short.every(([id, qty]) => invCountById(id) >= qty);
+  if (!ok && questNoteFailure(bot, job.data, "obli_stock") >= 4)
+    return "coins";
+  if (ok)
+    questClearFailure(job.data, "obli_stock");
+  return ok;
 }
 
 // ---- The kit for the next leg, by stage. Each entry: { id, qty, anyOf?, obli? (buyable at Obli's), gems? } ----
@@ -245,8 +250,25 @@ function legFightLeg(bot, stage) {
 }
 
 // Coins are for fares on the way, so away from the bank a few are enough.
+const LEG_PACK_TOOLS = [LEG_ID.RUNE_AXE, LEG_ID.MACHETE, ...LEG_PICKAXES];
 const legReqQty = (r) => (r.id === LEG_ID.COINS && !isWithinTile(LEG_BANK, 6) ? 40 : r.qty);
 const legReqHeld = (r) => (r.anyOf ?? [r.id]).reduce((s, id) => s + invCountById(id) + (legWorn(id) ? 1 : 0), 0) >= legReqQty(r);
+
+async function legUnequipTools() {
+  let moved = false;
+  for (const id of LEG_PACK_TOOLS) {
+    if (!legWorn(id))
+      continue;
+    if (invFree() === 0)
+      return "full";
+    const name = Equipment.items().find((i) => !!i && i.id === id)?.name;
+    if (name) {
+      await Equipment.unequip(name);
+      moved = true;
+    }
+  }
+  return moved ? "moved" : "clear";
+}
 
 // The leg's kit in the pack, or one step towards it (bank, Obli's, the gem rocks). "ready", "in_progress", or an abort.
 async function legPack(bot, job, stage) {
@@ -257,8 +279,13 @@ async function legPack(bot, job, stage) {
   const short = kit.filter((r) => !legReqHeld(r));
   const wantPots = fight && legPrayerDoses() === 0 && LEG_PRAYER_POTS.some((id) => legBanked(bot, id) > 0);
   const packed = job.data.packedFor === stage && job.data.packedAt > Date.now() - 20 * 60000;
-  if (short.length === 0 && legFood() >= minFood && !wantPots && (packed || !fight))
-    return "ready";
+  if (short.length === 0 && legFood() >= minFood && !wantPots && (packed || !fight)) {
+    const tools = await legUnequipTools();
+    if (tools === "clear")
+      return "ready";
+    if (tools === "moved")
+      return "in_progress";
+  }
   // Bought on the island: whatever is short and owned nowhere.
   const buy = short.filter((r) => r.obli && (r.anyOf ?? [r.id]).every((id) => legOwned(bot, id) === 0)).map((r) => [r.id, r.qty]);
   if (buy.length > 0) {
@@ -273,7 +300,7 @@ async function legPack(bot, job, stage) {
   const gems = short.filter((r) => r.gem && legOwned(bot, r.id) === 0);
   if (gems.length > 0)
     return await legGems(bot, job, gems.map((r) => r.gem));
-  const missing = short.filter((r) => !r.gem && (r.anyOf ?? [r.id]).every((id) => legOwned(bot, id) < r.qty));
+  const missing = short.filter((r) => !r.gem && (r.anyOf ?? [r.id]).reduce((s, id) => s + legOwned(bot, id), 0) < r.qty);
   if (missing.length > 0 && bot.hasAuditedBankOnce) {
     bot.log(`${LEG_NAME}: the bank lacks ${missing.map((r) => `${r.qty} x ${r.id}`).join(", ")} for the next leg`);
     return "abort_missing_items";
@@ -307,14 +334,8 @@ async function legPack(bot, job, stage) {
     if (res !== "ready")
       return "in_progress";
   }
-  // The rune axe and the machete are used on things, so they stay in the pack, not in a hand.
-  for (const id of [LEG_ID.RUNE_AXE, LEG_ID.MACHETE]) {
-    if (legWorn(id)) {
-      const name = Equipment.items().find((i) => !!i && i.id === id)?.name;
-      if (name)
-        await Equipment.unequip(name);
-    }
-  }
+  // The rune axe, machete and pickaxes are used from the pack, not from a hand.
+  await legUnequipTools();
   Object.assign(job.data, { packedFor: stage, packedAt: Date.now() });
   return "in_progress";
 }
@@ -330,6 +351,12 @@ async function legGems(bot, job, gems) {
     else if (ChatDialog.isOpen())
       await legTalk(bot, job, [], { label: "gem cutting" });
     await Execution.delayUntil(() => legHas(cutNow.cut), 4000);
+    return "in_progress";
+  }
+  const waitCraft = gems.find((g) => legHas(g.uncut) && Skills.effective("crafting") < g.lvl && Skills.level("crafting") >= g.lvl);
+  if (waitCraft) {
+    job.stage = `wait_crafting_${Skills.effective("crafting")}`;
+    await Execution.delayTicks(10);
     return "in_progress";
   }
   const banked = gems.filter((g) => legBanked(bot, g.cut) > 0 || legBanked(bot, g.uncut) > 0);
@@ -765,6 +792,10 @@ async function legLeg(bot, job, stage) {
     if (!has(LEG_ID.BOWL_HOLY)) {
       if (!await legToJungle(bot, job))
         return;
+      if (has(LEG_ID.BOWL_BLESSED_WATER))
+        return void await interactAny(findQuestItem(LEG_ID.BOWL_BLESSED_WATER), ["Empty"]);
+      if (!LEG_BLESSED_BOWLS.some(has))
+        return void (job.data.needOut = "a blessed golden bowl");
       await legUsePool(bot, job);
       return;
     }

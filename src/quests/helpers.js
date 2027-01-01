@@ -656,8 +656,11 @@ export async function questPrepCombatAtBank(bot, { bankTile = null, required = [
 
   // Runes, or a bow and arrows, for the fights that can be won from a safe spot.
   const supplies = safespotQuest ? safespotSupplies(bot, safespotQuest) : null;
-  for (const item of supplies ?? [])
-    await withdrawQuestReq(item, true);
+  let gotSupplies = false;
+  for (const item of supplies ?? []) {
+    if (await withdrawQuestReq(item, true))
+      gotSupplies = true;
+  }
 
   // A two-handed weapon needs room for the weapon and the shield it replaces.
   const swapRoom = toWear.some((g) => forceEquipIds.includes(g.id)) ? 2 : 0;
@@ -691,7 +694,7 @@ export async function questPrepCombatAtBank(bot, { bankTile = null, required = [
   const armed = () => (skipSet.has("weapon")
     ? forceEquipIds.every((fid) => Equipment.items().some((i) => i && i.id === fid))
     : bot.isWearingCombatItem(bot.bestGearFor("weapon")));
-  if (bot.foodInPack() < minFood || (minFood > 0 && needWeapon && !supplies && !armed())) {
+  if (bot.foodInPack() < minFood || (minFood > 0 && needWeapon && (!supplies || !gotSupplies) && !armed())) {
     notReady(true);
     bot.log(`${label}: not enough food (${bot.foodInPack()}/${minFood}) or no weapon - not going in like this`);
     return "not_ready";

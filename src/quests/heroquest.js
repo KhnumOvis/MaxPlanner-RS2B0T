@@ -663,13 +663,13 @@ async function heroInDungeonTo(bot, job, tile, radius, label) {
   return isWithinTile(tile, radius);
 }
 
-async function heroFightPack(bot, job, label) {
-  if (bot.foodInPack() >= 6 || job.data.packedFor === label)
+async function heroFightPack(bot, job, label, required = []) {
+  if (job.data.packedFor === label && bot.foodInPack() >= 6 && required.every((r) => invCountById(r.id) >= r.qty))
     return true;
   if (heroPocket() !== "world")
     return true; // what we carry has to do
   job.stage = `pack_${label}`;
-  const res = await questPrepCombatAtBank(bot, { required: [], optionalFood: 14, minFood: 4, keepIds: HERO_KEEP, label: `Heroes' Quest ${label}` });
+  const res = await questPrepCombatAtBank(bot, { required, optionalFood: 14, minFood: 4, keepIds: HERO_KEEP, label: `Heroes' Quest ${label}` });
   if (res === "ready")
     job.data.packedFor = label;
   else if (res === "not_ready" || res === "missing_items")
@@ -698,10 +698,11 @@ async function heroEel(bot, job) {
     const need = [{ id: HERO_OILY_ROD, qty: 1 }, { id: HERO_BAIT, qty: 15 }];
     if (heroOwned(bot, HERO_DUSTY_KEY) > 0)
       need.push({ id: HERO_DUSTY_KEY, qty: 1 });
-    if (heroPocket() === "world" && (!need.every((r) => invCountById(r.id) >= r.qty) || !await heroFightPack(bot, job, "eel"))) {
+    if (heroPocket() === "world" && (!need.every((r) => invCountById(r.id) >= r.qty) || !await heroFightPack(bot, job, "eel", need))) {
       if (heroOwned(bot, HERO_BAIT) < 15)
         return void await heroBuy(bot, job, { npc: "Gerrant", tile: HERO_GERRANT }, [[HERO_BAIT, 60, "Fishing bait", 3]]);
-      await heroFetch(bot, job, need, 14);
+      if (!need.every((r) => invCountById(r.id) >= r.qty))
+        await heroFightPack(bot, job, "eel", need);
       return;
     }
     if (heroPocket() === "deep") {

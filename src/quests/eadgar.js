@@ -518,8 +518,11 @@ function erNeeds(bot, job, stage) {
 }
 
 function erPotionKit(bot, needs) {
-  if (!erHas(ER_GROUND) && !erHas(ER_DRIED))
-    needs.push({ id: ER_TINDERBOX, qty: 1 }, { id: ER_LOGS, qty: 1 });
+  if (!erHas(ER_GROUND) && !erHas(ER_DRIED)) {
+    needs.push({ id: ER_TINDERBOX, qty: 1 });
+    if (!findQuestLoc({ ids: ER_LOC.fire, tile: localTile(), tolerance: 12 }))
+      needs.push({ id: ER_LOGS, qty: 1 });
+  }
   if (!erHas(ER_GROUND))
     needs.push({ id: ER_PESTLE, qty: 1 });
   if (erOwns(bot, ER_RANARR_UNF) || !erOwns(bot, ER_RANARR))
@@ -657,6 +660,10 @@ async function erTalkBurntmeat(bot, job, stage) {
 async function erFreeEadgar(bot, job) {
   job.stage = "free_eadgar";
   if (erHas(ER_CELL_KEY)) {
+    if (erZone() !== "prison") {
+      await erGoZone(bot, job, "prison");
+      return;
+    }
     const freed = await crossQuestObstacle(bot, job, { ids: ER_LOC.cellDoor, tile: new Tile(2832, 10082, 0), ops: ["Unlock"], label: "Mad Eadgar's cell door" }, ER_CELL_STAND, () => !erHas(ER_CELL_KEY));
     if (freed) {
       job.data.freed = true;
@@ -815,7 +822,7 @@ async function erGoutweed(bot, job) {
     }
     return;
   }
-  if (Skills.level("hitpoints") <= 7 && !bot.heldFood()) {
+  if (Math.round(Skills.hpFraction() * Skills.level("hitpoints")) <= 7 && !bot.heldFood()) {
     bot.status = "Eadgar's Ruse: resting before the storeroom run";
     await Execution.delayTicks(10);
     return;
@@ -1078,7 +1085,8 @@ export const EADGARS_RUSE_QUEST = {
       return "in_progress";
     }
     // 100: the door is open for good; the crate is behind the patrols.
-    if (erZone() !== "store" || (planarDist(localTile(), ER_KNOCKOUT) > 30)) {
+    const hereStore = localTile();
+    if (erZone() !== "store" || !hereStore || hereStore.x > 2868 || hereStore.z > 10093) {
       job.stage = "to_the_storeroom";
       if (await erGoTo(bot, job, "store", ER_STORE_DOOR_OUT, 1, "the storeroom door"))
         await erLoc(bot, ER_LOC.storeDoor, ER_STORE_DOOR_OUT, ["Open"], "opening the storeroom", 2);

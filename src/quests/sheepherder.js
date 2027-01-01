@@ -150,8 +150,13 @@ async function shHerd(bot, job, sheep) {
     const at = npc.networkTile();
     if (shInPen(at))
       return;
+    const cost = shInGoal(at) ? 0 : shPlan(at)(at.x, at.z);
     bot.status = `Sheep Herder: herding the ${sheep.ordinal} sheep (${job.data.pushes = (job.data.pushes ?? 0) + 1})`;
-    bot.noteObservedProgress(`sheep:${at.x},${at.z}`);
+    if (cost < (job.data.bestSheepCost ?? Infinity)) {
+      job.data.bestSheepCost = cost;
+      noteAlive();
+      bot.noteObservedProgress(`sheep:${at.x},${at.z}`);
+    }
     const dirs = shPushes(at);
     if (dirs.length === 0 || refused >= 8) {
       await Execution.delayTicks(4); // stuck in a corner: wait until it wanders off
@@ -324,12 +329,12 @@ export const SHEEP_HERDER_QUEST = {
       data.herding = next.n;
       data.herdTries = 0;
       data.pushes = 0;
+      data.bestSheepCost = Infinity;
     }
     if (++data.herdTries > SH_ROUNDS_PER_SHEEP) {
       bot.log(`Sheep Herder: the ${next.ordinal} sheep is still not in the pen after ${data.pushes} pushes`);
       return "abort";
     }
-    noteAlive();
     await shHerd(bot, job, next);
     return "in_progress";
   }

@@ -665,7 +665,7 @@ export const GRAND_TREE_QUEST = {
 
     // From here on the demon waits: food and gear come from a bank on the ground, before Glough's tree.
     const inCaves = gtInCaves(here);
-    if (p >= 110 && p <= 130 && !inCaves && !job.data.kitReady) {
+    if (p === 130 && !inCaves && !job.data.kitReady) {
       job.stage = "demon_kit";
       if (gtOnPillars(here) && bot.foodInPack() >= 8) {
         job.data.kitReady = true; // resumed up here with food enough

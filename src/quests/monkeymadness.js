@@ -9,6 +9,7 @@ import { erTeleportOut } from "./eadgar.js";
 import { hmDialog, hmPicker } from "./hauntedmine.js";
 import { PROTECT_MELEE, PROTECT_MISSILES, findQuestItem, findQuestLoc, questCloseWindow, questFightAndLoot, questFitForFight, questLootGroundItems, questMainModal, questNoteFailure, questPrepCombatAtBank, questPressButton, questProtect, questSetProgress, questTravel, sustainQuestHp } from "./helpers.js";
 import { cornerOf, gapTo, pickBowKit, wearBowKit } from "./safespot.js";
+import { ARROWS, BOWS } from "./safespotData.js";
 import { walkRouteLeg } from "./trollromance.js";
 
 const MKY_SEAL = 4004;
@@ -154,11 +155,11 @@ function mkyFacts(job) {
     collecting: has(/collecting items for/),
     amuletMade: has(/monkey amulet i needed/),
     given: {
-      bar: /@str@ ?- a gold bar/.test(raw) || !!got[MKY_GOLD_BAR],
-      mould: /@str@ ?- a monkey amulet mould/.test(raw) || !!got[MKY_MOULD],
-      dentures: /@str@ ?- something to do/.test(raw) || !!got[MKY_DENTURES],
-      talisman: /@str@ ?- an authentic/.test(raw) || !!got[MKY_TALISMAN],
-      bones: /@str@ ?- some kind of/.test(raw) || !!got[MKY_BONES]
+      bar: (!job.data.recollecting && /@str@ ?- a gold bar/.test(raw)) || !!got[MKY_GOLD_BAR],
+      mould: (!job.data.recollecting && /@str@ ?- a monkey amulet mould/.test(raw)) || !!got[MKY_MOULD],
+      dentures: (!job.data.recollecting && /@str@ ?- something to do/.test(raw)) || !!got[MKY_DENTURES],
+      talisman: (!job.data.recollecting && /@str@ ?- an authentic/.test(raw)) || !!got[MKY_TALISMAN],
+      bones: (!job.data.recollecting && /@str@ ?- some kind of/.test(raw)) || !!got[MKY_BONES]
     },
     alliance: has(/wants me to seek audience/) || !!job.data.alliance,
     mission: has(/asked to rescue one/) || !!job.data.mission,
@@ -1266,10 +1267,15 @@ async function mkyPack(bot, job, f, leg) {
   if (cure && leg !== "demon")
     needs.push({ id: cure, qty: Math.min(2, owned(cure)) });
   if (leg === "demon") {
-    const bow = MKY_BOWS.find(([id, level]) => Skills.level("ranged") >= level && owned(id) > 0 || Skills.level("ranged") >= level && mkyWorn(id))?.[0];
-    const arrow = MKY_ARROWS.find((id) => owned(id) >= 60);
-    if (bow && arrow)
-      needs.push({ id: bow, qty: 1 }, { id: arrow, qty: Math.min(400, owned(arrow)) });
+    for (const [bId, level, bestArrow] of BOWS) {
+      if (Skills.level("ranged") < level || (owned(bId) <= 0 && !mkyWorn(bId)))
+        continue;
+      const aId = ARROWS.slice(0, bestArrow + 1).findLast((id) => owned(id) >= 60);
+      if (aId) {
+        needs.push({ id: bId, qty: 1 }, { id: aId, qty: Math.min(400, owned(aId)) });
+        break;
+      }
+    }
   }
   // Two teleports home, if we own the runes: Camelot, or Varrock below Magic 45.
   if (leg === "atoll" && Skills.level("magic") >= 25) {
@@ -1596,7 +1602,7 @@ async function mkyZoo(bot, job) {
   const inCage = mkyInCage(here);
   if (mkyHas(MKY_MONKEY)) {
     // The minder lets a human out again.
-    if (inCage && await mkyDisguise(false))
+    if (inCage && await mkyRoom(bot, 1) && await mkyDisguise(false))
       await mkyTalk(bot, job, 1469, here, "the Monkey Minder");
     return;
   }

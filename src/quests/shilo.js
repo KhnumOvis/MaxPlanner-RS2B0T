@@ -779,7 +779,6 @@ async function svMiddle(bot, job, F, p) {
   if (await svBeads(bot, job, F))
     return "in_progress";
   job.stage = "unlock_tomb";
-  job.data.keyUsed = false;
   await svEnterTomb(bot, job);
   if (svInTomb(localTile()))
     questSetProgress(job, 10);
@@ -893,7 +892,7 @@ export const SHILO_QUEST = {
     const fightAhead = p >= 10 && !svHas(SV_CORPSE);
     const bossNear = !!Npcs.query().where((n) => !!n && SV_NPC_NAZASTAROOL.includes(n.id)).within(14).nearest();
     const needFood = fightAhead && svFoodCount() < 4 && !bossNear;
-    if (short.length > 0 || needFood || (area === "mainland" && job.data.kitP !== p)) {
+    if ((short.length > 0 && !bossNear) || needFood || (area === "mainland" && job.data.kitP !== p)) {
       job.stage = "kit";
       if (!await svToBank(bot, job))
         return "in_progress";

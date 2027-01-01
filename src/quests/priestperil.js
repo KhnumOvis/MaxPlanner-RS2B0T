@@ -415,7 +415,7 @@ export const PRIEST_IN_PERIL_QUEST = {
         // The journal decides whether the dog counted; the miss count only covers a broken journal.
         job.journalDirty = true;
         job.data.guardianMisses = (job.data.guardianMisses ?? 0) + 1;
-        if (job.data.guardianMisses >= 4) {
+        if (job.data.guardianMisses >= 25) {
           job.data.guardianMisses = 0;
           questSetProgress(job, 3);
         }

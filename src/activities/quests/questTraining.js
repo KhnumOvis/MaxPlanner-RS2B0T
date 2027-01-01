@@ -22,7 +22,7 @@ export const questTrainingMethods = {
     const escapeTile = getNativeQuest(quest.aioId)?.escapeBank;
     const canEscape = !escapeTile || !!this.bestAnyTeleportFor(escapeTile, false);
     return {
-      melee: Math.max((canEscape ? quest.combat : quest.combatNoEscape) ?? 0, beaten ? deaths.level + 2 : 0),
+      melee: Math.max((canEscape ? quest.combat : (quest.combatNoEscape ?? quest.combat)) ?? 0, beaten ? deaths.level + 2 : 0),
       safe: beaten ? Infinity : (quest.combatSafe ?? 0) + (canEscape ? 0 : 5)
     };
   },

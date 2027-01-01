@@ -68,7 +68,7 @@ const TS_LINKS = {
     back: [{ ids: [3772, 3773, 3774], tile: new Tile(2838, 10090, 2), ops: ["Leave", "Use"], label: "stronghold exit" }, new Tile(2837, 10090, 2)]
   },
   middle: {
-    on: [{ ids: [3780], tile: new Tile(2848, 10107, 1), ops: ["Unlock"], label: "prison door" }, new Tile(2847, 10107, 1)],
+    on: [{ ids: [3780, 3781], tile: new Tile(2848, 10107, 1), ops: ["Unlock", "Open"], label: "prison door" }, new Tile(2847, 10107, 1)],
     back: [{ ids: [3788], tile: new Tile(2842, 10108, 1), ops: ["Climb-up"], label: "stronghold stairs (middle floor)" }, new Tile(2841, 10108, 1)]
   },
   prison_stairs: { on: [{ ids: [3789], tile: new Tile(2852, 10107, 1), ops: ["Climb-down"], label: "prison stairs" }, new Tile(2851, 10107, 1)] },

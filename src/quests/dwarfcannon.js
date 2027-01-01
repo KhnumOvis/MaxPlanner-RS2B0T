@@ -100,7 +100,7 @@ async function dcFixRailings(bot, job) {
   const hp = Skills.effective("hitpoints");
   if (!await interactAny(railing, ["Inspect"]))
     return;
-  if (!await Execution.delayUntil(() => ChatDialog.options().length > 0, 8000)) {
+  if (!await Execution.delayUntil(() => ChatDialog.isOpen() || ChatDialog.options().length > 0, 8000)) {
     if (isWithinTile(next.tile, 2) && (job.data.silent = (job.data.silent ?? 0) + 1) >= 2) {
       job.data.silent = 0;
       fixed.push(next.id);
@@ -173,17 +173,15 @@ async function dcRepair(bot, job) {
   bot.status = "Dwarf Cannon: repairing the cannon";
   if (!await Execution.delayUntil(() => ChatDialog.isOpen() || ChatDialog.options().length > 0, 6000))
     return;
-  if (ChatDialog.options().length === 0) {
-    const res = await advanceQuestDialog(bot, [], { label: "cannon" });
-    if (ardSaid(res, /working order/i))
-      questSetProgress(job, 8);
-    return;
-  }
   const done = job.data.parts ??= [];
   const left = DC_PARTS.filter((p) => !done.includes(p));
   const part = (left.length > 0 ? left : DC_PARTS)[(job.data.partTry = (job.data.partTry ?? -1) + 1) % (left.length || 4)];
   const xp = Skills.xp("crafting");
-  await advanceQuestDialog(bot, [new RegExp(`^${part}$`, "i")], { label: "cannon repair" });
+  const res = await advanceQuestDialog(bot, [new RegExp(`^${part}$`, "i")], { label: "cannon repair" });
+  if (ardSaid(res, /working order/i)) {
+    questSetProgress(job, 8);
+    return;
+  }
   if (await Execution.delayUntil(() => Skills.xp("crafting") > xp, 3500))
     done.push(part);
 }
@@ -218,7 +216,7 @@ export const DWARF_CANNON_QUEST = {
       }
     }
 
-    if (!job.data.packed && p < 6 && !dcInCave(here) && (here?.level ?? 0) === 0) {
+    if (!job.data.packed && !dcInCave(here) && (here?.level ?? 0) === 0) {
       job.stage = "pack";
       if (!await dcOnSide(bot, "west", DC_COMMANDER))
         return "in_progress";

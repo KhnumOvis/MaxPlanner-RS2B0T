@@ -76,17 +76,8 @@ async function scDungeonWalk(bot, tile, radius, label) {
   return isWithinTile(tile, radius);
 }
 
-const SC_ANTIFIRE = "Protect from Magic";
 async function scPray() {
   const here = localTile();
-  const dragons = scInDeep(here) && here.x >= 2880;
-  if (dragons && Prayer.available(SC_ANTIFIRE)) {
-    if (!Prayer.active(SC_ANTIFIRE))
-      await Prayer.set(SC_ANTIFIRE, true);
-    return;
-  }
-  if (Prayer.active(SC_ANTIFIRE))
-    await Prayer.set(SC_ANTIFIRE, false);
   await questProtect(scInDeep(here) && !scInRoom(here) ? "Protect from Melee" : null);
 }
 
@@ -286,12 +277,12 @@ export const SCORPION_CATCHER_QUEST = {
   isCommitted: (t) => scInDeep(t),
 
   async step(bot, job) {
+    await scPray();
     if (await sustainQuestHp(bot, 0.6))
       return "in_progress";
     const status = bot.liveQuestStatusByAioId("scorpcatcher");
     if (isQuestComplete(status))
       return "complete";
-    await scPray();
 
     const here = localTile();
     const started = status !== "not_started";

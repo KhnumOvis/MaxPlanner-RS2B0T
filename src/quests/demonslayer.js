@@ -73,7 +73,7 @@ async function dsFetchDrainKey(bot, job) {
       await bot.safeWalkNear(DEM_SEWER_KEY, 2, "key in the sewer");
       return "in_progress";
     }
-    if (!await questLootGroundItems(bot, { ids: [DEM_DRAIN_KEY_ID], anchorTile: DEM_SEWER_KEY, radius: 10 }) && ++job.data.keyLooks >= 4)
+    if (!await questLootGroundItems(bot, { ids: [DEM_DRAIN_KEY_ID], anchorTile: DEM_SEWER_KEY, radius: 10 }) && (job.data.keyLooks = (job.data.keyLooks ?? 0) + 1) >= 4)
       job.data.poured = false; // gone: pour again
     if (!dsHeld(DEM_DRAIN_KEY_ID) && !job.data.poured)
       await dsLeaveSewer(bot);
@@ -99,6 +99,20 @@ async function dsFetchDrainKey(bot, job) {
     return "in_progress";
   }
   return await dsLoadout(bot, job, [{ id: DEM_WATER_ID, qty: 1, anyOf: [DEM_WATER_ID, DEM_BUCKET_ID] }]);
+}
+
+async function dsMakeRoom(bot) {
+  const bank = BANKS_2004.varrockWest.tile;
+  if (!isWithinTile(bank, 6)) {
+    bot.status = "Demon Slayer: banking for pack space";
+    await bot.safeWalkNear(bank, 2, "Varrock West bank");
+    return "in_progress";
+  }
+  if (await bot.openBankReady()) {
+    await safeDepositAllExcept(["Key", "Silverlight"]);
+    await bot.closeBankAndSync();
+  }
+  return "in_progress";
 }
 
 async function dsLoadout(bot, job, required) {
@@ -169,7 +183,7 @@ async function dsKeyHunt(bot, job) {
   if (!dsHeld(DEM_ROVIN_KEY_ID) && !dsBanked(bot, DEM_ROVIN_KEY_ID)) {
     job.stage = "rovin_key";
     if (invFree() === 0)
-      return await dsLoadout(bot, job, []);
+      return await dsMakeRoom(bot);
     await talkThrough(bot, "Captain Rovin", DEM_ROVIN_TILE, [/^yes,? i know,? but this is important/i, /demon who wants to invade/i], { label: "Captain Rovin", maxPages: 40 });
     await Execution.delayUntil(() => dsHeld(DEM_ROVIN_KEY_ID), 3600);
     return "in_progress";

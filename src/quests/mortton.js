@@ -387,9 +387,10 @@ async function mtBuild(bot, job) {
   const id = wall.id;
   if (!await interactAny(wall, [repair ? "Repair" : "Reinforce"]))
     return;
-  noteAlive();
   const changed = () => !Locs.query().where((l) => l.id === id && l.tile().x === x && l.tile().z === z).withinOf(MT_ALTAR, 3).nearest();
-  await Execution.delayUntil(() => ChatDialog.isOpen() || Skills.effective("hitpoints") < hp - 5 || (repair && changed()), 9000);
+  const progressed = await Execution.delayUntil(() => ChatDialog.isOpen() || Skills.effective("hitpoints") < hp - 5 || (repair && changed()), 9000);
+  if (progressed)
+    noteAlive();
   if (ChatDialog.isOpen()) {
     const said = await mtDialog(job, []);
     if (/resource pool|resources needed/i.test(said))
