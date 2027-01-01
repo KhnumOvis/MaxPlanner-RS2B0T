@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 4e0ecc0bbefd83fc
+// source 7b8b423e76123997
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -13088,6 +13088,8 @@ var upkeepMethods = {
 
 var XP_IDLE_MS = 180000;
 var SEEN_PROGRESS_LIMIT = 300;
+var CIRCLE_MS = 600000; // so long on the move without getting anywhere
+var CIRCLE_MOVES = 20; // looks that found the bot somewhere else: one that stands and waits is not meant
 var STATE_RETRY_MS = 30000;
 var STATE_WARN_MS = 600000;
 
@@ -13193,6 +13195,8 @@ var runtimeMethods = {
       invUsed(),
       tile ? `${tile.x},${tile.z},${tile.level ?? 0}` : ""
     ].join("|");
+    if (this.goesInCircles(waiting, now))
+      return await this.breakCircle();
     if (waiting || sig !== wd.sig) {
       wd.sig = sig;
       wd.at = now;
@@ -13206,11 +13210,17 @@ var runtimeMethods = {
     }
     if (elapsed < mins * 60000)
       return false;
+    this.log(`WATCHDOG: no change for ${mins} min`);
 
+    return await this.resetStalledTask(now);
+  },
+
+  async resetStalledTask(now) {
+    const wd = this.wd;
     wd.at = now;
     wd.resets = wd.resets.filter((t) => now - t < 20 * 60000);
     wd.resets.push(now);
-    this.log(`WATCHDOG: no change for ${mins} min (reset ${wd.resets.length} in 20 min) — ${this.stallDetails()}`);
+    this.log(`WATCHDOG: starting over (reset ${wd.resets.length} in 20 min) — ${this.stallDetails()}`);
     try {
       if (Bank.isOpen())
         await Bank.close();
@@ -13257,6 +13267,57 @@ var runtimeMethods = {
       await this.walkToNearestBank();
     }
     return true;
+  },
+
+  // Walking to and fro is no progress. What counts since the last of it: xp, more of an item than before, a quest's next step,
+  // or ground not walked on yet. Eating, paying a fare and moving things in and out of the bank do not.
+  goesInCircles(waiting, now = Date.now()) {
+    const xp = SKILLS.reduce((sum, k) => sum + Skills.xp(k), 0);
+    let loop = this.wd.loop;
+    if (!loop || waiting || xp !== loop.xp)
+      loop = this.wd.loop = { xp, at: now, moves: 0, tile: "", most: new Map(), ground: new Set() };
+    const have = new Map(this.cachedBankOnly ?? []);
+    for (const i of [...Inventory.items(), ...Equipment.items()])
+      if (i)
+        have.set(i.id, (have.get(i.id) ?? 0) + Math.max(1, i.count ?? 1));
+    let news = false;
+    for (const [id, qty] of have) {
+      if (qty > (loop.most.get(id) ?? 0)) {
+        loop.most.set(id, qty);
+        news = true;
+      }
+    }
+    if (news)
+      loop.ground.clear();
+    const tile = localTile();
+    const job = this.activeJob;
+    for (const mark of [tile && `${tile.x >> 3},${tile.z >> 3},${tile.level ?? 0}`, job?.type === "native_quest" && `${job.aioId}:${job.stage}`]) {
+      if (mark && !loop.ground.has(mark)) {
+        loop.ground.add(mark);
+        news = true;
+      }
+    }
+    if (news) {
+      loop.at = now;
+      loop.moves = 0;
+    }
+    const at = tile ? `${tile.x},${tile.z},${tile.level ?? 0}` : "";
+    if (at !== loop.tile)
+      loop.moves++;
+    loop.tile = at;
+    return now - loop.at >= CIRCLE_MS && loop.moves >= CIRCLE_MOVES;
+  },
+
+  // The task is put aside as if the player had pressed Skip: something else comes first. A delivery goes on, from the start.
+  async breakCircle() {
+    this.log(`WATCHDOG: ${CIRCLE_MS / 60000} min of walking about without xp, items or a quest step - ${this.stallDetails()}`, "warn");
+    this.wd.loop = null;
+    const key = this.skipKey();
+    if (key && !key.startsWith("activity:mesh")) {
+      await this.giveUpTask(key, "going in circles");
+      return true;
+    }
+    return await this.resetStalledTask(Date.now());
   },
 
   // ---- Saved state -------------------------------------------------------------------------
@@ -13335,7 +13396,7 @@ var runtimeMethods = {
         return null;
       return t;
     };
-    if (s.focus && ["bank", "tan", "bank_spin", "smelt", "superheat", "coal_resupply", "anvil", "jewelry", "enchant", "runecraft", "talisman_hunt", "mine_essence", "agility", "thieving", "firemaking", "gather", "combat", "cannon"].includes(s.focus.mode))
+    if (s.focus && ["bank", "tan", "bank_spin", "smelt", "superheat", "coal_resupply", "anvil", "jewelry", "enchant", "runecraft", "talisman_hunt", "mine_essence", "agility", "thieving", "firemaking", "gather", "combat", "cannon", "fight"].includes(s.focus.mode))
       this.focus = sanitizeFocus({ ...s.focus });
     if (s.lockedTask && typeof s.lockedTask === "object")
       this.lockedTask = sanitizeTask({ ...s.lockedTask });
@@ -13677,7 +13738,7 @@ var runtimeMethods = {
       const goalStr = this.formatJobGoalTag(j) || " -> next milestone";
       switch (j.phase) {
         case "bank": return [`Bank near ${t.name}: wear best gear, take food`, `Walk to ${t.name}${goalStr}`];
-        case "walk": return [`Walk to ${t.name}`, `Fight ${t.target} (${this.settings.str("meleeStyle", "minimum")})${goalStr}`];
+        case "walk": return [`Walk to ${t.name}`, `Fight ${t.target} (${this.fightSkill(j) === "combat" ? this.settings.str("meleeStyle", "minimum") : j.style})${goalStr}`];
         case "fight": return [`Fight ${t.target}, eat below ${this.settings.num("eatBelowPercent", 60)}% HP (${this.foodInPack()} food)`, `Goal${goalStr} (restocks food automatically)`];
         default: return ["Finishing combat goal", "Re-auditing"];
       }
@@ -14635,14 +14696,14 @@ var playerControlMethods = {
   },
 
   // First the task is forgotten, then its windows are closed: what begins meanwhile is not part of it any more.
-  async giveUpTask(key) {
+  async giveUpTask(key, why = "skipped by the player") {
     const { activeJob: job, delegate } = this;
     const work = { transfer: this.meshTransfer, session: this.qmSession, sync: this.mesh?.pendingBankSync, resupply: this.resupply, hold: this.qmHold };
     const name = key ? key.slice(key.indexOf(":") + 1).replaceAll("_", " ") : "";
     const id = Number(key.slice(key.indexOf(":") + 1));
     const isQuest = key.startsWith("quest:");
     if (key) {
-      this.log(`skipped by the player: ${name}`);
+      this.log(`${why}: ${name}`);
       this.markSkipped(key);
     }
     const own = (task) => task && (key === `activity:${task.activityId}` || key === `skill:${task.skill}`);
@@ -14668,7 +14729,7 @@ var playerControlMethods = {
       if (Shop.isOpen())
         await Shop.close();
       if (delegate && this.delegate === delegate)
-        await this.finishBuiltinDelegate(delegate, "skipped by the player");
+        await this.finishBuiltinDelegate(delegate, why);
       if (key === "activity:mesh" || key === "activity:mesh_quartermaster")
         await this.dropMeshWork(work);
       if (isQuest) {
@@ -19089,6 +19150,7 @@ var skillPlannerMethods = {
           : xpOf(f.skill) >= MAX_XP || this.isSkillDisabled(f.skill) || (f.foodRun && f.untilLevel && Skills.level(f.skill) >= f.untilLevel);
       const stillRunnable = f.mode === "combat" ? this.combatReady()
         : f.mode === "cannon" ? this.cannonReady()
+        : f.mode === "fight" ? this.canTrainStyle(f.skill)
         : f.mode === "tan" ? !!this.pickTanJob()
         : f.mode === "superheat" ? (!!this.pickSuperheatJob() && !this.pickSuperheatJob().needCoal)
         : f.mode === "smelt" ? (!!this.pickSmeltJob() && !this.pickSmeltJob().needCoal && !this.pickSuperheatJob())
@@ -19308,6 +19370,9 @@ var skillPlannerMethods = {
       const tier = this.combatTier();
       const lowestGather = gatherable.length ? Skills.level(gatherable[0]) : 99;
       const wantCombat = this.meleeAvg() <= lowestGather + 10;
+      const style = this.pickStyleToTrain(open, lowestGather, !!tier && wantCombat);
+      if (style)
+        return this.focusOnStyle(style);
       if (tier && wantCombat) {
         if (this.isHubTradeEnabled() && this.settings.bool("buyGear", false))
           this.requestGear();
@@ -19355,6 +19420,12 @@ var skillPlannerMethods = {
       return this.focus;
     }
     return null;
+  },
+
+  focusOnStyle(style) {
+    this.focus = this.attachFocusGoal({ skill: style, mode: "fight" });
+    this.log(`TRAINING FOCUS: ${style} ${Skills.level(style)}${this.formatFocusGoalTag(this.focus)} with ${style === "magic" ? "strike spells" : "bow and arrows"}`);
+    return this.focus;
   },
 
   launchFocusMode(mode, focus) {
@@ -19583,6 +19654,7 @@ var skillPlannerMethods = {
         this.log(`combat: ${tier.name}${this.formatFocusGoalTag(this.focus)}`);
         return true;
       },
+      fight: () => this.startStyleTraining(focus.skill),
       gather: () => {
         const trainer = this.bestSourceFor(focus.skill);
         if (!trainer) return false;
@@ -67253,7 +67325,7 @@ var combatCannonMethods = {
       return true;
     const kit = this.trainingKit(job.style);
     for (const { id, qty } of kit.items)
-      await safeWithdrawById(id, Math.min(qty, bankCount(id)));
+      await safeWithdrawById(id, Math.min(qty, Math.max(0, bankCount(id) - (this.fleetStock?.get(id) ?? 0)))); // the rest is for the other bots
     job.spell = kit.spell;
     job.arrowId = job.style === "ranged" ? kit.items[1].id : null;
     job.wear = job.style === "ranged" ? kit.items.map(({ id }) => ({ id, name: itemName(id) })) : [];
@@ -67334,13 +67406,18 @@ var combatCannonMethods = {
         this.log(`combat: ${gap} - back to a food run`);
         this.endCombatJob(job);
       } else {
-        this.restSkill("combat", gap);
+        this.restSkill(this.fightSkill(job), gap);
       }
       return;
     }
     job.phase = "walk";
     job.walkTries = 0;
     job.styleAt = 0;
+  },
+
+  // What rests when the gear for this fight can't be had. A camp is chosen for its loot, whatever the style: all fights.
+  fightSkill(job) {
+    return !job?.style || job.style === "melee" || job.campKey ? "combat" : job.style;
   },
 
   trainingKitHeld(job) {
@@ -67436,6 +67513,7 @@ var combatCannonMethods = {
       return;
     const anchor = new Tile(tier.anchor.x, tier.anchor.z, tier.anchor.level);
     const now = Date.now();
+    const trainsStyle = !job.questGoal && this.fightSkill(job) !== "combat";
     if (job.questGoal) {
       if (this.questGoalReached(job.questGoal)) {
         this.log(`trained enough for ${job.questGoal.quest}`);
@@ -67443,16 +67521,16 @@ var combatCannonMethods = {
         return;
       }
     } else {
-      const meleeGoalHit = this.checkJobSkillGoal(job, job.meleeStyle || null, true);
-      if (meleeGoalHit)
-        job.goalHit = meleeGoalHit;
+      const goalHit = trainsStyle ? this.checkJobSkillGoal(job, job.style, false) : this.checkJobSkillGoal(job, job.meleeStyle || null, true);
+      if (goalHit)
+        job.goalHit = goalHit;
       if (job.goalHit) {
         job.phase = "finish";
         return;
       }
     }
-    const upgradedTier = job.questGoal ? this.questTrainingTier(job.style, job.questGoal.food) : this.combatTier();
-    if (upgradedTier && upgradedTier !== tier && (!upgradedTier.food || this.foodCount() >= 8)) {
+    const upgradedTier = job.questGoal ? this.questTrainingTier(job.style, job.questGoal.food) : trainsStyle ? this.styleTrainingTier(job.style) : this.combatTier();
+    if (upgradedTier && (!trainsStyle || upgradedTier.minAvg > tier.minAvg) && upgradedTier !== tier && (!upgradedTier.food || this.foodCount() >= 8)) {
       this.log(`combat tier upgrade: ${tier.name} -> ${upgradedTier.name} (continuing toward ${this.formatJobGoalTag(job).trim() || "goal"})`);
       job.tier = upgradedTier;
       job.phase = "bank";
@@ -68519,7 +68597,7 @@ var fightKitMethods = {
     job.phase = "bank";
     job.walkTries = 0;
     if (turns >= 3)
-      this.restSkill("combat", `${gap}, three times in a row`);
+      this.restSkill(this.fightSkill(job), `${gap}, three times in a row`);
   }
 };
 
@@ -69810,6 +69888,8 @@ var questSupplyMethods = {
 
 var MAX_TRAINING_HOURS = 12; // longer gaps are left to the ordinary skill plan
 var TRAINING_CASTS = 250; // Wind Strikes bought per trip
+var STYLE_UNTIL = { ranged: 40, magic: 25 }; // from there on the Ranging Guild, alchemy and enchanting train better
+var SHOTS = [150, 60]; // arrows or casts bought for ordinary training, fewer when money is short
 var MELEE_GROWTH = ["attack", "strength", "defence"];
 
 var levelNow = (skill) => Skills.level(skill);
@@ -69910,8 +69990,66 @@ var questTrainingMethods = {
   trainingKit(style) {
     if (style === "magic")
       return { style, spell: "Wind Strike", items: [{ id: 556, qty: TRAINING_CASTS }, { id: 558, qty: TRAINING_CASTS }] };
-    const arrow = [884, 882].find((id) => (this.bankStock.get(id) ?? 0) >= 60) ?? ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
+    const arrow = [60, 30].flatMap((least) => [884, 882].filter((id) => (this.bankStock.get(id) ?? 0) >= least))[0] ?? ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
     return { style, spell: null, items: [{ id: this.bestShortbow() ?? 841, qty: 1 }, { id: arrow, qty: 150 }] };
+  },
+
+  // Enough to begin with.
+  hasTrainingKit(style) {
+    const items = this.trainingKit(style).items.map(({ id, qty }) => ({ id, qty: qty === 1 ? 1 : style === "magic" ? 25 : 30 }));
+    return this.styleKitMissing({ items }).length === 0;
+  },
+
+  // ---- Ranged and Magic without a quest ---------------------------------------------------------
+  // What to fetch first: [] when all is there, null when it can't be had now.
+  trainingPurchases(style) {
+    if (this.hasTrainingKit(style))
+      return [];
+    if (style === "ranged" && this.mustAskQm?.() && [882, 884].some((id) => this.isAskPending(id)))
+      return null; // one kind of arrow is on its way: not the other one as well
+    for (const shots of SHOTS) {
+      const need = this.styleKitMissing({ items: this.trainingKit(style).items.map(({ id, qty }) => ({ id, qty: Math.min(qty, shots) })) });
+      const cost = need.reduce((sum, { id, qty }) => sum + 50 + qty * (this.resolveShopSource(id)?.approxCost ?? 5), 0);
+      if (need.every(({ id, qty }) => this.canBuySkillSupplyNow(id, qty)) && (this.mustAskQm?.() || cost <= this.spendableCoins()))
+        return need;
+    }
+    return null;
+  },
+
+  // Opponents that hit softly enough to need no food: the best for these levels, and the nearest of those.
+  styleTrainingTier(style) {
+    const level = Math.min(Skills.level(style), this.meleeAvg());
+    const here = localTile();
+    return COMBAT_TIERS.filter((t) => !t.food && !t.freeHealNpc && !this.isFightSpotBlocked(t.name) && this.canTravelTo(t.anchor) && level >= t.minAvg)
+      .sort((a, b) => b.minAvg - a.minAvg || (here ? planarDist(here, a.anchor) - planarDist(here, b.anchor) : 0))[0] ?? null;
+  },
+
+  canTrainStyle(style) {
+    return Skills.level(style) < (STYLE_UNTIL[style] ?? 0) && !this.isCombatOff() && !this.isSkillDisabled(style)
+      && !!this.styleTrainingTier(style) && this.trainingPurchases(style) !== null;
+  },
+
+  // Ranged or Magic when it lags behind the gathering skills, and behind melee as long as that has its turn as well.
+  pickStyleToTrain(open, lowestGather, meleeWanted) {
+    return ["ranged", "magic"]
+      .filter((style) => open.some((row) => row.skill === style) && Skills.level(style) <= lowestGather + 10
+        && (!meleeWanted || Skills.level(style) < this.meleeAvg()) && this.canTrainStyle(style))
+      .sort((a, b) => Skills.level(a) - Skills.level(b))[0] ?? null;
+  },
+
+  startStyleTraining(style) {
+    const tier = this.styleTrainingTier(style);
+    const need = this.trainingPurchases(style);
+    if (!tier || !need)
+      return false;
+    if (need.length > 0) {
+      if (this.mustAskQm?.())
+        need.slice(1).forEach(({ id, qty }) => this.askQm(id, qty, `${style} training`)); // all at once, so that he brings them together
+      return this.startSkillShopJob(need[0].id, need[0].qty, style, `${style} training`);
+    }
+    this.startCombatTraining(tier, { style });
+    this.log(`${style} training: ${tier.name}${this.formatFocusGoalTag(this.focus)}`);
+    return true;
   },
 
   planQuestLevelUp(snap) {
@@ -69945,10 +70083,8 @@ var questTrainingMethods = {
 
   startQuestLevelUp({ quest, style, level, hours, tier }) {
     if (style !== "melee") {
-      const kit = this.trainingKit(style);
-      const enough = style === "magic" ? kit.items.every(({ id }) => (this.bankStock.get(id) ?? 0) >= 25) : this.styleKitMissing({ items: [kit.items[0], { ...kit.items[1], qty: 30 }] }).length === 0;
-      if (!enough) {
-        const need = this.styleKitMissing(kit)[0];
+      if (!this.hasTrainingKit(style)) {
+        const need = this.styleKitMissing(this.trainingKit(style))[0];
         return this.startSkillShopJob(need.id, need.qty, style, `${style} training for ${quest.name}`);
       }
     }

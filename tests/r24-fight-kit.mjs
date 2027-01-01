@@ -69,7 +69,7 @@ test("no shot without bow and arrows in their slots; a late swap still counts; a
  worn=[BOW];pack=[{...ARROW}];stuck.add(884);assert.equal(await b.readyToStrike(j),false);assert.equal(j.phase,"fight");stuck.clear();assert.equal(await b.readyToStrike(j),true);assert.equal(j.strikeFails,0);
  worn=[BOW];pack=[{...ARROW}];stuck.add(884);for(let i=0;i<3;i++)assert.equal(await b.readyToStrike(j),false);assert.equal(j.phase,"bank");assert.match(b.logs.at(-1),/Iron arrow is not worn/);assert.equal(b.isCombatOff(),false);
  j.phase="fight";worn=[ARROW];pack=[];assert.equal(await b.readyToStrike(j),false);assert.equal(j.phase,"bank");assert.match(b.logs.at(-1),/shortbow is not worn/);
- j.phase="fight";worn=[BOW];pack=[];assert.equal(await b.readyToStrike(j),false);assert.match(b.logs.at(-2),/no arrows/);assert.equal(b.isCombatOff(),true); // the third time in a row
+ j.phase="fight";worn=[BOW];pack=[];assert.equal(await b.readyToStrike(j),false);assert.match(b.logs.at(-2),/no arrows/);assert.equal(b.isSkillResting("ranged"),true);assert.equal(b.isCombatOff(),false); // the third time in a row: Ranged rests, melee goes on
 });
 test("blows and spells: a lost weapon or empty rune pouch stops them, cows are fine with bare hands",async()=>{
  reset();let j=camp({phase:"fight"}),b=strike(j);worn=[{...ADDY}];assert.equal(await b.readyToStrike(j),true);worn=[];assert.equal(await b.readyToStrike(j),false);assert.equal(j.phase,"bank");

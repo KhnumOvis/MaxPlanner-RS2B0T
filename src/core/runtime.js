@@ -10,6 +10,8 @@ import { SETTINGS } from "../settings.js";
 
 const XP_IDLE_MS = 180000;
 const SEEN_PROGRESS_LIMIT = 300;
+const CIRCLE_MS = 600000; // so long on the move without getting anywhere
+const CIRCLE_MOVES = 20; // looks that found the bot somewhere else: one that stands and waits is not meant
 const STATE_RETRY_MS = 30000;
 const STATE_WARN_MS = 600000;
 
@@ -115,6 +117,8 @@ export const runtimeMethods = {
       invUsed(),
       tile ? `${tile.x},${tile.z},${tile.level ?? 0}` : ""
     ].join("|");
+    if (this.goesInCircles(waiting, now))
+      return await this.breakCircle();
     if (waiting || sig !== wd.sig) {
       wd.sig = sig;
       wd.at = now;
@@ -128,11 +132,17 @@ export const runtimeMethods = {
     }
     if (elapsed < mins * 60000)
       return false;
+    this.log(`WATCHDOG: no change for ${mins} min`);
 
+    return await this.resetStalledTask(now);
+  },
+
+  async resetStalledTask(now) {
+    const wd = this.wd;
     wd.at = now;
     wd.resets = wd.resets.filter((t) => now - t < 20 * 60000);
     wd.resets.push(now);
-    this.log(`WATCHDOG: no change for ${mins} min (reset ${wd.resets.length} in 20 min) — ${this.stallDetails()}`);
+    this.log(`WATCHDOG: starting over (reset ${wd.resets.length} in 20 min) — ${this.stallDetails()}`);
     try {
       if (Bank.isOpen())
         await Bank.close();
@@ -179,6 +189,57 @@ export const runtimeMethods = {
       await this.walkToNearestBank();
     }
     return true;
+  },
+
+  // Walking to and fro is no progress. What counts since the last of it: xp, more of an item than before, a quest's next step,
+  // or ground not walked on yet. Eating, paying a fare and moving things in and out of the bank do not.
+  goesInCircles(waiting, now = Date.now()) {
+    const xp = SKILLS.reduce((sum, k) => sum + Skills.xp(k), 0);
+    let loop = this.wd.loop;
+    if (!loop || waiting || xp !== loop.xp)
+      loop = this.wd.loop = { xp, at: now, moves: 0, tile: "", most: new Map(), ground: new Set() };
+    const have = new Map(this.cachedBankOnly ?? []);
+    for (const i of [...Inventory.items(), ...Equipment.items()])
+      if (i)
+        have.set(i.id, (have.get(i.id) ?? 0) + Math.max(1, i.count ?? 1));
+    let news = false;
+    for (const [id, qty] of have) {
+      if (qty > (loop.most.get(id) ?? 0)) {
+        loop.most.set(id, qty);
+        news = true;
+      }
+    }
+    if (news)
+      loop.ground.clear();
+    const tile = localTile();
+    const job = this.activeJob;
+    for (const mark of [tile && `${tile.x >> 3},${tile.z >> 3},${tile.level ?? 0}`, job?.type === "native_quest" && `${job.aioId}:${job.stage}`]) {
+      if (mark && !loop.ground.has(mark)) {
+        loop.ground.add(mark);
+        news = true;
+      }
+    }
+    if (news) {
+      loop.at = now;
+      loop.moves = 0;
+    }
+    const at = tile ? `${tile.x},${tile.z},${tile.level ?? 0}` : "";
+    if (at !== loop.tile)
+      loop.moves++;
+    loop.tile = at;
+    return now - loop.at >= CIRCLE_MS && loop.moves >= CIRCLE_MOVES;
+  },
+
+  // The task is put aside as if the player had pressed Skip: something else comes first. A delivery goes on, from the start.
+  async breakCircle() {
+    this.log(`WATCHDOG: ${CIRCLE_MS / 60000} min of walking about without xp, items or a quest step - ${this.stallDetails()}`, "warn");
+    this.wd.loop = null;
+    const key = this.skipKey();
+    if (key && !key.startsWith("activity:mesh")) {
+      await this.giveUpTask(key, "going in circles");
+      return true;
+    }
+    return await this.resetStalledTask(Date.now());
   },
 
   // ---- Saved state -------------------------------------------------------------------------
@@ -257,7 +318,7 @@ export const runtimeMethods = {
         return null;
       return t;
     };
-    if (s.focus && ["bank", "tan", "bank_spin", "smelt", "superheat", "coal_resupply", "anvil", "jewelry", "enchant", "runecraft", "talisman_hunt", "mine_essence", "agility", "thieving", "firemaking", "gather", "combat", "cannon"].includes(s.focus.mode))
+    if (s.focus && ["bank", "tan", "bank_spin", "smelt", "superheat", "coal_resupply", "anvil", "jewelry", "enchant", "runecraft", "talisman_hunt", "mine_essence", "agility", "thieving", "firemaking", "gather", "combat", "cannon", "fight"].includes(s.focus.mode))
       this.focus = sanitizeFocus({ ...s.focus });
     if (s.lockedTask && typeof s.lockedTask === "object")
       this.lockedTask = sanitizeTask({ ...s.lockedTask });
@@ -599,7 +660,7 @@ export const runtimeMethods = {
       const goalStr = this.formatJobGoalTag(j) || " -> next milestone";
       switch (j.phase) {
         case "bank": return [`Bank near ${t.name}: wear best gear, take food`, `Walk to ${t.name}${goalStr}`];
-        case "walk": return [`Walk to ${t.name}`, `Fight ${t.target} (${this.settings.str("meleeStyle", "minimum")})${goalStr}`];
+        case "walk": return [`Walk to ${t.name}`, `Fight ${t.target} (${this.fightSkill(j) === "combat" ? this.settings.str("meleeStyle", "minimum") : j.style})${goalStr}`];
         case "fight": return [`Fight ${t.target}, eat below ${this.settings.num("eatBelowPercent", 60)}% HP (${this.foodInPack()} food)`, `Goal${goalStr} (restocks food automatically)`];
         default: return ["Finishing combat goal", "Re-auditing"];
       }

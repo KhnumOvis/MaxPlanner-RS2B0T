@@ -127,6 +127,6 @@ export const fightKitMethods = {
     job.phase = "bank";
     job.walkTries = 0;
     if (turns >= 3)
-      this.restSkill("combat", `${gap}, three times in a row`);
+      this.restSkill(this.fightSkill(job), `${gap}, three times in a row`);
   }
 };
