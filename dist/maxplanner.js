@@ -1,4 +1,5 @@
-// MaxPlanner v10.38.21 — single-file bundle built from src/ by scripts/build-bundle.mjs
+// MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
+// source 065c6a4a9825698f
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -1126,6 +1127,625 @@ var itemName = (id) => ITEM_NAMES[id] ?? `item ${id}`;
 var vendorOrderPhrase = (qty, id) => `buying ${qty} ${itemName(id).toLowerCase()}`;
 
 // ============================================================================
+// Module: src/data/shops.js
+// ============================================================================
+// src/data/shops.js: The one shop list: where each shop is, who may go in, what it sells and for how much
+
+// Goods. The price is a little above what one piece costs with a full shelf, so that nobody comes with too few coins. `stock` (a full shelf) and `restock` (game ticks until one more
+// piece is there) are those of the server; without them the shelf is not known, which is not the same
+// as empty. A `tile` in the last argument is another place to stand for that item.
+var item = (id, name, price, extra = {}) => ({ id, name, price, stackable: false, ...extra });
+var stack = (id, name, price, extra = {}) => ({ id, name, price, stackable: true, ...extra });
+// Few on the shelf and expensive: the Quartermaster alone goes there (`qmOnly`).
+var slow = (id, name, price, stock, restock, extra = {}) => ({ id, name, price, stackable: false, qmOnly: true, stock, restock, ...extra });
+// Sold there, but nobody has checked the price: only for bots that fetch their own tools, not in SHOP_OPTIONS.
+var unpriced = (id, name) => ({ id, name, price: null });
+
+// `area`: the side of White Wolf Mountain, or Karamja. `needs`: what it takes to be let in ({ skill, quest, qp }); left out: open
+// to everyone. `visit`: how to get to the keeper and to the goods (stairs, door, talk) where a plain "Trade" does not do.
+// `climb`: how much dearer each piece taken makes the next one, in thousandths; left out: always the same price.
+// `onlyNearby`: only for bots that are in that area anyway; distances do not count the boat, so others would sail there for a pot.
+// Shops that sell the same thing: which comes first here only matters if both are exactly as far away.
+// tests/r36-shop-list.mjs checks every entry.
+var SHOPS = {
+  candleMaker: {
+    npc: "Candle maker", tile: new Tile(2800, 3439, 0), climb: 30, area: "west",
+    goods: [
+      item(36, "Candle", 3, { stock: 10, restock: 100 })
+    ]
+  },
+  jatix: {
+    npc: "Jatix", tile: new Tile(2899, 3427, 0), climb: 30, area: "east",
+    goods: [
+      item(221, "Eye of newt", 4, { stock: 800, restock: 20 }),
+      item(229, "Vial", 2, { stock: 800, restock: 100 }),
+      item(233, "Pestle and mortar", 4, { stock: 3, restock: 100 })
+    ]
+  },
+  harry: {
+    npc: "Harry", tile: new Tile(2834, 3445, 0), climb: 10, area: "west",
+    goods: [
+      item(301, "Lobster pot", 25, { stock: 2, restock: 400 }),
+      item(303, "Small fishing net", 5, { stock: 5, restock: 100 }),
+      item(305, "Big fishing net", 20, { stock: 5, restock: 100 }),
+      item(307, "Fishing rod", 6, { stock: 5, restock: 100 }),
+      item(311, "Harpoon", 8, { stock: 2, restock: 400 }),
+      unpriced(313, "Fishing bait")
+    ]
+  },
+  roachey: {
+    npc: "Roachey", tile: new Tile(2596, 3400, 0), climb: 10, area: "west",
+    needs: { skill: { skill: "fishing", level: 68 } },
+    goods: [
+      stack(314, "Feather", 3, { stock: 1500, restock: 1 }),
+      unpriced(313, "Fishing bait")
+    ]
+  },
+  gerrant: {
+    npc: "Gerrant", tile: new Tile(3013, 3225, 0), climb: 10, area: "east",
+    goods: [
+      item(301, "Lobster pot", 25, { stock: 2, restock: 400 }),
+      item(303, "Small fishing net", 5, { stock: 5, restock: 100 }),
+      item(307, "Fishing rod", 6, { stock: 5, restock: 100 }),
+      item(309, "Fly fishing rod", 8, { stock: 5, restock: 100 }),
+      item(311, "Harpoon", 8, { stock: 2, restock: 400 }),
+      stack(314, "Feather", 3, { stock: 1000, restock: 1 }),
+      item(327, "Raw sardine", 11, { stock: 200, restock: 1 }),
+      unpriced(313, "Fishing bait")
+    ]
+  },
+  rufus: {
+    npc: "Rufus", tile: new Tile(3507, 3497, 0), climb: 30, area: "east",
+    needs: { quest: "priest in peril" },
+    goods: [
+      item(383, "Raw shark", 400, { stock: 1, restock: 1000 })
+    ]
+  },
+  thessalia: {
+    npc: "Thessalia", tile: new Tile(3205, 3416, 0), climb: 10, area: "east",
+    goods: [
+      item(426, "Priest gown", 5, { stock: 3, restock: 100 }),
+      item(428, "Priest gown", 5, { stock: 3, restock: 100 }),
+      item(950, "Silk", 32, { stock: 5, restock: 500 }),
+      item(1005, "White apron", 3, { stock: 3, restock: 100 }),
+      item(1013, "Pink skirt", 3, { stock: 5, restock: 100 }),
+      item(1059, "Leather gloves", 7, { stock: 10, restock: 100, tile: new Tile(3204, 3417, 0) })
+    ]
+  },
+  jiminua: {
+    npc: "Jiminua", tile: new Tile(2767, 3122, 0), climb: 20, area: "karamja",
+    goods: [
+      item(36, "Candle", 4, { stock: 10, restock: 500 }),
+      item(229, "Vial", 3, { stock: 10, restock: 500 }),
+      item(233, "Pestle and mortar", 6, { stock: 3, restock: 500 }),
+      item(1059, "Leather gloves", 10, { stock: 10, restock: 500 })
+    ]
+  },
+  magicStoreOwner: {
+    npc: "Magic Store owner", tile: new Tile(2595, 3087, 1), climb: 10, area: "west",
+    needs: { skill: { skill: "magic", level: 66 } },
+    goods: [
+      stack(554, "Fire rune", 6, { stock: 3000, restock: 18 }),
+      stack(555, "Water rune", 6, { stock: 3000, restock: 18 }),
+      stack(556, "Air rune", 6, { stock: 3000, restock: 18 }),
+      stack(557, "Earth rune", 6, { stock: 3000, restock: 18 }),
+      stack(560, "Death rune", 30, { stock: 1000, restock: 150 }),
+      stack(563, "Law rune", 48, { stock: 1000, restock: 300 }),
+      stack(566, "Soul rune", 1300, { stock: 50, restock: 100 })
+    ]
+  },
+  aubury: {
+    npc: "Aubury", tile: new Tile(3253, 3402, 0), climb: 10, area: "east",
+    goods: [
+      stack(554, "Fire rune", 6, { stock: 2000, restock: 10 }),
+      stack(555, "Water rune", 6, { stock: 2000, restock: 10 }),
+      stack(556, "Air rune", 6, { stock: 2000, restock: 10 }),
+      stack(557, "Earth rune", 6, { stock: 2000, restock: 10 }),
+      stack(558, "Mind rune", 5, { stock: 1000, restock: 10 }),
+      stack(560, "Death rune", 30, { stock: 1000, restock: 150 }),
+      stack(562, "Chaos rune", 20, { stock: 1000, restock: 100 })
+    ]
+  },
+  betty: {
+    npc: "Betty", tile: new Tile(3012, 3259, 0), climb: 10, area: "east",
+    goods: [
+      item(221, "Eye of newt", 4, { stock: 300, restock: 10 }),
+      stack(554, "Fire rune", 6, { stock: 1000, restock: 10 }),
+      stack(555, "Water rune", 6, { stock: 1000, restock: 10 }),
+      stack(556, "Air rune", 6, { stock: 1000, restock: 10 }),
+      stack(557, "Earth rune", 6, { stock: 1000, restock: 10 }),
+      stack(558, "Mind rune", 5, { stock: 1000, restock: 10 }),
+      stack(560, "Death rune", 30, { stock: 1000, restock: 150 }),
+      stack(562, "Chaos rune", 20, { stock: 1000, restock: 100 })
+    ]
+  },
+  arhein: {
+    npc: "Arhein", tile: new Tile(2803, 3430, 0), climb: 30, area: "west",
+    goods: [
+      item(590, "Tinderbox", 2, { stock: 2, restock: 100 }),
+      item(954, "Rope", 23, { stock: 2, restock: 300 }),
+      item(1265, "Bronze pickaxe", 20, { stock: 2, restock: 100 }),
+      item(1755, "Chisel", 2, { stock: 2, restock: 100 }),
+      item(1887, "Cake tin", 13, { stock: 2, restock: 100 }),
+      item(1925, "Bucket", 3, { stock: 10, restock: 100 }),
+      item(1931, "Pot", 2, { stock: 2, restock: 100 }),
+      item(2347, "Hammer", 2, { stock: 5, restock: 100 })
+    ]
+  },
+  aemad: {
+    npc: "Aemad", tile: new Tile(2613, 3294, 0), climb: 20, area: "west",
+    goods: [
+      item(227, "Vial of water", 3, { stock: 500, restock: 30 }),
+      item(590, "Tinderbox", 2, { stock: 2, restock: 100 }),
+      stack(882, "Bronze arrow", 2, { stock: 500, restock: 10 }),
+      item(954, "Rope", 23, { stock: 20, restock: 100 }),
+      item(1265, "Bronze pickaxe", 20, { stock: 2, restock: 100 }),
+      item(1349, "Iron axe", 72, { stock: 2, restock: 100 }),
+      item(1759, "Ball of wool", 3, { stock: 30, restock: 100 })
+    ]
+  },
+  heckelFunch: {
+    npc: "Heckel Funch", tile: new Tile(2491, 3488, 1), climb: 10, area: "west",
+    goods: [
+      item(946, "Knife", 6, { stock: 5, restock: 200, tile: new Tile(2493, 3488, 1) }),
+      item(1927, "Bucket of milk", 8, { stock: 5, restock: 100 }),
+      item(1973, "Chocolate bar", 12, { stock: 5, restock: 100 }),
+      item(1975, "Chocolate dust", 3, { stock: 5, restock: 100, tile: new Tile(2493, 3488, 1) }),
+      item(2015, "Vodka", 6, { stock: 5, restock: 100, tile: new Tile(2493, 3488, 1) }),
+      item(2114, "Pineapple", 3, { stock: 5, restock: 200, tile: new Tile(2493, 3488, 1) }),
+      item(2126, "Dwellberries", 6, { stock: 3, restock: 100 })
+    ]
+  },
+  silkTrader: {
+    npc: "Silk trader", tile: new Tile(3300, 3205, 0), area: "east",
+    visit: { buyViaDialog: true, dialogOptions: [/3\s*(?:gp|coins)/i, /2\s*(?:gp|coins)/i, /yes|buy|deal|okay/i] },
+    goods: [
+      item(950, "Silk", 3)
+    ]
+  },
+  ned: {
+    npc: "Ned", tile: new Tile(3098, 3257, 0), area: "east",
+    visit: { buyViaDialog: true, doorTile: new Tile(3097, 3258, 0), dialogOptions: [/yes,?\s*i would like some rope/i, /okay,?\s*please sell me some rope/i, /sell me some rope/i, /like some rope/i] },
+    goods: [
+      item(954, "Rope", 15)
+    ]
+  },
+  armourSalesman: {
+    npc: "Armour salesman", tile: new Tile(2667, 3436, 0), climb: 10, area: "west",
+    needs: { skill: { skill: "ranged", level: 40 } },
+    goods: [
+      item(1097, "Studded chaps", 870, { stock: 15, restock: 80 }),
+      item(1133, "Studded body", 980, { stock: 10, restock: 70 }),
+      slow(1169, "Coif", 200, 10, 50)
+    ]
+  },
+  hickton: {
+    npc: "Hickton", tile: new Tile(2822, 3442, 0), climb: 10, area: "west",
+    goods: [
+      item(837, "Crossbow", 100, { stock: 2, restock: 400 }),
+      item(841, "Shortbow", 60, { stock: 4, restock: 100 }),
+      stack(877, "Bolts", 6, { stock: 200, restock: 10 }),
+      stack(882, "Bronze arrow", 2, { stock: 1000, restock: 10 }),
+      stack(884, "Iron arrow", 4, { stock: 800, restock: 20 }),
+      item(1097, "Studded chaps", 870, { stock: 2, restock: 1000 }),
+      item(1133, "Studded body", 980, { stock: 2, restock: 1000 })
+    ]
+  },
+  scavvo: {
+    npc: "Scavvo", tile: new Tile(3191, 3352, 1), climb: 20, area: "east",
+    needs: { qp: 32 },
+    visit: { stairs: { up: 1722, down: 1723, stand: new Tile(3189, 3356, 0) } },
+    goods: [
+      slow(1079, "Rune platelegs", 64000, 1, 11500),
+      slow(1093, "Rune plateskirt", 64000, 1, 12000),
+      slow(1113, "Rune chainbody", 50000, 1, 15000),
+      slow(1169, "Coif", 200, 2, 1000),
+      slow(1303, "Rune longsword", 32000, 1, 14000)
+    ]
+  },
+  zenesha: {
+    npc: "Zenesha", tile: new Tile(2653, 3293, 0), climb: 20, area: "west",
+    goods: [
+      item(1115, "Iron platebody", 650, { stock: 1, restock: 200 }),
+      item(1117, "Bronze platebody", 185, { stock: 3, restock: 100 }),
+      item(1119, "Steel platebody", 2300, { stock: 1, restock: 400 }),
+      item(1121, "Mithril platebody", 6000, { stock: 1, restock: 3000 }),
+      item(1125, "Black platebody", 4400, { stock: 1, restock: 3000 })
+    ]
+  },
+  horvik: {
+    npc: "Horvik", tile: new Tile(3229, 3438, 0), climb: 20, area: "east",
+    goods: [
+      item(1067, "Iron platelegs", 325, { stock: 1, restock: 100 }),
+      item(1101, "Iron chainbody", 250, { stock: 3, restock: 200 }),
+      item(1103, "Bronze chainbody", 75, { stock: 5, restock: 100 }),
+      item(1105, "Steel chainbody", 875, { stock: 3, restock: 400 }),
+      item(1115, "Iron platebody", 650, { stock: 1, restock: 200 }),
+      item(1117, "Bronze platebody", 185, { stock: 3, restock: 100 }),
+      item(1119, "Steel platebody", 2300, { stock: 1, restock: 400 }),
+      item(1121, "Mithril platebody", 6000, { stock: 1, restock: 3000 }),
+      item(1125, "Black platebody", 4400, { stock: 1, restock: 3000 })
+    ]
+  },
+  louieLegs: {
+    npc: "Louie Legs", tile: new Tile(3315, 3175, 0), climb: 10, area: "east",
+    goods: [
+      item(1067, "Iron platelegs", 325, { stock: 3, restock: 400 }),
+      item(1069, "Steel platelegs", 1150, { stock: 2, restock: 900 }),
+      item(1071, "Mithril platelegs", 3000, { stock: 1, restock: 2000 }),
+      item(1073, "Adamant platelegs", 7400, { stock: 1, restock: 13000 }),
+      item(1075, "Bronze platelegs", 95, { stock: 5, restock: 100 }),
+      item(1077, "Black platelegs", 2200, { stock: 1, restock: 1200 })
+    ]
+  },
+  wayne: {
+    npc: "Wayne", tile: new Tile(2970, 3312, 0), climb: 10, area: "east",
+    goods: [
+      item(1101, "Iron chainbody", 250, { stock: 2, restock: 300 }),
+      item(1103, "Bronze chainbody", 75, { stock: 3, restock: 200 }),
+      item(1105, "Steel chainbody", 875, { stock: 1, restock: 2000 }),
+      item(1107, "Black chainbody", 1650, { stock: 1, restock: 2500 }),
+      item(1109, "Mithril chainbody", 2250, { stock: 1, restock: 3500 }),
+      item(1111, "Adamant chainbody", 5500, { stock: 1, restock: 9000 })
+    ]
+  },
+  oziach: {
+    npc: "Oziach", tile: new Tile(3069, 3517, 0), climb: 30, area: "east",
+    needs: { quest: "dragon slayer" },
+    visit: { openViaTalkOptions: [/can i buy a rune plate/i] },
+    goods: [
+      slow(1127, "Rune platebody", 84500, 2, 500)
+    ]
+  },
+  peksa: {
+    npc: "Peksa", tile: new Tile(3076, 3428, 0), climb: 10, area: "east",
+    goods: [
+      item(1139, "Bronze med helm", 24, { stock: 5, restock: 100 }),
+      item(1153, "Iron full helm", 180, { stock: 3, restock: 200 }),
+      item(1155, "Bronze full helm", 55, { stock: 4, restock: 100 }),
+      item(1157, "Steel full helm", 640, { stock: 2, restock: 400 }),
+      item(1159, "Mithril full helm", 1650, { stock: 1, restock: 3000 }),
+      item(1161, "Adamant full helm", 4050, { stock: 1, restock: 12000 })
+    ]
+  },
+  cassie: {
+    npc: "Cassie", tile: new Tile(2974, 3383, 0), climb: 20, area: "east",
+    goods: [
+      item(1173, "Bronze sq shield", 50, { stock: 3, restock: 100 }),
+      item(1175, "Iron sq shield", 170, { stock: 2, restock: 400 }),
+      item(1189, "Bronze kiteshield", 80, { stock: 3, restock: 300 })
+    ]
+  },
+  varrockSwords: {
+    npc: "Shop keeper", tile: new Tile(3204, 3397, 0), climb: 20, area: "east",
+    goods: [
+      item(1205, "Bronze dagger", 14, { stock: 10, restock: 100 })
+    ]
+  },
+  nurmof: {
+    npc: "Nurmof", tile: new Tile(2998, 9844, 0), climb: 20, area: "east",
+    goods: [
+      item(1265, "Bronze pickaxe", 5, { stock: 6, restock: 50 }),
+      item(1267, "Iron pickaxe", 140, { stock: 5, restock: 100 }),
+      item(1269, "Steel pickaxe", 500, { stock: 4, restock: 200 }),
+      item(1271, "Adamant pickaxe", 3200, { stock: 2, restock: 500 }),
+      item(1273, "Mithril pickaxe", 1300, { stock: 3, restock: 300 }),
+      item(1275, "Rune pickaxe", 32000, { stock: 1, restock: 700 })
+    ]
+  },
+  zeke: {
+    npc: "Zeke", tile: new Tile(3289, 3189, 0), climb: 20, area: "east",
+    goods: [
+      item(1321, "Bronze scimitar", 40, { stock: 5, restock: 100 }),
+      item(1323, "Iron scimitar", 130, { stock: 3, restock: 200 }),
+      item(1325, "Steel scimitar", 460, { stock: 2, restock: 600 }),
+      item(1329, "Mithril scimitar", 1200, { stock: 1, restock: 4000 })
+    ]
+  },
+  bob: {
+    npc: "Bob", tile: new Tile(3232, 3203, 0), climb: 20, area: "east",
+    goods: [
+      item(1349, "Iron axe", 60, { stock: 5, restock: 200 }),
+      item(1351, "Bronze axe", 20, { stock: 10, restock: 100 }),
+      item(1353, "Steel axe", 200, { stock: 3, restock: 400 })
+    ]
+  },
+  gulluck: {
+    npc: "Gulluck", tile: new Tile(2468, 3487, 2), climb: 10, area: "west",
+    goods: [
+      item(841, "Shortbow", 60, { stock: 4, restock: 100 }),
+      item(1353, "Steel axe", 220, { stock: 3, restock: 400 }),
+      item(1363, "Iron battleaxe", 190, { stock: 5, restock: 100 }),
+      item(1365, "Steel battleaxe", 670, { stock: 2, restock: 200 }),
+      item(1369, "Mithril battleaxe", 1750, { stock: 1, restock: 3000 }),
+      unpriced(1349, "Iron axe")
+    ]
+  },
+  lowe: {
+    npc: "Lowe", tile: new Tile(3232, 3423, 0), climb: 10, area: "east",
+    goods: [
+      item(837, "Crossbow", 100, { stock: 2, restock: 400 }),
+      item(841, "Shortbow", 60, { stock: 4, restock: 100 }),
+      stack(877, "Bolts", 6, { stock: 1500, restock: 10 }),
+      stack(884, "Iron arrow", 4, { stock: 1500, restock: 15 })
+    ]
+  },
+  zaff: {
+    npc: "Zaff", tile: new Tile(3203, 3433, 0), area: "east", climb: 20,
+    goods: [
+      slow(1387, "Staff of fire", 1500, 2, 1000)
+    ]
+  },
+  rommik: {
+    npc: "Rommik", tile: new Tile(2946, 3205, 0), climb: 20, area: "east",
+    goods: [
+      item(1592, "Ring mould", 8, { stock: 4, restock: 100 }),
+      item(1595, "Amulet mould", 8, { stock: 2, restock: 100 }),
+      item(1597, "Necklace mould", 8, { stock: 2, restock: 100 }),
+      item(1733, "Needle", 2, { stock: 3, restock: 100 }),
+      stack(1734, "Thread", 2, { stock: 100, restock: 5 }),
+      item(1755, "Chisel", 2, { stock: 2, restock: 100 }),
+      item(2976, "Sickle mould", 13, { stock: 6, restock: 15 })
+    ]
+  },
+  dommik: {
+    npc: "Dommik", tile: new Tile(3322, 3194, 0), climb: 20, area: "east",
+    goods: [
+      item(1592, "Ring mould", 8, { stock: 4, restock: 100 }),
+      item(1595, "Amulet mould", 8, { stock: 2, restock: 100 }),
+      item(1597, "Necklace mould", 8, { stock: 2, restock: 100 }),
+      item(1733, "Needle", 2, { stock: 3, restock: 100 }),
+      stack(1734, "Thread", 2, { stock: 100, restock: 5 }),
+      item(1755, "Chisel", 2, { stock: 2, restock: 100 }),
+      item(2976, "Sickle mould", 13, { stock: 6, restock: 15 })
+    ]
+  },
+  gemMerchant: {
+    npc: "Gem merchant", tile: new Tile(2669, 3303, 0), climb: 30, area: "west",
+    goods: [
+      item(1603, "Ruby", 1500, { stock: 1, restock: 60000 })
+    ]
+  },
+  barmaid: {
+    npc: "Barmaid", tile: new Tile(2956, 3371, 0), area: "east",
+    visit: { buyViaDialog: true },
+    goods: [
+      item(1905, "Asgarnian ale", 3, { dialogOptions: [/asgarnian ale/i] }),
+      item(1907, "Wizard's mind bomb", 3, { dialogOptions: [/mind bomb/i] })
+    ]
+  },
+  tostig: {
+    npc: "Tostig", tile: new Tile(2907, 3538, 0), climb: 10, area: "east",
+    goods: [
+      item(1905, "Asgarnian ale", 3, { stock: 12, restock: 10 }),
+      item(1907, "Wizard's mind bomb", 3, { stock: 12, restock: 10 })
+    ]
+  },
+  varrockBar: {
+    npc: "Bartender", tile: new Tile(3225, 3399, 0), area: "east",
+    visit: { buyViaDialog: true, dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i] },
+    goods: [
+      item(1917, "Beer", 2)
+    ]
+  },
+  varrockEastBar: {
+    npc: "Bartender", tile: new Tile(3268, 3394, 0), area: "east",
+    visit: { buyViaDialog: true, dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i] },
+    goods: [
+      item(1917, "Beer", 2)
+    ]
+  },
+  jollyBoarBar: {
+    npc: "Bartender", tile: new Tile(3278, 3488, 0), area: "east",
+    visit: { buyViaDialog: true, dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i] },
+    goods: [
+      item(1917, "Beer", 2)
+    ]
+  },
+  portSarimBar: {
+    npc: "Bartender", tile: new Tile(3046, 3257, 0), area: "east",
+    visit: { buyViaDialog: true, dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i] },
+    goods: [
+      item(1917, "Beer", 2)
+    ]
+  },
+  ardougneBar: {
+    npc: "Bartender", tile: new Tile(2574, 3320, 0), area: "west",
+    visit: { buyViaDialog: true, dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i] },
+    goods: [
+      item(1917, "Beer", 2)
+    ]
+  },
+  frenita: {
+    npc: "Frenita", tile: new Tile(2566, 3098, 0), climb: 10, area: "west",
+    goods: [
+      item(1931, "Pot", 2, { stock: 8, restock: 100 }),
+      item(1933, "Pot of flour", 10, { stock: 8, restock: 100 }),
+      item(1973, "Chocolate bar", 12, { stock: 2, restock: 100 }),
+      item(2313, "Pie dish", 4, { stock: 5, restock: 200 })
+    ]
+  },
+  lumbridgeStore: {
+    npc: "Shop keeper", tile: new Tile(3212, 3246, 0), climb: 30, area: "east",
+    goods: [
+      item(590, "Tinderbox", 2, { stock: 2, restock: 100 }),
+      item(1735, "Shears", 2, { stock: 2, restock: 100 }),
+      item(1925, "Bucket", 3, { stock: 2, restock: 100 }),
+      item(1931, "Pot", 2, { stock: 3, restock: 100 }),
+      item(2347, "Hammer", 2, { stock: 5, restock: 100 })
+    ]
+  },
+  varrockStore: {
+    npc: "Shop keeper", tile: new Tile(3215, 3415, 0), climb: 30, area: "east",
+    goods: [
+      item(590, "Tinderbox", 2, { stock: 2, restock: 100 }),
+      item(1925, "Bucket", 3, { stock: 2, restock: 100 }),
+      item(2347, "Hammer", 2, { stock: 5, restock: 100 })
+    ]
+  },
+  wydin: {
+    npc: "Wydin", tile: new Tile(3014, 3204, 0), climb: 10, area: "east",
+    goods: [
+      item(1933, "Pot of flour", 10, { stock: 3, restock: 100 }),
+      item(1951, "Redberries", 4, { stock: 1, restock: 100 }),
+      item(1973, "Chocolate bar", 12, { stock: 1, restock: 100 }),
+      item(1985, "Cheese", 5, { stock: 3, restock: 100 })
+    ]
+  },
+  hudo: {
+    npc: "Hudo", tile: new Tile(2448, 3509, 1), climb: 10, area: "west",
+    goods: [
+      item(946, "Knife", 6, { stock: 5, restock: 200 }),
+      item(1927, "Bucket of milk", 8, { stock: 5, restock: 100 }),
+      item(1933, "Pot of flour", 10, { stock: 5, restock: 200 }),
+      item(1975, "Chocolate dust", 3, { stock: 5, restock: 100 }),
+      item(1985, "Cheese", 5, { stock: 5, restock: 100 }),
+      item(2114, "Pineapple", 2, { stock: 5, restock: 100 })
+    ]
+  },
+  shantay: {
+    npc: "Shantay", tile: new Tile(3304, 3123, 0), climb: 10, area: "east",
+    goods: [
+      item(946, "Knife", 6, { stock: 10, restock: 100 }),
+      item(1929, "Bucket of water", 6, { stock: 10, restock: 100 }),
+      item(1937, "Jug of water", 2, { stock: 10, restock: 100 }),
+      item(2349, "Bronze bar", 10, { stock: 10, restock: 500 }),
+      unpriced(314, "Feather")
+    ]
+  },
+  khazardStore: {
+    npc: "Shop keeper", tile: new Tile(2655, 3152, 0), climb: 10, area: "west",
+    goods: [
+      item(1735, "Shears", 2, { stock: 2, restock: 100 }),
+      item(1933, "Pot of flour", 14, { stock: 30, restock: 100 }),
+      stack(1941, "Swamp paste", 45, { stock: 500, restock: 20 })
+    ]
+  },
+  bolkoy: {
+    npc: "Bolkoy", tile: new Tile(2527, 3161, 1), climb: 30, area: "west",
+    goods: [
+      item(1735, "Shears", 2, { stock: 2, restock: 100 })
+    ]
+  },
+  faladorStore: {
+    npc: "Shop keeper", tile: new Tile(2957, 3386, 0), climb: 30, area: "east",
+    goods: [
+      item(1735, "Shears", 2, { stock: 2, restock: 100 })
+    ]
+  },
+  teaSeller: {
+    npc: "Tea seller", tile: new Tile(3271, 3411, 0), climb: 20, area: "east",
+    goods: [
+      item(1978, "Cup of tea", 10, { stock: 20, restock: 50 })
+    ]
+  },
+  barman: {
+    npc: "Barman", tile: new Tile(2482, 3488, 1), climb: 10, area: "west",
+    visit: { openViaTalkOptions: [/buy.*drink|see.*menu|what.*sell|cocktail|sure|yes|ok/i] },
+    goods: [
+      item(2028, "Premade blurb' sp.", 30, { stock: 10, restock: 100, shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"], shopItemIds: [2028, 2064] }),
+      item(2064, "Premade blurb' sp.", 30, { shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"], shopItemIds: [2028, 2064] })
+    ]
+  },
+  bakerWest: {
+    npc: "Baker", tile: new Tile(2654, 3311, 0), climb: 20, area: "west",
+    goods: [
+      item(2309, "Bread", 14, { stock: 10, restock: 100 })
+    ]
+  },
+  bakerEast: {
+    npc: "Baker", tile: new Tile(2669, 3310, 0), climb: 20, area: "west",
+    goods: [
+      item(2309, "Bread", 14, { stock: 10, restock: 100 })
+    ]
+  },
+  // Heroes' Guild, first floor. The Quartermaster knows the shop, but buys neither by himself (QM_SKIP_BUY_GEAR_IDS).
+  helemos: {
+    npc: "Helemos", tile: new Tile(2894, 3510, 1), climb: 30, area: "east",
+    needs: { quest: "heroes' quest" },
+    visit: { stairs: { up: 1738, down: 1740, stand: new Tile(2897, 3513, 0) } },
+    goods: [
+      slow(1377, "Dragon battleaxe", 200000, 2, 500),
+      slow(1434, "Dragon mace", 50000, 2, 500)
+    ]
+  },
+  // Shilo Village. Fernahei also takes in raw trout, pike and salmon, but has none of his own.
+  obli: {
+    npc: "Obli", tile: new Tile(2824, 2959, 0), climb: 20, area: "karamja", onlyNearby: true,
+    needs: { quest: "shilo village" },
+    goods: [
+      item(590, "Tinderbox", 1, { stock: 2, restock: 500 }),
+      item(229, "Vial", 3, { stock: 10, restock: 500 }),
+      item(233, "Pestle and mortar", 6, { stock: 3, restock: 500 }),
+      item(1931, "Pot", 1, { stock: 3, restock: 500 }),
+      item(1351, "Bronze axe", 24, { stock: 3, restock: 500 }),
+      item(1265, "Bronze pickaxe", 1, { stock: 2, restock: 500 }),
+      item(1349, "Iron axe", 84, { stock: 5, restock: 700 }),
+      item(1129, "Leather body", 31, { stock: 12, restock: 500 }),
+      item(1059, "Leather gloves", 9, { stock: 10, restock: 500 }),
+      item(1061, "Leather boots", 9, { stock: 10, restock: 500 }),
+      item(2142, "Cooked meat", 6, { stock: 2, restock: 500 }),
+      item(2309, "Bread", 18, { stock: 10, restock: 500 }),
+      item(2349, "Bronze bar", 12, { stock: 10, restock: 500 }),
+      item(952, "Spade", 4, { stock: 10, restock: 500 }),
+      item(36, "Candle", 4, { stock: 10, restock: 500 }),
+      item(596, "Torch", 6, { stock: 10, restock: 500 }),
+      item(1755, "Chisel", 1, { stock: 10, restock: 500 }),
+      item(2347, "Hammer", 1, { stock: 10, restock: 500 }),
+      item(970, "Papyrus", 15, { stock: 50, restock: 200 }),
+      item(973, "Charcoal", 67, { stock: 50, restock: 200 }),
+      item(227, "Vial of water", 3, { stock: 50, restock: 200 }),
+      item(975, "Machete", 60, { stock: 50, restock: 200 }),
+      item(954, "Rope", 27, { stock: 10, restock: 200 })
+    ]
+  },
+  fernahei: {
+    npc: "Fernahei", tile: new Tile(2870, 2972, 0), climb: 20, area: "karamja", onlyNearby: true,
+    needs: { quest: "shilo village" },
+    goods: [
+      item(307, "Fishing rod", 5, { stock: 5, restock: 100 }),
+      item(309, "Fly fishing rod", 5, { stock: 5, restock: 100 }),
+      stack(313, "Fishing bait", 3, { stock: 200, restock: 1 }),
+      stack(314, "Feather", 2, { stock: 800, restock: 1 })
+    ]
+  }
+};
+
+// The quests some shop asks for. Every bot tells the others whether it has done them (buildMeshQuestsSnapshot).
+var SHOP_QUESTS = [...new Set(Object.values(SHOPS).map((shop) => shop.needs?.quest).filter(Boolean))];
+
+// What it takes to be let in, as the tables made from the list have it. Checked by shopEntry() in src/services/shopEntry.js.
+function entryFields({ skill, quest, qp } = {}) {
+  return { ...(skill && { reqSkill: skill }), ...(quest && { reqQuest: quest }), ...(qp && { reqQp: qp }) };
+}
+
+// One shop and one item as the shopping code reads it.
+function shopRow(shopId, shop, good) {
+  const { id, name, price, stackable, tile = shop.tile, ...extra } = good;
+  return {
+    shopId, npc: shop.npc, shopItem: name, tile, approxCost: price, stackable, ...(shop.climb && { climb: shop.climb }),
+    ...entryFields(shop.needs), ...(shop.onlyNearby && { onlyNearby: true }), ...shop.visit, ...extra
+  };
+}
+
+// The same list by item: { [item id]: [who sells it] }.
+var SHOP_OPTIONS = {};
+for (const [shopId, shop] of Object.entries(SHOPS)) {
+  for (const good of shop.goods) {
+    if (good.price !== null)
+      (SHOP_OPTIONS[good.id] ??= []).push(shopRow(shopId, shop, good));
+  }
+}
+
+// These shops with only the given items, for bots that fetch their own tools.
+function shopsSelling(shops, ids) {
+  return shops.map((shop) => ({
+    npc: shop.npc, tile: shop.tile, ...entryFields(shop.needs),
+    stocks: shop.goods.filter((g) => ids.includes(g.id)).map((g) => g.name)
+  }));
+}
+
+// ============================================================================
 // Module: src/data/world.js
 // ============================================================================
 // src/data/world.js: Standard + Alternative Low-Traffic Leveling Spots
@@ -1339,7 +1959,7 @@ var RC_ALTARS = {
     key: "cosmic", label: "Cosmic altar", runeId: 564, talismanId: 1454, level: 27, xp: 8.0, rate: 21500,
     ruinsId: 2458, ruinsTile: new Tile(3175, 9496, 0), altarId: 2484, altarTile: new Tile(2142, 4833, 0),
     zanaris: true, reqQuest: "lost city", dramenStaffId: 772,
-    shedTile: new Tile(3202, 3169, 0), zanarisLandingTile: new Tile(3220, 9592, 0),
+    shedTile: new Tile(3200, 3169, 0), /* west of the door */ zanarisLandingTile: new Tile(3220, 9592, 0),
     bankTile: BANKS_2004.zanaris.tile, bankName: "Zanaris bank",
     prepBankTile: BANKS_2004.draynor.tile, prepBankName: "Draynor bank",
     teleOut: { family: "glory", dest: "draynor" },
@@ -1494,508 +2114,7 @@ var BRIMHAVEN_OBSTACLE_RULES = [
   { key: "darts", ids: [3574, 3575], nameRe: /dart/i, ops: ["Cross", "Pass"], req: 40, cost: 8.5, xp: 30, farm: false }
 ];
 
-// Verified against r289 server stores.json + monstermap.html spawn data.
-// Each item lists reachable vendors on both sides of White Wolf Mountain when available.
-// Shops the Quartermaster alone goes to (`qmOnly`): two pieces on the shelf at most, and expensive. `restock` is the time in game
-// ticks until one more piece is there. Stock, prices and conditions are those of the server.
-var CHAMPIONS_STAIRS = { up: 1722, down: 1723, stand: new Tile(3189, 3356, 0) };
-var slowShop = (npc, tile, extra = {}) => (shopItem, approxCost, stock, restock) => ({ npc, shopItem, tile, approxCost, stackable: false, qmOnly: true, stock, restock, ...extra });
-var ZAFF = slowShop("Zaff", new Tile(3203, 3433, 0));
-var SCAVVO = slowShop("Scavvo", new Tile(3191, 3352, 1), { reqQp: 32, stairs: CHAMPIONS_STAIRS });
-var OZIACH = slowShop("Oziach", new Tile(3069, 3517, 0), { reqQuest: "dragon slayer", openViaTalkOptions: [/can i buy a rune plate/i] }); // he only sells after a talk
-
-var SHOP_OPTIONS = {
-  1387: [ZAFF("Staff of fire", 1500, 2, 1000)],
-  1127: [OZIACH("Rune platebody", 84500, 2, 500)],
-  1113: [SCAVVO("Rune chainbody", 50000, 1, 15000)],
-  1079: [SCAVVO("Rune platelegs", 64000, 1, 11500)],
-  1093: [SCAVVO("Rune plateskirt", 64000, 1, 12000)],
-  1303: [SCAVVO("Rune longsword", 32000, 1, 14000)],
-  1169: [
-    slowShop("Armour salesman", new Tile(2667, 3436, 0), { reqSkill: { skill: "ranged", level: 40 } })("Coif", 200, 10, 50),
-    SCAVVO("Coif", 200, 2, 1000)
-  ],
-  837: [
-    { npc: "Lowe", shopItem: "Crossbow", tile: new Tile(3232, 3423, 0), approxCost: 100, stackable: false },
-    { npc: "Hickton", shopItem: "Crossbow", tile: new Tile(2822, 3442, 0), approxCost: 100, stackable: false }
-  ],
-  562: [
-    { npc: "Aubury", shopItem: "Chaos rune", tile: new Tile(3253, 3402, 0), approxCost: 20, stackable: true },
-    { npc: "Betty", shopItem: "Chaos rune", tile: new Tile(3012, 3259, 0), approxCost: 20, stackable: true }
-  ],
-  877: [
-    { npc: "Lowe", shopItem: "Bolts", tile: new Tile(3232, 3423, 0), approxCost: 6, stackable: true },
-    { npc: "Hickton", shopItem: "Bolts", tile: new Tile(2822, 3442, 0), approxCost: 6, stackable: true }
-  ],
-  227: [
-    { npc: "Aemad", shopItem: "Vial of water", tile: new Tile(2613, 3294, 0), approxCost: 3, stackable: false }
-  ],
-  229: [
-    { npc: "Jatix", shopItem: "Vial", tile: new Tile(2899, 3427, 0), approxCost: 2, stackable: false },
-    { npc: "Jiminua", shopItem: "Vial", tile: new Tile(2767, 3122, 0), approxCost: 3, stackable: false }
-  ],
-  1978: [
-    { npc: "Tea seller", shopItem: "Cup of tea", tile: new Tile(3271, 3411, 0), approxCost: 10, stackable: false }
-  ],
-  233: [
-    { npc: "Jatix", shopItem: "Pestle and mortar", tile: new Tile(2899, 3427, 0), approxCost: 4, stackable: false },
-    { npc: "Jiminua", shopItem: "Pestle and mortar", tile: new Tile(2767, 3122, 0), approxCost: 6, stackable: false }
-  ],
-  221: [
-    { npc: "Jatix", shopItem: "Eye of newt", tile: new Tile(2899, 3427, 0), approxCost: 4, stackable: false },
-    { npc: "Betty", shopItem: "Eye of newt", tile: new Tile(3012, 3259, 0), approxCost: 4, stackable: false }
-  ],
-  301: [
-    { npc: "Harry", shopItem: "Lobster pot", tile: new Tile(2834, 3445, 0), approxCost: 25, stackable: false },
-    { npc: "Gerrant", shopItem: "Lobster pot", tile: new Tile(3013, 3225, 0), approxCost: 25, stackable: false }
-  ],
-  303: [
-    { npc: "Harry", shopItem: "Small fishing net", tile: new Tile(2834, 3445, 0), approxCost: 5, stackable: false },
-    { npc: "Gerrant", shopItem: "Small fishing net", tile: new Tile(3013, 3225, 0), approxCost: 5, stackable: false }
-  ],
-  305: [
-    { npc: "Harry", shopItem: "Big fishing net", tile: new Tile(2834, 3445, 0), approxCost: 20, stackable: false }
-  ],
-  307: [
-    { npc: "Harry", shopItem: "Fishing rod", tile: new Tile(2834, 3445, 0), approxCost: 6, stackable: false },
-    { npc: "Gerrant", shopItem: "Fishing rod", tile: new Tile(3013, 3225, 0), approxCost: 6, stackable: false }
-  ],
-  309: [
-    { npc: "Gerrant", shopItem: "Fly fishing rod", tile: new Tile(3013, 3225, 0), approxCost: 8, stackable: false }
-  ],
-  311: [
-    { npc: "Harry", shopItem: "Harpoon", tile: new Tile(2834, 3445, 0), approxCost: 8, stackable: false },
-    { npc: "Gerrant", shopItem: "Harpoon", tile: new Tile(3013, 3225, 0), approxCost: 8, stackable: false }
-  ],
-  314: [
-    { npc: "Roachey", shopItem: "Feather", tile: new Tile(2596, 3400, 0), approxCost: 3, stackable: true, reqSkill: { skill: "fishing", level: 68 } },
-    { npc: "Gerrant", shopItem: "Feather", tile: new Tile(3013, 3225, 0), approxCost: 3, stackable: true }
-  ],
-  383: [
-    { npc: "Rufus", shopItem: "Raw shark", tile: new Tile(3507, 3497, 0), approxCost: 400, stackable: false, reqQuest: "priest in peril" }
-  ],
-  1205: [
-    { npc: "Shop keeper", shopItem: "Bronze dagger", tile: new Tile(3204, 3397, 0), approxCost: 14, stackable: false }
-  ],
-  563: [
-    { npc: "Magic Store owner", shopItem: "Law rune", tile: new Tile(2595, 3087, 1), approxCost: 48, stackable: true, reqSkill: { skill: "magic", level: 66 } }
-  ],
-  566: [
-    { npc: "Magic Store owner", shopItem: "Soul rune", tile: new Tile(2595, 3087, 1), approxCost: 1300, stackable: true, reqSkill: { skill: "magic", level: 66 } }
-  ],
-  1592: [
-    { npc: "Rommik", shopItem: "Ring mould", tile: new Tile(2946, 3205, 0), approxCost: 8, stackable: false },
-    { npc: "Dommik", shopItem: "Ring mould", tile: new Tile(3322, 3194, 0), approxCost: 8, stackable: false }
-  ],
-  1595: [
-    { npc: "Rommik", shopItem: "Amulet mould", tile: new Tile(2946, 3205, 0), approxCost: 8, stackable: false },
-    { npc: "Dommik", shopItem: "Amulet mould", tile: new Tile(3322, 3194, 0), approxCost: 8, stackable: false }
-  ],
-  1597: [
-    { npc: "Rommik", shopItem: "Necklace mould", tile: new Tile(2946, 3205, 0), approxCost: 8, stackable: false },
-    { npc: "Dommik", shopItem: "Necklace mould", tile: new Tile(3322, 3194, 0), approxCost: 8, stackable: false }
-  ],
-  1603: [
-    { npc: "Gem merchant", shopItem: "Ruby", tile: new Tile(2669, 3303, 0), approxCost: 1500, stackable: false }
-  ],
-  1759: [
-    { npc: "Aemad", shopItem: "Ball of wool", tile: new Tile(2613, 3294, 0), approxCost: 3, stackable: false }
-  ],
-  1734: [
-    { npc: "Rommik", shopItem: "Thread", tile: new Tile(2946, 3205, 0), approxCost: 2, stackable: true },
-    { npc: "Dommik", shopItem: "Thread", tile: new Tile(3322, 3194, 0), approxCost: 2, stackable: true }
-  ],
-  1755: [
-    { npc: "Arhein", shopItem: "Chisel", tile: new Tile(2803, 3430, 0), approxCost: 2, stackable: false },
-    { npc: "Rommik", shopItem: "Chisel", tile: new Tile(2946, 3205, 0), approxCost: 2, stackable: false },
-    { npc: "Dommik", shopItem: "Chisel", tile: new Tile(3322, 3194, 0), approxCost: 2, stackable: false }
-  ],
-  1733: [
-    { npc: "Rommik", shopItem: "Needle", tile: new Tile(2946, 3205, 0), approxCost: 2, stackable: false },
-    { npc: "Dommik", shopItem: "Needle", tile: new Tile(3322, 3194, 0), approxCost: 2, stackable: false }
-  ],
-  946: [
-    { npc: "Hudo", shopItem: "Knife", tile: new Tile(2448, 3509, 1), approxCost: 6, stackable: false },
-    { npc: "Heckel Funch", shopItem: "Knife", tile: new Tile(2493, 3488, 1), approxCost: 6, stackable: false },
-    { npc: "Shantay", shopItem: "Knife", tile: new Tile(3304, 3123, 0), approxCost: 6, stackable: false }
-  ],
-  954: [
-    { npc: "Aemad", shopItem: "Rope", tile: new Tile(2613, 3294, 0), approxCost: 23, stackable: false },
-    { npc: "Arhein", shopItem: "Rope", tile: new Tile(2803, 3430, 0), approxCost: 23, stackable: false },
-    {
-      npc: "Ned",
-      shopItem: "Rope",
-      tile: new Tile(3098, 3257, 0),
-      approxCost: 15,
-      stackable: false,
-      buyViaDialog: true,
-      doorTile: new Tile(3097, 3258, 0),
-      dialogOptions: [
-        /yes,?\s*i would like some rope/i,
-        /okay,?\s*please sell me some rope/i,
-        /sell me some rope/i,
-        /like some rope/i
-      ]
-    }
-  ],
-  426: [
-    { npc: "Thessalia", shopItem: "Priest gown", tile: new Tile(3205, 3416, 0), approxCost: 5, stackable: false }
-  ],
-  428: [
-    { npc: "Thessalia", shopItem: "Priest gown", tile: new Tile(3205, 3416, 0), approxCost: 5, stackable: false }
-  ],
-  950: [
-    { npc: "Thessalia", shopItem: "Silk", tile: new Tile(3205, 3416, 0), approxCost: 32, stackable: false },
-    {
-      npc: "Silk trader",
-      shopItem: "Silk",
-      tile: new Tile(3300, 3205, 0),
-      approxCost: 3,
-      stackable: false,
-      buyViaDialog: true,
-      dialogOptions: [
-        /3\s*(?:gp|coins)/i,
-        /2\s*(?:gp|coins)/i,
-        /yes|buy|deal|okay/i
-      ]
-    }
-  ],
-  1005: [
-    { npc: "Thessalia", shopItem: "White apron", tile: new Tile(3205, 3416, 0), approxCost: 3, stackable: false }
-  ],
-  1013: [
-    { npc: "Thessalia", shopItem: "Pink skirt", tile: new Tile(3205, 3416, 0), approxCost: 3, stackable: false }
-  ],
-  1139: [
-    { npc: "Peksa", shopItem: "Bronze med helm", tile: new Tile(3076, 3428, 0), approxCost: 24, stackable: false }
-  ],
-  1735: [
-    { npc: "Shop keeper", shopItem: "Shears", tile: new Tile(3212, 3246, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Shears", tile: new Tile(2655, 3152, 0), approxCost: 2, stackable: false },
-    { npc: "Bolkoy", shopItem: "Shears", tile: new Tile(2527, 3161, 1), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Shears", tile: new Tile(2957, 3386, 0), approxCost: 2, stackable: false }
-  ],
-  1917: [
-    ...[[3225, 3399], [3268, 3394], [3278, 3488], [3046, 3257], [2574, 3320]].map(([x, z]) => ({
-      npc: "Bartender", shopItem: "Beer", tile: new Tile(x, z, 0), approxCost: 2, stackable: false, buyViaDialog: true,
-      dialogOptions: [/beer please|have a beer|finest ale/i, /^yes please/i]
-    }))
-  ],
-  1931: [
-    { npc: "Arhein", shopItem: "Pot", tile: new Tile(2803, 3430, 0), approxCost: 2, stackable: false },
-    { npc: "Frenita", shopItem: "Pot", tile: new Tile(2566, 3098, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Pot", tile: new Tile(3212, 3246, 0), approxCost: 2, stackable: false }
-  ],
-  1933: [
-    { npc: "Wydin", shopItem: "Pot of flour", tile: new Tile(3014, 3204, 0), approxCost: 10, stackable: false },
-    { npc: "Frenita", shopItem: "Pot of flour", tile: new Tile(2566, 3098, 0), approxCost: 10, stackable: false },
-    { npc: "Hudo", shopItem: "Pot of flour", tile: new Tile(2448, 3509, 1), approxCost: 10, stackable: false },
-    { npc: "Shop keeper", shopItem: "Pot of flour", tile: new Tile(2655, 3152, 0), approxCost: 14, stackable: false }
-  ],
-  1937: [
-    { npc: "Shantay", shopItem: "Jug of water", tile: new Tile(3304, 3123, 0), approxCost: 2, stackable: false }
-  ],
-  1941: [
-    { npc: "Shop keeper", shopItem: "Swamp paste", tile: new Tile(2655, 3152, 0), approxCost: 45, stackable: true }
-  ],
-  1951: [
-    { npc: "Wydin", shopItem: "Redberries", tile: new Tile(3014, 3204, 0), approxCost: 4, stackable: false }
-  ],
-  1973: [
-    { npc: "Heckel Funch", shopItem: "Chocolate bar", tile: new Tile(2491, 3488, 1), approxCost: 12, stackable: false },
-    { npc: "Frenita", shopItem: "Chocolate bar", tile: new Tile(2566, 3098, 0), approxCost: 12, stackable: false },
-    { npc: "Wydin", shopItem: "Chocolate bar", tile: new Tile(3014, 3204, 0), approxCost: 12, stackable: false }
-  ],
-  2126: [
-    { npc: "Heckel Funch", shopItem: "Dwellberries", tile: new Tile(2491, 3488, 1), approxCost: 6, stackable: false }
-  ],
-  1905: [
-    { npc: "Barmaid", shopItem: "Asgarnian ale", tile: new Tile(2956, 3371, 0), approxCost: 3, stackable: false, buyViaDialog: true, dialogOptions: [/asgarnian ale/i] },
-    { npc: "Tostig", shopItem: "Asgarnian ale", tile: new Tile(2907, 3538, 0), approxCost: 3, stackable: false }
-  ],
-  1907: [
-    { npc: "Barmaid", shopItem: "Wizard's mind bomb", tile: new Tile(2956, 3371, 0), approxCost: 3, stackable: false, buyViaDialog: true, dialogOptions: [/mind bomb/i] },
-    { npc: "Tostig", shopItem: "Wizard's mind bomb", tile: new Tile(2907, 3538, 0), approxCost: 3, stackable: false }
-  ],
-  1887: [
-    { npc: "Arhein", shopItem: "Cake tin", tile: new Tile(2803, 3430, 0), approxCost: 13, stackable: false }
-  ],
-  1925: [
-    { npc: "Arhein", shopItem: "Bucket", tile: new Tile(2803, 3430, 0), approxCost: 3, stackable: false },
-    { npc: "Shop keeper", shopItem: "Bucket", tile: new Tile(3212, 3246, 0), approxCost: 3, stackable: false },
-    { npc: "Shop keeper", shopItem: "Bucket", tile: new Tile(3215, 3415, 0), approxCost: 3, stackable: false }
-  ],
-  1927: [
-    { npc: "Heckel Funch", shopItem: "Bucket of milk", tile: new Tile(2491, 3488, 1), approxCost: 8, stackable: false },
-    { npc: "Hudo", shopItem: "Bucket of milk", tile: new Tile(2448, 3509, 1), approxCost: 8, stackable: false }
-  ],
-  2028: [
-    {
-      npc: "Barman",
-      shopItem: "Premade blurb' sp.",
-      shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"],
-      shopItemIds: [2028, 2064],
-      openViaTalkOptions: [/buy.*drink|see.*menu|what.*sell|cocktail|sure|yes|ok/i],
-      tile: new Tile(2482, 3488, 1),
-      approxCost: 30,
-      stackable: false
-    }
-  ],
-  2064: [
-    {
-      npc: "Barman",
-      shopItem: "Premade blurb' sp.",
-      shopItemAliases: ["Premade blurb' sp.", "Premade blurb' sp", "Blurberry special"],
-      shopItemIds: [2028, 2064],
-      openViaTalkOptions: [/buy.*drink|see.*menu|what.*sell|cocktail|sure|yes|ok/i],
-      tile: new Tile(2482, 3488, 1),
-      approxCost: 30,
-      stackable: false
-    }
-  ],
-  2309: [
-    { npc: "Baker", shopItem: "Bread", tile: new Tile(2654, 3311, 0), approxCost: 14, stackable: false },
-    { npc: "Baker", shopItem: "Bread", tile: new Tile(2669, 3310, 0), approxCost: 14, stackable: false }
-  ],
-  2347: [
-    { npc: "Arhein", shopItem: "Hammer", tile: new Tile(2803, 3430, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Hammer", tile: new Tile(3212, 3246, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Hammer", tile: new Tile(3215, 3415, 0), approxCost: 2, stackable: false }
-  ],
-  554: [
-    { npc: "Magic Store owner", shopItem: "Fire rune", tile: new Tile(2595, 3087, 1), approxCost: 6, stackable: true, reqSkill: { skill: "magic", level: 66 } },
-    { npc: "Aubury", shopItem: "Fire rune", tile: new Tile(3253, 3402, 0), approxCost: 6, stackable: true },
-    { npc: "Betty", shopItem: "Fire rune", tile: new Tile(3012, 3259, 0), approxCost: 6, stackable: true }
-  ],
-  555: [
-    { npc: "Magic Store owner", shopItem: "Water rune", tile: new Tile(2595, 3087, 1), approxCost: 6, stackable: true, reqSkill: { skill: "magic", level: 66 } },
-    { npc: "Aubury", shopItem: "Water rune", tile: new Tile(3253, 3402, 0), approxCost: 6, stackable: true },
-    { npc: "Betty", shopItem: "Water rune", tile: new Tile(3012, 3259, 0), approxCost: 6, stackable: true }
-  ],
-  556: [
-    { npc: "Magic Store owner", shopItem: "Air rune", tile: new Tile(2595, 3087, 1), approxCost: 6, stackable: true, reqSkill: { skill: "magic", level: 66 } },
-    { npc: "Aubury", shopItem: "Air rune", tile: new Tile(3253, 3402, 0), approxCost: 6, stackable: true },
-    { npc: "Betty", shopItem: "Air rune", tile: new Tile(3012, 3259, 0), approxCost: 6, stackable: true }
-  ],
-  557: [
-    { npc: "Magic Store owner", shopItem: "Earth rune", tile: new Tile(2595, 3087, 1), approxCost: 6, stackable: true, reqSkill: { skill: "magic", level: 66 } },
-    { npc: "Aubury", shopItem: "Earth rune", tile: new Tile(3253, 3402, 0), approxCost: 6, stackable: true },
-    { npc: "Betty", shopItem: "Earth rune", tile: new Tile(3012, 3259, 0), approxCost: 6, stackable: true }
-  ],
-  558: [
-    { npc: "Aubury", shopItem: "Mind rune", tile: new Tile(3253, 3402, 0), approxCost: 5, stackable: true },
-    { npc: "Betty", shopItem: "Mind rune", tile: new Tile(3012, 3259, 0), approxCost: 5, stackable: true }
-  ],
-  560: [
-    { npc: "Magic Store owner", shopItem: "Death rune", tile: new Tile(2595, 3087, 1), approxCost: 30, stackable: true, reqSkill: { skill: "magic", level: 66 } },
-    { npc: "Aubury", shopItem: "Death rune", tile: new Tile(3253, 3402, 0), approxCost: 30, stackable: true },
-    { npc: "Betty", shopItem: "Death rune", tile: new Tile(3012, 3259, 0), approxCost: 30, stackable: true }
-  ],
-  590: [
-    { npc: "Arhein", shopItem: "Tinderbox", tile: new Tile(2803, 3430, 0), approxCost: 2, stackable: false },
-    { npc: "Aemad", shopItem: "Tinderbox", tile: new Tile(2613, 3294, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Tinderbox", tile: new Tile(3212, 3246, 0), approxCost: 2, stackable: false },
-    { npc: "Shop keeper", shopItem: "Tinderbox", tile: new Tile(3215, 3415, 0), approxCost: 2, stackable: false }
-  ],
-  1265: [
-    { npc: "Arhein", shopItem: "Bronze pickaxe", tile: new Tile(2803, 3430, 0), approxCost: 20, stackable: false },
-    { npc: "Aemad", shopItem: "Bronze pickaxe", tile: new Tile(2613, 3294, 0), approxCost: 20, stackable: false },
-    { npc: "Nurmof", shopItem: "Bronze pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 5, stackable: false }
-  ],
-  1267: [
-    { npc: "Nurmof", shopItem: "Iron pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 140, stackable: false }
-  ],
-  1269: [
-    { npc: "Nurmof", shopItem: "Steel pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 500, stackable: false }
-  ],
-  1273: [
-    { npc: "Nurmof", shopItem: "Mithril pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 1300, stackable: false }
-  ],
-  1271: [
-    { npc: "Nurmof", shopItem: "Adamant pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 3200, stackable: false }
-  ],
-  1275: [
-    { npc: "Nurmof", shopItem: "Rune pickaxe", tile: new Tile(2998, 9844, 0), approxCost: 32000, stackable: false }
-  ],
-  1351: [
-    { npc: "Bob", shopItem: "Bronze axe", tile: new Tile(3232, 3203, 0), approxCost: 20, stackable: false }
-  ],
-  1349: [
-    { npc: "Aemad", shopItem: "Iron axe", tile: new Tile(2613, 3294, 0), approxCost: 72, stackable: false },
-    { npc: "Bob", shopItem: "Iron axe", tile: new Tile(3232, 3203, 0), approxCost: 60, stackable: false }
-  ],
-  1353: [
-    { npc: "Bob", shopItem: "Steel axe", tile: new Tile(3232, 3203, 0), approxCost: 200, stackable: false },
-    { npc: "Gulluck", shopItem: "Steel axe", tile: new Tile(2468, 3487, 2), approxCost: 220, stackable: false }
-  ],
-  // Verified r289 Combat Weapon & Armor Shops (only used just-in-time during active combat / Quartermaster!)
-  1321: [
-    { npc: "Zeke", shopItem: "Bronze scimitar", tile: new Tile(3289, 3189, 0), approxCost: 40, stackable: false }
-  ],
-  1323: [
-    { npc: "Zeke", shopItem: "Iron scimitar", tile: new Tile(3289, 3189, 0), approxCost: 130, stackable: false }
-  ],
-  1325: [
-    { npc: "Zeke", shopItem: "Steel scimitar", tile: new Tile(3289, 3189, 0), approxCost: 460, stackable: false }
-  ],
-  1329: [
-    { npc: "Zeke", shopItem: "Mithril scimitar", tile: new Tile(3289, 3189, 0), approxCost: 1200, stackable: false }
-  ],
-  1117: [
-    { npc: "Zenesha", shopItem: "Bronze platebody", tile: new Tile(2653, 3293, 0), approxCost: 185, stackable: false },
-    { npc: "Horvik", shopItem: "Bronze platebody", tile: new Tile(3229, 3438, 0), approxCost: 185, stackable: false }
-  ],
-  1115: [
-    { npc: "Zenesha", shopItem: "Iron platebody", tile: new Tile(2653, 3293, 0), approxCost: 650, stackable: false },
-    { npc: "Horvik", shopItem: "Iron platebody", tile: new Tile(3229, 3438, 0), approxCost: 650, stackable: false }
-  ],
-  1119: [
-    { npc: "Zenesha", shopItem: "Steel platebody", tile: new Tile(2653, 3293, 0), approxCost: 2300, stackable: false },
-    { npc: "Horvik", shopItem: "Steel platebody", tile: new Tile(3229, 3438, 0), approxCost: 2300, stackable: false }
-  ],
-  1125: [
-    { npc: "Zenesha", shopItem: "Black platebody", tile: new Tile(2653, 3293, 0), approxCost: 4400, stackable: false },
-    { npc: "Horvik", shopItem: "Black platebody", tile: new Tile(3229, 3438, 0), approxCost: 4400, stackable: false }
-  ],
-  1121: [
-    { npc: "Zenesha", shopItem: "Mithril platebody", tile: new Tile(2653, 3293, 0), approxCost: 6000, stackable: false },
-    { npc: "Horvik", shopItem: "Mithril platebody", tile: new Tile(3229, 3438, 0), approxCost: 6000, stackable: false }
-  ],
-  1103: [
-    { npc: "Horvik", shopItem: "Bronze chainbody", tile: new Tile(3229, 3438, 0), approxCost: 75, stackable: false },
-    { npc: "Wayne", shopItem: "Bronze chainbody", tile: new Tile(2970, 3312, 0), approxCost: 75, stackable: false }
-  ],
-  1101: [
-    { npc: "Horvik", shopItem: "Iron chainbody", tile: new Tile(3229, 3438, 0), approxCost: 250, stackable: false },
-    { npc: "Wayne", shopItem: "Iron chainbody", tile: new Tile(2970, 3312, 0), approxCost: 250, stackable: false }
-  ],
-  1105: [
-    { npc: "Horvik", shopItem: "Steel chainbody", tile: new Tile(3229, 3438, 0), approxCost: 875, stackable: false },
-    { npc: "Wayne", shopItem: "Steel chainbody", tile: new Tile(2970, 3312, 0), approxCost: 875, stackable: false }
-  ],
-  1107: [
-    { npc: "Wayne", shopItem: "Black chainbody", tile: new Tile(2970, 3312, 0), approxCost: 1650, stackable: false }
-  ],
-  1109: [
-    { npc: "Wayne", shopItem: "Mithril chainbody", tile: new Tile(2970, 3312, 0), approxCost: 2250, stackable: false }
-  ],
-  1111: [
-    { npc: "Wayne", shopItem: "Adamant chainbody", tile: new Tile(2970, 3312, 0), approxCost: 5500, stackable: false }
-  ],
-  1075: [
-    { npc: "Louie Legs", shopItem: "Bronze platelegs", tile: new Tile(3315, 3175, 0), approxCost: 95, stackable: false }
-  ],
-  1067: [
-    { npc: "Horvik", shopItem: "Iron platelegs", tile: new Tile(3229, 3438, 0), approxCost: 325, stackable: false },
-    { npc: "Louie Legs", shopItem: "Iron platelegs", tile: new Tile(3315, 3175, 0), approxCost: 325, stackable: false }
-  ],
-  1069: [
-    { npc: "Louie Legs", shopItem: "Steel platelegs", tile: new Tile(3315, 3175, 0), approxCost: 1150, stackable: false }
-  ],
-  1077: [
-    { npc: "Louie Legs", shopItem: "Black platelegs", tile: new Tile(3315, 3175, 0), approxCost: 2200, stackable: false }
-  ],
-  1071: [
-    { npc: "Louie Legs", shopItem: "Mithril platelegs", tile: new Tile(3315, 3175, 0), approxCost: 3000, stackable: false }
-  ],
-  1073: [
-    { npc: "Louie Legs", shopItem: "Adamant platelegs", tile: new Tile(3315, 3175, 0), approxCost: 7400, stackable: false }
-  ],
-  1155: [
-    { npc: "Peksa", shopItem: "Bronze full helm", tile: new Tile(3076, 3428, 0), approxCost: 55, stackable: false }
-  ],
-  1153: [
-    { npc: "Peksa", shopItem: "Iron full helm", tile: new Tile(3076, 3428, 0), approxCost: 180, stackable: false }
-  ],
-  1157: [
-    { npc: "Peksa", shopItem: "Steel full helm", tile: new Tile(3076, 3428, 0), approxCost: 640, stackable: false }
-  ],
-  1159: [
-    { npc: "Peksa", shopItem: "Mithril full helm", tile: new Tile(3076, 3428, 0), approxCost: 1650, stackable: false }
-  ],
-  1161: [
-    { npc: "Peksa", shopItem: "Adamant full helm", tile: new Tile(3076, 3428, 0), approxCost: 4050, stackable: false }
-  ],
-  1173: [
-    { npc: "Cassie", shopItem: "Bronze sq shield", tile: new Tile(2974, 3383, 0), approxCost: 50, stackable: false }
-  ],
-  1175: [
-    { npc: "Cassie", shopItem: "Iron sq shield", tile: new Tile(2974, 3383, 0), approxCost: 170, stackable: false }
-  ],
-  1189: [
-    { npc: "Cassie", shopItem: "Bronze kiteshield", tile: new Tile(2974, 3383, 0), approxCost: 80, stackable: false }
-  ],
-  1133: [
-    { npc: "Armour salesman", shopItem: "Studded body", tile: new Tile(2667, 3436, 0), approxCost: 980, stackable: false, reqSkill: { skill: "ranged", level: 40 } },
-    { npc: "Hickton", shopItem: "Studded body", tile: new Tile(2822, 3442, 0), approxCost: 980, stackable: false }
-  ],
-  1097: [
-    { npc: "Armour salesman", shopItem: "Studded chaps", tile: new Tile(2667, 3436, 0), approxCost: 870, stackable: false, reqSkill: { skill: "ranged", level: 40 } },
-    { npc: "Hickton", shopItem: "Studded chaps", tile: new Tile(2822, 3442, 0), approxCost: 870, stackable: false }
-  ],
-  327: [
-    { npc: "Gerrant", shopItem: "Raw sardine", tile: new Tile(3013, 3225, 0), approxCost: 11, stackable: false }
-  ],
-  1929: [
-    { npc: "Shantay", shopItem: "Bucket of water", tile: new Tile(3304, 3123, 0), approxCost: 6, stackable: false }
-  ],
-  1975: [
-    { npc: "Hudo", shopItem: "Chocolate dust", tile: new Tile(2448, 3509, 1), approxCost: 3, stackable: false },
-    { npc: "Heckel Funch", shopItem: "Chocolate dust", tile: new Tile(2493, 3488, 1), approxCost: 3, stackable: false }
-  ],
-  2349: [
-    { npc: "Shantay", shopItem: "Bronze bar", tile: new Tile(3304, 3123, 0), approxCost: 10, stackable: false }
-  ],
-  2313: [
-    { npc: "Frenita", shopItem: "Pie dish", tile: new Tile(2566, 3098, 0), approxCost: 4, stackable: false }
-  ],
-  1363: [
-    { npc: "Gulluck", shopItem: "Iron battleaxe", tile: new Tile(2468, 3487, 2), approxCost: 190, stackable: false }
-  ],
-  1365: [
-    { npc: "Gulluck", shopItem: "Steel battleaxe", tile: new Tile(2468, 3487, 2), approxCost: 670, stackable: false }
-  ],
-  1369: [
-    { npc: "Gulluck", shopItem: "Mithril battleaxe", tile: new Tile(2468, 3487, 2), approxCost: 1750, stackable: false }
-  ],
-  841: [
-    { npc: "Hickton", shopItem: "Shortbow", tile: new Tile(2822, 3442, 0), approxCost: 60, stackable: false },
-    { npc: "Gulluck", shopItem: "Shortbow", tile: new Tile(2468, 3487, 2), approxCost: 60, stackable: false },
-    { npc: "Lowe", shopItem: "Shortbow", tile: new Tile(3232, 3423, 0), approxCost: 60, stackable: false }
-  ],
-  882: [
-    { npc: "Aemad", shopItem: "Bronze arrow", tile: new Tile(2613, 3294, 0), approxCost: 2, stackable: true },
-    { npc: "Hickton", shopItem: "Bronze arrow", tile: new Tile(2822, 3442, 0), approxCost: 2, stackable: true }
-  ],
-  884: [
-    { npc: "Hickton", shopItem: "Iron arrow", tile: new Tile(2822, 3442, 0), approxCost: 4, stackable: true },
-    { npc: "Lowe", shopItem: "Iron arrow", tile: new Tile(3232, 3423, 0), approxCost: 4, stackable: true }
-  ],
-  1059: [
-    { npc: "Thessalia", shopItem: "Leather gloves", tile: new Tile(3204, 3417, 0), approxCost: 7, stackable: false },
-    { npc: "Jiminua", shopItem: "Leather gloves", tile: new Tile(2767, 3122, 0), approxCost: 10, stackable: false }
-  ],
-  1985: [
-    { npc: "Wydin", shopItem: "Cheese", tile: new Tile(3014, 3204, 0), approxCost: 5, stackable: false },
-    { npc: "Hudo", shopItem: "Cheese", tile: new Tile(2448, 3509, 1), approxCost: 5, stackable: false }
-  ],
-  36: [
-    { npc: "Candle maker", shopItem: "Candle", tile: new Tile(2800, 3439, 0), approxCost: 3, stackable: false },
-    { npc: "Jiminua", shopItem: "Candle", tile: new Tile(2767, 3122, 0), approxCost: 4, stackable: false }
-  ],
-  2976: [
-    { npc: "Rommik", shopItem: "Sickle mould", tile: new Tile(2946, 3205, 0), approxCost: 13, stackable: false },
-    { npc: "Dommik", shopItem: "Sickle mould", tile: new Tile(3322, 3194, 0), approxCost: 13, stackable: false }
-  ],
-  2114: [
-    { npc: "Heckel Funch", shopItem: "Pineapple", tile: new Tile(2493, 3488, 1), approxCost: 3, stackable: false },
-    { npc: "Hudo", shopItem: "Pineapple", tile: new Tile(2448, 3509, 1), approxCost: 2, stackable: false }
-  ],
-  2015: [
-    { npc: "Heckel Funch", shopItem: "Vodka", tile: new Tile(2493, 3488, 1), approxCost: 6, stackable: false }
-  ]
-};
-
+// What the shops sell, by item: made from the one shop list in src/data/shops.js.
 
 // Free ground spawns verified in r289 itemspawns.json (zero quest requirements).
 var FREE_GROUND_SPAWNS = {
@@ -2074,18 +2193,10 @@ var FREE_GROUND_SPAWNS = {
   ]
 };
 
-// Verified side-aware tool & fishing gear shop tables (r289 stores.json + Nurmof's Pickaxe Shop).
+// Where bots fetch their own tools, from the shop list.
 var TOOL_VENDORS = {
-  axe: [
-    { npc: "Aemad", tile: new Tile(2613, 3294, 0), stocks: ["Iron axe"] },
-    { npc: "Gulluck", tile: new Tile(2468, 3487, 2), stocks: ["Steel axe", "Iron axe"] },
-    { npc: "Bob", tile: new Tile(3232, 3203, 0), stocks: ["Steel axe", "Iron axe", "Bronze axe"] }
-  ],
-  pickaxe: [
-    { npc: "Nurmof", tile: new Tile(2998, 9844, 0), stocks: ["Rune pickaxe", "Adamant pickaxe", "Mithril pickaxe", "Steel pickaxe", "Iron pickaxe", "Bronze pickaxe"] },
-    { npc: "Arhein", tile: new Tile(2803, 3430, 0), stocks: ["Bronze pickaxe"] },
-    { npc: "Aemad", tile: new Tile(2613, 3294, 0), stocks: ["Bronze pickaxe"] }
-  ]
+  axe: shopsSelling([SHOPS.aemad, SHOPS.gulluck, SHOPS.bob], [1349, 1351, 1353]),
+  pickaxe: shopsSelling([SHOPS.nurmof, SHOPS.arhein, SHOPS.aemad], [1265, 1267, 1269, 1271, 1273, 1275])
 };
 
 // Ordered best-to-worst Woodcutting Axe & Mining Pickaxe upgrade ladders (r289 exact IDs, level reqs & prices).
@@ -2125,12 +2236,7 @@ var FISHING_GEAR_IDS = {
   "harpoon": 311, "fishing bait": 313, "feather": 314, "lobster pot": 301
 };
 
-var FISHING_VENDORS = [
-  { npc: "Harry", tile: new Tile(2834, 3445, 0), stocks: ["Lobster pot", "Harpoon", "Fishing rod", "Small fishing net", "Big fishing net", "Fishing bait"] },
-  { npc: "Roachey", tile: new Tile(2596, 3400, 0), reqSkill: { skill: "fishing", level: 68 }, stocks: ["Feather", "Fishing bait"] },
-  { npc: "Gerrant", tile: new Tile(3013, 3225, 0), stocks: ["Fly fishing rod", "Feather", "Lobster pot", "Harpoon", "Fishing rod", "Small fishing net", "Fishing bait"] },
-  { npc: "Shantay", tile: new Tile(3304, 3123, 0), stocks: ["Feather"] }
-];
+var FISHING_VENDORS = shopsSelling([SHOPS.harry, SHOPS.roachey, SHOPS.gerrant, SHOPS.shantay], Object.values(FISHING_GEAR_IDS));
 
 var GATHER_SOURCES = {
   1511: {
@@ -3435,6 +3541,74 @@ var QUEST_START = {
 var REUSABLE_QUEST_TOOL_IDS = new Set([1349, 1351, 1353, 1355, 1357, 1359, 1361, 1265, 1267, 1269, 1271, 1273, 1275, 233, 301, 303, 307, 590, 946, 952, 1005, 1101, 1139, 1387, 1592, 1595, 1597, 1733, 1735, 1755, 1785, 2347]);
 
 // ============================================================================
+// Module: src/services/unlockPath.js
+// ============================================================================
+// src/services/unlockPath.js: What an account still has to do until a shop lets it in, quests before the quest included
+
+var QUEST_BY_NAME = new Map(QUEST_CATALOG.map((q) => [normQuest(q.name), q]));
+
+// What a quest, a quest point and a combat level count for, next to 1 for every 10,000 XP. Estimates, only to compare bots.
+var PATH_QUEST = 5;
+var PATH_POINT = 3;
+var PATH_COMBAT = 3;
+
+// A quest and all that come before it, the first one first.
+function questChain(name, seen = new Set()) {
+  const key = normQuest(name);
+  if (seen.has(key))
+    return [];
+  seen.add(key);
+  return [...(QUEST_BY_NAME.get(key)?.prereqQuests ?? []).flatMap((q) => questChain(q, seen)), key];
+}
+
+// The quests on the way to a shop. Every bot shares which of them it has done.
+var SHOP_PATH_QUESTS = [...new Set(SHOP_QUESTS.flatMap((q) => questChain(q)))];
+
+function xpFor(level) {
+  let sum = 0;
+  for (let l = 1; l < level; l++)
+    sum += Math.floor(l + 300 * 2 ** (l / 7));
+  return Math.floor(sum / 4);
+}
+
+// `account` as from ownAccount() or sharedAccount(), with `combat`, its combat level.
+// { quests, unsure, levels: [[skill, has, needs]], points, combat, effort }, or null if too little is known about it.
+function unlockPath(shop, account) {
+  const levels = new Map();
+  const quests = [];
+  const unsure = []; // a bot with an older version does not say
+  let points = shop.reqQp ?? 0, combat = 0;
+  const level = (skill, needs) => levels.set(skill, Math.max(needs, levels.get(skill) ?? 0));
+  if (shop.reqSkill)
+    level(shop.reqSkill.skill, shop.reqSkill.level);
+  const walk = (name) => {
+    const key = normQuest(name), done = account.quest(key), quest = QUEST_BY_NAME.get(key);
+    if (done || quests.includes(key) || unsure.includes(key))
+      return;
+    for (const before of quest?.prereqQuests ?? [])
+      walk(before);
+    (done === null ? unsure : quests).push(key);
+    if (done === null)
+      return;
+    for (const [skill, needs] of Object.entries(quest?.skills ?? {}))
+      level(skill, needs);
+    points = Math.max(points, quest?.questPoints ?? 0);
+    combat = Math.max(combat, quest?.combat ?? 0);
+  };
+  if (shop.reqQuest)
+    walk(shop.reqQuest);
+  const has = points > 0 ? account.questPoints() : 0;
+  const short = [...levels].map(([skill, needs]) => [skill, account.level(skill), needs]);
+  if (has === null || short.some(([, now]) => now === null))
+    return null;
+  const lacks = short.filter(([, now, needs]) => now < needs);
+  const missing = { quests, unsure, levels: lacks, points: has < points ? [has, points] : null, combat: account.combat > 0 && account.combat < combat ? [account.combat, combat] : null };
+  const effort = lacks.reduce((sum, [, now, needs]) => sum + (xpFor(needs) - xpFor(now)) / 10000, 0) + (quests.length + unsure.length) * PATH_QUEST
+    + Math.max(0, points - has) * PATH_POINT + (missing.combat ? (combat - account.combat) * PATH_COMBAT : 0);
+  return { ...missing, effort };
+}
+
+// ============================================================================
 // Module: src/data/questOrder.js
 // ============================================================================
 // src/data/questOrder.js: The native quests from easiest to hardest for a new account.
@@ -4026,7 +4200,7 @@ var COMBAT_TIERS = [
   // Alternative low-traffic melee progression (enabled when levelingRoute === "alternative")
   { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: BANKS_2004.edgeville.tile, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
   { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: BANKS_2004.yanille.tile, food: true, route: "alternative", loot: ["Bones", "Coins"] },
-  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, shedTile: { x: 3202, z: 3169, level: 0 }, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
+  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
 ];
 
 
@@ -4934,9 +5108,12 @@ function findItemMentionedInText(rawText, preferredId = null) {
 
 // The client stops a script by rejecting its pending waits with ScriptAborted. Every catch around a wait passes that on.
 function rethrowStop(err) {
-  if (err?.name === "ScriptAborted")
+  if (err?.name === "ScriptAborted" || err?.name === "WalkStopped")
     throw err;
 }
+
+// Between the two screens of a trade no window is open, and a tab in the background can take many seconds to show the second one.
+var TRADE_SCREEN_GAP_MS = 12000;
 
 // Waits for a client call without letting it run past timeoutMs. The call itself cannot be cancelled, so `done` tells the
 // caller whether it is still running and flips to true whenever it does end.
@@ -4956,10 +5133,34 @@ function noteAlive() {
   Execution.noteProgress();
 }
 
+// ---- Breaking off a walk ----
+// The client has no call to end a walk. It looks at the goal object on every step, though, so moving the goal to where the bot
+// stands ends it there. A client that copies the goal just walks on to the end, as before.
+let walkGoal = null;
+let walkStop = null;
+
+// While `wanted` returns true, walkNear ends with a WalkStopped error, which passes every rethrowStop. Null: no walk is stopped.
+function setWalkStop(wanted) {
+  walkStop = wanted;
+}
+
+// Called on every frame, as the bot keeps moving until its walk has noticed.
+function haltWalk() {
+  const here = walkGoal && walkStop?.() ? localTile() : null;
+  if (here)
+    Object.assign(walkGoal, { x: here.x, z: here.z, level: here.level ?? 0 });
+}
+
+function throwIfWalkStopped() {
+  if (walkStop?.())
+    throw Object.assign(new Error("walk stopped by the player"), { name: "WalkStopped" });
+}
+
 // legMs: only a stretch of the way, so that the bot can listen in between
 async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   if (!dest)
     return false;
+  throwIfWalkStopped();
   if (isWithinTile(dest, radius) && canReachTile(dest))
     return true;
   const blockWwm = isWwmWalkBlocked();
@@ -4978,14 +5179,20 @@ async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
   const resilientOpts = { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts, ...teleOpts };
+  const goal = new Tile(dest.x, dest.z, dest.level ?? 0);
+  walkGoal = goal;
+  let walked;
   try {
-    if (legMs > 0)
-      return await Traversal.walkTo(dest, { radius, timeoutMs: legMs, ...avoidOpts });
-    return await Traversal.walkResilient(dest, resilientOpts);
+    walked = legMs > 0 ? await Traversal.walkTo(goal, { radius, timeoutMs: legMs, ...avoidOpts }) : await Traversal.walkResilient(goal, resilientOpts);
   } catch (err) {
     rethrowStop(err);
-    return await Traversal.walkResilient(dest, { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts });
+    walked = await Traversal.walkResilient(goal, { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts });
+  } finally {
+    if (walkGoal === goal)
+      walkGoal = null;
   }
+  throwIfWalkStopped(); // a stopped walk looks like an arrival
+  return walked;
 }
 
 function isInRect(tile, minX, maxX, minZ, maxZ) {
@@ -6018,7 +6225,10 @@ var meshMethods = {
       if (isQuestComplete(st))
         doneCount++;
     }
+    // Quests that open a shop and those before them, by name. Before the quest list was read there is nothing to say about them.
+    const forShops = this.questMap.size > 0 ? Object.fromEntries(SHOP_PATH_QUESTS.map((q) => [q, isQuestComplete(this.questMap.get(q))])) : {};
     return {
+      ...forShops,
       lostCity: isQuestComplete(this.questMap.get("lost city")),
       dragonSlayer: isQuestComplete(this.questMap.get("dragon slayer")),
       heroesQuest: isQuestComplete(this.questMap.get("heroes' quest")),
@@ -6125,6 +6335,7 @@ var meshMethods = {
       txId: this.currentMeshTxId(),
       resupply: this.meshResupplyRequest(),
       jobFree: this.isFreeForQmJob(),
+      buysOnOrder: true, // knows what to do with a shopping order (shopOrder.js)
       working: this.currentQmWork?.() ?? null,
       hunts: this.huntCamps(),
       huntFree: !this.qmBusyReason() && this.isFreeForHunt(),
@@ -6926,8 +7137,10 @@ var meshMethods = {
       await this.meshMaybeStartQuartermaster(now);
     }
 
-    if (this.isActiveQuartermasterLeader(now) && this.mesh.qmInitialSyncDone)
+    if (this.isActiveQuartermasterLeader(now) && this.mesh.qmInitialSyncDone) {
       this.refreshQmJobs(now);
+      this.logUnlockAdvice(now);
+    }
     this.noteQmAnswer?.(now);
 
     if (this.isMeshEnabled() && this.hasAuditedBankOnce) {
@@ -7293,6 +7506,8 @@ var meshMethods = {
       return "mesh_off";
     if (this.qmSession || this.isActiveQuartermasterLeader())
       return "is_quartermaster";
+    if (this.isSkipped?.("activity:mesh"))
+      return "skipped_by_player";
     // Except when he comes to us with the boat fare the quest is waiting for
     if (this.isMidQuestStep() && !(this.hasFareRequest() && this.isResupplySpot(localTile()) && !ChatDialog.isOpen()))
       return "mid_quest";
@@ -7323,6 +7538,8 @@ var meshMethods = {
       return "qm_bundle_active";
     if (this.mesh.pendingBankSync)
       return "sync_already_pending";
+    if (this.isSkipped?.("activity:mesh"))
+      return "skipped_by_player";
     if (this.resupply)
       return "waiting_here"; // he is bringing something to this spot
     if (this.isMidQuestStep())
@@ -7486,6 +7703,114 @@ var meshMethods = {
       ? ` | Tx${oneByOneBadge}: ${this.meshTransfer.role === "donor" ? "->" : "<-"}${this.meshTransfer.peerName} (${this.meshTransfer.isQmBundle ? this.meshTransfer.itemName : `${n(this.meshTransfer.actualQty || this.meshTransfer.qty)} ${this.meshTransfer.itemName}`})`
       : (this.isMeshEnabled() ? ` | Tx${oneByOneBadge}: ${this.mesh.transfersCompleted}` : "");
     return `Mesh [${wTag}/${txTag}]: ${peerLabel}${sideStr}${qmTag} | Intel +${this.mesh.intelReceived}/-${this.mesh.intelSent} | Spreads: ${this.mesh.spotAvoids}${txTag2}`;
+  }
+};
+
+// ============================================================================
+// Module: src/services/shopEntry.js
+// ============================================================================
+// src/services/shopEntry.js: Who is let into a shop: the one check for every bot, itself or another
+
+// What is known about an account. Each answer may be null: not known (yet), which never counts as let in.
+function ownAccount(bot) {
+  return {
+    level: (skill) => Skills.level(skill),
+    quest: (name) => bot.isQuestConfirmedComplete(name) || (bot.questMap?.size > 0 ? false : null),
+    questPoints: () => {
+      const qp = Quests.points();
+      return Number.isFinite(qp) ? qp : null;
+    }
+  };
+}
+
+// The same from what another bot shares: { levels, quests } as mergePeerSkillAndQuestTelemetry() returns it.
+function sharedAccount({ levels, quests } = {}) {
+  return {
+    level: (skill) => levels?.[skill] ?? null,
+    quest: (name) => quests?.[normQuest(name)] ?? null, // a bot with an older version does not say
+    questPoints: () => quests?.qp ?? null
+  };
+}
+
+var questTitle = (name) => name.replace(/(^|\s)(?!(?:in|of|the|and)\s)\w/g, (c) => c.toUpperCase());
+
+// May this account go in? `shop` is an entry of SHOPS or a row of a table made from it.
+// { open, known, text }: "open", "locked: needs 32 quest points" or "not known: needs 32 quest points".
+function shopEntry(shop, account) {
+  const { skill, quest, qp } = shop.needs ?? { skill: shop.reqSkill, quest: shop.reqQuest, qp: shop.reqQp };
+  const checks = [];
+  if (skill) {
+    const level = account.level(skill.skill);
+    checks.push([level === null ? null : level >= skill.level, `level ${skill.level} ${skill.skill}`]);
+  }
+  if (quest)
+    checks.push([account.quest(quest), questTitle(quest)]);
+  if (qp) {
+    const points = account.questPoints();
+    checks.push([points === null ? null : points >= qp, `${qp} quest points`]);
+  }
+  const list = (result) => checks.filter(([ok]) => ok === result).map(([, need]) => need).join(" and ");
+  const missing = list(false);
+  if (missing)
+    return { open: false, known: true, text: `locked: needs ${missing}` };
+  const unsure = list(null);
+  return unsure ? { open: false, known: false, text: `not known: needs ${unsure}` } : { open: true, known: true, text: "open" };
+}
+
+// ============================================================================
+// Module: src/services/shopUnlocks.js
+// ============================================================================
+// src/services/shopUnlocks.js: Notices when a quest, level or quest points open a shop, and has it used right away
+
+var SHOP_UNLOCK_CHECK_MS = 5000;
+var GATED_SHOPS = Object.entries(SHOPS).filter(([, shop]) => shop.needs);
+
+var shopUnlockMethods = {
+  // Every tick, before the mesh: at once when the quest points changed, else every few seconds.
+  noticeShopUnlocks(now = Date.now()) {
+    // Until the bank and the quest list were read, levels and quests may still be loading: nothing to compare with.
+    if (!this.hasAuditedBankOnce || !(this.questMap?.size > 0))
+      return;
+    try {
+      const watch = this.shopWatch;
+      const qp = Quests.points();
+      if (qp === watch.qp && now - watch.at < SHOP_UNLOCK_CHECK_MS)
+        return;
+      watch.qp = qp;
+      watch.at = now;
+      this.readShopQuests();
+      const me = ownAccount(this);
+      for (const [key, shop] of GATED_SHOPS) {
+        if (watch.open.has(key)) // what is open stays open, also when a level is drained for a moment
+          continue;
+        const entry = shopEntry(shop, me);
+        if (entry.open) {
+          watch.open.add(key);
+          if (watch.locked.has(key))
+            this.onShopUnlocked(shop);
+        } else if (entry.known) {
+          watch.locked.add(key);
+        }
+      }
+    } catch (err) { this.recordError("shopUnlocks:noticeShopUnlocks", err); }
+  },
+
+  // The quest list is otherwise only read with the bank audit. A quest just done would leave its shop locked until then.
+  readShopQuests() {
+    if (SHOP_QUESTS.every((q) => isQuestComplete(this.questMap.get(q))))
+      return;
+    for (const row of Quests.all()) {
+      const name = normQuest(row.name);
+      if (SHOP_QUESTS.includes(name) && isQuestComplete(row.status))
+        this.questMap.set(name, row.status);
+    }
+  },
+
+  onShopUnlocked(shop) {
+    this.log(`shop unlocked: ${shop.npc} now sells to us - ${shop.goods.map((g) => g.name).join(", ")}`);
+    // The Quartermaster looks again now what the others want, without the break between two rounds for busy bots.
+    this.mesh.qmBusyShopAt = 0;
+    this.mesh.lastMatchCheckAt = 0;
   }
 };
 
@@ -7885,7 +8210,7 @@ var navigationMethods = {
       const cosmic = RC_ALTARS.cosmic;
       if (!cosmic || !this.isQuestConfirmedComplete(cosmic.reqQuest))
         return false;
-      if ((this.bankStock.get(cosmic.dramenStaffId ?? 772) ?? 0) < 1 && !Equipment.contains("Dramen staff"))
+      if (!this.hasDramenStaff())
         return false;
       return this.canTravelTo(cosmic.shedTile, opts);
     }
@@ -8683,6 +9008,50 @@ var navigationMethods = {
     for (const id of matchedIds)
       reserved += (this.questReserved.get(id) ?? 0) + (this.fleetStock?.get(id) ?? 0);
     return Math.max(0, total - reserved);
+  }
+};
+
+// ============================================================================
+// Module: src/services/navigation/zanaris.js
+// ============================================================================
+// src/services/navigation/zanaris.js: Into Zanaris through the shed in Lumbridge Swamp. The way out is a ladder that asks for
+// no staff: leaveZanarisIfNeeded() in navigation.js.
+
+var DRAMEN_STAFF_ID = 772;
+var SHED_DOOR_ID = 2406;
+
+var zanarisMethods = {
+  // Worn, carried or in the bank
+  hasDramenStaff() {
+    return Equipment.contains("Dramen staff") || invCountById(DRAMEN_STAFF_ID) > 0 || (this.bankStock.get(DRAMEN_STAFF_ID) ?? 0) > 0;
+  },
+
+  // One step on the way in: "inside", "on the way", "failed" (this step did not work) or "no staff" (none worn or carried).
+  async enterZanaris() {
+    if (isZanarisTile(localTile()))
+      return "inside";
+    if (!Equipment.contains("Dramen staff")) {
+      if (invCountById(DRAMEN_STAFF_ID) < 1)
+        return "no staff";
+      this.status = "equipping Dramen staff to enter Zanaris";
+      await Equipment.equip("Dramen staff");
+      return await Execution.delayUntil(() => Equipment.contains("Dramen staff"), 3000) ? "on the way" : "failed";
+    }
+    // The door only leads to Zanaris for who comes from the west. From inside the shed it is an ordinary door.
+    const outside = RC_ALTARS.cosmic.shedTile;
+    if (!isWithinTile(outside, 1)) {
+      this.status = "walking to Lumbridge Swamp shed (Zanaris)";
+      return await this.safeWalkNear(outside, 1, "Lumbridge Swamp Zanaris shed") ? "on the way" : "failed";
+    }
+    const door = Locs.query().where((l) => l.id === SHED_DOOR_ID).withinOf(outside, 4).nearest();
+    if (!door) {
+      await Execution.delayTicks(3);
+      return "failed";
+    }
+    this.status = "entering Zanaris via Lumbridge Swamp shed";
+    await interactAny(door, ["Open"]);
+    await Execution.delayUntil(() => isZanarisTile(localTile()), 6000);
+    return isZanarisTile(localTile()) ? "inside" : "failed";
   }
 };
 
@@ -10262,7 +10631,7 @@ var upkeepMethods = {
           keep.add(noteOf(id));
       };
       Object.keys(ITEM_NAMES).forEach((id) => add(Number(id)));
-      Object.keys(SHOP_OPTIONS).forEach((id) => add(Number(id)));
+      Object.keys(SHOP_OPTIONS).filter((id) => SHOP_OPTIONS[id].some((s) => !s.onlyNearby)).forEach((id) => add(Number(id)));
       Object.keys(GATHER_SOURCES).forEach((id) => add(Number(id)));
       Object.keys(TRAIN_TOOLS).forEach((id) => add(Number(id)));
       for (const rc of RECIPES) {
@@ -10632,8 +11001,10 @@ var runtimeMethods = {
       this.lockedTask = sanitizeTask({ ...s.lockedTask });
     if (s.suspendedTask && typeof s.suspendedTask === "object")
       this.suspendedTask = sanitizeTask({ ...s.suspendedTask });
-    if (s.cannon)
+    if (s.cannon) {
       this.cannon.burn = s.cannon.burn ?? this.cannon.burn;
+      this.recallCannon(s.cannon, now);
+    }
     if (s.agility) {
       this.agility.brimhavenPaid = !!s.agility.brimhavenPaid;
       this.agility.laps = s.agility.laps ?? 0;
@@ -10697,7 +11068,7 @@ var runtimeMethods = {
       gearAsked: [...this.gearAsked],
       toolUpgradeAsked: [...this.toolUpgradeAsked],
       priceHistory: [...this.priceHistory].filter(([, p]) => now - p.at < 14 * 86400000),
-      cannon: { burn: this.cannon.burn },
+      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
       agility: { brimhavenPaid: !!this.agility.brimhavenPaid, laps: this.agility.laps, ticketsEarned: this.agility.ticketsEarned },
       thieving: { pickpockets: this.thieving.pickpockets, stallSteals: this.thieving.stallSteals },
       firemaking: { burned: this.firemaking.burned },
@@ -10956,6 +11327,7 @@ var runtimeMethods = {
           left <= 8 ? `Reload now (~${left} left)` : `Check ammo again (~${left}/${CANNON.maxAmmo} left, ${invCountById(CANNON.ball.id)} in pack)`,
           `Pick up and re-place the cannon in ~${mins} min`
         ];
+        case "return": return c.trip?.needsFood ? ["Take food from a bank on the way", "Go back for the cannon"] : ["Go back for the cannon", "Pick it up"];
         default: return ["Pick up the cannon", "Bank and re-audit"];
       }
     }
@@ -11269,6 +11641,15 @@ var activityRegistryMethods = {
     });
 
     this.registerActivity({
+      id: "dramen_staff",
+      category: "quest",
+      isDelegate: false,
+      canRun: () => this.pickDramenStaffPlan(),
+      score: () => 905,
+      start: (_snap, plan) => this.startNativeQuest(plan.aioId)
+    });
+
+    this.registerActivity({
       id: "native_alch",
       category: "skilling",
       isDelegate: false,
@@ -11545,6 +11926,520 @@ var activityRegistryMethods = {
 };
 
 // ============================================================================
+// Module: src/ui/logControls.js
+// ============================================================================
+// src/ui/logControls.js: Clicks on the script log. The client's overlay canvas takes no clicks, they all go to the game canvas below it.
+
+var HEARD = ["pointerdown", "mousedown", "pointermove", "pointerup", "mouseup", "click", "dblclick", "contextmenu"];
+var PRESS_LOCK_MS = 400; // a double-click is one press
+
+var inside = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+
+class LogControls {
+  constructor(onPress, isShown = () => true) {
+    this.onPress = onPress;
+    this.isShown = isShown;
+    this.canvas = null;
+    this.areas = [];
+    this.buttons = [];
+    this.ours = false; // the press under way began on the log: the game must not see the rest of it
+    this.pressed = { id: "", at: 0 };
+    this.mouse = null;
+    this.hear = (e) => this.onEvent(e);
+  }
+
+  // Listens on the window: the client's own handler sits on the canvas and was there first.
+  install() {
+    const canvas = globalThis.document?.getElementById?.("canvas");
+    if (this.canvas || !canvas || typeof globalThis.addEventListener !== "function")
+      return;
+    this.canvas = canvas;
+    for (const type of HEARD)
+      globalThis.addEventListener(type, this.hear, true);
+  }
+
+  remove() {
+    if (!this.canvas)
+      return;
+    for (const type of HEARD)
+      globalThis.removeEventListener(type, this.hear, true);
+    this.canvas = null;
+    this.publish([], []);
+  }
+
+  get ready() {
+    return !!this.canvas;
+  }
+
+  // What is on screen from this frame to the next, however long that takes. `areas` keep clicks from the game, `buttons` do something.
+  publish(areas, buttons) {
+    this.areas = areas;
+    this.buttons = buttons;
+  }
+
+  onEvent(e) {
+    if (e.target !== this.canvas || e.isTrusted === false) // a quest may click the game by itself
+      return;
+    if (e.type === "pointermove") {
+      this.mouse = { clientX: e.clientX, clientY: e.clientY };
+      return;
+    }
+    if (e.type === "pointerdown") {
+      const box = this.canvas.getBoundingClientRect();
+      const at = { x: (e.clientX - box.left) * 765 / box.width, y: (e.clientY - box.top) * 503 / box.height };
+      this.ours = this.isShown() && [...this.areas, ...this.buttons].some((r) => inside(r, at));
+      const hit = this.ours && e.button === 0 ? this.buttons.find((b) => inside(b, at)) : null;
+      if (hit)
+        this.press(hit.id);
+    }
+    if (this.ours) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  }
+
+  press(id) {
+    const now = Date.now();
+    const again = this.pressed.id === id && now - this.pressed.at < PRESS_LOCK_MS;
+    this.pressed = { id, at: now };
+    if (!again)
+      this.onPress(id);
+  }
+
+  // The client logs out after five minutes without the mouse, unless the script is running. Same spot, so nothing moves.
+  nudge() {
+    if (!this.canvas || typeof globalThis.PointerEvent !== "function")
+      return;
+    const box = this.canvas.getBoundingClientRect();
+    const at = this.mouse ?? { clientX: box.left + 1, clientY: box.top + 1 };
+    this.canvas.dispatchEvent(new PointerEvent("pointermove", { ...at, pointerType: "mouse", bubbles: true }));
+  }
+}
+
+// ============================================================================
+// Module: src/core/playerControls.js
+// ============================================================================
+// src/core/playerControls.js: What the player does with the buttons of the script log: pause, resume, skip, minimize
+
+var SKIP_LEAVE_MS = 120000; // for the way out of an arena, then the task is dropped where the bot stands
+var REAL_WORK_MS = 60000; // a task that ends sooner than this never really started
+var NO_WORK_MS = 600000; // only errands and false starts since the skip: what is left can't be done
+var SEALED_MS = 300000;
+var SEALED_AGAIN_MS = 60000;
+var AMMO_MS = 20000;
+var ORDER_REFUSED_MS = 1800000; // as in qmProduction.js
+var NUDGE_EVERY_MS = 120000;
+var DAY_MS = 86400000;
+var TRAINING = ["", "train_focus", "bank_plan_train", "waiting", "done"]; // the skill says more than the name of the activity
+var ERRANDS = ["activity:shop", "activity:pickup", "activity:gather", "activity:quest_supply", "activity:quest_coins", "activity:hub_listen", "activity:mesh", "activity:mesh_quartermaster"];
+
+var clientRunner = () => globalThis.rs2b0t?.runner;
+
+// Moves every point in time in a job's own data by `ms`. Clock values are far larger than any other number in there.
+function shiftTimes(value, from, ms, seen = new Set()) {
+  if (typeof value === "number")
+    return value > from - 2 * DAY_MS && value < from + DAY_MS ? value + ms : value;
+  if (!value || typeof value !== "object" || seen.has(value))
+    return value;
+  seen.add(value);
+  if (value instanceof Map) {
+    for (const [k, v] of value)
+      value.set(k, shiftTimes(v, from, ms, seen));
+  } else if (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype) {
+    for (const [k, v] of Object.entries(value)) {
+      const moved = shiftTimes(v, from, ms, seen);
+      if (moved !== v)
+        value[k] = moved;
+    }
+  }
+  return value;
+}
+
+var playerControlMethods = {
+  installLogControls() {
+    this.logControls ??= new LogControls((id) => this.onLogButton(id), () => clientRunner()?.paintBot !== null);
+    this.logControls.install();
+  },
+
+  onLogButton(id) {
+    if (id === "minimize")
+      this.logMinimized = !this.logMinimized;
+    else if (id === "pause")
+      this.togglePause();
+    else if (id === "skip")
+      this.requestSkip();
+  },
+
+  // What the button row shows, or null where buttons can't work.
+  logButtonState() {
+    if (!this.logControls?.ready)
+      return null;
+    const paused = this.isPausedByPlayer();
+    const locked = this.isSkipLocked();
+    const lost = this.cannonLeft;
+    const trouble = lost ? `Can't ${lost.why} the ${lost.what ?? "cannon"}${lost.tile ? ` (${lost.tile.x}, ${lost.tile.z})` : ""}` : "";
+    const note = this.skipRequest ? (paused ? "Skips after Resume" : this.skipRequest.cannon ? trouble || "Getting the cannon back" : "Skipping")
+      : paused ? "Paused"
+      : locked ? "Finding a new task"
+      : trouble;
+    return { paused, canPause: typeof clientRunner()?.pause === "function", skipLocked: locked, note };
+  },
+
+  // ---- Pause ---------------------------------------------------------------------------------------------
+  // The client's own pause: it holds the script in the middle of whatever it is waiting for, and goes on from there.
+  isPausedByPlayer() {
+    return clientRunner()?.state === "paused";
+  },
+
+  togglePause() {
+    const runner = clientRunner();
+    if (runner?.state === "paused")
+      runner.resume();
+    else if (runner?.state === "running")
+      runner.pause();
+  },
+
+  // Both are called by the client, whichever button was used.
+  onPause() {
+    this.pausedAt = Date.now();
+    this.nudgedAt = this.pausedAt;
+    this.log("paused by the player - the task is kept");
+  },
+
+  onResume() {
+    if (!this.pausedAt)
+      return;
+    const from = this.pausedAt;
+    const ms = Date.now() - from;
+    this.pausedAt = 0;
+    // The task's own time limits stood still. Deliveries and trades keep theirs: the other bot did not wait.
+    for (const own of [this.activeJob, this.wd, this.resupply, this.fareRun, this.sealedQuest, this.otherTask])
+      shiftTimes(own, from, ms);
+    if (this.delegate)
+      this.delegate.startedAt += ms;
+    for (const at of ["at", "leftAt"])
+      if (this.skipRequest?.[at])
+        this.skipRequest[at] += ms;
+    this.skippedAt += ms;
+    this.snapshot = null; // the player may have moved the bot or its things
+    this.log(`resumed after ${Math.round(ms / 1000)}s - going on with the same task`);
+  },
+
+  keepLoggedIn(now = Date.now()) {
+    if (!this.pausedAt || now - this.nudgedAt < NUDGE_EVERY_MS)
+      return;
+    this.nudgedAt = now;
+    this.logControls?.nudge();
+  },
+
+  // ---- Skip ----------------------------------------------------------------------------------------------
+  // The button always works: the task on screen is given up and the bot chooses a different one. What was skipped may come
+  // back once another task was really worked on, or when there is nothing else to do.
+
+  // What the bot is at, or "" between two tasks. Work for the other bots and trades go before the job below them.
+  skipKey() {
+    const job = this.activeJob;
+    if (this.qmSession)
+      return "activity:mesh_quartermaster";
+    if (this.meshTransfer || this.mesh?.pendingBankSync || this.resupply || this.qmHold)
+      return "activity:mesh";
+    const trade = this.activeDeal ?? this.pendingOrder;
+    if (trade)
+      return `trade:${trade.id}`;
+    if (job?.type === "native_quest")
+      return `quest:${job.aioId}`;
+    if (job?.qmJob)
+      return `order:${this.mesh?.myOrder?.id ?? job.id}`;
+    const id = this.lastActivityId || "";
+    if (!job && !this.delegate)
+      return this.mode === "listen" ? "activity:hub_listen" : "";
+    if (TRAINING.includes(id))
+      return this.focus ? `skill:${this.focus.mode === "combat" ? "combat" : this.focus.skill}` : `activity:${job?.type ?? this.mode}`;
+    return `activity:${id}`;
+  },
+
+  // The very piece of work behind that key: the next one may have the same key.
+  skipTarget() {
+    return this.qmSession ?? this.meshTransfer ?? this.mesh?.pendingBankSync ?? this.resupply ?? this.qmHold
+      ?? this.activeDeal ?? this.pendingOrder ?? this.activeJob ?? this.delegate ?? null;
+  },
+
+  requestSkip() {
+    if (!this.isSkipLocked())
+      this.skipRequest = { key: this.skipKey(), target: this.skipTarget(), at: 0 };
+  },
+
+  // Pressed, and not yet taken up by stepSkip.
+  isSkipWaiting() {
+    return !!this.skipRequest && !this.skipRequest.at;
+  },
+
+  // One press counts until the bot has its new task, or has found out that there is none ("done"). No time limit.
+  isSkipLocked() {
+    return !!this.skipRequest
+      || (this.skipChoosing > 0 && !this.skipKey() && this.mode !== "done");
+  },
+
+  // The task ended by itself before the skip got to it. Its successor is not touched.
+  skipCameLate({ key }) {
+    this.skipRequest = null;
+    if (!this.skipTarget() && /^(skill|activity):/.test(key) && !ERRANDS.includes(key)) {
+      this.markSkipped(key); // nothing new yet: at least not the same again
+      this.skipChoosing = Date.now();
+      this.needsReaudit = true;
+    } else
+      this.log("skip: that task was already over - press Skip again for the new one");
+  },
+
+  markSkipped(key, now = Date.now()) {
+    this.skipped.delete(key);
+    this.skipped.add(key); // the newest is last
+    this.otherTask = null;
+    this.skippedAt = now;
+  },
+
+  // Where only the task itself knows the way out. Returns true while on the way.
+  async leaveToSkip() {
+    const here = localTile();
+    const job = this.activeJob;
+    if (isAltarPlaneTile(here)) {
+      this.status = "leaving through the portal to skip this task";
+      const portal = Locs.query().name("Portal").within(28).nearest() ?? Npcs.query().name("Portal").within(28).nearest();
+      if (portal) {
+        await interactAny(portal, ["Use", "Exit", "Enter"]);
+        await Execution.delayUntil(() => !isAltarPlaneTile(localTile()), 6000);
+      } else {
+        await walkNear(here.x < 2300 ? new Tile(2162, 4833, 0) : new Tile(2911, 4832, 0), 3); // cosmic altar, essence mine
+        await Execution.delayTicks(1);
+      }
+      return true;
+    }
+    if (job?.type === "agility" && isBrimhavenArenaTile(here)) {
+      job.phase = "exit";
+      await this.runAgilityJob();
+      return true;
+    }
+    if (job?.type === "agility" && isGnomeCourseTile(here) && here.level > 0) {
+      await this.runAgilityJob(); // up in a tree: the course is the way down
+      return true;
+    }
+    return false;
+  },
+
+  // ---- Nothing is left behind ----
+  // What the task has put out into the world comes back first, however long the skip has to wait for it. Returns true while
+  // on it.
+  async secureEquipment(wish) {
+    const job = this.activeJob;
+    wish.cannon ??= this.isCannonOut() || !!this.cannon?.spill;
+    if (wish.cannon && !await this.recoverCannon("getting the cannon back to skip this task"))
+      return true;
+    wish.cannon = false;
+    const ammo = Date.now() - wish.at < AMMO_MS && Skills.hpFraction() >= 0.5 ? this.looseAmmo(job) : null;
+    if (!ammo)
+      return false;
+    this.status = `picking up ${ammo.name} to skip this task`;
+    await ammo.interact("Take");
+    await Execution.delayTicks(2);
+    return true;
+  },
+
+  // Own arrows around the bot, after a fight at range.
+  looseAmmo(job) {
+    if (job?.type !== "combat" && job?.type !== "pvm_camp")
+      return null;
+    const worn = Equipment.items().find((i) => /arrow|bolt/i.test(i?.name ?? ""))?.id;
+    const ids = [job.arrowId, worn].filter(Boolean);
+    return ids.length ? GroundItems.query().where((g) => ids.includes(g.id) && (invFree() > 0 || invCountById(g.id) > 0)).within(8).nearest() ?? null : null;
+  },
+
+  // Work for the other bots: they are told, so nobody waits for this one.
+  async dropMeshWork({ transfer, session, sync, resupply, hold }) {
+    const why = "skipped by the player";
+    if (transfer && this.meshTransfer === transfer)
+      await this.abortMeshTransfer(why, true);
+    if (session && this.qmSession === session)
+      await this.finishQuartermasterSession(why);
+    if (sync && this.mesh.pendingBankSync === sync) {
+      this.mesh.lastHandledSyncId = sync.syncId;
+      this.sendMeshPacket("QM_AUDIT_DONE", { to: sync.qmPeerId, syncId: sync.syncId, status: "skipped_by_player" });
+      this.mesh.pendingBankSync = null;
+    }
+    if (resupply && this.resupply === resupply)
+      this.endResupply(why);
+    if (this.qmHold === hold)
+      this.qmHold = null;
+  },
+
+  async stepSkip(now = Date.now()) {
+    this.noteOtherTask(now);
+    if (this.skipChoosing && !this.isSkipLocked())
+      this.skipChoosing = 0;
+    const wish = this.skipRequest;
+    if (!wish)
+      return this.returnToSealedQuest(now);
+    const over = () => wish.key !== this.skipKey() || wish.target !== this.skipTarget();
+    if (!wish.at && over()) {
+      this.skipCameLate(wish);
+      return false;
+    }
+    wish.at ||= now;
+    if (await this.secureEquipment(wish))
+      return true;
+    wish.leftAt ||= Date.now();
+    if (!over() && Date.now() - wish.leftAt < SKIP_LEAVE_MS && await this.leaveToSkip())
+      return true;
+    if (over()) // it may have ended on the way
+      this.skipCameLate(wish);
+    else
+      await this.giveUpTask(wish.key);
+    return true;
+  },
+
+  // First the task is forgotten, then its windows are closed: what begins meanwhile is not part of it any more.
+  async giveUpTask(key) {
+    const { activeJob: job, delegate } = this;
+    const work = { transfer: this.meshTransfer, session: this.qmSession, sync: this.mesh?.pendingBankSync, resupply: this.resupply, hold: this.qmHold };
+    const name = key ? key.slice(key.indexOf(":") + 1).replaceAll("_", " ") : "";
+    const id = Number(key.slice(key.indexOf(":") + 1));
+    const isQuest = key.startsWith("quest:");
+    if (key) {
+      this.log(`skipped by the player: ${name}`);
+      this.markSkipped(key);
+    }
+    const own = (task) => task && (key === `activity:${task.activityId}` || key === `skill:${task.skill}`);
+    if (own(this.suspendedTask))
+      this.suspendedTask = null;
+    if (own(this.lockedTask))
+      this.lockedTask = null;
+    this.activeDeal = null;
+    this.pendingOrder = null;
+    if (key.startsWith("order:")) {
+      (this.mesh.qmJobNo ??= new Map()).set(id, Date.now() + ORDER_REFUSED_MS); // he gives it to another bot
+      this.mesh.myOrder = null;
+    } else if (key.startsWith("trade:"))
+      this.readyCallouts = this.readyCallouts.filter((c) => c.id !== id);
+    if (!isQuest) // a quest needs its own data on the way out
+      this.waitForNewTask();
+    this.status = `skipping ${name}`;
+    try {
+      if (Trade.active())
+        await Trade.decline();
+      if (Bank.isOpen())
+        await this.closeBankAndSync();
+      if (Shop.isOpen())
+        await Shop.close();
+      if (delegate && this.delegate === delegate)
+        await this.finishBuiltinDelegate(delegate, "skipped by the player");
+      if (key === "activity:mesh" || key === "activity:mesh_quartermaster")
+        await this.dropMeshWork(work);
+      if (isQuest) {
+        await this.leaveQuest(job);
+        this.sealedQuest = { aioId: job.aioId, at: Date.now() };
+        if (this.activeJob === job)
+          this.activeJob = null;
+      }
+    } finally {
+      this.skipRequest = null;
+      this.skipChoosing = Date.now();
+    }
+    if (!this.skipTarget()) {
+      this.waitForNewTask();
+      this.status = name ? `skipped ${name}` : "choosing a task";
+    }
+    this.saveState(true);
+  },
+
+  waitForNewTask() {
+    this.activeJob = null;
+    this.focus = null;
+    this.toolTransitActive = false;
+    this.mode = "waiting";
+    this.deadline = 0;
+    this.needsReaudit = true;
+  },
+
+  // Every quest knows its own way out. Nothing went wrong, so this is not finishNativeQuest, which counts failures.
+  async leaveQuest(job) {
+    if (job.aioId !== "eadgar")
+      await questProtect(null);
+    this.questPartnerDrop?.(job.aioId);
+    try {
+      await getNativeQuest(job.aioId)?.onFinish?.(this, job, false);
+    } catch (err) {
+      rethrowStop(err);
+      this.recordError(`skip:${job.aioId}:onFinish`, err);
+    }
+  },
+
+  isSkipped(key) {
+    return this.skipped.has(key);
+  },
+
+  // Another task ended after real work: what was skipped may be chosen again. Errands on the way do not count.
+  noteOtherTask(now) {
+    const other = this.otherTask;
+    if (this.skipped.size === 0)
+      return;
+    const key = this.skipKey();
+    if (other) { // the time since the last look went into what was seen then, errands in between don't count
+      other.ms += other.last ? now - other.last : 0;
+      other.last = key === other.key ? now : 0;
+    }
+    const worked = !!other && other.ms >= REAL_WORK_MS;
+    if (!worked && now - this.skippedAt >= NO_WORK_MS) {
+      this.skippedAt = now;
+      this.releaseSkipped();
+      return;
+    }
+    if (!/^(skill|quest|activity):/.test(key) || ERRANDS.includes(key) || key === other?.key || this.isSkipped(key))
+      return;
+    if (worked)
+      this.skipped.clear();
+    this.otherTask = { key, ms: 0, last: now };
+  },
+
+  // Nothing else to do: the tasks skipped earlier come back first, then the last one. False when none was skipped.
+  releaseSkipped() {
+    if (this.skipped.size === 0)
+      return false;
+    const last = [...this.skipped].pop();
+    const several = this.skipped.size > 1;
+    this.skipped.clear();
+    if (several)
+      this.skipped.add(last);
+    this.log(several ? "nothing else to do - the tasks skipped earlier are open again" : "nothing else to do - going back to the skipped task");
+    this.needsReaudit = true;
+    return true;
+  },
+
+  // A few quest areas have no way out but the quest itself. Rather than standing there for ever, it goes on. The bank check
+  // keeps to the same rule: a skipped quest is not resumed (audit.js).
+  returnToSealedQuest(now) {
+    const q = this.sealedQuest;
+    if (!q)
+      return false;
+    const key = `quest:${q.aioId}`;
+    if (!this.isSkipped(key) || !getNativeQuest(q.aioId)?.isCommitted?.(localTile())) { // open again anyway, or got out
+      this.sealedQuest = null;
+      return false;
+    }
+    if (now - q.at < SEALED_MS || this.skipTarget() || !this.shouldAutoRunQuests())
+      return false;
+    this.skipped.delete(key);
+    if (!this.startNativeQuest(q.aioId, "no other way out of here")) {
+      this.skipped.add(key);
+      q.at = now - SEALED_MS + SEALED_AGAIN_MS;
+      return false;
+    }
+    this.sealedQuest = null;
+    this.activeJob.beforeAudit = !this.hasAuditedBankOnce || !!this.forceBankAudit;
+    this.log(`no way out of here without the skipped quest (${q.aioId}) - going on with it`);
+    return true;
+  }
+};
+
+// ============================================================================
 // Module: src/core/scheduler.js
 // ============================================================================
 // src/core/scheduler.js: Ordered main-loop scheduler stages (exact precedence preserved from MaxPlanner.runMainStep)
@@ -11557,6 +12452,23 @@ var schedulerMethods = {
       return;
     if (await this.stepNavigationSafety())
       return;
+    if (await this.stepSkip())
+      return;
+    if (this.stepCannonReturn())
+      return;
+    // From here on a press on Skip breaks off a walk. The walks before this, out of danger or for the skip itself, go on.
+    setWalkStop(() => this.isSkipWaiting());
+    try {
+      await this.runTaskSteps();
+    } catch (err) {
+      if (err?.name !== "WalkStopped")
+        throw err;
+    } finally {
+      setWalkStop(null);
+    }
+  },
+
+  async runTaskSteps() {
     if (await this.stepPreemptingSystems())
       return;
     if (await this.stepHubTradeGuards())
@@ -11579,6 +12491,7 @@ var schedulerMethods = {
   async stepMaintenance() {
     this.trackProgress();
     this.saveState(false);
+    this.noticeShopUnlocks();
     await this.meshTick();
     if (this.retryLoadState()) {
       this.status = "waiting: my saved state can't be read";
@@ -11780,10 +12693,12 @@ var schedulerMethods = {
         if (this.settings.bool("autoTrain", true) && this.startTrainJob())
           return true;
       }
+      if (this.releaseSkipped?.())
+        return true;
       this.mode = "done";
-      this.status = this.readyForAIOQuester.length > 0
+      this.status = (this.readyForAIOQuester.length > 0
         ? `supplies banked! ${this.readyForAIOQuester.length} quest(s) ready`
-        : "all planned supplies banked! press Stop";
+        : "all planned supplies banked! press Stop");
       noteAlive();
       await Execution.delayTicks(10);
       return true;
@@ -11878,16 +12793,68 @@ var schedulerMethods = {
 // ============================================================================
 // src/ui/overlay.js: Pure HUD overlay renderers reading a plain view model
 
-// The client draws its chat window here (479x96 at 17,357).
-var CHAT_OVERLAY = { x: 17, y: 357, w: 479, h: 96, row: 13 };
+// The client's chat strip: a frame from 0,338, the chat box at 17,357 and the row of chat settings from y 453 down.
+// With buttons the log covers all of it. Minimized, its heading and buttons move up onto the bottom edge of the game
+// view, so the game's own chat window is all there, settings row included. Without buttons the settings row stays free.
+var CHAT_OVERLAY = { x: 0, y: 338, w: 516, h: 165, plainH: 115, head: 20, row: 13, pad: 8 };
+var MINI = { y: 296, h: 42 };
+var BUTTON_H = 17;
+var BUTTON_ROW = 23;
 
-// Covers the chat window exactly; whatever does not fit is left out.
-function paintChatOverlay(ctx, view) {
-  const { x, y, w, h, row } = CHAT_OVERLAY;
+function drawButton(ctx, b, y) {
+  ctx.fillStyle = b.lit ? "#8a5a1c" : "rgb(74, 58, 34)";
+  ctx.fillRect(b.x, y, b.w, BUTTON_H);
+  ctx.fillStyle = b.dim ? "#8d7c62" : "#ffe0a3";
+  ctx.fillText(b.label, b.x + 9, y + 13);
+  return { id: b.id, x: b.x, y, w: b.w, h: BUTTON_H };
+}
+
+var pauseButton = (state, x) => ({ id: "pause", x, w: 72, label: state.paused ? "Resume" : "Pause", lit: state.paused });
+var skipButton = (state, x) => ({ id: "skip", x, w: 48, label: "Skip", dim: state.skipLocked });
+
+// The box, the heading and the button row below it. Returns the buttons where they were drawn.
+function paintFrame(ctx, { x, y, w, h }, heading, buttons, toggle) {
+  const { head, pad } = CHAT_OVERLAY;
+  ctx.fillStyle = "rgb(20, 18, 14)";
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = "rgb(58, 44, 24)";
+  ctx.fillRect(x, y, w, head);
+  ctx.font = "bold 13px Verdana, sans-serif";
+  ctx.fillStyle = "#ffe0a3";
+  ctx.fillText(heading, x + pad, y + 15);
+  const placed = [];
+  if (!buttons)
+    return placed;
+  ctx.font = "12px Verdana, sans-serif";
+  const at = y + head + 4;
+  if (buttons.canPause)
+    placed.push(drawButton(ctx, pauseButton(buttons, x + pad), at));
+  placed.push(drawButton(ctx, skipButton(buttons, x + pad + 80), at));
+  if (toggle)
+    placed.push(drawButton(ctx, { id: "minimize", x: x + w - pad - 84, w: 84, label: toggle }, at));
+  ctx.font = "11px monospace";
+  ctx.fillStyle = "#ffe0a3";
+  ctx.fillText(buttons.note, x + pad + 138, at + 12);
+  return placed;
+}
+
+// Heading and buttons only. During a dialogue that hid the full log there is nothing to bring back yet: no toggle.
+function paintMinimized(ctx, heading, buttons, canShowLog) {
+  const area = { x: CHAT_OVERLAY.x, w: CHAT_OVERLAY.w, ...MINI };
+  ctx.save();
+  const placed = paintFrame(ctx, area, heading, buttons, canShowLog ? "Show log" : "");
+  ctx.restore();
+  return { areas: [area], buttons: placed };
+}
+
+function paintChatOverlay(ctx, view, buttons = null) {
+  const { x, y, w, head, row, pad } = CHAT_OVERLAY;
+  const h = buttons ? CHAT_OVERLAY.h : CHAT_OVERLAY.plainH;
+  const top = y + head + (buttons ? BUTTON_ROW : 0);
   const xpSet = new Set(view.xp);
   const [maxLine, trainingLine] = view.progress;
   const lines = [
-    view.title,
+    view.statusLine,
     view.next[0] && `Next: ${view.next[0]}`,
     ...view.xp,
     view.summaryLine,
@@ -11895,24 +12862,41 @@ function paintChatOverlay(ctx, view) {
     view.meshHudLine,
     view.next[1] && `Then: ${view.next[1]}`,
     maxLine
-  ].filter(Boolean).slice(0, Math.floor(h / row));
-  ctx.fillStyle = "rgb(20, 18, 14)";
-  ctx.fillRect(x, y, w, h);
+  ].filter(Boolean).slice(0, Math.floor((y + h - top) / row));
+  ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
+  const placed = paintFrame(ctx, { x, y, w, h }, view.heading, buttons, "Minimize");
   ctx.font = "11px monospace";
-  ctx.fillStyle = "#ffb15b";
-  const fits = Math.floor((w - 8) / ctx.measureText("M").width);
+  const fits = Math.floor((w - 2 * pad) / ctx.measureText("M").width);
   lines.forEach((line, i) => {
     ctx.fillStyle = xpSet.has(line) ? "#8fe388" : "#ffb15b";
-    ctx.fillText(line.length > fits ? `${line.slice(0, fits - 1)}…` : line, x + 4, y + 11 + i * row);
+    ctx.fillText(line.length > fits ? `${line.slice(0, fits - 1)}…` : line, x + pad, top + 12 + i * row);
   });
+  ctx.restore();
+  return { areas: [{ x, y, w, h }], buttons: placed };
+}
+
+// For the log at the top: the buttons alone, on the frame above the chat box, where nothing of the game can be clicked.
+function paintButtonStrip(ctx, buttons) {
+  const { x, y, pad } = CHAT_OVERLAY;
+  const row = [];
+  let at = x + pad;
+  const add = (b) => { row.push({ ...b, x: at }); at += b.w + 8; };
+  if (buttons.canPause)
+    add(pauseButton(buttons, 0));
+  add(skipButton(buttons, 0));
+  ctx.save();
+  ctx.font = "12px Verdana, sans-serif";
+  const placed = row.map((b) => drawButton(ctx, b, y + 1));
+  ctx.restore();
+  return { areas: [], buttons: placed };
 }
 
 function paintFullOverlay(ctx, view) {
   const lines = [
-    view.title,
+    `${view.heading} ${view.statusLine}`,
     `Bank: ${view.bankName} | Trade hub: ${view.tradeHubLabel}`,
     ...view.xp,
     ...view.summary,
@@ -13107,7 +14091,7 @@ var auditMethods = {
   },
 
   startedQuests() {
-    return QUEST_CATALOG.filter((q) => getNativeQuest(q.aioId) && this.liveQuestStatusByAioId(q.aioId) === "in_progress");
+    return QUEST_CATALOG.filter((q) => getNativeQuest(q.aioId) && !this.isSkipped?.(`quest:${q.aioId}`) && this.liveQuestStatusByAioId(q.aioId) === "in_progress");
   },
 
   // With several quests started, only the one whose closed-off area we stand in knows the way on.
@@ -13278,11 +14262,10 @@ var auditMethods = {
           rev: this.order?.rev ?? 0,
           capturedAt: Date.now(),
           xp,
-          stock: remainingStock,
+          stock: remainingStock, // quest reservations are already off; passing questReserved too would take them off twice
           questMap: this.questMap,
           qp: currentQp,
           questStatuses,
-          questReserved,
           readyQuestNeeds: this.readyQuestNeeds,
           hasGauntlets: rawStock.has(GAUNTLETS),
           disabledSkills: [...this.getDisabledSkillsSet()]
@@ -14214,8 +15197,7 @@ var skillPlannerMethods = {
     if (altar.zanaris) {
       if (!this.hasLostCity())
         return false;
-      const staffId = altar.dramenStaffId ?? 772;
-      if ((this.bankStock.get(staffId) ?? 0) < 1 && !Equipment.contains("Dramen staff"))
+      if (!this.hasDramenStaff())
         return false;
       return isZanarisTile(localTile()) || this.canTravelTo(altar.shedTile);
     }
@@ -18949,8 +19931,11 @@ function lcMagicLevel() {
   return Math.min(Skills.level("magic"), Skills.effective("magic"));
 }
 
-function lcPacked() {
-  return lcMagicLevel() >= 13 && LC_STRIKES.every(({ id, qty }) => invCountById(id) >= qty);
+// Another staff needs no spell for the Tree spirit, only for the zombies.
+var lcStrikes = (job) => job.data.strikes ?? LC_STRIKES;
+
+function lcPacked(job) {
+  return lcMagicLevel() >= 13 && lcStrikes(job).every(({ id, qty }) => invCountById(id) >= qty);
 }
 
 function lcHasHeldEntranaExitTele(bot) {
@@ -19099,17 +20084,17 @@ async function lcFindShamus(bot, job) {
 async function lcPrepForEntrana(bot, job) {
   const exitTele = lcExitTeleRequirement(bot);
   const allowIds = [LC_KNIFE_ID, ...TELEPORT_JEWELRY.dueling.ids,
-    ...LC_STRIKES.map(r => r.id), ...(exitTele ?? []).map(r => r.id)];
-  if (job.data.entranaPrepped && lcPacked() && invCountById(LC_KNIFE_ID) > 0 && lcCanLeaveDungeon(bot) && !questHasAnyGearOrWeapon(false, allowIds))
+    ...lcStrikes(job).map(r => r.id), ...(exitTele ?? []).map(r => r.id)];
+  if (job.data.entranaPrepped && lcPacked(job) && invCountById(LC_KNIFE_ID) > 0 && lcCanLeaveDungeon(bot) && !questHasAnyGearOrWeapon(false, allowIds))
     return null;
 
   if (!exitTele)
     bot.log("Lost City: no Ring of dueling or teleport runes owned — will leave the dungeon by the magic door (level 32 Wilderness)");
   // The Strike pack includes the few extra air/fire runes needed for the exit.
-  const exit = (exitTele ?? []).filter((r) => !LC_STRIKES.some((s) => s.id === r.id));
+  const exit = (exitTele ?? []).filter((r) => !lcStrikes(job).some((s) => s.id === r.id));
   const strip = await questStripGearAtBank(bot, {
     bankTile: BANKS_2004.draynor.tile,
-    required: [{ id: LC_KNIFE_ID, qty: 1 }, ...LC_STRIKES, ...exit],
+    required: [{ id: LC_KNIFE_ID, qty: 1 }, ...lcStrikes(job), ...exit],
     optionalFood: 18,
     allowRunes: false,
     allowIds,
@@ -19142,7 +20127,7 @@ async function lcSailToEntrana(bot) {
 async function lcEnterEntranaDungeon(bot, job) {
   await bot.disembarkShipIfNeeded();
   // After a restart on the island nothing guarantees a way back out of the one-way dungeon.
-  if (!lcPacked() || !lcCanLeaveDungeon(bot)) {
+  if (!lcPacked(job) || !lcCanLeaveDungeon(bot)) {
     bot.status = "Lost City: missing spell supplies or exit, going back for one";
     await bot.leaveEntranaIfNeeded(BANKS_2004.draynor.tile);
     return;
@@ -19185,7 +20170,7 @@ async function lcCutDramenBranch(bot, job) {
     await Execution.delayTicks(3);
     return;
   }
-  const spell = lcCombatSpell(!lcHeldAxe(), lcMagicLevel(), invCountById, lcTeleportReserve(bot));
+  const spell = lcCombatSpell(!lcHeldAxe() && lcProgress(job) < 3, lcMagicLevel(), invCountById, lcTeleportReserve(bot));
   if (!spell && (!lcHeldAxe() || (lcProgress(job) < 3 && !checkingKill))) {
     await lcRetreat(bot, job, "spell supplies exhausted");
     return;
@@ -19263,6 +20248,52 @@ async function lcCutDramenBranch(bot, job) {
     questSetProgress(job, 1); // Shamus has not explained the staff yet
 }
 
+// To the Dramen tree and back with a branch.
+async function lcEntranaRun(bot, job) {
+  if (lcIsInEntranaDungeon(localTile())) {
+    await lcCutDramenBranch(bot, job);
+    return "in_progress";
+  }
+  if (isEntranaTile(localTile())) {
+    await lcEnterEntranaDungeon(bot, job);
+    return "in_progress";
+  }
+  if (!await lcLeaveZanaris(bot))
+    return "in_progress";
+  return await lcPrepForEntrana(bot, job) ?? await lcSailToEntrana(bot);
+}
+
+async function lcCarveStaff(bot, job) {
+  const knife = Inventory.items().find((i) => i && i.id === LC_KNIFE_ID);
+  const branch = Inventory.items().find((i) => i && i.id === LC_DRAMEN_BRANCH_ID);
+  if (knife && branch) {
+    bot.status = "Lost City: carving Dramen staff";
+    await knife.useOn(branch);
+    await Execution.delayUntil(() => invCountById(LC_DRAMEN_STAFF_ID) > 0, 4000);
+    if (invCountById(LC_DRAMEN_STAFF_ID) > 0)
+      questSetProgress(job, 5);
+    return "in_progress";
+  }
+  if (!await lcEnsureMainland(bot))
+    return "in_progress";
+  const prep = await ensureQuestLoadout(bot, {
+    required: [{ id: LC_KNIFE_ID, qty: 1 }, { id: LC_DRAMEN_BRANCH_ID, qty: 1 }],
+    bankTile: BANKS_2004.draynor.tile
+  });
+  return prep === "missing_items" ? "abort_missing_items" : "in_progress";
+}
+
+async function lcFinish(bot) {
+  if (bot.safespot?.key === "lostcity:tree_spirit")
+    bot.safespot = null;
+  if (!Game.autoRetaliateOn())
+    Game.setAutoRetaliate(true);
+  for (let i = 0; i < 6; i++) {
+    if (lcIsInEntranaDungeon(localTile()) ? await lcLeaveDungeon(bot) : await lcLeaveZanaris(bot))
+      break;
+  }
+}
+
 var LOST_CITY_QUEST = {
   aioId: "lostcity",
   name: "Lost City",
@@ -19304,37 +20335,11 @@ var LOST_CITY_QUEST = {
     if (stage === "entrana_dramen_run") {
       if (!lcIsInEntranaDungeon(localTile()) && !isEntranaTile(localTile()) && lcMagicLevel() < 13)
         return "abort_not_ready";
-      if (lcIsInEntranaDungeon(localTile())) {
-        await lcCutDramenBranch(bot, job);
-        return "in_progress";
-      }
-      if (isEntranaTile(localTile())) {
-        await lcEnterEntranaDungeon(bot, job);
-        return "in_progress";
-      }
-      if (!await lcLeaveZanaris(bot))
-        return "in_progress";
-      return await lcPrepForEntrana(bot, job) ?? await lcSailToEntrana(bot);
+      return await lcEntranaRun(bot, job);
     }
 
     if (stage === "carve_dramen_staff") {
-      const knife = Inventory.items().find((i) => i && i.id === LC_KNIFE_ID);
-      const branch = Inventory.items().find((i) => i && i.id === LC_DRAMEN_BRANCH_ID);
-      if (knife && branch) {
-        bot.status = "Lost City: carving Dramen staff";
-        await knife.useOn(branch);
-        await Execution.delayUntil(() => invCountById(LC_DRAMEN_STAFF_ID) > 0, 4000);
-        if (invCountById(LC_DRAMEN_STAFF_ID) > 0)
-          questSetProgress(job, 5);
-        return "in_progress";
-      }
-      if (!await lcEnsureMainland(bot))
-        return "in_progress";
-      const prep = await ensureQuestLoadout(bot, {
-        required: [{ id: LC_KNIFE_ID, qty: 1 }, { id: LC_DRAMEN_BRANCH_ID, qty: 1 }],
-        bankTile: BANKS_2004.draynor.tile
-      });
-      return prep === "missing_items" ? "abort_missing_items" : "in_progress";
+      return await lcCarveStaff(bot, job);
     }
 
     if (stage === "enter_zanaris_shed") {
@@ -19369,15 +20374,99 @@ var LOST_CITY_QUEST = {
     return "in_progress";
   },
 
-  async onFinish(bot) {
-    if (bot.safespot?.key === "lostcity:tree_spirit")
-      bot.safespot = null;
-    if (!Game.autoRetaliateOn())
-      Game.setAutoRetaliate(true);
-    for (let i = 0; i < 6; i++) {
-      if (lcIsInEntranaDungeon(localTile()) ? await lcLeaveDungeon(bot) : await lcLeaveZanaris(bot))
-        break;
+  // Nobody walks out of the dungeon: also after a restart in there, for whoever came for another staff.
+  isCommitted: (t) => lcIsInEntranaDungeon(t),
+  leaveAfterwards: true,
+  onFinish: lcFinish
+};
+
+// ---- Another Dramen staff ------------------------------------------------------------------------------
+// It is not traded and is the first thing lost at death. The tree gives another branch for the asking: the Tree spirit does
+// not come back, but the axe still comes from the zombies, because the monk lets nobody on board with one.
+var LC_NEW_STAFF_CASTS = 90;
+var LC_NEW_STAFF_FOOD = 10;
+var LC_NEW_STAFF_TRIES = 3;
+var LC_NEW_STAFF_STRIKES = dsStrikePack(LC_NEW_STAFF_CASTS).map(({ id, qty }) => ({ id, qty: id === LC_MIND_RUNE_ID ? qty : qty + 10 })); // 10 for the teleport out
+
+var DRAMEN_STAFF_QUEST = {
+  aioId: "dramenstaff",
+  name: "another Dramen staff",
+  allowCrossWwm: false,
+  side: "east",
+  isCommitted: (t) => lcIsInEntranaDungeon(t),
+  // Not in the quest tab. "not_started" also keeps the runner from looking for a journal.
+  ownStatus: (bot) => (bot.hasDramenStaff() && !lcIsInEntranaDungeon(localTile()) && !isEntranaTile(localTile()) ? "complete" : "not_started"),
+
+  async step(bot, job) {
+    if (await sustainQuestHp(bot))
+      return "in_progress";
+    job.data.progress ??= 3; // the Tree spirit is dead
+    job.data.strikes ??= LC_NEW_STAFF_STRIKES;
+    if (bot.hasDramenStaff()) {
+      job.stage = "back_with_the_staff";
+      return await lcEnsureMainland(bot) ? "complete" : "in_progress";
     }
+    if (invCountById(LC_DRAMEN_BRANCH_ID) > 0 || (bot.cachedBankOnly.get(LC_DRAMEN_BRANCH_ID) ?? 0) > 0) {
+      job.stage = "carve_dramen_staff";
+      return await lcCarveStaff(bot, job);
+    }
+    job.stage = "entrana_dramen_run";
+    if (job.data.retreats > 0 && !lcIsInEntranaDungeon(localTile()))
+      return "abort_not_ready"; // the next try starts from the bank
+    return await lcEntranaRun(bot, job);
+  },
+
+  onFinish: lcFinish
+};
+
+var dramenStaffMethods = {
+  // Is there anything to do in Zanaris that waits for a staff? So far that is the cosmic altar.
+  wantsZanaris() {
+    const altar = RC_ALTARS.cosmic;
+    const level = Skills.level("runecraft");
+    return !this.isSkillDisabled("runecraft") && this.hasRuneMysteries() && level >= altar.level
+      && (this.bankStock.get(altar.talismanId) ?? 0) > 0 && (level < RC_ALTARS.nature.level || this.needsCosmicRestock());
+  },
+
+  // What it still lacks for the trip, as text, or "".
+  dramenStaffShortfall() {
+    const stock = (id) => this.bankStock.get(id) ?? 0;
+    const missing = (rows) => rows.filter(({ id, qty }) => stock(id) < qty).map(({ id, qty }) => `${qty} x ${itemName(id)}`);
+    if (stock(LC_DRAMEN_BRANCH_ID) > 0)
+      return missing([{ id: LC_KNIFE_ID, qty: 1 }]).join(", ");
+    const short = missing([{ id: LC_KNIFE_ID, qty: 1 }, ...LC_NEW_STAFF_STRIKES]);
+    if (!lcExitTeleRequirement(this)) // without one the only way out is the deep Wilderness
+      short.push("a Ring of dueling or runes to teleport out");
+    if (this.foodCount() < LC_NEW_STAFF_FOOD)
+      short.push(`${LC_NEW_STAFF_FOOD} food`);
+    return short.join(", ");
+  },
+
+  pickDramenStaffPlan() {
+    if (!this.settings.bool("autoUtilities", true) || !this.hasAuditedBankOnce || !this.hasLostCity())
+      return null;
+    if (this.hasDramenStaff())
+      this.dramenStaffSaid = ""; // the next loss is news again
+    if (this.hasDramenStaff() || !this.wantsZanaris())
+      return null;
+    const say = (text) => {
+      if (this.dramenStaffSaid !== text)
+        this.log(`Dramen staff lost: ${text}`);
+      this.dramenStaffSaid = text;
+      return null;
+    };
+    const { aioId } = DRAMEN_STAFF_QUEST;
+    if ((this.nativeQuestFails.get(aioId) ?? 0) >= LC_NEW_STAFF_TRIES)
+      return say(`${LC_NEW_STAFF_TRIES} tries for another one failed - doing without Zanaris`);
+    if (this.isNativeQuestHeld(aioId) || lcMagicLevel() < 13 || Skills.level("woodcutting") < 36 || Skills.level("crafting") < 31)
+      return null;
+    const short = this.dramenStaffShortfall();
+    if (short)
+      return say(`another one from Entrana waits for ${short}`);
+    if (this.questFightShortfall({ aioId, gear: false }) || !this.canTravelTo(LC_MONK_PORT_SARIM)) // more food and levels after a death
+      return null;
+    say("getting another one from Entrana");
+    return { aioId };
   }
 };
 
@@ -55705,7 +56794,8 @@ var NATIVE_QUESTS = Object.freeze({
   heroquest: HEROES_QUEST,
   legends: LEGENDS_QUEST,
   // Mini-quests: not in the quest tab, started by their own activity
-  barcrawl: BARCRAWL_QUEST
+  barcrawl: BARCRAWL_QUEST,
+  dramenstaff: DRAMEN_STAFF_QUEST
 });
 
 function getNativeQuest(aioId) {
@@ -55835,7 +56925,7 @@ var snapshotActivityMethods = {
       const act = this.activityById.get(actId);
       if (!act)
         continue;
-      if (act.isDelegate && !includeDelegates)
+      if (act.isDelegate && !includeDelegates || this.isSkipped?.(`activity:${actId}`))
         continue;
       let actPlan;
       try {
@@ -55898,7 +56988,7 @@ var snapshotActivityMethods = {
     const candidates = [];
 
     for (const act of this.activities) {
-      if (act.isDelegate && !includeDelegates)
+      if (act.isDelegate && !includeDelegates || this.isSkipped?.(`activity:${act.id}`))
         continue;
       let actPlan;
       try {
@@ -55942,6 +57032,12 @@ var snapshotActivityMethods = {
     this.lastActivityId = "waiting";
     this.deadline = Date.now() + 15000;
     this.status = "no eligible activity right now - re-scanning soon";
+    if (includeDelegates) {
+      if (this.releaseSkipped?.())
+        this.deadline = 0;
+      else
+        this.skipChoosing = 0; // there is none
+    }
     return false;
   }
 };
@@ -56865,6 +57961,8 @@ var skillingDelegateMethods = {
 // ============================================================================
 // src/trading/hub.js: Seers' Village player and vendor trading
 
+var HUB_TRADE_MAX_MS = 180000;
+
 var tradingHubMethods = {
   seedConfiguredVendors() {
     const raw = "Seers Market, Rune Axe, The Trader";
@@ -56885,10 +57983,10 @@ var tradingHubMethods = {
   },
 
   hasHubTradeWork() {
-    if (!this.isHubTradeEnabled() || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
+    if (!this.isHubTradeEnabled() || this.isSkipped?.("activity:hub_listen") || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
       return false;
     for (const [id, qty] of this.wantedMap.entries()) {
-      if (qty <= 0)
+      if (qty <= 0 || this.isSkipped?.(`trade:${id}`))
         continue;
       if (this.shopFirst(id))
         continue;
@@ -57482,7 +58580,7 @@ var tradingHubMethods = {
       const lower = normalizeName(offer.seller);
       if (offer.spread || this.merchantBots.has(lower))
         continue;
-      if (this.shopFirst(offer.id))
+      if (this.shopFirst(offer.id) || this.isSkipped?.(`trade:${offer.id}`))
         continue;
       if (this.isVendorBlockedForItem(offer.seller, offer.id))
         continue;
@@ -57544,7 +58642,7 @@ var tradingHubMethods = {
       });
 
     for (const [id, needed] of candidates) {
-      if (this.shopFirst(id))
+      if (this.shopFirst(id) || this.isSkipped?.(`trade:${id}`))
         continue;
       const eligibleVendors = vendors.filter((v) => v.canBuyOrders && !this.isVendorBlockedForItem(v.name, id));
       if (eligibleVendors.length === 0)
@@ -57910,15 +59008,32 @@ var tradingHubMethods = {
       return;
     }
 
-    if (Date.now() - this.tradeStartedAt > 45000) {
+    // The time limit is for a trade that stands still: every new screen or changed offer starts it again, up to three minutes.
+    if (Trade.active()) {
+      deal.openedAt ??= Date.now();
+      const sig = [Trade.onConfirmScreen(), ...[Trade.myOffer(), Trade.theirOffer()].map((o) => (o ?? []).map((i) => `${i.id}:${i.count}`).join())].join("|");
+      if (sig !== deal.screenSig) {
+        deal.screenSig = sig;
+        if (Date.now() - deal.openedAt < HUB_TRADE_MAX_MS)
+          deal.movedAt = Date.now();
+      }
+    }
+    if (Date.now() - Math.max(this.tradeStartedAt, deal.movedAt ?? 0) > 45000 && !(deal.confirmed && !Trade.active())) {
       if (Trade.active())
         await Trade.decline();
       this.fallbackOrExitDeal(`trade with ${deal.partner} (${itemName(deal.id)}) timed out`);
       return;
     }
 
+    // Both have accepted the offer: the window is gone for a moment before the confirm screen opens. Nothing is asked again meanwhile,
+    // and the coins on the table are not missing.
+    if (!Trade.active() && !deal.confirmed && deal.offerAcceptedAt && Date.now() - deal.offerAcceptedAt < TRADE_SCREEN_GAP_MS) {
+      await Execution.delayTicks(1);
+      return;
+    }
+
     // Ensure coins are in inventory before opening trade (never abort if no exact quote yet and we already carry coins)
-    if (deal.side === "buy" && !Trade.active()) {
+    if (deal.side === "buy" && !Trade.active() && !deal.confirmed) {
       const knownCost = deal.quotedTotal ?? (deal.advertisedUnitPrice ? deal.maxQty * deal.advertisedUnitPrice : null);
       if (knownCost !== null) {
         if (invCoins() < knownCost) {
@@ -57941,6 +59056,8 @@ var tradingHubMethods = {
         await this.finishDeal(deal);
         return;
       }
+      deal.offerAcceptedAt = 0;
+      deal.openedAt = undefined;
       deal.pre = { coins: invCoins(), held: countHeld(idsForItem(deal.id)) };
       deal.partnerWaitSince = undefined;
       const targetPlayer = findNearbyPlayer(deal.partner, 25);
@@ -57962,7 +59079,8 @@ var tradingHubMethods = {
     }
 
     // The partner must be known and must be the one we meant to trade with.
-    const partnerLabel = Trade.partner();
+    // No name on the confirm screen: it belongs to the partner whose offer we checked and accepted.
+    const partnerLabel = Trade.partner() || (deal.offerAcceptedAt && Trade.onConfirmScreen() ? deal.partner : null);
     if (!partnerLabel) {
       deal.partnerWaitSince ??= Date.now();
       if (Date.now() - deal.partnerWaitSince > 6000) {
@@ -58088,6 +59206,7 @@ var tradingHubMethods = {
         deal.agreedQty = offeredQty;
         deal.agreedCost = exactCost;
         await Trade.accept();
+        deal.offerAcceptedAt = Date.now();
         await Execution.delayTicks(2);
         return;
       }
@@ -58159,6 +59278,7 @@ var tradingHubMethods = {
         deal.agreedQty = mine.qty;
         deal.agreedCost = theirs.qty;
         await Trade.accept();
+        deal.offerAcceptedAt = Date.now();
         await Execution.delayTicks(2);
         return;
       }
@@ -60473,38 +61593,19 @@ var runecraftMethods = {
 
     // 3. Travel to the Mysterious ruins (Zanaris shed for Cosmic; Entrana boat for Law; Glory -> Karamja for Nature; Dueling -> Fire)
     if (altar.zanaris && !inZanaris) {
-      const staffId = altar.dramenStaffId ?? 772;
-      if (!Equipment.contains("Dramen staff")) {
-        if (invCountById(staffId) > 0) {
-          this.status = "equipping Dramen staff for Zanaris";
-          await Equipment.equip("Dramen staff");
-          await Execution.delayTicks(2);
-          return;
-        }
+      if (Equipment.contains("Dramen staff") && this.settings.bool("useTeleports", true) && altar.teleOut && this.findHeldTeleportItem(altar.teleOut.family) && planarDist(here, altar.shedTile) > 55)
+        await this.rubTeleportJewelry(altar.teleOut.family, altar.teleOut.dest);
+      const step = await this.enterZanaris();
+      if (step === "no staff") {
+        this.log("runecraft: the Dramen staff is gone - no cosmic runes for now");
+        this.activeJob = null;
+        this.focus = null;
+        this.clearLockedTask();
+        this.forceBankAudit = true;
+        this.needsReaudit = true;
+      } else if (step === "failed")
         job.fails++;
-        return;
-      }
-      if (!isWithinTile(altar.shedTile, 5)) {
-        this.status = "traveling to Lumbridge Swamp shed (Zanaris)";
-        if (this.settings.bool("useTeleports", true) && altar.teleOut && this.findHeldTeleportItem(altar.teleOut.family) && planarDist(here, altar.shedTile) > 55) {
-          await this.rubTeleportJewelry(altar.teleOut.family, altar.teleOut.dest);
-        }
-        if (!await this.safeWalkNear(altar.shedTile, 2, "Lumbridge Swamp Zanaris shed"))
-          job.fails++;
-        return;
-      }
-      this.status = "entering Zanaris via Lumbridge Swamp shed";
-      const door = Locs.query().name("Door").withinOf(altar.shedTile, 6).nearest();
-      if (!door) {
-        job.fails++;
-        await Execution.delayTicks(3);
-        return;
-      }
-      await interactAny(door, ["Open"]);
-      await Execution.delayUntil(() => isZanarisTile(localTile()), 6000);
-      if (!isZanarisTile(localTile()))
-        job.fails++;
-      else
+      else if (step === "inside")
         job.fails = 0;
       return;
     }
@@ -62105,6 +63206,14 @@ var thievingFiremakingMethods = {
 // ============================================================================
 // src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
 
+var CANNON_GONE_MS = 1800000; // by then the server has taken it away, 25 minutes after the last part
+var SPILL_MS = 120000; // balls on the ground stay for 200 ticks
+var SPILL_LOOK_MS = 3000; // how long the balls may take to show
+var BONE_IDS = [526, 530, 2859];
+var CANNON_LOOKS = 20; // then the player is told, and the bot looks less often
+
+var sameTile = (a, b) => a.x === b.x && a.z === b.z && (a.level ?? 0) === (b.level ?? 0);
+
 var combatCannonMethods = {
   combatLevel() {
     const base = 0.25 * (Skills.level("defence") + Skills.level("hitpoints") + Math.floor(Skills.level("prayer") / 2));
@@ -62522,9 +63631,17 @@ var combatCannonMethods = {
     }
     if (tier.food)
       await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)));
-    if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(772) < 1) {
-      if (bankCount(772) > 0)
-        await safeWithdrawById(772, 1);
+    if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(DRAMEN_STAFF_ID) < 1) {
+      job.staffBanked = false;
+      if (bankCount(DRAMEN_STAFF_ID) < 1) {
+        await this.closeBankAndSync();
+        this.endCombatJob(job, "combat: the Dramen staff is gone - training somewhere else than Zanaris");
+        return;
+      }
+      if (!await safeWithdrawById(DRAMEN_STAFF_ID, 1)) {
+        job.tries++;
+        return;
+      }
     }
     const supplied = await this.takeTrainingKit(job);
     await this.closeBankAndSync();
@@ -62591,32 +63708,11 @@ var combatCannonMethods = {
         return;
       case "walk": {
         if (tier.zanaris && !isZanarisTile(localTile())) {
-          if (!Equipment.contains("Dramen staff")) {
-            if (invCountById(772) > 0) {
-              this.status = "equipping Dramen staff to enter Zanaris";
-              await Equipment.equip("Dramen staff");
-              await Execution.delayTicks(2);
-              return;
-            }
-            job.phase = "bank";
-            return;
-          }
-          const shed = new Tile(tier.shedTile.x, tier.shedTile.z, tier.shedTile.level ?? 0);
-          if (!isWithinTile(shed, 5)) {
-            this.status = "walking to Lumbridge Swamp shed (Zanaris)";
-            if (!await this.safeWalkNear(shed, 2, "Lumbridge Swamp Zanaris shed"))
-              job.tries++;
-            return;
-          }
-          const door = Locs.query().name("Door").withinOf(shed, 6).nearest();
-          if (door) {
-            this.status = "entering Zanaris via Lumbridge Swamp shed";
-            await interactAny(door, ["Open"]);
-            await Execution.delayUntil(() => isZanarisTile(localTile()), 6000);
-          } else {
+          const step = await this.enterZanaris();
+          if (step === "no staff")
+            job.phase = "bank"; // which ends the job if there is none either
+          else if (step === "failed")
             job.tries++;
-            await Execution.delayTicks(3);
-          }
           return;
         }
         // Re-equip best melee weapon once inside Zanaris after entering with Dramen staff
@@ -62626,6 +63722,12 @@ var combatCannonMethods = {
             await Equipment.equip(bestWep.name);
             await Execution.delayTicks(1);
           }
+        }
+        // Who dies loses the staff, so it goes into the bank first. The ladder out does not ask for it.
+        if (tier.zanaris && !job.staffBanked && isZanarisTile(localTile()) && invCountById(DRAMEN_STAFF_ID) > 0) {
+          job.staffBanked = true;
+          job.phase = "bank";
+          return;
         }
         this.status = `walking to ${tier.name}`;
         const anchor = new Tile(tier.anchor.x, tier.anchor.z, tier.anchor.level);
@@ -62885,6 +63987,12 @@ var combatCannonMethods = {
       this.noteHuntDeath();
     if (this.activeJob?.type === "pickpocket" && this.activeJob.target)
       this.blockCoinSpot(this.activeJob.target.label, "died there");
+    if (this.isCannonOut()) {
+      const t = this.cannon.tile;
+      this.cannon.trip = { needsFood: true }; // stepCannonReturn takes it from here
+      this.log(`the cannon is still out${t ? ` at ${t.x}, ${t.z}` : ""} - food first, then back for it`);
+    }
+    this.cannon.spill = null;
     this.activeJob = null;
     this.activeDeal = null;
     this.pendingOrder = null;
@@ -63015,6 +64123,7 @@ var combatCannonMethods = {
 
     if (held[0] > 0) {
       const base = Inventory.items().find((i) => i.id === CANNON.parts[0].id);
+      const here = localTile(); // the cannon stands on this tile, the bot then moves two tiles off
       c.msg.refused = null;
       c.msg.base = 0;
       await base.interact("Set-up");
@@ -63022,14 +64131,16 @@ var combatCannonMethods = {
       if (c.msg.refused) {
         this.log(`cannon: cannot set up here (${c.msg.refused.text}) - moving a few tiles`);
         job.tries++;
-        const here = localTile();
         if (here && job.tries <= 4)
           await this.safeWalkNear(new Tile(here.x + (job.tries % 2 ? 4 : -4), here.z + (job.tries > 2 ? 4 : -4), here.level ?? 0), 1, "cannon offset");
         return false;
       }
+      if (!c.msg.base && invCountById(CANNON.parts[0].id) > 0)
+        return false;
       c.placedAt = Date.now();
-      const here = localTile();
+      c.trip = null;
       c.tile = here ? new Tile(here.x, here.z, here.level ?? 0) : null;
+      this.saveState(true); // a restart must not forget it
       return false;
     }
 
@@ -63126,19 +64237,291 @@ var combatCannonMethods = {
     if (!loc) {
       return true;
     }
-    if (invFree() < 4) {
-      this.log("cannon: need 4 free slots to pick it up - dropping junk to the bank later");
-    }
+    if (!await this.makeCannonRoom())
+      return false;
     c.msg.pickup = 0;
+    const mayFall = !this.isCannonEmpty() && invCountById(CANNON.ball.id) < 1;
+    const before = this.ballPiles();
     await loc.interact("Pick-up");
     await Execution.delayUntil(() => c.msg.pickup > 0 || this.cannonPartsHeld().every((n) => n > 0), 5000);
-    c.tile = null;
-    c.ammo = 0;
-    c.ammoAt = 0;
+    if (this.cannonState() === "back") {
+      const tile = localTile();
+      if (tile && mayFall && invFree() < 1 && invCountById(CANNON.ball.id) < 1) { // they fall where the bot stands
+        const now = Date.now();
+        c.spill = { tile, before: before.filter((p) => sameTile(p.tile, tile)).map((p) => p.count), lookUntil: now + SPILL_LOOK_MS, until: now + SPILL_MS };
+      }
+      c.placedAt = 0;
+      c.tile = null;
+      c.ammo = 0;
+      c.ammoAt = 0;
+      this.saveState(true);
+    }
     return this.cannonPartsHeld().every((n) => n > 0);
   },
 
+  // ---- The cannon always comes back ----
+  // Where it is: "back" in the pack, "gone" for good, or still "out".
+  cannonState(now = Date.now()) {
+    const c = this.cannon;
+    if (c.msg?.pickup > c.placedAt || this.cannonPartsHeld().every((n) => n > 0))
+      return "back";
+    return c.msg?.gone > c.placedAt || now - c.placedAt >= CANNON_GONE_MS ? "gone" : "out";
+  },
+
+  // From the saved state: a cannon left standing when the script ended. stepCannonReturn goes back for it.
+  recallCannon({ placedAt, tile }, now = Date.now()) {
+    if (this.cannon.placedAt > 0 || !(placedAt > 0) || placedAt > now || now - placedAt >= CANNON_GONE_MS)
+      return;
+    this.cannon.placedAt = placedAt;
+    this.cannon.tile = Number.isFinite(tile?.x) && Number.isFinite(tile?.z) ? new Tile(tile.x, tile.z, tile.level ?? 0) : null;
+    this.log(`a cannon was still out when the script ended${this.cannon.tile ? `, at ${tile.x}, ${tile.z}` : ""}`);
+  },
+
+  // By the server's own word, since the last load.
+  isCannonEmpty() {
+    const c = this.cannon;
+    return c.msg?.out > Math.max(c.placedAt, c.ammoAt ?? 0);
+  },
+
+  isCannonOut() {
+    return (this.cannon?.placedAt ?? 0) > 0 && this.cannonState() === "out";
+  },
+
+  // Returns true, and says so once, when there is nothing left to go back for.
+  settleCannon() {
+    const c = this.cannon;
+    if (this.isCannonOut())
+      return false;
+    if (c.placedAt > 0)
+      this.log(this.cannonState() === "back" ? "cannon: it is back in the pack" : "cannon: it decayed or was destroyed - see the Dwarf Cannon engineer (Nulodion) for a replacement");
+    this.cannonLeft = null;
+    const wasOut = c.placedAt > 0;
+    Object.assign(c, { placedAt: 0, tile: null, trip: null, ammo: 0, ammoAt: 0 });
+    if (wasOut)
+      this.saveState(true);
+    return true;
+  },
+
+  // ---- Cannonballs that did not fit ----
+  ballPiles() {
+    return GroundItems.query().where((g) => g.id === CANNON.ball.id).results().map((g) => ({ item: g, tile: g.tile(), count: g.count ?? 1 }));
+  },
+
+  // The pile on the spill's own tile that is new or has grown since before the pickup, or null. `count` is what was added.
+  spilledBalls({ tile, before }) {
+    const old = [...before];
+    const fresh = this.ballPiles().filter((p) => {
+      const i = sameTile(p.tile, tile) ? old.indexOf(p.count) : -1;
+      if (i >= 0)
+        old.splice(i, 1);
+      return i < 0 && sameTile(p.tile, tile);
+    }).sort((a, b) => b.count - a.count)[0];
+    return fresh ? { item: fresh.item, count: fresh.count - Math.max(0, ...old.filter((n) => n < fresh.count)) } : null;
+  },
+
+  // One item the balls are worth more than. Never gear, tools, quest items, stacks, or anything without a known price.
+  spareItem(worth) {
+    const price = (i) => (BONE_IDS.includes(i.id) ? 0 : MARKET_BASELINE[i.id] ?? Infinity);
+    return Inventory.items().filter((i) => {
+      const ops = i.actions() ?? [];
+      return i.id !== COINS_ID && !i.noted && (i.count ?? 1) === 1 && ops.includes("Drop") && !ops.some((op) => /^(wear|wield|equip)$/i.test(op ?? ""))
+        && !TOOL_NAME_RE.test(lcName(i.name)) && !this.questReserved?.has(i.id) && price(i) < worth;
+    }).sort((a, b) => price(a) - price(b))[0] ?? null;
+  },
+
+  // The cannon is in the pack, its balls are on the ground. Returns true once they are held or can't be had any more.
+  async takeSpilledBalls() {
+    const c = this.cannon;
+    const spill = c.spill;
+    if (!spill)
+      return true;
+    const over = (text) => {
+      if (spill.seen) // otherwise nothing fell
+        this.log(text);
+      c.spill = this.cannonLeft = null;
+      return true;
+    };
+    const lost = `WARNING: cannonballs left on the ground at ${spill.tile.x}, ${spill.tile.z}`;
+    if (Date.now() >= spill.until)
+      return over(`${lost} - no room for them in time`);
+    if (Skills.hpFraction() < 0.3)
+      return over(`${lost} - too dangerous to stay`);
+    this.wd.at = Date.now();
+    noteAlive();
+    this.status = spill.seen ? "picking up the cannonballs" : "looking for cannonballs on the ground";
+    if (spill.noRoom)
+      this.cannonLeft = { why: "pick up", what: "cannonballs", tile: { x: spill.tile.x, z: spill.tile.z } };
+    if (!isWithinTile(spill.tile, 6)) {
+      await this.safeWalkNear(spill.tile, 1, "the cannonballs");
+      await Execution.delayTicks(1);
+      return false;
+    }
+    if (!this.spilledBalls(spill)) {
+      spill.misses = (spill.misses ?? 0) + 1;
+      if (spill.seen ? spill.misses >= 3 : Date.now() >= spill.lookUntil)
+        return over(`${lost} - they are gone`);
+      await Execution.delayTicks(1);
+      return false;
+    }
+    spill.seen = true;
+    spill.misses = 0;
+    const roomy = await this.makeCannonRoom();
+    const pile = this.spilledBalls(spill); // still there? Nothing else is dropped for it otherwise
+    if (!pile)
+      return false;
+    if (!roomy) {
+      const free = invFree();
+      const spare = spill.noRoom ? null : this.spareItem((MARKET_BASELINE[CANNON.ball.id] ?? 0) * pile.count);
+      if (spare) {
+        this.log(`cannon: dropping ${spare.name} for ${pile.count} cannonballs`);
+        await spare.interact("Drop");
+        await Execution.delayUntil(() => invFree() > free, 2400);
+      }
+      if (invFree() <= free) {
+        spill.noRoom = true;
+        await this.refitForCannon(spill, spill.tile);
+        return false;
+      }
+    }
+    const held = invCountById(CANNON.ball.id);
+    await pile.item.interact("Take");
+    await Execution.delayUntil(() => invCountById(CANNON.ball.id) > held, 3000);
+    const got = invCountById(CANNON.ball.id) - held;
+    return got > 0 ? over(`cannon: picked up ${got} cannonballs from the ground`) : false;
+  },
+
+  // Whatever ended the cannon's own job - a death, the watchdog - the bot goes back for it before anything else.
+  stepCannonReturn() {
+    const c = this.cannon;
+    if (!(c.placedAt > 0 || c.spill) || (this.settleCannon() && !c.spill) || this.skipTarget())
+      return false;
+    const tile = c.spill?.tile ?? c.tile ?? this.cannonSpotInfo()?.tile ?? null;
+    this.activeJob = { type: "cannon", phase: "return", spot: { label: "the cannon", tile }, startedAt: Date.now(), tries: 0, beforeAudit: true };
+    this.mode = "cannon";
+    this.status = this.cannon.trip?.needsFood ? "food first, then back for the cannon" : "going back for the cannon";
+    return true;
+  },
+
+  // The player gets to see it, and the bot goes on trying: the server takes the cannon away in the end.
+  cannonTrouble(why, tile) {
+    if (this.cannonLeft?.why !== why)
+      this.log(`WARNING: can't ${why} the cannon${tile ? ` (${tile.x}, ${tile.z})` : ""} - still trying, please help if you can. The server removes it 25 minutes after placing`);
+    this.cannonLeft = { why, tile: tile ? { x: tile.x, z: tile.z } : null };
+  },
+
+  // One step on the way back to the cannon. Returns true once it is in the pack or gone for good.
+  async recoverCannon(status = "going back for the cannon") {
+    const c = this.cannon;
+    if (this.settleCannon())
+      return this.takeSpilledBalls();
+    this.wd.at = Date.now(); // the watchdog would drop the job; what goes wrong here is shown by cannonTrouble
+    noteAlive();
+    this.status = status;
+    const trip = c.trip ??= {};
+    const spot = c.tile ?? this.activeJob?.spot?.tile ?? null;
+    const hp = Skills.hpFraction();
+    if (hp < this.settings.num("eatBelowPercent", 60) / 100 && (trip.badBites ?? 0) < 3) {
+      const had = this.foodInPack();
+      if (await this.smartCombatEat("cannon")) {
+        trip.badBites = this.foodInPack() < had || Skills.hpFraction() > hp ? 0 : (trip.badBites ?? 0) + 1;
+        return false;
+      }
+    }
+    if (trip.needsFood || hp < 0.3) { // dying here would cost more than the cannon
+      await this.refitForCannon(trip, spot);
+      return false;
+    }
+    if (spot && !isWithinTile(spot, 4)) {
+      const from = localTile();
+      await this.safeWalkNear(spot, 2, "the cannon");
+      await Execution.delayTicks(1);
+      trip.badWalks = isWithinTile(from, 3) ? (trip.badWalks ?? 0) + 1 : 0;
+      if (trip.badWalks >= 5)
+        this.cannonTrouble("reach", spot);
+      return false;
+    }
+    trip.badWalks = 0;
+    const nothingThere = await this.cannonPickup(this.activeJob);
+    await Execution.delayTicks(1);
+    if (this.settleCannon())
+      return !c.spill;
+    if (!nothingThere && !this.hasCannonRoom()) {
+      await this.refitForCannon(trip, spot);
+      return false;
+    }
+    trip.misses = (trip.misses ?? 0) + 1;
+    if (trip.misses >= CANNON_LOOKS) {
+      this.cannonTrouble(nothingThere ? "find" : "pick up", spot);
+      await Execution.delayTicks(10);
+    }
+    return false;
+  },
+
+  // The one rule for the room it needs: four parts, and a slot for the balls that may be in it. The server puts balls that
+  // don't fit on the ground, so without a way to a bank (`tight`) the four slots do.
+  hasCannonRoom() {
+    const c = this.cannon;
+    if (c.spill) // the cannon is in the pack, only the balls are missing
+      return invFree() > 0 || invCountById(CANNON.ball.id) > 0;
+    const slots = this.isCannonEmpty() || c.trip?.tight || invCountById(CANNON.ball.id) > 0 ? 4 : 5;
+    return invFree() + this.cannonPartsHeld().filter((n) => n > 0).length >= slots;
+  },
+
+  // Food is dropped, never anything else, and only as much as the cannon needs.
+  async makeCannonRoom() {
+    let dropped = 0;
+    while (!this.hasCannonRoom()) {
+      const food = this.heldFood();
+      const free = invFree();
+      if (!food)
+        break;
+      this.status = `dropping ${food.name} to make room for the cannon`;
+      await food.interact("Drop");
+      await Execution.delayUntil(() => invFree() > free, 2400);
+      if (invFree() <= free)
+        break;
+      dropped++;
+    }
+    if (dropped)
+      this.log(`cannon: dropped ${dropped} food to make room for it`);
+    return this.hasCannonRoom();
+  },
+
+  // Something to eat and room in the pack, from the bank with the shortest way to the cannon. Without food it goes on after
+  // a while: the cannon does not wait.
+  async refitForCannon(trip, spot) {
+    if (await this.walkToNearestBank(this.bankOnTheWay(localTile(), spot)) && await this.openBankReady()) {
+      await safeDepositAllExcept([...this.keepNamesInPack(), ...CANNON.parts.map((p) => p.name)]);
+      await this.withdrawFood(Math.min(10, invFree() - 5));
+      await this.closeBankAndSync();
+      Object.assign(trip, { needsFood: false, badBites: 0, badTrips: 0 });
+      trip.tight = !this.hasCannonRoom(); // no more room to be had
+    } else {
+      trip.badTrips = (trip.badTrips ?? 0) + 1;
+      if (trip.badTrips >= 5 && trip !== this.cannon.spill) {
+        this.cannonTrouble("reach", spot);
+        trip.needsFood = false;
+        trip.tight = true;
+      }
+    }
+    await Execution.delayTicks(5);
+  },
+
+  // The usable bank with the shortest way from here over it to there. Null leaves the choice to walkToNearestBank.
+  bankOnTheWay(from, to) {
+    if (!from || !to)
+      return null;
+    const above = (t) => new Tile(t.x, t.z % 6400, 0);
+    const way = (b) => planarDist(above(from), above(b.tile)) + planarDist(above(b.tile), above(to));
+    return BANKS_2004_LIST.filter((b) => this.isBankLocationUsable(b) && this.canTravelTo(b.tile) && !this.isBankRouteHeld(b.tile))
+      .sort((a, b) => way(a) - way(b))[0] ?? null;
+  },
+
   endCannonJob(job) {
+    if (!this.settleCannon() || this.cannon.spill) { // never without it, or its balls
+      job.phase = "return";
+      return;
+    }
     this.activeJob = null;
     this.clearLockedTask();
     this.needsReaudit = true;
@@ -63155,7 +64538,7 @@ var combatCannonMethods = {
       job.goalHit = rangedGoalHit;
     const sessionOver = !!job.goalHit;
 
-    if (job.tries > 6) {
+    if (job.tries > 6 && ["build", "load", "fire"].includes(job.phase)) {
       this.log("cannon: could not set it up after several tries - resetting cannon job");
       job.phase = "finish";
     }
@@ -63204,7 +64587,6 @@ var combatCannonMethods = {
 
       case "run": {
         if (c.msg.gone && c.msg.gone > c.placedAt) {
-          this.log("cannon: it decayed or was destroyed - the parts are gone; see the Dwarf Cannon engineer (Nulodion) for a replacement");
           job.phase = "finish";
           return;
         }
@@ -63267,19 +64649,30 @@ var combatCannonMethods = {
       case "pickup":
         this.status = "picking up the cannon";
         if (await this.cannonPickup(job)) {
+          if (this.isCannonOut() || this.cannon.spill) { // not in sight, or balls on the ground
+            job.phase = "return";
+            return;
+          }
           job.phase = job.next ?? "finish";
           job.next = null;
           if (job.phase === "build")
             job.tries = 0;
-        } else {
-          job.tries++;
+        } else if (++job.tries > 6 || !this.hasCannonRoom()) {
+          job.phase = "return"; // it makes room, at a bank if need be
         }
+        return;
+
+      case "return":
+        if (await this.recoverCannon())
+          job.phase = "finish";
         return;
 
       case "finish":
       default:
-        if (await this.cannonPickup(job) !== true)
+        if (await this.cannonPickup(job) !== true) {
+          job.phase = "return";
           return;
+        }
         if (job.goalHit)
           this.completeSkillGoal(job.goalHit, "cannon");
         this.endCannonJob(job);
@@ -65211,7 +66604,7 @@ var questPartnerMethods = {
     if (Trade.active())
       return await this.questPartnerWindow(tr, peer, spec);
     // Once both accept, the offer screen is gone for a moment before the confirm screen opens. That is no cancelled trade.
-    if (tr.windowSeen && tr.agreement && !tr.confirmed && await Execution.delayUntil(() => Trade.active(), 2400))
+    if (tr.windowSeen && tr.agreement && !tr.confirmed && await Execution.delayUntil(() => Trade.active(), TRADE_SCREEN_GAP_MS))
       return await this.questPartnerWindow(tr, peer, spec);
     if (tr.windowSeen) {
       tr.windowSeen = false;
@@ -65271,7 +66664,8 @@ var questPartnerMethods = {
 
   async questPartnerWindow(tr, peer, spec) {
     const now = Date.now();
-    const who = Trade.partner();
+    // No name on the confirm screen: it belongs to the partner whose offer we checked and accepted (see meshTransfer)
+    const who = Trade.partner() || (tr.windowSeen && tr.agreement && Trade.onConfirmScreen() ? peer.name : null);
     if (!who) {
       tr.partnerWaitSince ??= now;
       if (now - tr.partnerWaitSince > 12000) {
@@ -65483,22 +66877,19 @@ var shopAndToolsMethods = {
     this.activeJob = null;
   },
 
-  // Pick the nearest reachable NPC shop on our side of White Wolf Mountain that meets skill reqs.
+  // Pick the nearest reachable NPC shop on our side of White Wolf Mountain that lets us in.
   resolveShopSource(id) {
     const list = SHOP_OPTIONS[id];
     if (!Array.isArray(list) || list.length === 0)
       return null;
     const here = localTile();
+    const me = ownAccount(this);
     const eligible = list.filter((s) => {
       if (!s || !s.npc || s.qmOnly || NON_2004_SHOP_NPC_RE.test(s.npc))
         return false;
-      if (!this.canTravelTo(s.tile) || this.isSourceBlocked(s, id))
+      if (s.onlyNearby && meshRegionForTile(here) !== meshRegionForTile(s.tile))
         return false;
-      if (s.reqSkill && Skills.level(s.reqSkill.skill) < s.reqSkill.level)
-        return false;
-      if (s.reqQuest && !this.isQuestConfirmedComplete(s.reqQuest))
-        return false;
-      return true;
+      return this.canTravelTo(s.tile) && !this.isSourceBlocked(s, id) && shopEntry(s, me).open;
     });
     if (!eligible.length)
       return null;
@@ -65854,6 +67245,13 @@ var shopAndToolsMethods = {
     }
 
     const { shop } = job;
+    // For the Quartermaster it does not earn the coins first: he brings them, or somebody else goes.
+    const earnFirst = (gp, why) => {
+      if (!job.buyOrder)
+        return this.startEarnGoldJob(gp, why);
+      this.needsReaudit = true;
+      this.activeJob = null;
+    };
     if (!this.canTravelTo(shop.tile)) {
       if (Shop.isOpen())
         await Shop.close();
@@ -65880,7 +67278,7 @@ var shopAndToolsMethods = {
     const tripCoinTarget = Math.min(
       this.coins,
       Math.max(tripQtyEst * estUnitCost + tollBuffer + 100, estUnitCost + tollBuffer),
-      shop.stackable ? 50000 : 15000
+      job.buyOrder ? job.gp : shop.stackable ? 50000 : 15000
     );
 
     // Step 1: Before walking to any shop, bank everything and withdraw ONLY the coins required for this trip.
@@ -65922,7 +67320,7 @@ var shopAndToolsMethods = {
             return;
           }
           this.log(`not enough coins for ${shop.shopItem} (${n(invCoins())}gp held, need ~${n(estUnitCost + tollBuffer)}gp)`);
-          this.startEarnGoldJob(wantGp, `buy ${shop.shopItem} from ${shop.npc}`);
+          earnFirst(wantGp, `buy ${shop.shopItem} from ${shop.npc}`);
           return;
         }
       }
@@ -65985,6 +67383,13 @@ var shopAndToolsMethods = {
 
     // Step 3: Walk to shop and open it.
     this.status = `buying ${shop.shopItem} from ${shop.npc}`;
+    if (shop.stairs) {
+      const climb = await this.climbToShop(shop);
+      if (climb === "failed" && (job.climbFails = (job.climbFails ?? 0) + 1) >= 5)
+        await this.giveUpOnSource(job, shop, "could not get upstairs");
+      if (climb !== "there")
+        return;
+    }
     if (!isWithinTile(shop.tile, 6)) {
       if (await this.safeWalkNear(shop.tile, 3, shop.npc))
         job.walkFails = 0;
@@ -66002,7 +67407,7 @@ var shopAndToolsMethods = {
         if (affordable <= 0) {
           this.log(`cannot afford ${shop.shopItem} from ${shop.npc} at ${n(estUnitCost)}gp each (carrying ${n(invCoins())}gp)`);
           const wantGp = estUnitCost * Math.min(remainingNeed, 27) + 100;
-          this.startEarnGoldJob(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(estUnitCost)}ea)`);
+          earnFirst(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(estUnitCost)}ea)`);
         }
         return;
       }
@@ -66080,7 +67485,7 @@ var shopAndToolsMethods = {
       if (affordable <= 0) {
         this.log(`cannot afford ${shop.shopItem} at ${n(unitPrice)}gp each (carrying ${n(invCoins())}gp)`);
         const wantGp = unitPrice * Math.min(remainingNeed, shop.stackable ? 100 : 27) + 100;
-        this.startEarnGoldJob(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(unitPrice)}ea)`);
+        earnFirst(wantGp, `buy ${shop.shopItem} from ${shop.npc} (${n(unitPrice)}ea)`);
         return;
       }
       // Pack is full (e.g. non-stackable), let next tick bank and return
@@ -66155,10 +67560,12 @@ var shopAndToolsMethods = {
     const here = localTile();
     const needle = lcName(toolName);
     const tierId = (TOOL_TIER_CATALOG[kind] ?? []).find((t) => lcName(t.name) === needle)?.id ?? null;
+    const me = ownAccount(this);
     const eligible = (TOOL_VENDORS[kind] ?? []).filter((v) =>
       this.canTravelTo(v.tile)
       && v.stocks.some((s) => lcName(s) === needle)
       && !this.isSourceBlocked(v, tierId)
+      && shopEntry(v, me).open
     );
     if (!eligible.length)
       return null;
@@ -66379,13 +67786,13 @@ var shopAndToolsMethods = {
   findFishingVendorFor(itemNameStr) {
     const here = localTile();
     const needle = lcName(itemNameStr);
-    const eligible = FISHING_VENDORS.filter((v) => {
-      if (!this.canTravelTo(v.tile))
-        return false;
-      if (v.reqSkill && Skills.level(v.reqSkill.skill) < v.reqSkill.level)
-        return false;
-      return v.stocks.some((s) => lcName(s) === needle) && !this.isSourceBlocked(v, FISHING_GEAR_IDS[needle]);
-    });
+    const me = ownAccount(this);
+    const eligible = FISHING_VENDORS.filter((v) =>
+      this.canTravelTo(v.tile)
+      && v.stocks.some((s) => lcName(s) === needle)
+      && !this.isSourceBlocked(v, FISHING_GEAR_IDS[needle])
+      && shopEntry(v, me).open
+    );
     if (!eligible.length)
       return null;
     eligible.sort((a, b) => planarDist(here, a.tile) - planarDist(here, b.tile));
@@ -68539,9 +69946,9 @@ var supplyPolicyMethods = {
 
   // The shop, pickup, supply or gathering job of a bot that has to ask: ends here, whatever started it (a saved task,
   // a switched setting). Returns true when it did.
-  // Shopping is refused even on order: he sends nobody to a shop.
+  // Shopping is refused even on order, except in a shop that is closed to him (shopOrder.js).
   refuseOwnSupply(job) {
-    if (!job || job.training || (job.qmJob && job.type !== "shop") || !this.mustAskQm?.(job))
+    if (!job || job.training || (job.qmJob && (job.type !== "shop" || job.buyOrder)) || !this.mustAskQm?.(job))
       return false;
     if (typeof job.id === "number" && !job.qmJob)
       this.askQm(job.id, job.qty, job.reason);
@@ -68561,7 +69968,7 @@ var supplyPolicyMethods = {
   },
 
   isSkillResting(skill) {
-    return Date.now() < (this.skillRests?.get(skill) ?? 0);
+    return Date.now() < (this.skillRests?.get(skill) ?? 0) || !!this.isSkipped?.(`skill:${skill}`);
   },
 
   // Fishing gear, an axe or a pickaxe that has to be brought first.
@@ -68970,7 +70377,7 @@ var qmOrderMethods = {
   // Between two shops, with a long way still to go: a free bot on this side could go on with its quest if it had what is in
   // his pack and bank now.
   qmStepReady(qm, now = Date.now()) {
-    if (now - (qm.stepDetourAt ?? qm.startedAt) < STEP_DETOUR_MS || new Set(qm.shopQueue.map((e) => this.resolveQmShopSource(e.id)?.npc)).size < LONG_TRIP_SHOPS)
+    if (now - (qm.stepDetourAt ?? qm.startedAt) < STEP_DETOUR_MS || new Set(qm.shopQueue.map((e) => e.shopId ?? this.resolveQmShopSource(e.id)?.npc)).size < LONG_TRIP_SHOPS)
       return false;
     const side = this.mesh.peers.size ? this.currentQmSide() : "";
     const left = new Map();
@@ -70339,7 +71746,7 @@ var MESH_TX_MAX_TRADE_RETRIES = 5;
 var MESH_TX_MAX_PANEL_RESETS = 4;
 var MESH_READY_RETRY_MS = 8000;
 var MESH_TX_SETTLE_TICKS = 12;
-var TRADE_SCREEN_GAP_MS = 4000;
+var MESH_TX_OPEN_TRADE_EXTRA_MS = 120000; // a trade that is under way may end after the waiting time is over
 var MESH_TX_OFFER_STABLE_MS = 0;
 var MESH_TX_PARTIAL_FALLBACK_MS = 12000;
 var MESH_TX_STAGE_STALL_MS = 90000;
@@ -70732,11 +72139,12 @@ var meshTransferMethods = {
       }
     }
     if (!tx.confirmed) {
-      if (now - tx.startedAt > MESH_QM_TOTAL_TIMEOUT_MS) {
+      const extraMs = Trade.active() || (tx.windowSeen && tx.agreement) ? MESH_TX_OPEN_TRADE_EXTRA_MS : 0;
+      if (now - tx.startedAt > MESH_QM_TOTAL_TIMEOUT_MS + extraMs) {
         await this.abortMeshTransfer("total_timeout", true);
         return;
       }
-      if (tx.arrivedAt > 0 && now - tx.arrivedAt > (isKaramjaTile(tx.bankTile) ? MESH_QM_KARAMJA_MAX_MS : MESH_QM_HANDOFF_MAX_MS)) {
+      if (tx.arrivedAt > 0 && now - tx.arrivedAt > (isKaramjaTile(tx.bankTile) ? MESH_QM_KARAMJA_MAX_MS : MESH_QM_HANDOFF_MAX_MS) + extraMs) {
         if (isMandatoryQmPeer)
           this.log(`mesh qm [receiver]: no delivery from ${tx.peerName} in 5 minutes - getting the items myself`);
         await this.abortMeshTransfer("handoff_timeout", true);
@@ -71045,7 +72453,9 @@ var meshTransferMethods = {
     // ---- Phase 2 & 3: Rendezvous & Zero-Trust Verified Trade Execution --------------------------
     if (tx.phase === "rendezvous" || tx.phase === "trade") {
       if (Trade.active()) {
-        const partnerLabel = Trade.partner();
+        // The server names the partner on the offer screen only. The confirm screen after an offer we checked and accepted belongs
+        // to that same partner, and what is on it is checked again.
+        const partnerLabel = Trade.partner() || (tx.windowSeen && tx.agreement && Trade.onConfirmScreen() ? tx.peerName : null);
         if (!partnerLabel) {
           tx.partnerWaitSince ??= now;
           if (now - tx.partnerWaitSince > 12000) {
@@ -71771,9 +73181,12 @@ var qmGearDemandMethods = {
           continue;
 
         const ownedTier = this.qmBestOwnedTierInSlot(idx, slot, "melee");
-        const top = list[0];
+        let top = list[0];
         if (ownedTier >= top.tier)
           continue;
+        // A quest just opened something nobody can supply: until somebody can, it gets what it was waiting for before that quest.
+        if (top.reqQuest && canSourceId && !canSourceId(top.id))
+          top = list.find((e) => e.tier > ownedTier && (!e.reqQuest || canSourceId(e.id))) ?? top;
 
         let chosen = top;
         if (top.tier < QM_NO_STAND_IN_TIER && canSourceId && !canSourceId(top.id)) {
@@ -72016,32 +73429,495 @@ var qmOwnershipMethods = {
 };
 
 // ============================================================================
+// Module: src/mesh/quartermaster/shopTrip.js
+// ============================================================================
+// src/mesh/quartermaster/shopTrip.js: Which shops to visit, in what order, and what to buy in each: the whole trip at once
+
+// Everything is counted in tiles to walk, so that it can be added up. These are estimates, not measurements.
+var TRIP_STOP = 90; // one more shop: the way past a bank first (he shops with coins only), and the talking
+var TRIP_CROSSING = 350; // tunnel, boats or teleport, on top of the way to and from the docks
+var TRIP_GP_PER_TILE = 5; // coins worth one tile
+var TRIP_SHORT = 1500; // coming home with none of the pieces still missing of an item; for half of them half of this
+var TRIP_WITHOUT = 100000; // an item he could have had, and brings none of: never worth it
+var TRIP_DOCKS = { west: { x: 2675, z: 3275 }, east: { x: 3027, z: 3218 } };
+
+var shopSideOf = (tile) => tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
+
+// Caves lie 6400 tiles further on the map than the place above them.
+var surfaceZ = (tile) => tile.z >= 6400 ? tile.z - 6400 : tile.z;
+var flat = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(surfaceZ(a) - surfaceZ(b)));
+
+function tripDistance(a, b) {
+  const karamja = [isKaramjaTile(a), isKaramjaTile(b)];
+  if (karamja[0] && karamja[1])
+    return flat(a, b);
+  if (karamja[0] || karamja[1]) { // half way over already
+    const land = karamja[0] ? b : a;
+    return TRIP_CROSSING / 2 + flat(TRIP_DOCKS[shopSideOf(land)], land);
+  }
+  const from = shopSideOf(a), to = shopSideOf(b);
+  return from === to ? flat(a, b) : flat(a, TRIP_DOCKS[from]) + TRIP_CROSSING + flat(TRIP_DOCKS[to], b);
+}
+
+// What `qty` pieces cost: each piece taken makes the next one dearer, up to six times the price. `gone`: taken before.
+function shopCost(shop, qty, gone = 0) {
+  const step = (shop.climb ?? 0) / 1000;
+  let sum = qty;
+  if (step > 0) {
+    const steep = Math.max(0, Math.min(qty, Math.ceil(5 / step) - gone)); // pieces before the price stops rising
+    sum = steep + step * (steep * gone + steep * (steep - 1) / 2) + (qty - steep) * 6;
+  }
+  return sum * (shop.approxCost || 10);
+}
+
+function tripRoute(stops, start, base) {
+  const length = (order) => {
+    let sum = 0, at = start;
+    for (const s of order) {
+      sum += tripDistance(at, s.tile);
+      at = s.tile;
+    }
+    return sum + tripDistance(at, base);
+  };
+  let order = [], best = length([]);
+  for (const stop of stops) {
+    const tries = Array.from({ length: order.length + 1 }, (_, i) => [...order.slice(0, i), stop, ...order.slice(i)]);
+    const lengths = tries.map(length);
+    best = Math.min(...lengths);
+    order = tries[lengths.indexOf(best)];
+  }
+  for (let better = true; better;) { // turn pieces of the way around as long as that makes it shorter
+    better = false;
+    for (let i = 0; i < order.length - 1; i++) {
+      for (let j = i + 1; j < order.length; j++) {
+        const turned = [...order.slice(0, i), ...order.slice(i, j + 1).reverse(), ...order.slice(j + 1)];
+        const len = length(turned);
+        if (len < best - 1e-6) {
+          [order, best, better] = [turned, len, true];
+        }
+      }
+    }
+  }
+  // Often as long the other way around: then the nearer shop first, his time can run out
+  const back = [...order].reverse();
+  if (order.length > 1 && length(back) <= best + 1e-6 && tripDistance(start, back[0].tile) < tripDistance(start, order[0].tile))
+    order = back;
+  return { order, tiles: best };
+}
+
+// `wants`: [{ id, qty, options: [{ shop, left }] }], `left` being what is on the shelf. A shop is known by its shopKey().
+// Returns { stops: [{ key, shop, tile, items: [{ want, shop, qty }] }], score, tiles, gp }, stops in the order to visit them.
+function planShopTrip(wants, start, base) {
+  const keys = [...new Set(wants.flatMap((w) => w.options.map((o) => shopKey(o.shop))))];
+  const known = new Map();
+  const judge = (chosen) => {
+    const name = [...chosen].sort().join("|");
+    if (known.has(name))
+      return known.get(name);
+    const stops = new Map(), taken = new Map();
+    let gp = 0, missing = 0;
+    for (const want of wants) {
+      const there = want.options.reduce((sum, o) => sum + o.left, 0);
+      const wish = Math.min(want.qty, there);
+      let open = wish;
+      const options = want.options.filter((o) => chosen.has(shopKey(o.shop))).sort((a, b) => a.shop.approxCost - b.shop.approxCost);
+      for (const { shop, left } of options) {
+        const key = shopKey(shop), shelf = `${key}:${want.id}`, before = taken.get(shelf) ?? 0;
+        const qty = Math.min(open, left - before);
+        if (!(qty > 0))
+          continue;
+        taken.set(shelf, before + qty);
+        open -= qty;
+        gp += shopCost(shop, qty, before + (Number.isFinite(left) && shop.stock ? Math.max(0, shop.stock - left) : 0));
+        if (!stops.has(key))
+          stops.set(key, { key, shop, tile: shop.tile, items: [] });
+        stops.get(key).items.push({ want, shop, qty });
+      }
+      if (wish > 0)
+        missing += open >= wish ? TRIP_WITHOUT : TRIP_SHORT * open / wish;
+    }
+    const { order, tiles } = tripRoute([...stops.values()], start, base);
+    const trip = { stops: order, tiles, gp, score: tiles + order.length * TRIP_STOP + gp / TRIP_GP_PER_TILE + missing };
+    known.set(name, trip);
+    return trip;
+  };
+  // One shop more, less or another one instead, as long as that makes the trip better
+  const improve = (chosen) => {
+    let trip = judge(chosen);
+    for (;;) {
+      const used = new Set(trip.stops.map((s) => s.key));
+      const others = keys.filter((k) => !used.has(k));
+      const without = (key) => [...used].filter((k) => k !== key);
+      const tries = [
+        ...[...used].map(without),
+        ...others.map((k) => [...used, k]),
+        ...[...used].flatMap((u) => others.map((k) => [...without(u), k]))
+      ];
+      let next = trip;
+      for (const t of tries) {
+        const other = judge(new Set(t));
+        if (other.score < next.score - 1e-6)
+          next = other;
+      }
+      if (next === trip)
+        return trip;
+      trip = next;
+    }
+  };
+  // From two sides: nothing yet, and the nearest shop for each item
+  const nearest = new Set(wants.filter((w) => w.options.length > 0).map((w) =>
+    shopKey(w.options.reduce((a, b) => tripDistance(start, b.shop.tile) < tripDistance(start, a.shop.tile) ? b : a).shop)));
+  const trips = [improve(new Set()), improve(nearest)];
+  return trips[0].score <= trips[1].score ? trips[0] : trips[1];
+}
+
+// Shopkeepers in different towns can share a name, and one keeper can have goods in two places.
+function shopKey(shop) {
+  return shop.shopId ?? `${shop.npc}@${shop.tile?.x},${shop.tile?.z}`;
+}
+
+// ============================================================================
+// Module: src/mesh/quartermaster/shopOrder.js
+// ============================================================================
+// src/mesh/quartermaster/shopOrder.js: Shopping on order. Where the Quartermaster is not let in, a bot that is buys for the fleet.
+
+var BUY_ORDER_KEEP_COINS = 25000; // a bot is never left with less of its own; what is missing the Quartermaster brings first
+var BUY_ORDER_MARGIN_GP = 300; // tolls, and a price that is a little higher than expected
+var BUY_ORDER_MAX_MS = 3600000;
+var BUY_ORDER_PIECES = 27; // one pack
+var BUY_ORDER_PAUSE = /^(other_delivery|low_hp|in_combat|in_dialogue)$/;
+
+// What the whole purchase may cost
+var buyOrderGp = (shop, qty) => Math.ceil(shopCost(shop, qty) * 1.1) + BUY_ORDER_MARGIN_GP;
+
+var shopOrderMethods = {
+  // ---- Quartermaster ----------------------------------------------------------------------------------
+  // Shops that sell an item and are closed to him, if no shop that has it lets him in. Not known yet is not closed.
+  qmLockedShops(id) {
+    const rows = (SHOP_OPTIONS[id] ?? []).filter((s) => s.npc && s.tile && !s.onlyNearby && !NON_2004_SHOP_NPC_RE.test(s.npc) && !isKaramjaTile(s.tile));
+    const me = ownAccount(this);
+    const entries = rows.map((s) => shopEntry(s, me));
+    return entries.some((e) => e.open) ? [] : rows.filter((_, i) => entries[i].known);
+  },
+
+  // Coins he still has to bring for an order. The bank count the bot shares can be a minute old.
+  qmOrderCoinsMissing(order, peer) {
+    return Math.max(0, order.coins - (peer.bankCoins ?? 0));
+  },
+
+  // What he can give out for orders, less what he has promised already.
+  qmOrderFunds(jobs, fleet) {
+    const promised = fleet.reduce((sum, p) => sum + (jobs[p.peerId]?.buy ? this.qmOrderCoinsMissing(jobs[p.peerId], p) : 0), 0);
+    return this.qmSpareCoins() - this.settings.num("meshQuartermasterReserveGp", 25000) - promised;
+  },
+
+  // The order for this bot, or null if neither he nor the bot can pay it.
+  qmPurchaseFor(peer, shop, id, qty, funds) {
+    const has = peer.bankCoins ?? 0;
+    for (let pieces = qty; pieces > 0; pieces = Math.floor(pieces / 2)) {
+      const gp = buyOrderGp(shop, pieces);
+      const order = { id, qty: pieces, buy: shopKey(shop), gp, coins: gp + Math.min(BUY_ORDER_KEEP_COINS, has) };
+      const missing = this.qmOrderCoinsMissing(order, peer);
+      if (missing === 0 || missing <= funds)
+        return order;
+    }
+    return null;
+  },
+
+  // Free bots on the side of the shop that are let in. One on an older version does not know these orders.
+  qmBuyers(shop, id, fleet) {
+    const side = meshRegionForTile(shop.tile);
+    return fleet.filter((p) => p.buysOnOrder && p.side === side && !p.jobNo?.includes(id)
+      && (p.jobFree || this.mesh.qmJobs?.[p.peerId]?.id === id) && this.peerShopEntry(shop, p.peerId).open);
+  },
+
+  // Could he have it bought? Then a bot can ask for it, as if he bought it himself.
+  canQmOrderPurchase(id, now = Date.now()) {
+    const shops = this.qmLockedShops(id);
+    if (shops.length === 0)
+      return false;
+    const fleet = this.meshSameWorldPeers(now).filter((p) => this.isPeerEligibleForQm(p));
+    const funds = this.qmOrderFunds({}, fleet);
+    return shops.some((shop) => this.qmBuyers(shop, id, fleet).some((p) =>
+      this.mesh.qmJobs?.[p.peerId]?.id === id || this.qmPurchaseFor(p, shop, id, 1, funds)));
+  },
+
+  // Puts the purchases among the jobs of this round. Returns the items somebody is buying.
+  assignPurchases(jobs, demand, fleet, away, now = Date.now()) {
+    const old = this.mesh.qmJobs ?? {};
+    const buying = new Set(away.filter((j) => j.buy).map((j) => j.id));
+    for (const p of fleet) {
+      const order = old[p.peerId];
+      if (order?.buy)
+        this.noteQmPurchase(order, p, now);
+    }
+    for (const want of demand.totals) {
+      const { id } = want;
+      const busy = buying.has(id) || [...away, ...fleet.map((p) => old[p.peerId])].some((j) => j?.id === id && !j.buy); // somebody gathers or hunts it
+      const shops = busy ? [] : this.qmLockedShops(id);
+      if (shops.length === 0)
+        continue;
+      // What any bot has lying about counts, wherever it is: these things are too dear to buy twice.
+      const need = want.totalQty - this.qmTotalSpareWithAnyOf(id, false)
+        - fleet.reduce((sum, p) => sum + (new Map(this.readPeerBankCache(p.peerId, now)?.spare ?? []).get(id) ?? 0), 0);
+      if (need <= 0)
+        continue;
+      const goesOn = fleet.find((p) => {
+        const o = old[p.peerId];
+        return o?.buy && o.id === id && !jobs[p.peerId] && !p.jobNo?.includes(id) && (o.got ?? 0) < o.qty && now - o.since < BUY_ORDER_MAX_MS
+          && (p.jobFree || p.working?.id === id || BUY_ORDER_PAUSE.test(p.qmBusy ?? ""));
+      });
+      if (goesOn) {
+        jobs[goesOn.peerId] = old[goesOn.peerId];
+        buying.add(id);
+        continue;
+      }
+      const funds = this.qmOrderFunds(jobs, fleet);
+      const wants = (p) => demand.peers.find((d) => d.peerId === p.peerId)?.items.find((it) => it.id === id)?.qty ?? 0;
+      for (const shop of shops) {
+        const qty = Math.min(need, this.qmShelf(shop, id), shop.stackable ? Infinity : BUY_ORDER_PIECES);
+        if (!(qty > 0))
+          continue;
+        // Best one that wants it itself, then one that has no other order, then the richest
+        const picks = this.qmBuyers(shop, id, fleet).filter((p) => !jobs[p.peerId] && p.jobFree)
+          .sort((a, b) => Number(wants(b) > 0) - Number(wants(a) > 0) || Number(!!old[a.peerId]) - Number(!!old[b.peerId]) || (b.bankCoins ?? 0) - (a.bankCoins ?? 0));
+        const [buyer, order] = picks.map((p) => [p, this.qmPurchaseFor(p, shop, id, qty, funds)]).find(([, o]) => o) ?? [];
+        if (!buyer)
+          continue;
+        jobs[buyer.peerId] = { ...order, own: Math.min(order.qty, wants(buyer)), had: this.qmPeerHas(buyer.peerId, id, now), since: now };
+        buying.add(id);
+        const missing = this.qmOrderCoinsMissing(order, buyer);
+        this.log(`mesh qm: ${shop.npc} does not let me in - ${buyer.name} buys ${n(order.qty)} x ${itemName(id)}${missing > 0 ? `, I bring ${n(missing)}gp for it` : ""}`);
+        break;
+      }
+    }
+    return buying;
+  },
+
+  qmPeerHas(peerId, id, now = Date.now()) {
+    const cache = this.readPeerBankCache(peerId, now);
+    return [...(cache?.bank ?? []), ...(cache?.inv ?? []), ...(cache?.equip ?? [])].reduce((sum, [i, qty]) => sum + (i === id ? qty : 0), 0);
+  },
+
+  // Keeps the shelf up to date: what the bot has bought is gone, and a bot that gave up most likely found it empty.
+  noteQmPurchase(order, peer, now = Date.now()) {
+    const shop = (SHOP_OPTIONS[order.id] ?? []).find((s) => shopKey(s) === order.buy);
+    if (!shop)
+      return;
+    const got = Math.max(order.got ?? 0, this.qmPeerHas(peer.peerId, order.id, now) - (order.had ?? 0));
+    if (got > (order.got ?? 0)) {
+      this.noteQmShelf(shop, order.id, this.qmShelf(shop, order.id) - (got - (order.got ?? 0)));
+      order.got = got;
+      const bought = this.mesh.qmBought ??= new Map(); // he goes to fetch it, also from the other side
+      bought.set(peer.peerId, (bought.get(peer.peerId) ?? new Set()).add(order.id));
+    }
+    if (peer.jobNo?.includes(order.id))
+      this.noteQmShelf(shop, order.id, 0, true);
+  },
+
+  // Of what a bot across the mountain can spare, the things it bought on order. None while he can't get there.
+  boughtAcross(peer, spare) {
+    const ids = this.mesh.qmBought?.get(peer.peerId);
+    return ids && this.mesh.qmNoCross?.side !== peer.side ? spare.filter(([id]) => ids.has(id)) : [];
+  },
+
+  // ---- The bot that buys ---------------------------------------------------------------------------------
+  myBuyOrder() {
+    const order = this.myQmJob?.();
+    return order?.buy ? order : null;
+  },
+
+  // Its own coins stay: it sets out once it has them and the price of what is still to buy.
+  buyCoinsMissing(order = this.myBuyOrder()) {
+    if (!order)
+      return 0;
+    const left = Math.max(0, order.qty - this.boughtOnOrder(order));
+    const target = left > 0 ? order.coins - order.gp + Math.ceil(order.gp * left / order.qty) : 0;
+    return Math.max(0, target - (this.cachedBankOnly.get(COINS_ID) ?? 0) - invCoins());
+  },
+
+  boughtOnOrder(order) {
+    const start = this.mesh.buyStart;
+    return start?.id === order.id && start.since === order.since ? Math.max(0, (this.bankStock.get(order.id) ?? 0) - start.had) : 0;
+  },
+
+  // Returns "started", "waiting" (for the coins), "done" or why not.
+  startBuyOrder(order) {
+    const m = this.mesh;
+    const { id } = order;
+    const shop = (SHOP_OPTIONS[id] ?? []).find((s) => shopKey(s) === order.buy);
+    if (!shop)
+      return "I don't know that shop";
+    const entry = shopEntry(shop, ownAccount(this));
+    if (!entry.open)
+      return `${shop.npc} is ${entry.text}`;
+    if (!this.canTravelTo(shop.tile))
+      return "the shop is on the other side of the mountain";
+    if (this.isSourceBlocked(shop, id))
+      return `${shop.npc} had none, or I could not get there`;
+    if (m.buyStart?.id !== id || m.buyStart.since !== order.since) {
+      m.buyStart = { id, since: order.since, had: this.bankStock.get(id) ?? 0, tries: 0 };
+      // Everything it buys is for the others, except what it asked for itself
+      const inBank = this.cachedBankOnly.get(id) ?? 0;
+      (m.qmJobItems ??= new Map()).set(id, { own: inBank - this.meshSurplusOf(id) + (order.own ?? 0) });
+    }
+    const qty = order.qty - this.boughtOnOrder(order);
+    if (qty <= 0)
+      return "done";
+    const missing = this.buyCoinsMissing(order);
+    if (missing > 0) {
+      if (!m.buyStart.asked) {
+        m.buyStart.asked = true;
+        this.log(`job from the Quartermaster: ${n(order.qty)} x ${itemName(id)} from ${shop.npc} - waiting for ${n(missing)}gp from him`);
+        this.meshPublishSupplyDigest?.(true); // he reads there what is missing
+      }
+      return "waiting";
+    }
+    if (++m.buyStart.tries > 3)
+      return "three tries brought nothing";
+    this.mode = "shop";
+    this.jobTripsDone = 0;
+    this.activeJob = { type: "shop", id, qty, bought: 0, shop, reason: "for the Quartermaster", qmJob: true, buyOrder: order.buy, gp: Math.ceil(order.gp * qty / order.qty) };
+    this.meshClaimSpot(`shop:${order.buy}:${id}`);
+    return "started";
+  }
+};
+
+// ============================================================================
+// Module: src/mesh/quartermaster/unlockAdvice.js
+// ============================================================================
+// src/mesh/quartermaster/unlockAdvice.js: Which quest or skill would open a shop for things the bots wait for. Only written to the log.
+
+var ADVICE_EVERY_MS = 600000;
+var ADVICE_REPEAT_MS = 7200000; // the same advice again, with the levels of then
+var ADVICE_LINES = 3;
+var ADVICE_ITEMS = 4;
+
+var several = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+var unlockAdviceMethods = {
+  // What each bot would like to have, whether anybody can get it or not: [{ peerId, ids }]
+  fleetWishes(fleet, now = Date.now()) {
+    return fleet.map((peer) => {
+      const cache = this.readPeerBankCache(peer.peerId, now);
+      if (!cache || !Array.isArray(cache.bank))
+        return { peerId: peer.peerId, ids: [] };
+      const live = this.mergePeerSkillAndQuestTelemetry(cache, peer, this.mesh.digests.get(peer.peerId));
+      const gear = this.computeGearNeedsForAccount(this.buildOwnershipIndexFromPeerCache(cache), live.levels, live.quests, { useCombat: cache.useCombat, useRanged: cache.useRanged });
+      return { peerId: peer.peerId, ids: [...new Set([...gear, ...(cache.readyQuestNeeds ?? []), ...(cache.next ?? [])].map(([id]) => id).filter((id) => typeof id === "number"))] };
+    });
+  },
+
+  // The shops closed to the whole fleet that sell an item, or one that counts as the same: [[id, shop]].
+  // None if it can be had in some other way.
+  closedShopsFor(id, fleet) {
+    if (GATHER_SOURCES[id] || SUPPLY_RECIPES[id] || this.qmTotalSpareWithAnyOf(id, false) > 0)
+      return [];
+    const same = [...new Set([id, ...(QM_QUEST_ANYOF[id] ?? [])])];
+    if (same.some((i) => this.resolveQmShopSource(i, null, false)))
+      return [];
+    const rows = same.flatMap((i) => this.qmLockedShops(i).map((shop) => [i, shop]));
+    return rows.some(([, shop]) => fleet.some((p) => this.peerShopEntry(shop, p.peerId).open)) ? [] : rows; // that bot can buy it
+  },
+
+  // The bot, or the Quartermaster himself, that has the least to do until this shop lets it in.
+  nearestToShop(shop, fleet, now = Date.now()) {
+    const accounts = fleet.map((p) => [p.name, {
+      ...sharedAccount(this.mergePeerSkillAndQuestTelemetry(this.readPeerBankCache(p.peerId, now), p, this.mesh.digests.get(p.peerId))), combat: p.combatLevel ?? 0
+    }]);
+    accounts.push([this.getMyName(), { ...ownAccount(this), combat: this.combatLevel() }]);
+    return accounts.filter(([, account]) => shopEntry(shop, account).known).map(([name, account]) => ({ name, path: unlockPath(shop, account) })).filter((c) => c.path)
+      .sort((a, b) => a.path.effort - b.path.effort || a.name.localeCompare(b.name))[0] ?? null;
+  },
+
+  // The best first: most wishes come true, then least to do. [{ shop, name, path, items, bots, wishes }]
+  planUnlocks(now = Date.now()) {
+    const fleet = this.meshSameWorldPeers(now).filter((p) => this.isPeerEligibleForQm(p));
+    const shopsFor = new Map();
+    const found = new Map();
+    for (const { peerId, ids } of this.fleetWishes(fleet, now)) {
+      for (const id of ids) {
+        if (!shopsFor.has(id))
+          shopsFor.set(id, this.closedShopsFor(id, fleet));
+        for (const [sold, shop] of shopsFor.get(id)) {
+          const key = shopKey(shop);
+          const row = found.get(key) ?? { shop, items: new Map(), bots: new Set(), wishes: new Set() };
+          row.items.set(sold, (row.items.get(sold) ?? 0) + 1);
+          row.bots.add(peerId);
+          row.wishes.add(`${peerId}:${id}`); // legs or skirt: one wish
+          found.set(key, row);
+        }
+      }
+    }
+    return [...found.values()]
+      .map((row) => ({ ...row, items: [...row.items].sort((a, b) => b[1] - a[1]).map(([id]) => id), bots: row.bots.size, wishes: row.wishes.size, ...this.nearestToShop(row.shop, fleet, now) }))
+      .filter((row) => row.path)
+      .sort((a, b) => b.wishes - a.wishes || a.path.effort - b.path.effort);
+  },
+
+  unlockText({ shop, name, path, items, bots }) {
+    const todo = [
+      ...path.levels.map(([skill, has, needs]) => `${skill} ${needs} (has ${has})`),
+      ...(path.combat ? [`combat level ${path.combat[1]} (has ${path.combat[0]})`] : []),
+      ...(path.points ? [`${several(path.points[1] - path.points[0], "more quest point")} (${path.points[0]} of ${path.points[1]})`] : []),
+      ...path.quests.map(questTitle),
+      ...path.unsure.map((q) => `${questTitle(q)} (not known if done)`)
+    ];
+    const more = items.length - ADVICE_ITEMS;
+    return `${name} for ${shop.npc}'s shop - still needs ${todo.join(", ")}. Opens ${items.slice(0, ADVICE_ITEMS).map(itemName).join(", ")}${more > 0 ? ` and ${more} more` : ""} for ${several(bots, "bot")}`;
+  },
+
+  // Changes nothing in what any bot does. When the advice is another one than before, or once in a while.
+  logUnlockAdvice(now = Date.now()) {
+    const seen = this.mesh.unlockAdvice ??= { at: 0, saidAt: 0, sig: "" };
+    if (now - seen.at < ADVICE_EVERY_MS)
+      return;
+    seen.at = now;
+    try {
+      const best = this.planUnlocks(now).slice(0, ADVICE_LINES);
+      const sig = best.map((u) => `${shopKey(u.shop)}:${u.name}`).join();
+      if (!sig || (sig === seen.sig && now - seen.saidAt < ADVICE_REPEAT_MS))
+        return;
+      seen.sig = sig;
+      seen.saidAt = now;
+      best.forEach((u, i) => this.log(`mesh qm: unlock next${best.length > 1 ? ` (${i + 1} of ${best.length})` : ""}: ${this.unlockText(u)}`));
+    } catch (err) { this.recordError("unlockAdvice:logUnlockAdvice", err); }
+  }
+};
+
+// ============================================================================
 // Module: src/mesh/quartermaster/procurement.js
 // ============================================================================
 // src/mesh/quartermaster/procurement.js: Quartermaster NPC shop selection, shelf tracking & vendor routing
 
 var QM_SHELF_MIN_MS = 1800000; // an emptied shelf of a slow shop is not worth another trip before this
+// Ordinary shops. Left alone this long, and twice as long each time the shelf is still empty.
+var QM_SHELF_WAIT_MS = 600000;
+var QM_SHELF_WAIT_MAX_MS = 3600000;
 
 var qmProcurementMethods = {
-  // Quartermaster-specific cross-mountain shop resolver: considers BOTH West and East NPC shops
-  // (e.g. Harry/Arhein/Aemad on West + Nurmof/Bob/Gerrant/Rommik on East), preferring same-side first!
-  resolveQmShopSource(id, preferredSide = null) {
-    const list = SHOP_OPTIONS[id];
-    if (!Array.isArray(list) || list.length === 0)
-      return null;
-    const here = localTile() ?? TRADING_HUB_TILE;
-    const mySide = preferredSide || (here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east");
-    const eligible = list.filter((s) => {
+  // Every shop where he can buy an item now, on both sides of the mountain.
+  // `lookAtShelf` false: who sells it at all, also if the shelf is empty just now.
+  qmShopCandidates(id, lookAtShelf = true) {
+    const me = ownAccount(this);
+    return (SHOP_OPTIONS[id] ?? []).filter((s) => {
       if (!s || !s.tile || !s.npc || NON_2004_SHOP_NPC_RE.test(s.npc))
         return false;
-      if (isKaramjaTile(s.tile) || this.isSourceBlocked(s, id))
+      if (isKaramjaTile(s.tile) || this.isSourceBlocked(s, id) || this.qmSession?.shopsOut?.has(shopKey(s)))
         return false;
-      if (s.reqSkill && Skills.level(s.reqSkill.skill) < s.reqSkill.level)
+      if (!shopEntry(s, me).open)
         return false;
-      if ((s.reqQuest && !this.isQuestConfirmedComplete(s.reqQuest)) || (s.reqQp && !(Quests.points() >= s.reqQp)))
-        return false;
-      return this.qmShelf(s, id) > 0;
+      return !lookAtShelf || this.qmShelf(s, id) > 0;
     });
+  },
+
+  // The nearest of them, for prices and to know whether he can get it. Where he really goes: planQmShopQueue().
+  // Quartermaster-specific cross-mountain shop resolver: considers BOTH West and East NPC shops
+  // (e.g. Harry/Arhein/Aemad on West + Nurmof/Bob/Gerrant/Rommik on East), preferring same-side first!
+  resolveQmShopSource(id, preferredSide = null, lookAtShelf = true) {
+    const eligible = this.qmShopCandidates(id, lookAtShelf);
+    const here = localTile() ?? TRADING_HUB_TILE;
+    const mySide = preferredSide || (here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east");
     if (!eligible.length)
       return null;
     eligible.sort((a, b) => {
@@ -72056,25 +73932,43 @@ var qmProcurementMethods = {
     return eligible[0];
   },
 
-  // How many pieces of an item to expect in a slow shop. Nobody has looked yet: a full shelf. After a visit: what was left, and
-  // a full shelf again once there was time for it. Without this he would run to an empty shelf over and over.
+  // Would this shop let another bot in, going by what that bot shares? The same answer as for ourselves: see shopEntry().
+  peerShopEntry(shop, peerId) {
+    return shopEntry(shop, sharedAccount(this.mergePeerSkillAndQuestTelemetry(
+      this.readPeerBankCache(peerId), this.mesh.peers.get(peerId), this.mesh.digests.get(peerId))));
+  },
+
+  // Shopkeepers in different towns can share a name.
+  qmShelfKey(shop, id) {
+    return `${shop.npc}@${shop.tile.x},${shop.tile.z}:${id}`;
+  },
+
+  // How many pieces of an item to expect in a shop. Nobody has looked yet: a full shelf. After a visit: what was left, and
+  // one more for each `restock`. An emptied shelf is left alone for a while first, and a slow shop until it is full: without
+  // this he would run to an empty shelf over and over.
   qmShelf(shop, id, now = Date.now()) {
-    if (!shop.stock)
-      return Infinity;
-    const seen = this.mesh.qmShelves?.get(`${shop.npc}:${id}`);
+    const seen = this.mesh.qmShelves?.get(this.qmShelfKey(shop, id));
+    if (!shop.stock) // size of the shelf not known
+      return !seen || now - seen.at >= seen.wait ? Infinity : seen.left;
+    if (seen && !shop.qmOnly)
+      return seen.left <= 0 && now - seen.at < seen.wait ? 0 : Math.min(shop.stock, seen.left + Math.floor((now - seen.at) / (shop.restock * 600)));
     if (!seen || now - seen.at >= Math.max(QM_SHELF_MIN_MS, (shop.stock - seen.left) * shop.restock * 600))
       return shop.stock;
     return seen.left;
   },
 
-  noteQmShelf(shop, id, left) {
-    if (shop.stock)
-      (this.mesh.qmShelves ??= new Map()).set(`${shop.npc}:${id}`, { left: Math.max(0, Math.min(left, shop.stock)), at: Date.now() });
+  // `foundEmpty`: there was nothing when he came, not only after he bought.
+  noteQmShelf(shop, id, left, foundEmpty = false) {
+    const shelves = this.mesh.qmShelves ??= new Map();
+    const key = this.qmShelfKey(shop, id);
+    const before = shelves.get(key);
+    const wait = foundEmpty && before?.left === 0 ? Math.min(before.wait * 2, QM_SHELF_WAIT_MAX_MS) : QM_SHELF_WAIT_MS;
+    shelves.set(key, { left: Math.max(0, Math.min(left, shop.stock ?? Infinity)), at: Date.now(), wait });
   },
 
-  // Where he can buy an item or one that counts as the same: [[id, shop, how many are there]].
+  // Where he can buy an item or one that counts as the same: [[id, nearest shop, how many there are in all shops together]].
   qmBuyOptions(id) {
-    return [...new Set([id, ...(QM_QUEST_ANYOF[id] ?? [])])].map((opt) => [opt, this.resolveQmShopSource(opt)]).filter(([, shop]) => shop).map(([opt, shop]) => [opt, shop, this.qmShelf(shop, opt)]);
+    return [...new Set([id, ...(QM_QUEST_ANYOF[id] ?? [])])].map((opt) => [opt, this.resolveQmShopSource(opt)]).filter(([, shop]) => shop).map(([opt, shop]) => [opt, shop, this.qmShopCandidates(opt).reduce((sum, s) => sum + this.qmShelf(s, opt), 0)]);
   },
 
   // The walker finds its way through doors, not up to a shop on another floor.
@@ -72091,39 +73985,43 @@ var qmProcurementMethods = {
     return (localTile()?.level ?? level) !== level ? "on_the_way" : "failed";
   },
 
-  // Group & sort Quartermaster NPC shop queue by side (current side first -> single opposite-side sweep), then by vendor!
-  sortQmShopQueueByVendor(queue) {
-    if (!Array.isArray(queue) || queue.length === 0)
-      return [];
-    const here = localTile() ?? TRADING_HUB_TILE;
-    const mySide = here.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
-    const eastAnchor = new Tile(3027, 3218, 0); // Port Sarim arrival dock for East-side sweep
-    const groups = new Map();
-    for (const entry of queue) {
+  // The shop a row of the shopping list is meant for, if it is still worth going there.
+  qmEntryShop(entry) {
+    return this.qmShopCandidates(entry.id).find((s) => shopKey(s) === entry.shopId) ?? null;
+  },
+
+  // He can't get to this shop or get it open: not again this round. What was to come from there is looked for elsewhere.
+  leaveQmShopOut(qm, shop) {
+    (qm.shopsOut ??= new Set()).add(shopKey(shop));
+    qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
+  },
+
+  // Puts the shopping list in the order of the best trip and notes on each row where to buy it. An item can be split over
+  // several shops. What nobody has now drops out; the bots still want it in the next round.
+  planQmShopQueue(queue) {
+    const wants = new Map();
+    for (const entry of Array.isArray(queue) ? queue : []) {
       if (!entry || !(entry.qty > 0))
         continue;
-      const shop = this.resolveQmShopSource(entry.id, mySide);
-      if (!shop)
-        continue;
-      const side = shop.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
-      const key = `${side}:${lcName(shop.npc)}`;
-      let g = groups.get(key);
-      if (!g) {
-        const anchor = side === mySide ? here : (side === "east" ? eastAnchor : TRADING_HUB_TILE);
-        g = { npc: shop.npc, side, sameSide: side === mySide ? 0 : 1, tile: shop.tile, dist: planarDist(anchor, shop.tile), entries: [] };
-        groups.set(key, g);
-      }
-      entry.vendorNpc = shop.npc;
-      entry.vendorSide = side;
-      g.entries.push(entry);
+      const key = `${entry.id}:${entry.forId ?? entry.id}`; // the parts of a split item belong together again
+      const same = wants.get(key);
+      if (same)
+        same.qty += entry.qty;
+      else
+        wants.set(key, { id: entry.id, qty: entry.qty, entry, options: this.qmShopCandidates(entry.id).map((shop) => ({ shop, left: this.qmShelf(shop, entry.id) })) });
     }
-    const orderedGroups = [...groups.values()].sort((a, b) => a.sameSide - b.sameSide || a.dist - b.dist || a.npc.localeCompare(b.npc));
-    const flattened = [];
-    for (const g of orderedGroups) {
-      g.entries.sort((a, b) => (a.estCost ?? 0) - (b.estCost ?? 0));
-      flattened.push(...g.entries);
-    }
-    return flattened;
+    if (wants.size === 0)
+      return [];
+    const qm = this.qmSession;
+    const here = localTile() ?? TRADING_HUB_TILE;
+    const base = qm?.tripBase ?? this.qmBase?.().tile ?? here; // while shopping the nearest bank keeps changing
+    if (qm)
+      qm.tripBase = base;
+    const trip = planShopTrip([...wants.values()], here, base);
+    qmTrace(this, "shop_trip", () => ({ stops: trip.stops.map((s) => [s.key, s.items.map((i) => [i.want.id, i.qty])]), tiles: Math.round(trip.tiles), gp: Math.round(trip.gp) }));
+    return trip.stops.flatMap((stop) => stop.items
+      .map(({ want, shop, qty }) => ({ ...want.entry, qty, shopId: stop.key, vendorNpc: shop.npc, vendorSide: shopSideOf(shop.tile) }))
+      .sort((a, b) => (a.estCost ?? 0) - (b.estCost ?? 0)));
   }
 };
 
@@ -72677,7 +74575,7 @@ var meshQuartermasterMethods = {
   async meshMaybeStartQuartermaster(now = Date.now()) {
     if (!this.isDesignatedQuartermaster())
       return false;
-    if (this.qmSession || this.meshTransfer?.isQmBundle)
+    if (this.qmSession || this.meshTransfer?.isQmBundle || this.isSkipped?.("activity:mesh_quartermaster"))
       return false;
     if (Skills.hpFraction() < 0.35 || (this.cannon?.placedAt ?? 0) > 0)
       return false;
@@ -72853,6 +74751,12 @@ var meshQuartermasterMethods = {
     const byItem = new Map();
     const myTile = localTile() ?? TRADING_HUB_TILE;
     const mySide = meshRegionForTile(myTile);
+    const orders = new Map(); // the same answer for all bots
+    const canOrder = (id) => {
+      if (!orders.has(id))
+        orders.set(id, !!this.canQmOrderPurchase?.(id, now));
+      return orders.get(id);
+    };
 
     for (const peer of this.meshSameWorldPeers(now)) {
       if (!this.isPeerEligibleForQm(peer) || (!withPaused && this.isQmPeerPaused(peer.name, now, Math.max(peer.resupply?.at ?? 0, peer.waitsForQm ?? 0), !forDistribute)))
@@ -72867,7 +74771,8 @@ var meshQuartermasterMethods = {
       let gearRows = [];
       let source = "none";
       const allowHubBuy = this.canQuartermasterUseHub();
-      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId);
+      // An empty shelf fills up again: no reason to settle for something else.
+      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId, null, false) || canOrder(itemId);
       if (cache && Array.isArray(cache.bank)) {
         const idx = this.buildOwnershipIndexFromPeerCache(cache);
         const live = this.mergePeerSkillAndQuestTelemetry(cache, peer, dg);
@@ -72896,9 +74801,10 @@ var meshQuartermasterMethods = {
 
       // Shared wealth: coins a quest costs, or a new account's first coins and food
       const gift = [];
+      const giftMax = Math.max(15000, this.mesh.qmJobs?.[peer.peerId]?.buy ? this.mesh.qmJobs[peer.peerId].gp : 0); // or coins to shop with
       if (cache?.coinNeed?.gp > 0 && this.qmSpareCoins() - this.settings.num("meshQuartermasterReserveGp", 25000) >= cache.coinNeed.gp)
-        gift.push([COINS_ID, Math.min(15000, cache.coinNeed.gp)]);
-      const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, 15000);
+        gift.push([COINS_ID, Math.min(giftMax, cache.coinNeed.gp)]);
+      const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, giftMax);
       const resupply = peer.resupply && peer.resupply.tile && now - (peer.at ?? 0) < 60000 ? peer.resupply : null;
       if (!resupply && !this.mesh.qmJobs?.[peer.peerId]?.make && !gearRows.length && !rawQuestRows.length && !giftItems.length) {
         this.forgetQmOwned(peer.peerId, [], listAt, source === "bankcache" ? canSourceId : () => true);
@@ -73387,7 +75293,7 @@ var meshQuartermasterMethods = {
       }
 
       qm.hubQueue = hubQueue;
-      qm.shopQueue = this.sortQmShopQueueByVendor(shopQueue);
+      qm.shopQueue = this.planQmShopQueue(shopQueue);
       if (hubQueue.length > 0 && allowHubBuy) {
         this.seedConfiguredVendors();
         qm.phase = "buy_hub";
@@ -73398,8 +75304,8 @@ var meshQuartermasterMethods = {
         qm.phase = "buy_shop";
         qm.shopMs = 0;
         qm.shopTickAt = 0;
-        const vendorNames = [...new Set(qm.shopQueue.map((x) => x.vendorNpc).filter(Boolean))];
-        this.log(`mesh qm: bulk shopping ${qm.shopQueue.length} tool type(s) across ${vendorNames.length} vendor(s) [${vendorNames.join(" -> ")}]: ${qm.shopQueue.map((x) => `${x.qty}x ${itemName(x.id)}`).join(", ")}`);
+        const stops = qm.shopQueue.filter((e, i) => e.shopId !== qm.shopQueue[i - 1]?.shopId);
+        this.log(`mesh qm: bulk shopping ${qm.shopQueue.length} tool type(s) across ${stops.length} vendor(s) [${stops.map((s) => s.vendorNpc).join(" -> ")}]: ${qm.shopQueue.map((x) => `${x.qty}x ${itemName(x.id)}`).join(", ")}`);
       } else {
         qm.phase = "distribute";
         this.log(`mesh qm: using spare bank stock${allowHubBuy ? "" : " (buy_hub disabled: enableHubTrading OFF)"} — moving directly to West-first Seers' distribution`);
@@ -73411,7 +75317,7 @@ var meshQuartermasterMethods = {
     if (qm.phase === "buy_hub") {
       if (!this.canQuartermasterUseHub()) {
         qm.hubQueue = [];
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+        qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         qm.phase = qm.shopQueue.length > 0 ? "buy_shop" : "distribute";
         this.log("mesh qm: skipping buy_hub because Seers' hub trading (enableHubTrading) is OFF");
         return;
@@ -73421,7 +75327,7 @@ var meshQuartermasterMethods = {
         return;
       }
       if (qm.hubQueue.length === 0 || now - qm.buyHubStartedAt > QM_BUY_HUB_MAX_MS) {
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+        qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         qm.phase = qm.shopQueue.length > 0 ? "buy_shop" : "distribute";
         return;
       }
@@ -73529,26 +75435,20 @@ var meshQuartermasterMethods = {
       }
 
       const head = qm.shopQueue[0];
-      const headShop = this.resolveQmShopSource(head.id, head.vendorSide || null);
-      if (!headShop) {
-        qm.shopQueue.shift();
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+      const headShop = this.qmEntryShop(head);
+      if (!headShop) { // sold out or closed to him since: another shop, or not this round
+        qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         return;
       }
 
-      // Batch ALL queued items sold by this same NPC vendor into a single visit!
-      const vendorKey = lcName(headShop.npc);
-      const vendorSide = headShop.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
+      // Everything that is to come from this shop in one visit
+      const vendorKey = head.shopId;
+      const vendorSide = shopSideOf(headShop.tile);
       const vendorBatch = [];
       for (const entry of qm.shopQueue) {
-        const s = this.resolveQmShopSource(entry.id, vendorSide);
-        if (s && lcName(s.npc) === vendorKey)
+        const s = entry.shopId === vendorKey ? this.qmEntryShop(entry) : null;
+        if (s)
           vendorBatch.push({ entry, shop: s });
-      }
-      if (vendorBatch.length === 0) {
-        qm.shopQueue.shift();
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
-        return;
       }
 
       // Safe cross-mountain bridge: if the next vendor batch is on the opposite side of White Wolf Mountain,
@@ -73617,9 +75517,9 @@ var meshQuartermasterMethods = {
           return;
         if (invCoins() < minItemGp) {
           this.log(`mesh qm: insufficient GP for ${headShop.npc} batch (${n(invCoins())}gp held, need >= ${n(minItemGp)}gp) — pruning unaffordable items`);
-          const dropIds = new Set(vendorBatch.filter((b) => (b.shop.approxCost || 10) > invCoins()).map((b) => b.entry.id));
-          qm.shopQueue = qm.shopQueue.filter((e) => !dropIds.has(e.id));
-          qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+          const dropped = new Set(vendorBatch.filter((b) => (b.shop.approxCost || 10) > invCoins()).map((b) => b.entry));
+          qm.shopQueue = qm.shopQueue.filter((e) => !dropped.has(e));
+          qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         }
         return;
       }
@@ -73646,9 +75546,7 @@ var meshQuartermasterMethods = {
         } else if ((qm.shopWalkFails = (qm.shopWalkFails ?? 0) + 1) >= 3) {
           qm.shopWalkFails = 0;
           this.log(`mesh qm: can't get to ${headShop.npc} - leaving that shop out`);
-          const dropIds = new Set(vendorBatch.map((b) => b.entry.id));
-          qm.shopQueue = qm.shopQueue.filter((e) => !dropIds.has(e.id));
-          qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+          this.leaveQmShopOut(qm, headShop);
         }
         return;
       }
@@ -73687,11 +75585,8 @@ var meshQuartermasterMethods = {
       } else {
         if (!Shop.isOpen() && !await this.openShopVendor(headShop)) {
           head.openFails = (head.openFails ?? 0) + 1;
-          if (head.openFails >= 4) {
-            const dropIds = new Set(vendorBatch.map((b) => b.entry.id));
-            qm.shopQueue = qm.shopQueue.filter((e) => !dropIds.has(e.id));
-            qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
-          }
+          if (head.openFails >= 4)
+            this.leaveQmShopOut(qm, headShop);
           await Execution.delayTicks(3);
           return;
         }
@@ -73706,8 +75601,10 @@ var meshQuartermasterMethods = {
           if (!stockEntry || stockEntry.count <= 0) {
             if (shop.stock)
               this.log(`mesh qm: ${shop.npc} has no ${shop.shopItem} now - again later`);
-            this.noteQmShelf(shop, entry.id, 0);
-            entry.qty = 0;
+            if (shop.qmOnly || stock.length > 0) // nothing at all in the window: the goods did not load
+              this.noteQmShelf(shop, entry.id, 0, true); // the rest of the trip is planned again without this shelf
+            else
+              entry.qty = 0;
             continue;
           }
 
@@ -73735,8 +75632,6 @@ var meshQuartermasterMethods = {
             entry.buyFails = 0;
             this.log(`mesh qm: bulk bought ${bought} x ${shop.shopItem} from ${shop.npc} (${entry.qty} left)`);
             this.noteQmShelf(shop, entry.id, stockEntry.count - bought);
-            if (entry.qty > 0 && bought >= stockEntry.count)
-              entry.qty = 0;
             try { stock = Shop.stock() ?? stock; } catch (err) { this.recordError("meshQuartermaster:runQuartermasterJob", err); }
           } else {
             // Handle r289 shop price escalation as stock depletes: halve chunk size before marking failed!
@@ -73751,14 +75646,11 @@ var meshQuartermasterMethods = {
       }
 
       qm.shopQueue = qm.shopQueue.filter((e) => e && e.qty > 0);
-      const stillAtSameVendor = qm.shopQueue.some((e) => {
-        const s = this.resolveQmShopSource(e.id, vendorSide);
-        return s && lcName(s.npc) === vendorKey;
-      });
+      const stillAtSameVendor = qm.shopQueue.some((e) => e.shopId === vendorKey && this.qmEntryShop(e));
       if (!stillAtSameVendor || invFree() < 1) {
         await Shop.close();
         if (!stillAtSameVendor && qm.shopQueue.length > 0)
-          qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+          qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
       }
       return;
     }
@@ -73823,6 +75715,20 @@ var meshQuartermasterMethods = {
       }
 
       if (qm.collectQueue.length > 0) {
+        const giver = qm.collectQueue[0];
+        if (giver.side !== meshRegionForTile(localTile()) && this.mesh.qmBought?.has(giver.peerId)) {
+          if ((qm.sideFails ?? 0) >= 6) {
+            this.log(`mesh qm: can't get to ${giver.name} on the ${giver.side} side - leaving that for later`);
+            this.mesh.qmBought.delete(giver.peerId);
+            qm.collectQueue.shift();
+            qm.sideFails = 0;
+            qm.crossTo = null;
+            qm.collecting = true;
+            return;
+          }
+          if (!await this.crossToQmSide(qm, this.pickQmMeeting(giver)))
+            return;
+        }
         this.pingQmCollect(qm, qm.collectQueue.shift(), now);
         qm.collecting = true;
         await Execution.delayTicks(1);
@@ -75158,7 +77064,7 @@ var qmDeliveryMethods = {
   },
 
   canHoldForQuartermaster(now = Date.now()) {
-    if (!this.isMeshEnabled() || this.isDesignatedQuartermaster() || this.meshTransfer || !this.hasAuditedBankOnce || now < (this.mesh.qmHoldAfter ?? 0) || this.qmBusyReason())
+    if (!this.isMeshEnabled() || this.isSkipped?.("activity:mesh") || this.isDesignatedQuartermaster() || this.meshTransfer || !this.hasAuditedBankOnce || now < (this.mesh.qmHoldAfter ?? 0) || this.qmBusyReason())
       return false;
     const qm = this.onlineQuartermaster();
     if (!qm?.qmOwed?.includes(this.mesh.peerId) || qm.mode === "native_quest" || qm.side !== meshRegionForTile(localTile()))
@@ -75560,7 +77466,7 @@ var qmProductionMethods = {
 
   meshSurplusOf(id) {
     if (id === COINS_ID)
-      return Math.max(0, (this.cachedBankOnly.get(COINS_ID) ?? 0) - BOT_KEEP_COINS - Math.max(0, this.goldShortfallTarget || 0));
+      return Math.max(0, (this.cachedBankOnly.get(COINS_ID) ?? 0) - BOT_KEEP_COINS - Math.max(0, this.goldShortfallTarget || 0) - (this.myBuyOrder?.()?.gp ?? 0));
     const name = lcName(this.idNames.get(id) ?? itemName(id));
     const inBank = this.cachedBankOnly.get(id) ?? 0;
     const job = this.mesh.qmJobItems?.get(id);
@@ -75611,7 +77517,7 @@ var qmProductionMethods = {
     const kit = this.needsStarterKit();
     const target = Math.min(COIN_GIFT_MAX, this.planQuestCoins()?.targetGp ?? 0);
     const have = (this.cachedBankOnly.get(COINS_ID) ?? 0) + invCoins();
-    return { gp: Math.max(0, target - have, kit ? KIT_COINS - have : 0), food: kit && this.foodCount() < KIT_FOOD ? KIT_FOOD - this.foodCount() : 0 };
+    return { gp: Math.max(0, target - have, kit ? KIT_COINS - have : 0, this.buyCoinsMissing?.() ?? 0), food: kit && this.foodCount() < KIT_FOOD ? KIT_FOOD - this.foodCount() : 0 };
   },
 
   // ---- Handing back ----------------------------------------------------------------------------------
@@ -75622,16 +77528,19 @@ var qmProductionMethods = {
       .map((b) => ({ ...b, actualQty: b.qty, itemIds: idsForItem(b.id), noted: false, preHeld: 0 }));
   },
 
-  // Free bots on our side that can spare something: [{ peer, spare: Map }]
+  // Free bots on our side that can spare something, and those across the mountain with what they bought on order:
+  // [{ peer, spare: Map }]
   qmGivers(now = Date.now()) {
     const side = meshRegionForTile(localTile());
     const out = [];
     for (const peer of this.meshSameWorldPeers(now)) {
-      if (!this.isPeerEligibleForQm(peer) || peer.qmBusy || peer.side !== side || this.isQmPeerPaused(peer.name, now) || this.qmSession?.collectedFrom.has(peer.peerId))
+      if (!this.isPeerEligibleForQm(peer) || peer.qmBusy || (peer.side !== side && !this.mesh.qmBought?.has(peer.peerId)) || this.isQmPeerPaused(peer.name, now) || this.qmSession?.collectedFrom.has(peer.peerId))
         continue;
       const cache = this.readPeerBankCache(peer.peerId, now);
-      if (Array.isArray(cache?.spare) && cache.spare.length > 0)
-        out.push({ peer, spare: new Map(cache.spare) });
+      const rows = Array.isArray(cache?.spare) ? cache.spare : [];
+      const spare = new Map(peer.side === side ? rows : this.boughtAcross(peer, rows));
+      if (spare.size > 0)
+        out.push({ peer, spare });
     }
     return out;
   },
@@ -75823,7 +77732,7 @@ var qmProductionMethods = {
     const hunts = new Map();
     for (const [id, qty] of wanted) {
       const need = qty - this.qmTotalSpareWithAnyOf(id, false) - givers.reduce((s, g) => s + (g.spare.get(id) ?? 0), 0);
-      const shop = this.resolveQmShopSource(id);
+      const shop = this.resolveQmShopSource(id, null, false); // an empty shelf is no reason to send a bot out
       if (need > 0 && (need >= HERB_ORDER_MIN || begun(id)) && !shop && groundSecondaryName(id)) {
         open.set(id, need); // Herblore ingredients in numbers: a bot collects them
         continue;
@@ -75852,6 +77761,12 @@ var qmProductionMethods = {
     const amulets = away.some((j) => j.make) ? 0 : (wanted.get(AMULET_OF_POWER) ?? 0) - this.qmTotalSpareWithAnyOf(AMULET_OF_POWER, false) - givers.reduce((s, g) => s + (g.spare.get(AMULET_OF_POWER) ?? 0), 0);
     // The bot at the amulets keeps its order: nobody else has the material. A new one is chosen from those left over.
     this.assignAmulets(jobs, amulets, fleet.filter((p) => old[p.peerId]?.make), givers, now);
+    // Before the gathering: only a few bots are let into those shops
+    for (const id of this.assignPurchases?.(jobs, demand, fleet, away, now) ?? []) {
+      hunts.delete(id);
+      open.delete(id);
+      spawnOnly.delete(id);
+    }
     for (const p of [...workers, ...fleet.filter((f) => !workers.includes(f) && (f.working ? f.working.id === old[f.peerId]?.id : QM_JOB_PAUSE.test(f.qmBusy ?? "")))]) { // whoever is at it stays at it
       if (jobs[p.peerId])
         continue;
@@ -76035,7 +77950,7 @@ var qmProductionMethods = {
   },
 
   isPurchasable(id) {
-    return (SHOP_OPTIONS[id]?.length ?? 0) > 0 || (FREE_GROUND_SPAWNS[id]?.length ?? 0) > 0;
+    return !!SHOP_OPTIONS[id]?.some((s) => !s.onlyNearby) || (FREE_GROUND_SPAWNS[id]?.length ?? 0) > 0;
   },
 
   // Things that only lie around are his to fetch, and the bots wait for them: before his own quests, three trips at a time.
@@ -76063,6 +77978,13 @@ var qmProductionMethods = {
       this.log(`job from the Quartermaster: can't get ${itemName(id)} (${why})`);
       return false;
     };
+    if (order.buy) {
+      this.mesh.myOrder = order;
+      const state = this.startBuyOrder(order);
+      if (state === "started")
+        this.log(`job from the Quartermaster: buying ${n(this.activeJob.qty)} x ${itemName(id)} from ${this.activeJob.shop.npc}, he is not let in there`);
+      return state === "started" || (!["waiting", "done"].includes(state) && refuse(state));
+    }
     if (!(this.mustAskQm?.(null) && (this.readyQuestNeeds?.has(id) || this.supplyAsks?.has(id))) && this.meshOwnNeed(id, lcName(this.idNames.get(id) ?? itemName(id))) === Infinity)
       return refuse("I use it up myself");
     const qty = order.qty - this.meshSurplusOf(id);
@@ -76136,6 +78058,8 @@ var nativeQuestMethods = {
   },
 
   isNativeQuestHeld(aioId) {
+    if (this.isSkipped?.(`quest:${aioId}`))
+      return true;
     const hold = this.nativeQuestHolds.get(aioId);
     if (!hold)
       return false;
@@ -76521,7 +78445,8 @@ var nativeQuestMethods = {
 // src/MaxPlanner.js: Core bot class and main loop
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
-var MAXPLANNER_VERSION = "10.38.21";
+var MAXPLANNER_VERSION = "10.39.1";
+var CHAT_CLEAR_MS = 1200; // two game ticks: between two pages of a dialogue the chat box is empty for a moment
 
 class MaxPlanner extends LoopingBot {
   status = "starting";
@@ -76539,11 +78464,25 @@ class MaxPlanner extends LoopingBot {
   auditBankRetryAt = 0;
   auditFails = 0;
   lastQuestReadAt = 0;
+  shopWatch = { at: 0, qp: null, open: new Set(), locked: new Set() }; // services/shopUnlocks.js
   activeBankInfo = { name: TRADING_HUB_NAME, tile: TRADING_HUB_TILE };
   lastMainlandSide = null;
   deadline = 0;
   summary = [];
   summaryLine = "";
+  chatBusyUntil = 0;
+  logMinimized = false; // only the heading and the buttons, so the player can watch the chat and dialogues
+  logControls = null;
+  logNote = null;
+  pausedAt = 0;
+  nudgedAt = 0;
+  skipRequest = null;
+  skipped = new Set; // "skill:x", "quest:x", "activity:x" or "trade:x": not again before another task
+  skippedAt = 0;
+  skipChoosing = 0; // since when the bot looks for a new task after a skip
+  otherTask = null; // worked on since the last skip
+  sealedQuest = null; // skipped where only the quest leads out
+  cannonLeft = null; // the bot can't get its cannon back: { why, tile } for the player
 
   coins = 0;
   cachedBankOnly = new Map;
@@ -76654,7 +78593,7 @@ class MaxPlanner extends LoopingBot {
   toolUpgradeAsked = new Map;
   toolTransitActive = false;
   recentMsgDedupe = new Map;
-  cannon = { ammo: 0, ammoAt: 0, burn: null, placedAt: 0, loadedFull: false, msg: {}, tile: null, xp: 0, xpAt: 0, noXpRounds: 0 };
+  cannon = { ammo: 0, ammoAt: 0, burn: null, placedAt: 0, loadedFull: false, msg: {}, tile: null, trip: null, xp: 0, xpAt: 0, noXpRounds: 0 };
   stallLockout = false;
   stallLockoutUntil = 0;
   stallStandAlt = false;
@@ -76750,6 +78689,7 @@ class MaxPlanner extends LoopingBot {
     exposeQmTrace(this);
     await Execution.delayUntil(() => Game.ingame(), 0);
     this.initActivityRegistry();
+    this.installLogControls();
     if (this.isHubTradeEnabled())
       this.seedConfiguredVendors();
     this.on("chat.message", (e) => this.hear(e.type, e.username, e.text));
@@ -76768,6 +78708,7 @@ class MaxPlanner extends LoopingBot {
 
   onStop() {
     qmTrace(this, "stop");
+    this.logControls?.remove();
     this.stopBotMesh(true);
     this.stopBuiltin("MaxPlanner stopped");
     if (this.stateUnread === "")
@@ -76845,17 +78786,22 @@ class MaxPlanner extends LoopingBot {
   // --------------------------------------------------------------------------
   // HUD Overlay (delegated to pure src/ui/overlay.js renderers)
   // --------------------------------------------------------------------------
+  // A dialogue, a make menu or a level-up message has the chat box, or had it a moment ago.
+  isChatBusy() {
+    if (ChatDialog.isOpen())
+      this.chatBusyUntil = Date.now() + CHAT_CLEAR_MS;
+    return Date.now() < this.chatBusyUntil;
+  }
+
   onPaint(ctx) {
+    this.logControls?.publish([], []); // the client has just wiped the last frame
+    haltWalk();
     this.sampleXp();
-    if (this.mode === "delegate" && this.delegate?.bot && typeof this.delegate.bot.onPaint === "function") {
-      try {
-        this.delegate.bot.onPaint(ctx);
-        return;
-      } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
-    }
+    this.keepLoggedIn();
     const where = this.lastActivityId && this.lastActivityId !== this.mode ? `/${this.lastActivityId}` : "";
     const view = {
-      title: `MaxPlanner v${MAXPLANNER_VERSION}${this.isAlternativeRoute() ? " [ALT]" : ""} [${this.mode.toUpperCase()}${where}]: ${this.status}`,
+      heading: `MaxPlanner v${MAXPLANNER_VERSION}`,
+      statusLine: `${this.isAlternativeRoute() ? "[ALT] " : ""}[${this.mode.toUpperCase()}${where}]: ${this.status}`,
       bankName: this.activeBankInfo?.name ?? "nearest usable",
       tradeHubLabel: this.isHubTradeEnabled() ? TRADING_HUB_NAME : "off",
       next: this.upcomingActions(),
@@ -76869,10 +78815,19 @@ class MaxPlanner extends LoopingBot {
         : "Hub trading: OFF (enable enableHubTrading in settings to trade at Seers')"
     };
     try {
-      if (this.settings.str("overlayPosition", "chat") === "top")
+      const buttons = this.logButtonState();
+      const onTop = this.settings.str("overlayPosition", "chat") === "top";
+      const talking = this.isChatBusy();
+      let drawn = null;
+      if (onTop) {
         paintFullOverlay(ctx, view);
-      else
-        paintChatOverlay(ctx, view);
+        if (buttons && (!talking || buttons.paused))
+          drawn = paintButtonStrip(ctx, buttons);
+      } else if (buttons && (this.logMinimized || (talking && buttons.paused)))
+        drawn = paintMinimized(ctx, view.heading, buttons, this.logMinimized); // clear of dialogues, so it can stay
+      else if (!talking)
+        drawn = paintChatOverlay(ctx, view, buttons);
+      this.logControls?.publish(drawn?.areas ?? [], drawn?.buttons ?? []);
     } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
   }
 }
@@ -76880,13 +78835,17 @@ class MaxPlanner extends LoopingBot {
 Object.assign(
   MaxPlanner.prototype,
   schedulerMethods,
+  playerControlMethods,
   delegateMethods,
   pvmDelegateMethods,
   skillingDelegateMethods,
   barcrawlMethods,
+  dramenStaffMethods,
+  zanarisMethods,
   mountainTunnelMethods,
   snapshotActivityMethods,
   navigationMethods,
+  shopUnlockMethods,
   boatBridgeMethods,
   auditMethods,
   tradingHubMethods,
@@ -76913,6 +78872,8 @@ Object.assign(
   pvmCampMethods,
   dropHuntMethods,
   amuletOrderMethods,
+  shopOrderMethods,
+  unlockAdviceMethods,
   supplyPolicyMethods,
   qmOrderMethods,
   tradeLedgerMethods,
@@ -76929,7 +78890,7 @@ Object.assign(
 var MaxPlanner_default = defineBot({
   name: "MaxPlanner",
   description:
-    "MaxPlanner v10.38.21 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
+    "MaxPlanner v10.39.1 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
   category: "General",
   settingsSchema: SETTINGS,
   create: () => new MaxPlanner()

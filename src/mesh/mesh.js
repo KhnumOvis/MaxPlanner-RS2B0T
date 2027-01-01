@@ -6,6 +6,7 @@ import { storeKeysWithPrefix, storeRead, storeRemove, storeWrite } from "../core
 import { COINS_ID, itemName, lcName, n } from "../data/items.js";
 import { BANKS_2004_LIST } from "../data/world.js";
 import { isQuestComplete, isQuestNotStarted } from "../data/quests.js";
+import { SHOP_PATH_QUESTS } from "../services/unlockPath.js";
 import { SKILLS, evaluateQuests } from "../planner/engine.js";
 
 var MESH_PROTOCOL_VERSION = 2;
@@ -235,7 +236,10 @@ export const meshMethods = {
       if (isQuestComplete(st))
         doneCount++;
     }
+    // Quests that open a shop and those before them, by name. Before the quest list was read there is nothing to say about them.
+    const forShops = this.questMap.size > 0 ? Object.fromEntries(SHOP_PATH_QUESTS.map((q) => [q, isQuestComplete(this.questMap.get(q))])) : {};
     return {
+      ...forShops,
       lostCity: isQuestComplete(this.questMap.get("lost city")),
       dragonSlayer: isQuestComplete(this.questMap.get("dragon slayer")),
       heroesQuest: isQuestComplete(this.questMap.get("heroes' quest")),
@@ -342,6 +346,7 @@ export const meshMethods = {
       txId: this.currentMeshTxId(),
       resupply: this.meshResupplyRequest(),
       jobFree: this.isFreeForQmJob(),
+      buysOnOrder: true, // knows what to do with a shopping order (shopOrder.js)
       working: this.currentQmWork?.() ?? null,
       hunts: this.huntCamps(),
       huntFree: !this.qmBusyReason() && this.isFreeForHunt(),
@@ -1143,8 +1148,10 @@ export const meshMethods = {
       await this.meshMaybeStartQuartermaster(now);
     }
 
-    if (this.isActiveQuartermasterLeader(now) && this.mesh.qmInitialSyncDone)
+    if (this.isActiveQuartermasterLeader(now) && this.mesh.qmInitialSyncDone) {
       this.refreshQmJobs(now);
+      this.logUnlockAdvice(now);
+    }
     this.noteQmAnswer?.(now);
 
     if (this.isMeshEnabled() && this.hasAuditedBankOnce) {
@@ -1510,6 +1517,8 @@ export const meshMethods = {
       return "mesh_off";
     if (this.qmSession || this.isActiveQuartermasterLeader())
       return "is_quartermaster";
+    if (this.isSkipped?.("activity:mesh"))
+      return "skipped_by_player";
     // Except when he comes to us with the boat fare the quest is waiting for
     if (this.isMidQuestStep() && !(this.hasFareRequest() && this.isResupplySpot(localTile()) && !ChatDialog.isOpen()))
       return "mid_quest";
@@ -1540,6 +1549,8 @@ export const meshMethods = {
       return "qm_bundle_active";
     if (this.mesh.pendingBankSync)
       return "sync_already_pending";
+    if (this.isSkipped?.("activity:mesh"))
+      return "skipped_by_player";
     if (this.resupply)
       return "waiting_here"; // he is bringing something to this spot
     if (this.isMidQuestStep())

@@ -190,6 +190,15 @@ export const activityRegistryMethods = {
     });
 
     this.registerActivity({
+      id: "dramen_staff",
+      category: "quest",
+      isDelegate: false,
+      canRun: () => this.pickDramenStaffPlan(),
+      score: () => 905,
+      start: (_snap, plan) => this.startNativeQuest(plan.aioId)
+    });
+
+    this.registerActivity({
       id: "native_alch",
       category: "skilling",
       isDelegate: false,

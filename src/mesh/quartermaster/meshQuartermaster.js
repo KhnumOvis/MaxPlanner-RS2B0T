@@ -14,6 +14,7 @@ import { qmElectionMethods } from "./election.js";
 import { qmGearDemandMethods } from "./gearDemand.js";
 import { qmOwnershipMethods } from "./ownership.js";
 import { qmProcurementMethods } from "./procurement.js";
+import { shopSideOf } from "./shopTrip.js";
 import { qmStockMethods } from "./stock.js";
 import { NON_2004_SHOP_NPC_RE, SHOP_OPTIONS, TOOL_TIER_CATALOG, TRADING_HUB_NAME, TRADING_HUB_TILE } from "../../data/world.js";
 
@@ -443,7 +444,7 @@ export const meshQuartermasterMethods = {
   async meshMaybeStartQuartermaster(now = Date.now()) {
     if (!this.isDesignatedQuartermaster())
       return false;
-    if (this.qmSession || this.meshTransfer?.isQmBundle)
+    if (this.qmSession || this.meshTransfer?.isQmBundle || this.isSkipped?.("activity:mesh_quartermaster"))
       return false;
     if (Skills.hpFraction() < 0.35 || (this.cannon?.placedAt ?? 0) > 0)
       return false;
@@ -619,6 +620,12 @@ export const meshQuartermasterMethods = {
     const byItem = new Map();
     const myTile = localTile() ?? TRADING_HUB_TILE;
     const mySide = meshRegionForTile(myTile);
+    const orders = new Map(); // the same answer for all bots
+    const canOrder = (id) => {
+      if (!orders.has(id))
+        orders.set(id, !!this.canQmOrderPurchase?.(id, now));
+      return orders.get(id);
+    };
 
     for (const peer of this.meshSameWorldPeers(now)) {
       if (!this.isPeerEligibleForQm(peer) || (!withPaused && this.isQmPeerPaused(peer.name, now, Math.max(peer.resupply?.at ?? 0, peer.waitsForQm ?? 0), !forDistribute)))
@@ -633,7 +640,8 @@ export const meshQuartermasterMethods = {
       let gearRows = [];
       let source = "none";
       const allowHubBuy = this.canQuartermasterUseHub();
-      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId);
+      // An empty shelf fills up again: no reason to settle for something else.
+      const canSourceId = (itemId) => allowHubBuy || this.qmSpareBankCount(itemId, false) > 0 || !!this.resolveQmShopSource(itemId, null, false) || canOrder(itemId);
       if (cache && Array.isArray(cache.bank)) {
         const idx = this.buildOwnershipIndexFromPeerCache(cache);
         const live = this.mergePeerSkillAndQuestTelemetry(cache, peer, dg);
@@ -662,9 +670,10 @@ export const meshQuartermasterMethods = {
 
       // Shared wealth: coins a quest costs, or a new account's first coins and food
       const gift = [];
+      const giftMax = Math.max(15000, this.mesh.qmJobs?.[peer.peerId]?.buy ? this.mesh.qmJobs[peer.peerId].gp : 0); // or coins to shop with
       if (cache?.coinNeed?.gp > 0 && this.qmSpareCoins() - this.settings.num("meshQuartermasterReserveGp", 25000) >= cache.coinNeed.gp)
-        gift.push([COINS_ID, Math.min(15000, cache.coinNeed.gp)]);
-      const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, 15000);
+        gift.push([COINS_ID, Math.min(giftMax, cache.coinNeed.gp)]);
+      const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, giftMax);
       const resupply = peer.resupply && peer.resupply.tile && now - (peer.at ?? 0) < 60000 ? peer.resupply : null;
       if (!resupply && !this.mesh.qmJobs?.[peer.peerId]?.make && !gearRows.length && !rawQuestRows.length && !giftItems.length) {
         this.forgetQmOwned(peer.peerId, [], listAt, source === "bankcache" ? canSourceId : () => true);
@@ -1153,7 +1162,7 @@ export const meshQuartermasterMethods = {
       }
 
       qm.hubQueue = hubQueue;
-      qm.shopQueue = this.sortQmShopQueueByVendor(shopQueue);
+      qm.shopQueue = this.planQmShopQueue(shopQueue);
       if (hubQueue.length > 0 && allowHubBuy) {
         this.seedConfiguredVendors();
         qm.phase = "buy_hub";
@@ -1164,8 +1173,8 @@ export const meshQuartermasterMethods = {
         qm.phase = "buy_shop";
         qm.shopMs = 0;
         qm.shopTickAt = 0;
-        const vendorNames = [...new Set(qm.shopQueue.map((x) => x.vendorNpc).filter(Boolean))];
-        this.log(`mesh qm: bulk shopping ${qm.shopQueue.length} tool type(s) across ${vendorNames.length} vendor(s) [${vendorNames.join(" -> ")}]: ${qm.shopQueue.map((x) => `${x.qty}x ${itemName(x.id)}`).join(", ")}`);
+        const stops = qm.shopQueue.filter((e, i) => e.shopId !== qm.shopQueue[i - 1]?.shopId);
+        this.log(`mesh qm: bulk shopping ${qm.shopQueue.length} tool type(s) across ${stops.length} vendor(s) [${stops.map((s) => s.vendorNpc).join(" -> ")}]: ${qm.shopQueue.map((x) => `${x.qty}x ${itemName(x.id)}`).join(", ")}`);
       } else {
         qm.phase = "distribute";
         this.log(`mesh qm: using spare bank stock${allowHubBuy ? "" : " (buy_hub disabled: enableHubTrading OFF)"} — moving directly to West-first Seers' distribution`);
@@ -1177,7 +1186,7 @@ export const meshQuartermasterMethods = {
     if (qm.phase === "buy_hub") {
       if (!this.canQuartermasterUseHub()) {
         qm.hubQueue = [];
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+        qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         qm.phase = qm.shopQueue.length > 0 ? "buy_shop" : "distribute";
         this.log("mesh qm: skipping buy_hub because Seers' hub trading (enableHubTrading) is OFF");
         return;
@@ -1187,7 +1196,7 @@ export const meshQuartermasterMethods = {
         return;
       }
       if (qm.hubQueue.length === 0 || now - qm.buyHubStartedAt > QM_BUY_HUB_MAX_MS) {
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+        qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         qm.phase = qm.shopQueue.length > 0 ? "buy_shop" : "distribute";
         return;
       }
@@ -1295,26 +1304,20 @@ export const meshQuartermasterMethods = {
       }
 
       const head = qm.shopQueue[0];
-      const headShop = this.resolveQmShopSource(head.id, head.vendorSide || null);
-      if (!headShop) {
-        qm.shopQueue.shift();
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+      const headShop = this.qmEntryShop(head);
+      if (!headShop) { // sold out or closed to him since: another shop, or not this round
+        qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         return;
       }
 
-      // Batch ALL queued items sold by this same NPC vendor into a single visit!
-      const vendorKey = lcName(headShop.npc);
-      const vendorSide = headShop.tile.x < WHITE_WOLF_DIVIDER_X ? "west" : "east";
+      // Everything that is to come from this shop in one visit
+      const vendorKey = head.shopId;
+      const vendorSide = shopSideOf(headShop.tile);
       const vendorBatch = [];
       for (const entry of qm.shopQueue) {
-        const s = this.resolveQmShopSource(entry.id, vendorSide);
-        if (s && lcName(s.npc) === vendorKey)
+        const s = entry.shopId === vendorKey ? this.qmEntryShop(entry) : null;
+        if (s)
           vendorBatch.push({ entry, shop: s });
-      }
-      if (vendorBatch.length === 0) {
-        qm.shopQueue.shift();
-        qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
-        return;
       }
 
       // Safe cross-mountain bridge: if the next vendor batch is on the opposite side of White Wolf Mountain,
@@ -1383,9 +1386,9 @@ export const meshQuartermasterMethods = {
           return;
         if (invCoins() < minItemGp) {
           this.log(`mesh qm: insufficient GP for ${headShop.npc} batch (${n(invCoins())}gp held, need >= ${n(minItemGp)}gp) — pruning unaffordable items`);
-          const dropIds = new Set(vendorBatch.filter((b) => (b.shop.approxCost || 10) > invCoins()).map((b) => b.entry.id));
-          qm.shopQueue = qm.shopQueue.filter((e) => !dropIds.has(e.id));
-          qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+          const dropped = new Set(vendorBatch.filter((b) => (b.shop.approxCost || 10) > invCoins()).map((b) => b.entry));
+          qm.shopQueue = qm.shopQueue.filter((e) => !dropped.has(e));
+          qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         }
         return;
       }
@@ -1412,9 +1415,7 @@ export const meshQuartermasterMethods = {
         } else if ((qm.shopWalkFails = (qm.shopWalkFails ?? 0) + 1) >= 3) {
           qm.shopWalkFails = 0;
           this.log(`mesh qm: can't get to ${headShop.npc} - leaving that shop out`);
-          const dropIds = new Set(vendorBatch.map((b) => b.entry.id));
-          qm.shopQueue = qm.shopQueue.filter((e) => !dropIds.has(e.id));
-          qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+          this.leaveQmShopOut(qm, headShop);
         }
         return;
       }
@@ -1453,11 +1454,8 @@ export const meshQuartermasterMethods = {
       } else {
         if (!Shop.isOpen() && !await this.openShopVendor(headShop)) {
           head.openFails = (head.openFails ?? 0) + 1;
-          if (head.openFails >= 4) {
-            const dropIds = new Set(vendorBatch.map((b) => b.entry.id));
-            qm.shopQueue = qm.shopQueue.filter((e) => !dropIds.has(e.id));
-            qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
-          }
+          if (head.openFails >= 4)
+            this.leaveQmShopOut(qm, headShop);
           await Execution.delayTicks(3);
           return;
         }
@@ -1472,8 +1470,10 @@ export const meshQuartermasterMethods = {
           if (!stockEntry || stockEntry.count <= 0) {
             if (shop.stock)
               this.log(`mesh qm: ${shop.npc} has no ${shop.shopItem} now - again later`);
-            this.noteQmShelf(shop, entry.id, 0);
-            entry.qty = 0;
+            if (shop.qmOnly || stock.length > 0) // nothing at all in the window: the goods did not load
+              this.noteQmShelf(shop, entry.id, 0, true); // the rest of the trip is planned again without this shelf
+            else
+              entry.qty = 0;
             continue;
           }
 
@@ -1501,8 +1501,6 @@ export const meshQuartermasterMethods = {
             entry.buyFails = 0;
             this.log(`mesh qm: bulk bought ${bought} x ${shop.shopItem} from ${shop.npc} (${entry.qty} left)`);
             this.noteQmShelf(shop, entry.id, stockEntry.count - bought);
-            if (entry.qty > 0 && bought >= stockEntry.count)
-              entry.qty = 0;
             try { stock = Shop.stock() ?? stock; } catch (err) { this.recordError("meshQuartermaster:runQuartermasterJob", err); }
           } else {
             // Handle r289 shop price escalation as stock depletes: halve chunk size before marking failed!
@@ -1517,14 +1515,11 @@ export const meshQuartermasterMethods = {
       }
 
       qm.shopQueue = qm.shopQueue.filter((e) => e && e.qty > 0);
-      const stillAtSameVendor = qm.shopQueue.some((e) => {
-        const s = this.resolveQmShopSource(e.id, vendorSide);
-        return s && lcName(s.npc) === vendorKey;
-      });
+      const stillAtSameVendor = qm.shopQueue.some((e) => e.shopId === vendorKey && this.qmEntryShop(e));
       if (!stillAtSameVendor || invFree() < 1) {
         await Shop.close();
         if (!stillAtSameVendor && qm.shopQueue.length > 0)
-          qm.shopQueue = this.sortQmShopQueueByVendor(qm.shopQueue);
+          qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
       }
       return;
     }
@@ -1589,6 +1584,20 @@ export const meshQuartermasterMethods = {
       }
 
       if (qm.collectQueue.length > 0) {
+        const giver = qm.collectQueue[0];
+        if (giver.side !== meshRegionForTile(localTile()) && this.mesh.qmBought?.has(giver.peerId)) {
+          if ((qm.sideFails ?? 0) >= 6) {
+            this.log(`mesh qm: can't get to ${giver.name} on the ${giver.side} side - leaving that for later`);
+            this.mesh.qmBought.delete(giver.peerId);
+            qm.collectQueue.shift();
+            qm.sideFails = 0;
+            qm.crossTo = null;
+            qm.collecting = true;
+            return;
+          }
+          if (!await this.crossToQmSide(qm, this.pickQmMeeting(giver)))
+            return;
+        }
         this.pingQmCollect(qm, qm.collectQueue.shift(), now);
         qm.collecting = true;
         await Execution.delayTicks(1);

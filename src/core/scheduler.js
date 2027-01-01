@@ -1,6 +1,6 @@
 // src/core/scheduler.js: Ordered main-loop scheduler stages (exact precedence preserved from MaxPlanner.runMainStep)
 import { Execution, Shop, Trade } from "@rs2b0t/api";
-import { isInWhiteWolfPass, isMountainTunnelTile, localTile, noteAlive } from "./abiHelpers.js";
+import { isInWhiteWolfPass, isMountainTunnelTile, localTile, noteAlive, setWalkStop } from "./abiHelpers.js";
 
 export const schedulerMethods = {
   async runMainStep() {
@@ -10,6 +10,23 @@ export const schedulerMethods = {
       return;
     if (await this.stepNavigationSafety())
       return;
+    if (await this.stepSkip())
+      return;
+    if (this.stepCannonReturn())
+      return;
+    // From here on a press on Skip breaks off a walk. The walks before this, out of danger or for the skip itself, go on.
+    setWalkStop(() => this.isSkipWaiting());
+    try {
+      await this.runTaskSteps();
+    } catch (err) {
+      if (err?.name !== "WalkStopped")
+        throw err;
+    } finally {
+      setWalkStop(null);
+    }
+  },
+
+  async runTaskSteps() {
     if (await this.stepPreemptingSystems())
       return;
     if (await this.stepHubTradeGuards())
@@ -32,6 +49,7 @@ export const schedulerMethods = {
   async stepMaintenance() {
     this.trackProgress();
     this.saveState(false);
+    this.noticeShopUnlocks();
     await this.meshTick();
     if (this.retryLoadState()) {
       this.status = "waiting: my saved state can't be read";
@@ -233,10 +251,12 @@ export const schedulerMethods = {
         if (this.settings.bool("autoTrain", true) && this.startTrainJob())
           return true;
       }
+      if (this.releaseSkipped?.())
+        return true;
       this.mode = "done";
-      this.status = this.readyForAIOQuester.length > 0
+      this.status = (this.readyForAIOQuester.length > 0
         ? `supplies banked! ${this.readyForAIOQuester.length} quest(s) ready`
-        : "all planned supplies banked! press Stop";
+        : "all planned supplies banked! press Stop");
       noteAlive();
       await Execution.delayTicks(10);
       return true;

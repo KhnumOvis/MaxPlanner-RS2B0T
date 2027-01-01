@@ -64,6 +64,17 @@ for (const fp of files) {
   }
 }
 
+// The shop list names the keeper and the goods on different lines, so there the SHOP rule reads one whole shop at a time.
+const shopRule = RULES.find((r) => r.tag === "SHOP");
+const shopEntries = readFileSync(join(SRC_DIR, "data/shops.js"), "utf8").match(/^  \w+: \{$[\s\S]*?^  \}/gm) ?? [];
+if (shopEntries.length < 50)
+  violations.push(`[SHOP] Only ${shopEntries.length} shops could be read from src/data/shops.js`);
+for (const entry of shopEntries) {
+  const ln = entry.replace(/\s+/g, " ");
+  if (shopRule.re.test(ln))
+    violations.push(`[SHOP] src/data/shops.js: ${shopRule.msg}\n    -> ${ln}`);
+}
+
 // Verify 2004 recipe quest gates in src/data/recipes.js
 const recipesTxt = readFileSync(join(SRC_DIR, "data/recipes.js"), "utf8");
 for (const [label, pat] of [

@@ -535,38 +535,19 @@ export const runecraftMethods = {
 
     // 3. Travel to the Mysterious ruins (Zanaris shed for Cosmic; Entrana boat for Law; Glory -> Karamja for Nature; Dueling -> Fire)
     if (altar.zanaris && !inZanaris) {
-      const staffId = altar.dramenStaffId ?? 772;
-      if (!Equipment.contains("Dramen staff")) {
-        if (invCountById(staffId) > 0) {
-          this.status = "equipping Dramen staff for Zanaris";
-          await Equipment.equip("Dramen staff");
-          await Execution.delayTicks(2);
-          return;
-        }
+      if (Equipment.contains("Dramen staff") && this.settings.bool("useTeleports", true) && altar.teleOut && this.findHeldTeleportItem(altar.teleOut.family) && planarDist(here, altar.shedTile) > 55)
+        await this.rubTeleportJewelry(altar.teleOut.family, altar.teleOut.dest);
+      const step = await this.enterZanaris();
+      if (step === "no staff") {
+        this.log("runecraft: the Dramen staff is gone - no cosmic runes for now");
+        this.activeJob = null;
+        this.focus = null;
+        this.clearLockedTask();
+        this.forceBankAudit = true;
+        this.needsReaudit = true;
+      } else if (step === "failed")
         job.fails++;
-        return;
-      }
-      if (!isWithinTile(altar.shedTile, 5)) {
-        this.status = "traveling to Lumbridge Swamp shed (Zanaris)";
-        if (this.settings.bool("useTeleports", true) && altar.teleOut && this.findHeldTeleportItem(altar.teleOut.family) && planarDist(here, altar.shedTile) > 55) {
-          await this.rubTeleportJewelry(altar.teleOut.family, altar.teleOut.dest);
-        }
-        if (!await this.safeWalkNear(altar.shedTile, 2, "Lumbridge Swamp Zanaris shed"))
-          job.fails++;
-        return;
-      }
-      this.status = "entering Zanaris via Lumbridge Swamp shed";
-      const door = Locs.query().name("Door").withinOf(altar.shedTile, 6).nearest();
-      if (!door) {
-        job.fails++;
-        await Execution.delayTicks(3);
-        return;
-      }
-      await interactAny(door, ["Open"]);
-      await Execution.delayUntil(() => isZanarisTile(localTile()), 6000);
-      if (!isZanarisTile(localTile()))
-        job.fails++;
-      else
+      else if (step === "inside")
         job.fails = 0;
       return;
     }

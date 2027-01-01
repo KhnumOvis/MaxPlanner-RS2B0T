@@ -18,7 +18,7 @@ globalThis.localStorage = { get length() { return mem.size; }, key: (i) => [...m
 
 let NAMES;
 const nameOf = (id) => ({ 995: "Coins", 1905: "Asgarnian ale", 1907: "Wizard's mind bomb", 1917: "Beer", 952: "Spade", 379: "Lobster" }[id] ?? NAMES?.[id] ?? `Item${id}`);
-const STACK = (id) => id === 995 || (id >= 554 && id <= 566) || id === 314 || id === 313 || (id >= 877 && id <= 892);
+const STACK = (id) => id === 995 || id === 2 || (id >= 554 && id <= 566) || id === 314 || id === 313 || (id >= 877 && id <= 892);
 const held = (id) => W.inv.filter((i) => i.id === id).reduce((s, i) => s + i.count, 0);
 const add = (id, n) => {
   const e = STACK(id) && W.inv.find((i) => i.id === id);
@@ -33,7 +33,7 @@ const nearBank = () => W.banks.some((b) => cheb(W.me, b) <= 6);
 const stop = () => { if (W.stopAt && clock >= W.stopAt) { const e = new Error("stopped"); e.name = "ScriptAborted"; throw e; } };
 const advance = (ms) => { clock += ms; W.onTime?.(); stop(); };
 
-const item = (i) => ({ id: i.id, count: i.count, name: nameOf(i.id), actions: () => (i.id === 379 ? ["Eat"] : []), interact: async (op) => { if (op === "Eat") { del(i.id, 1); W.hp = Math.min(1, W.hp + 0.3); } return true; } });
+const item = (i) => ({ id: i.id, count: i.count, name: nameOf(i.id), actions: () => (i.id === 379 ? ["Eat"] : [1155, 1333].includes(i.id) ? ["Wield", "Drop"] : i.id === 2 ? [] : ["Drop"]), useOn: async (loc) => W.onItem?.(i, "use", loc) ?? true, interact: async (op) => { if (W.onItem?.(i, op)) return true; if (op === "Eat") { del(i.id, 1); W.hp = Math.min(1, W.hp + 0.3); } return true; } });
 // Rooms: tiles cut off from the outside by a closed door. Walking opens doors, clicking does not.
 const roomOf = (t) => W.rooms.findIndex((r) => t.x >= r[0] && t.x <= r[1] && t.z >= r[2] && t.z <= r[3]);
 const reach = (t) => t.level === W.me.level && flat(W.me, t) < 60 && roomOf(t) === roomOf(W.me);
@@ -83,13 +83,14 @@ const npcList = () => W.npcs.map((n) => ({ ...n, on: (op) => {
   if (op === "Talk-to" && n.talk) { W.dlg = n.talk(); pump(); }
 } }));
 const SPAWNS = [[952, 2574, 3331], [952, 3120, 3359], [952, 2981, 3369]];
-const ground = () => SPAWNS.filter(([, x, z]) => !W.taken.has(`${x},${z}`)).map(([id, x, z]) => ({ id, name: nameOf(id), t: T(x, z), ops: ["Take"], on: () => { if (add(id, 1)) W.taken.add(`${x},${z}`); } }));
+const ground = () => [...W.ground?.() ?? [], ...SPAWNS.filter(([, x, z]) => !W.taken.has(`${x},${z}`)).map(([id, x, z]) => ({ id, name: nameOf(id), t: T(x, z), ops: ["Take"], on: () => { if (add(id, 1)) W.taken.add(`${x},${z}`); } }))];
 
 const Execution = {
   noteProgress() { W.lastAlive = clock; }, delay: async (ms) => advance(ms), delayTicks: async (n) => advance(600 * n),
   delayUntil: async (f, ms) => { const end = clock + (ms || 6000); while (true) { if (f()) return true; if (clock >= end) return false; advance(600); } }
 };
 const walk = async (dest, { radius = 0 } = {}) => {
+  if (W.walk) return W.walk(dest, radius);
   if (W.noWalk?.(dest)) { advance(5000); return false; }
   const d = cheb(W.me, dest) === Infinity ? 100 : flat(W.me, dest);
   if (cheb(W.me, dest) > radius || !reach(dest)) W.me = T(dest.x, dest.z, dest.level ?? 0);
@@ -127,7 +128,7 @@ const api = {
   Special: { wielded: () => null },
   Reachability: { canReach: (t) => reach(t), walkable: () => true, probeable: () => true, canStep: () => true, lineOfSight: () => true },
   Traversal: { walkResilient: walk, walkTo: walk }, DirectNavigator: { walkTo: walk }, NAV_WITH_TELES: {},
-  Npcs: { query: () => query(npcList) }, Locs: { query: () => query(() => []) }, GroundItems: { query: () => query(ground) }, Players: { query: () => query(() => []) },
+  Npcs: { query: () => query(npcList) }, Locs: { query: () => query(() => W.locs?.() ?? []) }, GroundItems: { query: () => query(ground) }, Players: { query: () => query(() => []) },
   BANK_LOCATIONS: [], nearestBank: () => null, nearestUsableBank: () => null, bankUnlocked: () => true, ENT_NPC_IDS: [], isEntNpcId: () => false, WHIRLPOOL_IDS: [], GAS_ROCK_IDS: [], resolveRockIds: () => [], spotMatchesMethod: () => false,
   PICKAXES: ["Rune", "Adamant", "Mithril", "Steel", "Iron", "Bronze"].map((m, i) => ({ name: `${m} pickaxe`, req: [41, 31, 21, 6, 1, 1][i] })), AXES: ["Steel", "Iron", "Bronze"].map((m) => ({ name: `${m} axe`, req: 1 })),
   reader: {}
@@ -407,7 +408,7 @@ await test("isMidQuestStep", async () => {
 
 // ---- Phase 1 ------------------------------------------------------------------------------------------
 const canvas = () => {
-  const c = { rects: [], text: [], measureText: (s) => ({ width: s.length * 6.6 }), fillRect: (...r) => c.rects.push(r), fillText: (s, x, y) => c.text.push([s, x, y]), beginPath() {}, rect() {}, clip() {} };
+  const c = { rects: [], text: [], measureText: (s) => ({ width: s.length * 6.6 }), fillRect: (...r) => c.rects.push(r), fillText: (s, x, y) => c.text.push([s, x, y]), beginPath() {}, rect() {}, clip() {}, save() { c.depth++; }, restore() { c.depth--; }, depth: 0 };
   return c;
 };
 await test("display over the chat window, setting moves it", async () => {
@@ -417,13 +418,130 @@ await test("display over the chat window, setting moves it", async () => {
   for (let i = 0; i < 90; i++) { W.xp.strength += 10; W.xp.hitpoints += 3; clock += 2000; bot.onPaint(canvas()); }
   const c = canvas();
   bot.onPaint(c);
-  if (String(c.rects[0]) !== "17,357,479,96") return `box ${c.rects[0]}`;
-  if (c.text.some(([s, x, y]) => x + s.length * 6.6 > 496 || y > 453 || y < 357)) return "text outside the box";
+  if (String(c.rects[0]) !== "0,338,516,115") return `box ${c.rects[0]}`;
+  if (c.text.some(([s, x, y]) => x < 0 || x + s.length * 6.6 > 516 || y > 453 || y < 338)) return "text outside the box";
+  if (c.depth !== 0) return "clip not undone";
+  if (!/^MaxPlanner v\d+\.\d+\.\d+$/.test(c.text[0][0])) return `heading ${c.text[0][0]}`;
+  if (!/^\[.*\]: x+…$/.test(c.text[1][0])) return `status ${c.text[1][0]}`;
+  if (c.text.filter(([s]) => s.includes("MaxPlanner v")).length !== 1) return "version shown twice";
+  if (new Set(c.text.map(([, , y]) => y)).size !== c.text.length) return "lines on top of each other";
   if (!c.text.some(([s]) => /^Strength 40: 18k xp\/h \| \+\S+ xp \| level 41 in/.test(s))) return `no xp line: ${c.text.map(([s]) => s).join(" / ")}`;
   W.set.overlayPosition = "top";
   const top = canvas();
   bot.onPaint(top);
+  if (!/^MaxPlanner v\S+ \[.*\]: x+$/.test(top.text[0][0])) return `top title ${top.text[0][0]}`;
   return top.rects[0][1] < 60 ? "" : "setting ignored";
+});
+await test("display steps aside for a dialogue and comes back to the same place", async () => {
+  world({ xp: melee(40) });
+  const bot = await audited();
+  const paint = () => { const c = canvas(); bot.onPaint(c); return c; };
+  const before = JSON.stringify(paint().rects);
+  W.dlg = ["Hello.", "Bye."];
+  if (paint().rects.length) return "covers the dialogue";
+  W.dlg = [];
+  clock += 600;
+  if (paint().rects.length) return "back between two pages";
+  W.dlg = ["Bye."];
+  clock += 5000;
+  if (paint().rects.length) return "covers the second page";
+  W.dlg = [];
+  clock += 1199;
+  if (paint().rects.length) return "back too early";
+  clock += 1;
+  if (JSON.stringify(paint().rects) !== before) return "not back in the same place";
+  W.dlg = ["Hello."];
+  W.set.overlayPosition = "top";
+  return paint().rects.length ? "" : "top display hidden too";
+});
+await test("xp is still counted while the display is hidden", async () => {
+  world({ xp: melee(40) });
+  const bot = await audited();
+  bot.onPaint(canvas());
+  W.dlg = ["Hello."];
+  for (let i = 0; i < 5; i++) { W.xp.attack += 10; clock += 2000; bot.onPaint(canvas()); }
+  return bot.xpMeter.skills.get("attack")?.gained === 50 ? "" : "xp lost";
+});
+await test("the log is shown while a built-in script runs, and its own display is not", async () => {
+  world({ xp: melee(40) });
+  const bot = await audited();
+  let own = 0;
+  bot.mode = "delegate";
+  bot.delegate = { scriptName: "X", bot: { onPaint: () => own++ } };
+  const c = canvas();
+  bot.onPaint(c);
+  return own === 0 && /^MaxPlanner v/.test(c.text[0]?.[0]) ? "" : "wrong display";
+});
+const withPage = async (run) => {
+  const saved = [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener, globalThis.rs2b0t];
+  let bot;
+  globalThis.document = { getElementById: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 765, height: 503 }), dispatchEvent() {} }) };
+  globalThis.addEventListener = globalThis.removeEventListener = () => {};
+  const runner = { state: "running", pause() { this.state = "paused"; bot.onPause(); }, resume() { this.state = "running"; bot.onResume(); } };
+  globalThis.rs2b0t = { runner };
+  try {
+    bot = await audited();
+    return await run(bot, () => { const c = canvas(); bot.onPaint(c); return c.text.map(([t]) => t); });
+  } finally { [globalThis.document, globalThis.addEventListener, globalThis.removeEventListener, globalThis.rs2b0t] = saved; }
+};
+await test("minimize, show log, and the way out of a pause during a dialogue", async () => {
+  world({ xp: melee(40) });
+  return withPage(async (bot, paint) => {
+    const has = (...want) => { const t = paint(); return want.every((w) => (w[0] === "-" ? !t.includes(w.slice(1)) : t.includes(w))); };
+    if (!has("Pause", "Skip", "Minimize", "-Back")) return "log: " + paint().join("/");
+    bot.onLogButton("minimize");
+    const small = () => has("Show log", "Pause", "Skip", "-Minimize") && paint().filter(Boolean).length === 4 && paint()[0].startsWith("MaxPlanner v");
+    if (!small()) return "minimized: " + paint().join("/");
+    W.dlg = ["Hello."];
+    if (!small() || bot.logControls.areas.some((a) => a.y + a.h > 338)) return "minimized in a dialogue: " + paint().join("/");
+    W.dlg = []; clock += 1300; bot.onLogButton("minimize");
+    if (!has("Minimize", "Pause") || paint().length < 6) return "log again: " + paint().join("/");
+    W.dlg = ["Hello."];
+    if (paint().length || bot.logControls.buttons.length || bot.logControls.areas.length) return "covers the dialogue";
+    bot.onLogButton("pause");
+    if (!has("Resume", "-Show log", "-Minimize") || bot.logControls.areas.some((a) => a.y + a.h > 338)) return "paused in a dialogue: " + paint().join("/");
+    bot.onLogButton("pause");
+    if (paint().length) return "still there after resume";
+    W.dlg = []; clock += 1300; bot.onLogButton("pause");
+    return has("Resume", "Paused", "-Pause") ? "" : "paused: " + paint().join("/");
+  });
+});
+await test("skip in the running bot: another task, and the skipped one stays away", async () => {
+  world({ xp: { ...melee(30), fishing: xpFor(20), mining: xpFor(20), woodcutting: xpFor(20) }, bank: new Map([[995, 20000], [303, 1], [1265, 1], [1351, 1], [590, 1], [379, 50]]) });
+  return withPage(async (bot) => {
+    const seen = [];
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 40 && !bot.skipKey(); i++) await bot.loop();
+      const key = bot.skipKey();
+      if (!key) return `no task: ${bot.mode} ${bot.status}`;
+      if (seen.includes(key)) return `${key} is back`;
+      seen.push(key);
+      bot.onLogButton("skip");
+      for (let i = 0; i < 40 && bot.skipKey() === key; i++) await bot.loop();
+      if (!bot.isSkipped(key)) return `${key} not skipped`;
+    }
+    console.log("  skipped in turn:", seen.join(", "));
+  });
+});
+await test("skip in the running bot: quests in turn, and back to them when nothing else is left", async () => {
+  const open = ["runemysteries", "restlessghost", "sheepshearer"];
+  world({ xp: melee(40), set: { questMode: "all", autoTrain: false, autoUtilities: false, autoSolveClues: false }, quests: QUEST_CATALOG.map((q) => [q.name, open.includes(q.aioId) ? "notStarted" : "complete"]), bank: new Map([[995, 20000], [1759, 20], [379, 50]]) });
+  return withPage(async (bot) => {
+    bot.needsReaudit = true;
+    const seen = [], all = [];
+    for (let round = 0; round < 5; round++) {
+      for (let i = 0; i < 4000 && !bot.skipKey().startsWith("quest:"); i++) await bot.loop();
+      const key = bot.skipKey();
+      if (!key.startsWith("quest:")) return `round ${round}: no quest, ${bot.mode} ${bot.status} after ${all.join(", ")}`;
+      if (key === all.at(-1)) return `${key} straight back after ${all.join(", ")}`;
+      all.push(key);
+      bot.onLogButton("skip");
+      for (let i = 0; i < 40 && bot.skipKey() === key; i++) await bot.loop();
+      if (bot.nativeQuestFails.size) return "counted as a failure";
+    }
+    console.log("  skipped in turn:", all.join(", "));
+    return new Set(all.slice(0, 3)).size === 3 ? "" : all.join(", ");
+  });
 });
 await test("xp meter: idle time, quest rewards and login do not count", async () => {
   world({ xp: {} });
@@ -556,6 +674,163 @@ await test("quest holds: readiness, reordered stock, supply and timed recovery",
   if (!b.isNativeQuestHeld("q")) return "retry too early";
   advance(1);
   if (b.isNativeQuestHeld("q")) return "still held after five minutes";
+});
+// ---- The cannon, by the server's own rules (cannon_setup.rs2, death.rs2) ----
+// Set-up at the bot's tile, then the bot stands two tiles off. 2500 ticks after the last part it decays. A death keeps the
+// three dearest things, the respawn is in Lumbridge, and the cannon stays where it is.
+const cannonWorld = (o = {}) => {
+  const NAMES = ["Cannon base", "Cannon stand", "Cannon barrels", "Dwarf MultiCannon"], PARTS = [6, 8, 10, 12];
+  const can = { stage: 0, at: null, until: 0, balls: 0, firing: 0, deaths: 0, back: 0, trail: [] };
+  let bot;
+  const say = (m) => bot.hear(0, "", m);
+  world({ xp: Object.fromEntries(["attack", "strength", "defence", "hitpoints", "prayer", "magic", "woodcutting", "fishing", "mining", "smithing", "crafting", "fletching", "cooking", "firemaking", "herblore", "agility", "thieving", "runecraft", "ranged"].map((k) => [k, xpFor(k === "ranged" ? 60 : 99)])),
+    set: { useCannon: true, questMode: "off", autoUtilities: false, autoSolveClues: false }, me: T(3094, 3493),
+    bank: new Map([[6, 1], [8, 1], [10, 1], [12, 1], [2, 900], [379, 200], [995, 500], [861, 1], [884, 2000]]), ...o });
+  const flatOut = (t) => T(t.x, t.z > 6400 ? t.z - 6400 : t.z);
+  W.walk = async (dest, radius) => { // 0.6 seconds a tile, in short legs so that things can happen on the way
+    let left = flat(flatOut(W.me), flatOut(dest));
+    const deaths = can.deaths;
+    for (; left > 0; left -= 10) { advance(600 * Math.min(10, left)); W.lastAlive = clock; if (can.deaths !== deaths) return false; }
+    if (cheb(W.me, dest) > radius) W.me = T(dest.x + (dest.x === can.at?.x + 1 ? 2 : 0), dest.z, dest.level);
+    can.trail.push([clock, W.me.x, W.me.z]);
+    return true;
+  };
+  W.locs = () => (can.stage ? [{ name: NAMES[can.stage - 1], t: can.at, ops: can.stage === 4 ? ["Fire", "Pick-up"] : ["Pick-up"], on: (op) => {
+    if (op === "Fire") { if (can.balls) can.firing = clock; else say("Your cannon is out of ammo!"); return; }
+    if (28 - W.inv.length < can.stage) return say(`You need ${can.stage} free inventory spaces to pick that up.`);
+    for (const id of PARTS.slice(0, can.stage)) add(id, 1);
+    if (can.balls && (can.lost = can.balls - add(2, can.balls))) Object.assign(can, { pile: W.me, pileFrom: clock + (can.late ?? 0), pileUntil: clock + 120000 });
+    Object.assign(can, { stage: 0, balls: 0, firing: 0, back: clock });
+    say("You pick up the cannon,");
+  } }] : []);
+  W.ground = () => (can.lost && clock >= can.pileFrom && clock < can.pileUntil ? [{ id: 2, count: can.lost, name: "Cannonball", t: can.pile, ops: ["Take"], on: () => { can.lost -= add(2, can.lost); } }] : []); // 200 ticks
+  W.onItem = (i, op, loc) => {
+    if (op === "Drop") { del(i.id, 1); W.dropped = (W.dropped ?? 0) + 1; return true; }
+    if (op === "Set-up") { del(6, 1); Object.assign(can, { stage: 1, at: T(W.me.x - 1, W.me.z - 1), centre: W.me, until: clock + 1500000 }); W.me = T(W.me.x + 2, W.me.z + 1); say("You place the cannon base on the ground."); return true; }
+    if (op !== "use" || !loc) return false;
+    if (i.id === 2) { const n = Math.min(30 - can.balls, held(2)); if (n) { del(2, n); can.balls += n; say(`You load the cannon with ${n} cannonballs.`); } else say("The cannon is already full of ammo."); return true; }
+    if (i.id === PARTS[can.stage]) { del(i.id, 1); can.stage++; can.until = clock + 1500000; say(["", "", "You add the stand.", "You add the barrels.", "You add the furnace."][can.stage]); }
+    return true;
+  };
+  W.onTime = () => {
+    if (can.stage && clock >= can.until) { can.stage = 0; can.decayed = clock; say("Your cannon has decayed!"); }
+    while (can.firing && can.balls && clock - can.firing >= 1200) { can.firing += 1200; can.balls--; W.xp.ranged += 30; }
+    if (can.dieAt && clock >= can.dieAt) {
+      can.dieAt = 0; can.deaths++; can.diedAt = clock;
+      W.inv = []; W.worn = W.worn.slice(0, 3); W.me = T(3222, 3218); W.hp = 1; W.bankOpen = false;
+      say("Oh dear you are dead!");
+    }
+  };
+  return { can, start: async (boot = audited) => (bot = await boot()) };
+};
+const cannonDeath = async (o) => { // sets the cannon up, dies five minutes into it, and looks on until the cannon is back or gone
+  const { can, start } = cannonWorld(o);
+  const bot = await start();
+  bot.needsReaudit = true;
+  for (let i = 0; i < 300 && !can.firing; i++) await bot.loop();
+  if (!can.firing) return { why: `never fired: ${bot.mode} ${bot.status}` };
+  const centre = can.centre, seen = [];
+  can.dieAt = clock + 300000;
+  while (!can.deaths) await bot.loop();
+  can.trail.length = 0;
+  const min = () => ((clock - can.diedAt) / 60000).toFixed(1);
+  for (let i = 0; i < 20000 && !can.back && !can.decayed; i++) {
+    const line = `${bot.mode}: ${bot.status}`;
+    if (line !== seen.at(-1)?.[1]) seen.push([min(), line, W.me.x, W.me.z, held(379)]);
+    await bot.loop();
+  }
+  const after = min();
+  return { bot, can, centre, seen, after, food: held(379) };
+};
+await test("the cannon is out and the bot dies: food from a bank on the way, then the cannon", async () => {
+  const r = await cannonDeath();
+  if (r.why) return r.why;
+  if (process.env.SHOW) { console.log(`  cannon at ${r.centre.x},${r.centre.z}`); for (const [m, l, x, z, f] of r.seen.slice(0, 60)) console.log(`  +${m} min at ${x},${z} food ${f} | ${l}`); }
+  if (!r.can.back) return `the cannon decayed ${r.after} min after the death, the bot was at ${W.me.x},${W.me.z}: ${r.bot.mode} ${r.bot.status}`;
+  console.log(`  cannon back ${r.after} min after the death, ${r.food} food left`);
+  const stop = r.can.trail[0];
+  if (stop[1] !== 3185 || stop[2] !== 3440) return `first stop ${stop[1]},${stop[2]}`;
+  if (r.can.lost) return `${r.can.lost} cannonballs on the ground`;
+  return [6, 8, 10, 12].every((id) => held(id) + (W.bank.get(id) ?? 0) === 1) ? "" : "parts missing";
+});
+await test("a restart while the cannon is out: straight back to it", async () => {
+  const { can, start } = cannonWorld();
+  let bot = await start();
+  bot.needsReaudit = true;
+  for (let i = 0; i < 300 && !can.firing; i++) await bot.loop();
+  if (!can.firing) return "never fired";
+  const centre = can.centre;
+  advance(5000); W.me = T(3185, 3440); W.inv = []; // no last save, and away from it
+  bot = await start(makeBot);
+  if (bot.cannon.tile?.x !== centre.x || bot.cannon.tile?.z !== centre.z) return `remembers ${JSON.stringify(bot.cannon.tile)}`;
+  for (let i = 0; i < 200 && !can.back; i++) await bot.loop();
+  if (!can.back) return `not fetched: ${bot.mode} ${bot.status}`;
+  await bot.loop();
+  return (await start(makeBot)).cannon.placedAt === 0 ? "" : "still counted as out after the pickup";
+});
+await test("skip breaks off a walk, and nothing is held against the place", async () => {
+  world({ me: T(3093, 3243), xp: { ...melee(30), fishing: xpFor(20), mining: xpFor(20), woodcutting: xpFor(20) }, bank: new Map([[995, 20000], [303, 1], [1265, 1], [1351, 1], [590, 1], [379, 50]]) });
+  return withPage(async (bot, paint) => {
+    let pressed = 0, legs = 0;
+    W.walk = async (dest) => { // reads its goal on every step, as the client does
+      if (flat(W.me, dest) < 20 && !pressed) { W.me = T(dest.x, dest.z, dest.level); return true; }
+      for (let i = 0; i < 100; i++) {
+        advance(600); W.lastAlive = clock; legs++;
+        if (!pressed && bot.skipKey()) { pressed = clock; bot.onLogButton("skip"); }
+        paint();
+        if (dest.x === W.me.x && dest.z === W.me.z) return true;
+      }
+      W.me = T(dest.x, dest.z, dest.level);
+      return true;
+    };
+    for (let i = 0; i < 400 && !pressed; i++) await bot.loop();
+    if (!pressed) return `no walk: ${bot.mode} ${bot.status}`;
+    const key = bot.skipRequest?.key, blocked = bot.sourceFails.size, walked = legs;
+    for (let i = 0; i < 5 && !bot.isSkipped(key); i++) await bot.loop();
+    if (!bot.isSkipped(key)) return `${key} goes on`;
+    if (clock - pressed > 5000) return `${clock - pressed} ms`;
+    if (bot.sourceFails.size !== blocked || bot.errorTelemetrySummary().total) return "counted as a failure";
+    return walked === legs ? "" : "walked on";
+  });
+});
+const loadedPickup = async ({ pack, bank = true, helpAt = 0, skip = true, late = 0, ranDry = false }) => { // 17 balls in the cannon, none held
+  const { can, start } = cannonWorld();
+  return withPage(async (bot, paint) => {
+    await start(async () => bot);
+    bot.needsReaudit = true;
+    for (let i = 0; i < 300 && !can.firing; i++) await bot.loop();
+    if (!can.firing) return "never fired";
+    can.firing = 0; can.balls = 17; can.late = late; if (ranDry) Object.assign(bot.cannon.msg, { out: bot.cannon.placedAt + 1 }), bot.cannon.ammoAt = clock; W.inv = pack.map((id) => ({ id, count: 1 }));
+    if (!bank) { const walk = W.walk; W.walk = async (dest, r) => (W.banks.some((b) => flat(b, dest) < 8) ? (advance(5000), false) : walk(dest, r)); }
+    const from = clock, notes = new Set();
+    if (skip) bot.onLogButton("skip"); else bot.activeJob.phase = "pickup";
+    const job = bot.activeJob;
+    for (let i = 0; i < 400 && (can.stage || bot.cannon.spill || bot.activeJob === job); i++) {
+      if (helpAt && can.back && clock - can.back > helpAt) W.inv.splice(W.inv.findIndex((x) => x.id === 1631), 1), helpAt = 0;
+      await bot.loop();
+      paint().filter((t) => /^(Can't|Getting)/.test(t)).forEach((t) => notes.add(t));
+    }
+    const got = held(2) + (W.bank.get(2) ?? 0) - 400;
+    if (process.env.SHOW) console.log(`  cannon ${can.stage ? "still out" : "back"} after ${((can.back - from) / 1000).toFixed(0)} s, balls held ${held(2)}, on the ground ${can.lost ?? 0}, over after ${((clock - from) / 1000).toFixed(0)} s, notes: ${[...notes].join(" / ")}`);
+    return { can, balls: held(2), notes: [...notes], got };
+  });
+};
+const LOG = 1511, FOOD = 379, GEM = 1631, gear = (n) => Array(n).fill(1333), logs = (n) => Array(n).fill(LOG);
+await test("a loaded cannon and a full pack: the balls come back as well", async () => {
+  for (const [name, o, balls] of [
+    ["food to drop", { pack: [...logs(20), ...Array(8).fill(FOOD)] }, 17], ["the same without a bank", { pack: [...logs(20), ...Array(8).fill(FOOD)], bank: false }, 17],
+    ["four slots, no bank, logs in the pack", { pack: logs(24), bank: false }, 17], ["the same in the cannon's own job", { pack: logs(24), bank: false, skip: false }, 17],
+    ["the balls show late", { pack: logs(24), bank: false, late: 2400 }, 17], ["it ran dry once and was filled again", { pack: logs(24), bank: false, ranDry: true }, 17],
+    ["four slots, no bank, only gear", { pack: gear(24), bank: false }, 0], ["only gear, room is made later", { pack: [...gear(23), GEM], bank: false, helpAt: 30000 }, 17]]) {
+    if (process.env.SHOW) console.log("  " + name);
+    const r = await loadedPickup(o);
+    if (typeof r === "string") return `${name}: ${r}`;
+    if (r.can.stage) return `${name}: the cannon is still out`;
+    if (r.balls !== balls && !process.env.SHOW) return `${name}: ${r.balls} balls, ${r.can.lost} on the ground`;
+    const kept = W.inv.filter((x) => x.id === 1333).length + (W.bank.get(1333) ?? 0);
+    if (kept < o.pack.filter((id) => id === 1333).length) return `${name}: gear was dropped`;
+    if (!balls && !r.notes.some((t) => /cannonballs/.test(t))) return `${name}: the player is not told`;
+  }
 });
 console.log(`${PROJ}: ${pass} passed, ${fail} failed${fail ? ` (${failed.join("; ")})` : ""}`);
 process.exit(fail ? 1 : 0);

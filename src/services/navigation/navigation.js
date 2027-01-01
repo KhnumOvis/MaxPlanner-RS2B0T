@@ -398,7 +398,7 @@ export const navigationMethods = {
       const cosmic = RC_ALTARS.cosmic;
       if (!cosmic || !this.isQuestConfirmedComplete(cosmic.reqQuest))
         return false;
-      if ((this.bankStock.get(cosmic.dramenStaffId ?? 772) ?? 0) < 1 && !Equipment.contains("Dramen staff"))
+      if (!this.hasDramenStaff())
         return false;
       return this.canTravelTo(cosmic.shedTile, opts);
     }

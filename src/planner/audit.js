@@ -96,7 +96,7 @@ export const auditMethods = {
   },
 
   startedQuests() {
-    return QUEST_CATALOG.filter((q) => getNativeQuest(q.aioId) && this.liveQuestStatusByAioId(q.aioId) === "in_progress");
+    return QUEST_CATALOG.filter((q) => getNativeQuest(q.aioId) && !this.isSkipped?.(`quest:${q.aioId}`) && this.liveQuestStatusByAioId(q.aioId) === "in_progress");
   },
 
   // With several quests started, only the one whose closed-off area we stand in knows the way on.
@@ -267,11 +267,10 @@ export const auditMethods = {
           rev: this.order?.rev ?? 0,
           capturedAt: Date.now(),
           xp,
-          stock: remainingStock,
+          stock: remainingStock, // quest reservations are already off; passing questReserved too would take them off twice
           questMap: this.questMap,
           qp: currentQp,
           questStatuses,
-          questReserved,
           readyQuestNeeds: this.readyQuestNeeds,
           hasGauntlets: rawStock.has(GAUNTLETS),
           disabledSkills: [...this.getDisabledSkillsSet()]

@@ -115,7 +115,7 @@ export const snapshotActivityMethods = {
       const act = this.activityById.get(actId);
       if (!act)
         continue;
-      if (act.isDelegate && !includeDelegates)
+      if (act.isDelegate && !includeDelegates || this.isSkipped?.(`activity:${actId}`))
         continue;
       let actPlan;
       try {
@@ -178,7 +178,7 @@ export const snapshotActivityMethods = {
     const candidates = [];
 
     for (const act of this.activities) {
-      if (act.isDelegate && !includeDelegates)
+      if (act.isDelegate && !includeDelegates || this.isSkipped?.(`activity:${act.id}`))
         continue;
       let actPlan;
       try {
@@ -222,6 +222,12 @@ export const snapshotActivityMethods = {
     this.lastActivityId = "waiting";
     this.deadline = Date.now() + 15000;
     this.status = "no eligible activity right now - re-scanning soon";
+    if (includeDelegates) {
+      if (this.releaseSkipped?.())
+        this.deadline = 0;
+      else
+        this.skipChoosing = 0; // there is none
+    }
     return false;
   }
 };

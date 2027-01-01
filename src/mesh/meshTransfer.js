@@ -1,11 +1,11 @@
 // src/mesh/meshTransfer.js: Hardened MultiBox QM Trade + 1x1 Debug Trace
 import { qmTrace, qmTraceChange } from "./quartermaster/qmTrace.js";
 import { Bank, Banking, ChatDialog, Execution, Game, Inventory, Shop, Skills, Tile, Trade, reader } from "@rs2b0t/api";
-import { countHeld, findNearbyPlayer, getTileCoords, invCountById, invFree, isWithinTile, safeDepositAllExcept, safeWithdrawById, walkNear, invCoins, isKaramjaTile, localTile, planarDist, rethrowStop, settleWithin } from "../core/abiHelpers.js";
+import { countHeld, findNearbyPlayer, getTileCoords, invCountById, invFree, isWithinTile, safeDepositAllExcept, safeWithdrawById, walkNear, invCoins, isKaramjaTile, localTile, planarDist, rethrowStop, settleWithin, TRADE_SCREEN_GAP_MS } from "../core/abiHelpers.js";
 import { QM_OWN_QUEST_MS, isMeshTransferStackable, qmBundleEntrySlots } from "./quartermaster/qmConstants.js";
 export { isMeshTransferStackable, qmBundleEntrySlots } from "./quartermaster/qmConstants.js";
 import { cleanUsername, normalizeName } from "../core/chatParsers.js";
-import { COINS_ID, FOOD_RANK, lcName, n } from "../data/items.js";
+import { COINS_ID, FOOD_RANK, lcName, n, noteOf } from "../data/items.js";
 
 var MESH_QM_TOTAL_TIMEOUT_MS = 900000;
 // Both sides give up five minutes after reaching the bank; the bot then gets the items itself
@@ -19,7 +19,7 @@ var MESH_TX_MAX_TRADE_RETRIES = 5;
 var MESH_TX_MAX_PANEL_RESETS = 4;
 var MESH_READY_RETRY_MS = 8000;
 var MESH_TX_SETTLE_TICKS = 12;
-var TRADE_SCREEN_GAP_MS = 4000;
+var MESH_TX_OPEN_TRADE_EXTRA_MS = 120000; // a trade that is under way may end after the waiting time is over
 var MESH_TX_OFFER_STABLE_MS = 0;
 var MESH_TX_PARTIAL_FALLBACK_MS = 12000;
 var MESH_TX_STAGE_STALL_MS = 90000;
@@ -412,11 +412,12 @@ export const meshTransferMethods = {
       }
     }
     if (!tx.confirmed) {
-      if (now - tx.startedAt > MESH_QM_TOTAL_TIMEOUT_MS) {
+      const extraMs = Trade.active() || (tx.windowSeen && tx.agreement) ? MESH_TX_OPEN_TRADE_EXTRA_MS : 0;
+      if (now - tx.startedAt > MESH_QM_TOTAL_TIMEOUT_MS + extraMs) {
         await this.abortMeshTransfer("total_timeout", true);
         return;
       }
-      if (tx.arrivedAt > 0 && now - tx.arrivedAt > (isKaramjaTile(tx.bankTile) ? MESH_QM_KARAMJA_MAX_MS : MESH_QM_HANDOFF_MAX_MS)) {
+      if (tx.arrivedAt > 0 && now - tx.arrivedAt > (isKaramjaTile(tx.bankTile) ? MESH_QM_KARAMJA_MAX_MS : MESH_QM_HANDOFF_MAX_MS) + extraMs) {
         if (isMandatoryQmPeer)
           this.log(`mesh qm [receiver]: no delivery from ${tx.peerName} in 5 minutes - getting the items myself`);
         await this.abortMeshTransfer("handoff_timeout", true);
@@ -725,7 +726,9 @@ export const meshTransferMethods = {
     // ---- Phase 2 & 3: Rendezvous & Zero-Trust Verified Trade Execution --------------------------
     if (tx.phase === "rendezvous" || tx.phase === "trade") {
       if (Trade.active()) {
-        const partnerLabel = Trade.partner();
+        // The server names the partner on the offer screen only. The confirm screen after an offer we checked and accepted belongs
+        // to that same partner, and what is on it is checked again.
+        const partnerLabel = Trade.partner() || (tx.windowSeen && tx.agreement && Trade.onConfirmScreen() ? tx.peerName : null);
         if (!partnerLabel) {
           tx.partnerWaitSince ??= now;
           if (now - tx.partnerWaitSince > 12000) {

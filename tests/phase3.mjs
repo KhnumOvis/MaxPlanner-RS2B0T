@@ -10,6 +10,7 @@ async function test(name, fn) {
   console.log(`${why ? "FAIL" : "PASS"} ${name}${why ? " :: " + why : ""}`);
   if (process.env.V) console.log("   " + W.logs.slice(-+process.env.V).join("\n   "));
 }
+const cheb = world.cheb;
 const mins = () => Math.round((now() - W.t0) / 60000);
 const B = () => world.bot;
 // Repeats one travel call the way a job does.
@@ -235,6 +236,74 @@ if (process.env.AGILITY) await test("agility.js: Brimhaven way back with a glory
   fresh({ me: T(2780, 3215), inv: [[995, 60], [1712, 1]] });
   await drive(() => B().sailBackFromBrimhaven(), () => land(W.me) !== "karamja" && !W.me.level, { max: 30 });
   return land(W.me) === "west" ? null : `ends up in the ${land(W.me)}`;
+});
+
+// ---- Zanaris: in by the shed, out by the ladder, and another Dramen staff from Entrana ----
+const KIT = { 946: 1, 558: 300, 556: 900, 554: 900, 563: 5, 379: 60, 1454: 1 };
+const lost = (o = {}) => {
+  fresh({ me: T(3093, 3243), lostCity: true, zombieKills: 0, spells: (nm) => { if (!/^Varrock/.test(nm)) return false; del(556, 3); del(554, 1); del(563, 1); W.teles.push(nm); W.me = T(3212, 3424); return true; }, ...o, bank: { ...KIT, ...o.bank },
+    xp: { ...strong, magic: xpFor(45), woodcutting: xpFor(40), crafting: xpFor(40), runecraft: xpFor(30), ...o.xp } });
+  wake();
+};
+const wake = () => { for (const q of ["lost city", "rune mysteries"]) B().questMap.set(q, "complete"); };
+const staffs = () => count(772) + (W.bank[772] ?? 0) + W.worn.filter((id) => id === 772).length;
+// The planner's own order, with this errand as the only work.
+async function errand(done, { max = 240, onStep } = {}) {
+  while (mins() < max && !done()) {
+    const b = B(); onStep?.();
+    if (W.deaths > (W.deathsSeen ?? 0)) { W.deathsSeen = W.deaths; b.onDeath(); }
+    if (b.forceBankAudit || !b.hasAuditedBankOnce) {
+      if (land(W.me) === "dungeon") { await b.auditAtNearestBank(); advance(600); continue; }
+      if (await b.goToOpenBank()) { await b.closeBankAndSync(); b.forceBankAudit = false; b.hasAuditedBankOnce = true; } advance(600); continue;
+    }
+    b.syncLiveStockFromCache(); b.needsReaudit = false;
+    if (b.activeJob?.type === "native_quest") await b.runNativeQuestJob();
+    else { const p = b.pickDramenStaffPlan(); if (!p || !b.startNativeQuest(p.aioId)) { W.idle = (W.idle ?? 0) + 1; advance(60000); } }
+    advance(600);
+  }
+  return done();
+}
+const lcFacts = () => `staffs=${staffs()} dives=${W.dives} casts=${W.casts} deaths=${W.deaths} refused=${W.refused} wild=${W.wild} at ${W.me.x},${W.me.z} mins=${mins()} ${W.logs.slice(-5).join(" / ")}`;
+await test("Zanaris: a bot without its staff gets another one from Entrana, alive and home again", async () => {
+  lost();
+  if (!await errand(() => staffs() > 0 && land(W.me) === "east" && !B().activeJob)) return "none: " + lcFacts();
+  if (W.deaths || W.wild || W.refused || W.dives !== 1) return "not in one clean trip: " + lcFacts();
+  const again = B().pickDramenStaffPlan();
+  return staffs() === 1 && !again && W.casts < 90 ? null : `again=${!!again} ` + lcFacts();
+});
+await test("Zanaris: weapon and armour stay at home on that trip", async () => {
+  lost({ worn: [1333], inv: [[1351, 1]] });
+  return await errand(() => staffs() > 0 && !B().activeJob) && !W.refused ? null : lcFacts();
+});
+await test("Zanaris: no staff run without a way out, food or runes; the log says so once", async () => {
+  for (const [bank, says] of [[{ 563: 0 }, /teleport out/], [{ 379: 3 }, /10 food/], [{ 558: 20 }, /90 x Mind rune/], [{ 946: 0 }, /1 x Knife/]]) {
+    lost({ bank });
+    await errand(() => false, { max: 20 });
+    if (W.dives || W.sails.length || B().activeJob) return "went anyway: " + lcFacts();
+    if (W.logs.filter((l) => says.test(l)).length !== 1) return `said ${says} ${W.logs.filter((l) => says.test(l)).length}x: ` + W.logs.slice(-4).join(" / ");
+  }
+  return null;
+});
+await test("Zanaris: dying in the dungeon every time ends after a few tries", async () => {
+  lost({ zombieBite: 60, bank: { 946: 20, 558: 3000, 556: 9000, 554: 9000, 563: 50, 379: 600 } });
+  await errand(() => false, { max: 600 });
+  return W.deaths >= 1 && W.deaths <= 3 && !B().activeJob && land(W.me) === "east" ? null : lcFacts();
+});
+await test("Zanaris: started again inside the dungeon, it finds its way out", async () => {
+  lost({ me: T(2845, 9761), inv: [[556, 20], [554, 20], [563, 1]] });
+  world.makeBot({ audited: false }); wake();
+  return await errand(() => land(W.me) === "east", { max: 30 }) && !W.wild ? null : lcFacts();
+});
+await test("Zanaris: in by the shed from the west, and out again without the staff", async () => {
+  lost({ me: T(3093, 3243), inv: [[772, 1]] });
+  let step, tries = 0;
+  while ((step = await B().enterZanaris()) !== "inside" && tries++ < 12) if (step === "failed") return "a step failed: " + lcFacts();
+  if (land(W.me) !== "zanaris") return "not in: " + lcFacts();
+  W.worn = []; W.inv = [];
+  B().syncLiveStockFromCache();
+  await drive(() => B().safeWalkNear(T(3093, 3243), 2, "Draynor"), () => land(W.me) === "east" && cheb(W.me, T(3093, 3243)) <= 3, { max: 30 });
+  if (cheb(W.me, T(3093, 3243)) > 3) return "not out: " + lcFacts();
+  return await B().enterZanaris() === "no staff" && !B().canTravelTo(T(3152, 9579)) ? null : "wants back in without a staff";
 });
 console.log(`TOTAL pass=${pass} fail=${fail}`);
 if (fail) process.exitCode = 1;

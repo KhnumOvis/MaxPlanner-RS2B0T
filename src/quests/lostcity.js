@@ -1,8 +1,9 @@
 // src/quests/lostcity.js: Phase 2: Native Lost City
 import { ChatDialog, Equipment, Execution, Game, Inventory, Npcs, Skills, Tile } from "@rs2b0t/api";
 import { interactAny, invCountById, invFree, isEntranaTile, isWithinTile, localTile, walkNear } from "../core/abiHelpers.js";
-import { LC_STRIKES, isQuestComplete } from "../data/quests.js";
-import { BANKS_2004, SPELLBOOK_TELEPORTS, TELEPORT_JEWELRY } from "../data/world.js";
+import { itemName } from "../data/items.js";
+import { LC_STRIKES, dsStrikePack, isQuestComplete } from "../data/quests.js";
+import { BANKS_2004, RC_ALTARS, SPELLBOOK_TELEPORTS, TELEPORT_JEWELRY } from "../data/world.js";
 import { advanceQuestDialog, climbTransition, ensureQuestLoadout, findQuestLoc, questClearFailure, questFightAndLoot, questFitForFight, questHasAnyGearOrWeapon, questLootGroundItems, questNoteFailure, questProgress, questSetProgress, questStripGearAtBank, sustainQuestHp, talkThrough } from "./helpers.js";
 import { questSafespotFight } from "./safespot.js";
 
@@ -65,8 +66,11 @@ function lcMagicLevel() {
   return Math.min(Skills.level("magic"), Skills.effective("magic"));
 }
 
-function lcPacked() {
-  return lcMagicLevel() >= 13 && LC_STRIKES.every(({ id, qty }) => invCountById(id) >= qty);
+// Another staff needs no spell for the Tree spirit, only for the zombies.
+const lcStrikes = (job) => job.data.strikes ?? LC_STRIKES;
+
+function lcPacked(job) {
+  return lcMagicLevel() >= 13 && lcStrikes(job).every(({ id, qty }) => invCountById(id) >= qty);
 }
 
 function lcHasHeldEntranaExitTele(bot) {
@@ -215,17 +219,17 @@ async function lcFindShamus(bot, job) {
 async function lcPrepForEntrana(bot, job) {
   const exitTele = lcExitTeleRequirement(bot);
   const allowIds = [LC_KNIFE_ID, ...TELEPORT_JEWELRY.dueling.ids,
-    ...LC_STRIKES.map(r => r.id), ...(exitTele ?? []).map(r => r.id)];
-  if (job.data.entranaPrepped && lcPacked() && invCountById(LC_KNIFE_ID) > 0 && lcCanLeaveDungeon(bot) && !questHasAnyGearOrWeapon(false, allowIds))
+    ...lcStrikes(job).map(r => r.id), ...(exitTele ?? []).map(r => r.id)];
+  if (job.data.entranaPrepped && lcPacked(job) && invCountById(LC_KNIFE_ID) > 0 && lcCanLeaveDungeon(bot) && !questHasAnyGearOrWeapon(false, allowIds))
     return null;
 
   if (!exitTele)
     bot.log("Lost City: no Ring of dueling or teleport runes owned — will leave the dungeon by the magic door (level 32 Wilderness)");
   // The Strike pack includes the few extra air/fire runes needed for the exit.
-  const exit = (exitTele ?? []).filter((r) => !LC_STRIKES.some((s) => s.id === r.id));
+  const exit = (exitTele ?? []).filter((r) => !lcStrikes(job).some((s) => s.id === r.id));
   const strip = await questStripGearAtBank(bot, {
     bankTile: BANKS_2004.draynor.tile,
-    required: [{ id: LC_KNIFE_ID, qty: 1 }, ...LC_STRIKES, ...exit],
+    required: [{ id: LC_KNIFE_ID, qty: 1 }, ...lcStrikes(job), ...exit],
     optionalFood: 18,
     allowRunes: false,
     allowIds,
@@ -258,7 +262,7 @@ async function lcSailToEntrana(bot) {
 async function lcEnterEntranaDungeon(bot, job) {
   await bot.disembarkShipIfNeeded();
   // After a restart on the island nothing guarantees a way back out of the one-way dungeon.
-  if (!lcPacked() || !lcCanLeaveDungeon(bot)) {
+  if (!lcPacked(job) || !lcCanLeaveDungeon(bot)) {
     bot.status = "Lost City: missing spell supplies or exit, going back for one";
     await bot.leaveEntranaIfNeeded(BANKS_2004.draynor.tile);
     return;
@@ -301,7 +305,7 @@ async function lcCutDramenBranch(bot, job) {
     await Execution.delayTicks(3);
     return;
   }
-  const spell = lcCombatSpell(!lcHeldAxe(), lcMagicLevel(), invCountById, lcTeleportReserve(bot));
+  const spell = lcCombatSpell(!lcHeldAxe() && lcProgress(job) < 3, lcMagicLevel(), invCountById, lcTeleportReserve(bot));
   if (!spell && (!lcHeldAxe() || (lcProgress(job) < 3 && !checkingKill))) {
     await lcRetreat(bot, job, "spell supplies exhausted");
     return;
@@ -379,6 +383,52 @@ async function lcCutDramenBranch(bot, job) {
     questSetProgress(job, 1); // Shamus has not explained the staff yet
 }
 
+// To the Dramen tree and back with a branch.
+async function lcEntranaRun(bot, job) {
+  if (lcIsInEntranaDungeon(localTile())) {
+    await lcCutDramenBranch(bot, job);
+    return "in_progress";
+  }
+  if (isEntranaTile(localTile())) {
+    await lcEnterEntranaDungeon(bot, job);
+    return "in_progress";
+  }
+  if (!await lcLeaveZanaris(bot))
+    return "in_progress";
+  return await lcPrepForEntrana(bot, job) ?? await lcSailToEntrana(bot);
+}
+
+async function lcCarveStaff(bot, job) {
+  const knife = Inventory.items().find((i) => i && i.id === LC_KNIFE_ID);
+  const branch = Inventory.items().find((i) => i && i.id === LC_DRAMEN_BRANCH_ID);
+  if (knife && branch) {
+    bot.status = "Lost City: carving Dramen staff";
+    await knife.useOn(branch);
+    await Execution.delayUntil(() => invCountById(LC_DRAMEN_STAFF_ID) > 0, 4000);
+    if (invCountById(LC_DRAMEN_STAFF_ID) > 0)
+      questSetProgress(job, 5);
+    return "in_progress";
+  }
+  if (!await lcEnsureMainland(bot))
+    return "in_progress";
+  const prep = await ensureQuestLoadout(bot, {
+    required: [{ id: LC_KNIFE_ID, qty: 1 }, { id: LC_DRAMEN_BRANCH_ID, qty: 1 }],
+    bankTile: BANKS_2004.draynor.tile
+  });
+  return prep === "missing_items" ? "abort_missing_items" : "in_progress";
+}
+
+async function lcFinish(bot) {
+  if (bot.safespot?.key === "lostcity:tree_spirit")
+    bot.safespot = null;
+  if (!Game.autoRetaliateOn())
+    Game.setAutoRetaliate(true);
+  for (let i = 0; i < 6; i++) {
+    if (lcIsInEntranaDungeon(localTile()) ? await lcLeaveDungeon(bot) : await lcLeaveZanaris(bot))
+      break;
+  }
+}
+
 export const LOST_CITY_QUEST = {
   aioId: "lostcity",
   name: "Lost City",
@@ -420,37 +470,11 @@ export const LOST_CITY_QUEST = {
     if (stage === "entrana_dramen_run") {
       if (!lcIsInEntranaDungeon(localTile()) && !isEntranaTile(localTile()) && lcMagicLevel() < 13)
         return "abort_not_ready";
-      if (lcIsInEntranaDungeon(localTile())) {
-        await lcCutDramenBranch(bot, job);
-        return "in_progress";
-      }
-      if (isEntranaTile(localTile())) {
-        await lcEnterEntranaDungeon(bot, job);
-        return "in_progress";
-      }
-      if (!await lcLeaveZanaris(bot))
-        return "in_progress";
-      return await lcPrepForEntrana(bot, job) ?? await lcSailToEntrana(bot);
+      return await lcEntranaRun(bot, job);
     }
 
     if (stage === "carve_dramen_staff") {
-      const knife = Inventory.items().find((i) => i && i.id === LC_KNIFE_ID);
-      const branch = Inventory.items().find((i) => i && i.id === LC_DRAMEN_BRANCH_ID);
-      if (knife && branch) {
-        bot.status = "Lost City: carving Dramen staff";
-        await knife.useOn(branch);
-        await Execution.delayUntil(() => invCountById(LC_DRAMEN_STAFF_ID) > 0, 4000);
-        if (invCountById(LC_DRAMEN_STAFF_ID) > 0)
-          questSetProgress(job, 5);
-        return "in_progress";
-      }
-      if (!await lcEnsureMainland(bot))
-        return "in_progress";
-      const prep = await ensureQuestLoadout(bot, {
-        required: [{ id: LC_KNIFE_ID, qty: 1 }, { id: LC_DRAMEN_BRANCH_ID, qty: 1 }],
-        bankTile: BANKS_2004.draynor.tile
-      });
-      return prep === "missing_items" ? "abort_missing_items" : "in_progress";
+      return await lcCarveStaff(bot, job);
     }
 
     if (stage === "enter_zanaris_shed") {
@@ -485,14 +509,98 @@ export const LOST_CITY_QUEST = {
     return "in_progress";
   },
 
-  async onFinish(bot) {
-    if (bot.safespot?.key === "lostcity:tree_spirit")
-      bot.safespot = null;
-    if (!Game.autoRetaliateOn())
-      Game.setAutoRetaliate(true);
-    for (let i = 0; i < 6; i++) {
-      if (lcIsInEntranaDungeon(localTile()) ? await lcLeaveDungeon(bot) : await lcLeaveZanaris(bot))
-        break;
+  // Nobody walks out of the dungeon: also after a restart in there, for whoever came for another staff.
+  isCommitted: (t) => lcIsInEntranaDungeon(t),
+  leaveAfterwards: true,
+  onFinish: lcFinish
+};
+
+// ---- Another Dramen staff ------------------------------------------------------------------------------
+// It is not traded and is the first thing lost at death. The tree gives another branch for the asking: the Tree spirit does
+// not come back, but the axe still comes from the zombies, because the monk lets nobody on board with one.
+const LC_NEW_STAFF_CASTS = 90;
+const LC_NEW_STAFF_FOOD = 10;
+const LC_NEW_STAFF_TRIES = 3;
+const LC_NEW_STAFF_STRIKES = dsStrikePack(LC_NEW_STAFF_CASTS).map(({ id, qty }) => ({ id, qty: id === LC_MIND_RUNE_ID ? qty : qty + 10 })); // 10 for the teleport out
+
+export const DRAMEN_STAFF_QUEST = {
+  aioId: "dramenstaff",
+  name: "another Dramen staff",
+  allowCrossWwm: false,
+  side: "east",
+  isCommitted: (t) => lcIsInEntranaDungeon(t),
+  // Not in the quest tab. "not_started" also keeps the runner from looking for a journal.
+  ownStatus: (bot) => (bot.hasDramenStaff() && !lcIsInEntranaDungeon(localTile()) && !isEntranaTile(localTile()) ? "complete" : "not_started"),
+
+  async step(bot, job) {
+    if (await sustainQuestHp(bot))
+      return "in_progress";
+    job.data.progress ??= 3; // the Tree spirit is dead
+    job.data.strikes ??= LC_NEW_STAFF_STRIKES;
+    if (bot.hasDramenStaff()) {
+      job.stage = "back_with_the_staff";
+      return await lcEnsureMainland(bot) ? "complete" : "in_progress";
     }
+    if (invCountById(LC_DRAMEN_BRANCH_ID) > 0 || (bot.cachedBankOnly.get(LC_DRAMEN_BRANCH_ID) ?? 0) > 0) {
+      job.stage = "carve_dramen_staff";
+      return await lcCarveStaff(bot, job);
+    }
+    job.stage = "entrana_dramen_run";
+    if (job.data.retreats > 0 && !lcIsInEntranaDungeon(localTile()))
+      return "abort_not_ready"; // the next try starts from the bank
+    return await lcEntranaRun(bot, job);
+  },
+
+  onFinish: lcFinish
+};
+
+export const dramenStaffMethods = {
+  // Is there anything to do in Zanaris that waits for a staff? So far that is the cosmic altar.
+  wantsZanaris() {
+    const altar = RC_ALTARS.cosmic;
+    const level = Skills.level("runecraft");
+    return !this.isSkillDisabled("runecraft") && this.hasRuneMysteries() && level >= altar.level
+      && (this.bankStock.get(altar.talismanId) ?? 0) > 0 && (level < RC_ALTARS.nature.level || this.needsCosmicRestock());
+  },
+
+  // What it still lacks for the trip, as text, or "".
+  dramenStaffShortfall() {
+    const stock = (id) => this.bankStock.get(id) ?? 0;
+    const missing = (rows) => rows.filter(({ id, qty }) => stock(id) < qty).map(({ id, qty }) => `${qty} x ${itemName(id)}`);
+    if (stock(LC_DRAMEN_BRANCH_ID) > 0)
+      return missing([{ id: LC_KNIFE_ID, qty: 1 }]).join(", ");
+    const short = missing([{ id: LC_KNIFE_ID, qty: 1 }, ...LC_NEW_STAFF_STRIKES]);
+    if (!lcExitTeleRequirement(this)) // without one the only way out is the deep Wilderness
+      short.push("a Ring of dueling or runes to teleport out");
+    if (this.foodCount() < LC_NEW_STAFF_FOOD)
+      short.push(`${LC_NEW_STAFF_FOOD} food`);
+    return short.join(", ");
+  },
+
+  pickDramenStaffPlan() {
+    if (!this.settings.bool("autoUtilities", true) || !this.hasAuditedBankOnce || !this.hasLostCity())
+      return null;
+    if (this.hasDramenStaff())
+      this.dramenStaffSaid = ""; // the next loss is news again
+    if (this.hasDramenStaff() || !this.wantsZanaris())
+      return null;
+    const say = (text) => {
+      if (this.dramenStaffSaid !== text)
+        this.log(`Dramen staff lost: ${text}`);
+      this.dramenStaffSaid = text;
+      return null;
+    };
+    const { aioId } = DRAMEN_STAFF_QUEST;
+    if ((this.nativeQuestFails.get(aioId) ?? 0) >= LC_NEW_STAFF_TRIES)
+      return say(`${LC_NEW_STAFF_TRIES} tries for another one failed - doing without Zanaris`);
+    if (this.isNativeQuestHeld(aioId) || lcMagicLevel() < 13 || Skills.level("woodcutting") < 36 || Skills.level("crafting") < 31)
+      return null;
+    const short = this.dramenStaffShortfall();
+    if (short)
+      return say(`another one from Entrana waits for ${short}`);
+    if (this.questFightShortfall({ aioId, gear: false }) || !this.canTravelTo(LC_MONK_PORT_SARIM)) // more food and levels after a death
+      return null;
+    say("getting another one from Entrana");
+    return { aioId };
   }
 };

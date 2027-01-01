@@ -1,5 +1,5 @@
 // src/core/abiHelpers.js: Clean v1 ABI Primitives & Shared ChatDialog Driver
-import { Bank, ChatDialog, ENT_NPC_IDS, Execution, Game, Inventory, NAV_WITH_TELES, Npcs, Players, Reachability, Shop, Trade, Traversal, depositAllExcept, isEntNpcId, withdrawOp, Equipment } from "@rs2b0t/api";
+import { Bank, ChatDialog, ENT_NPC_IDS, Execution, Game, Inventory, NAV_WITH_TELES, Npcs, Players, Reachability, Shop, Tile, Trade, Traversal, depositAllExcept, isEntNpcId, withdrawOp, Equipment } from "@rs2b0t/api";
 import { cleanUsername, escapeRegex, normalizeName, stripChatEffects } from "./chatParsers.js";
 import { COINS_ID, ITEM_ALIASES, ITEM_NAMES, ITEM_SEARCH_PHRASES, noteOf, WHITE_WOLF_DIVIDER_X } from "../data/items.js";
 import { BRIMHAVEN_AGILITY, GNOME_AGILITY } from "../data/world.js";
@@ -486,9 +486,12 @@ export function findItemMentionedInText(rawText, preferredId = null) {
 
 // The client stops a script by rejecting its pending waits with ScriptAborted. Every catch around a wait passes that on.
 export function rethrowStop(err) {
-  if (err?.name === "ScriptAborted")
+  if (err?.name === "ScriptAborted" || err?.name === "WalkStopped")
     throw err;
 }
+
+// Between the two screens of a trade no window is open, and a tab in the background can take many seconds to show the second one.
+export var TRADE_SCREEN_GAP_MS = 12000;
 
 // Waits for a client call without letting it run past timeoutMs. The call itself cannot be cancelled, so `done` tells the
 // caller whether it is still running and flips to true whenever it does end.
@@ -508,10 +511,34 @@ export function noteAlive() {
   Execution.noteProgress();
 }
 
+// ---- Breaking off a walk ----
+// The client has no call to end a walk. It looks at the goal object on every step, though, so moving the goal to where the bot
+// stands ends it there. A client that copies the goal just walks on to the end, as before.
+let walkGoal = null;
+let walkStop = null;
+
+// While `wanted` returns true, walkNear ends with a WalkStopped error, which passes every rethrowStop. Null: no walk is stopped.
+export function setWalkStop(wanted) {
+  walkStop = wanted;
+}
+
+// Called on every frame, as the bot keeps moving until its walk has noticed.
+export function haltWalk() {
+  const here = walkGoal && walkStop?.() ? localTile() : null;
+  if (here)
+    Object.assign(walkGoal, { x: here.x, z: here.z, level: here.level ?? 0 });
+}
+
+function throwIfWalkStopped() {
+  if (walkStop?.())
+    throw Object.assign(new Error("walk stopped by the player"), { name: "WalkStopped" });
+}
+
 // legMs: only a stretch of the way, so that the bot can listen in between
 export async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   if (!dest)
     return false;
+  throwIfWalkStopped();
   if (isWithinTile(dest, radius) && canReachTile(dest))
     return true;
   const blockWwm = isWwmWalkBlocked();
@@ -530,14 +557,20 @@ export async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
   const resilientOpts = { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts, ...teleOpts };
+  const goal = new Tile(dest.x, dest.z, dest.level ?? 0);
+  walkGoal = goal;
+  let walked;
   try {
-    if (legMs > 0)
-      return await Traversal.walkTo(dest, { radius, timeoutMs: legMs, ...avoidOpts });
-    return await Traversal.walkResilient(dest, resilientOpts);
+    walked = legMs > 0 ? await Traversal.walkTo(goal, { radius, timeoutMs: legMs, ...avoidOpts }) : await Traversal.walkResilient(goal, resilientOpts);
   } catch (err) {
     rethrowStop(err);
-    return await Traversal.walkResilient(dest, { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts });
+    walked = await Traversal.walkResilient(goal, { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts });
+  } finally {
+    if (walkGoal === goal)
+      walkGoal = null;
   }
+  throwIfWalkStopped(); // a stopped walk looks like an arrival
+  return walked;
 }
 
 function isInRect(tile, minX, maxX, minZ, maxZ) {

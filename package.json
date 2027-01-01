@@ -1,6 +1,6 @@
 {
   "name": "maxplanner-rs2b0t",
-  "version": "10.38.21",
+  "version": "10.39.1",
   "private": true,
   "packageManager": "bun@1.4.5",
   "type": "module",
@@ -11,7 +11,7 @@
     "watch": "bun build src/index.ts --outfile dist/maxplanner.js --format esm --watch",
     "typecheck": "tsc --noEmit",
     "check": "bun run audit:2004 && bun run typecheck && bun run build",
-    "build:min": "bun build src/index.ts --outfile dist/maxplanner.min.js --format esm --minify",
+    "build:min": "bun scripts/build-min.mjs",
     "build:all": "bun run build && bun run build:min"
   },
   "dependencies": {

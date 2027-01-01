@@ -1,10 +1,12 @@
 // src/trading/hub.js: Seers' Village player and vendor trading
 import { Execution, Trade, reader } from "@rs2b0t/api";
-import { bankCoins, countHeld, findItemMentionedInText, findNearbyPlayer, getAllNearbyPlayers, idsForItem, inspectPanel, invCoins, invCount, resolveItemIdFromAd, safeDepositAllExcept, safeWithdrawByName, sayPublic, rethrowStop } from "../core/abiHelpers.js";
+import { bankCoins, countHeld, findItemMentionedInText, findNearbyPlayer, getAllNearbyPlayers, idsForItem, inspectPanel, invCoins, invCount, resolveItemIdFromAd, safeDepositAllExcept, safeWithdrawByName, sayPublic, rethrowStop, TRADE_SCREEN_GAP_MS } from "../core/abiHelpers.js";
 import { cleanUsername, mentionsMyName, normalizeName, parseMarketChat, parseOrderQuote, parseOrderReady, parseVendorRejection, stripChatEffects } from "../core/chatParsers.js";
 import { MARKET_BASELINE } from "../data/combat.js";
 import { COINS_ID, itemName, n, vendorOrderPhrase } from "../data/items.js";
 import { TRADING_HUB_TILE } from "../data/world.js";
+
+var HUB_TRADE_MAX_MS = 180000;
 
 export const tradingHubMethods = {
   seedConfiguredVendors() {
@@ -26,10 +28,10 @@ export const tradingHubMethods = {
   },
 
   hasHubTradeWork() {
-    if (!this.isHubTradeEnabled() || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
+    if (!this.isHubTradeEnabled() || this.isSkipped?.("activity:hub_listen") || this.mustAskQm?.(null) || this.spendableCoins() <= 0 || !this.canTravelTo(TRADING_HUB_TILE))
       return false;
     for (const [id, qty] of this.wantedMap.entries()) {
-      if (qty <= 0)
+      if (qty <= 0 || this.isSkipped?.(`trade:${id}`))
         continue;
       if (this.shopFirst(id))
         continue;
@@ -623,7 +625,7 @@ export const tradingHubMethods = {
       const lower = normalizeName(offer.seller);
       if (offer.spread || this.merchantBots.has(lower))
         continue;
-      if (this.shopFirst(offer.id))
+      if (this.shopFirst(offer.id) || this.isSkipped?.(`trade:${offer.id}`))
         continue;
       if (this.isVendorBlockedForItem(offer.seller, offer.id))
         continue;
@@ -685,7 +687,7 @@ export const tradingHubMethods = {
       });
 
     for (const [id, needed] of candidates) {
-      if (this.shopFirst(id))
+      if (this.shopFirst(id) || this.isSkipped?.(`trade:${id}`))
         continue;
       const eligibleVendors = vendors.filter((v) => v.canBuyOrders && !this.isVendorBlockedForItem(v.name, id));
       if (eligibleVendors.length === 0)
@@ -1051,15 +1053,32 @@ export const tradingHubMethods = {
       return;
     }
 
-    if (Date.now() - this.tradeStartedAt > 45000) {
+    // The time limit is for a trade that stands still: every new screen or changed offer starts it again, up to three minutes.
+    if (Trade.active()) {
+      deal.openedAt ??= Date.now();
+      const sig = [Trade.onConfirmScreen(), ...[Trade.myOffer(), Trade.theirOffer()].map((o) => (o ?? []).map((i) => `${i.id}:${i.count}`).join())].join("|");
+      if (sig !== deal.screenSig) {
+        deal.screenSig = sig;
+        if (Date.now() - deal.openedAt < HUB_TRADE_MAX_MS)
+          deal.movedAt = Date.now();
+      }
+    }
+    if (Date.now() - Math.max(this.tradeStartedAt, deal.movedAt ?? 0) > 45000 && !(deal.confirmed && !Trade.active())) {
       if (Trade.active())
         await Trade.decline();
       this.fallbackOrExitDeal(`trade with ${deal.partner} (${itemName(deal.id)}) timed out`);
       return;
     }
 
+    // Both have accepted the offer: the window is gone for a moment before the confirm screen opens. Nothing is asked again meanwhile,
+    // and the coins on the table are not missing.
+    if (!Trade.active() && !deal.confirmed && deal.offerAcceptedAt && Date.now() - deal.offerAcceptedAt < TRADE_SCREEN_GAP_MS) {
+      await Execution.delayTicks(1);
+      return;
+    }
+
     // Ensure coins are in inventory before opening trade (never abort if no exact quote yet and we already carry coins)
-    if (deal.side === "buy" && !Trade.active()) {
+    if (deal.side === "buy" && !Trade.active() && !deal.confirmed) {
       const knownCost = deal.quotedTotal ?? (deal.advertisedUnitPrice ? deal.maxQty * deal.advertisedUnitPrice : null);
       if (knownCost !== null) {
         if (invCoins() < knownCost) {
@@ -1082,6 +1101,8 @@ export const tradingHubMethods = {
         await this.finishDeal(deal);
         return;
       }
+      deal.offerAcceptedAt = 0;
+      deal.openedAt = undefined;
       deal.pre = { coins: invCoins(), held: countHeld(idsForItem(deal.id)) };
       deal.partnerWaitSince = undefined;
       const targetPlayer = findNearbyPlayer(deal.partner, 25);
@@ -1103,7 +1124,8 @@ export const tradingHubMethods = {
     }
 
     // The partner must be known and must be the one we meant to trade with.
-    const partnerLabel = Trade.partner();
+    // No name on the confirm screen: it belongs to the partner whose offer we checked and accepted.
+    const partnerLabel = Trade.partner() || (deal.offerAcceptedAt && Trade.onConfirmScreen() ? deal.partner : null);
     if (!partnerLabel) {
       deal.partnerWaitSince ??= Date.now();
       if (Date.now() - deal.partnerWaitSince > 6000) {
@@ -1229,6 +1251,7 @@ export const tradingHubMethods = {
         deal.agreedQty = offeredQty;
         deal.agreedCost = exactCost;
         await Trade.accept();
+        deal.offerAcceptedAt = Date.now();
         await Execution.delayTicks(2);
         return;
       }
@@ -1300,6 +1323,7 @@ export const tradingHubMethods = {
         deal.agreedQty = mine.qty;
         deal.agreedCost = theirs.qty;
         await Trade.accept();
+        deal.offerAcceptedAt = Date.now();
         await Execution.delayTicks(2);
         return;
       }
