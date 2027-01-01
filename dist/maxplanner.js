@@ -1,5 +1,5 @@
-// MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 95711886fd1cb958
+// MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
+// source d2ab9637abc82fe6
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -81037,7 +81037,7 @@ var nativeQuestMethods = {
 // src/MaxPlanner.js: Core bot class and main loop
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
-var MAXPLANNER_VERSION = "10.39.1";
+var MAXPLANNER_VERSION = "10.40.0";
 var CHAT_CLEAR_MS = 1200; // two game ticks: between two pages of a dialogue the chat box is empty for a moment
 
 class MaxPlanner extends LoopingBot {
@@ -81493,7 +81493,7 @@ Object.assign(
 var MaxPlanner_default = defineBot({
   name: "MaxPlanner",
   description:
-    "MaxPlanner v10.39.1 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
+    "MaxPlanner v10.40.0 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
   category: "General",
   settingsSchema: SETTINGS,
   create: () => new MaxPlanner()

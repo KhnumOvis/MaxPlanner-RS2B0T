@@ -1,0 +1,56 @@
+# Runs every offline check on each pull request and on main.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      # The server's maps, item lists and scripts. They are only read, nothing of them is run.
+      - name: Get the server data (LostCityRS/Content, r289)
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: LostCityRS/Content
+          ref: a922d4220611f13384058fed2843c512cd06cca1
+          path: server-content
+          persist-credentials: false
+          sparse-checkout: |
+            maps
+            pack
+            scripts
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile
+
+      # Before anything is built: the files in dist/ have to belong to the source they were committed with.
+      - name: Both files in dist/ are up to date
+        run: node --test tests/r45-dist-current.mjs
+
+      - name: All checks
+        run: node scripts/check-all.mjs
+        env:
+          CONTENT_ROOT: ${{ github.workspace }}/server-content
