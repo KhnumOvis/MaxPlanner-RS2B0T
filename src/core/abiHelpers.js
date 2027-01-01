@@ -3,6 +3,7 @@ import { Bank, ChatDialog, ENT_NPC_IDS, Execution, Game, Inventory, NAV_WITH_TEL
 import { cleanUsername, escapeRegex, normalizeName, stripChatEffects } from "./chatParsers.js";
 import { COINS_ID, ITEM_ALIASES, ITEM_NAMES, ITEM_SEARCH_PHRASES, noteOf, WHITE_WOLF_DIVIDER_X } from "../data/items.js";
 import { BRIMHAVEN_AGILITY, GNOME_AGILITY } from "../data/world.js";
+import { walkLimitMs, walkStops } from "../services/navigation/longWalks.js";
 
 // Shared multi-page NPC/object dialog driver (replaces ad-hoc continue/options loops across boats, healers, ladders & quests).
 export async function driveChatDialog(optionMatcher = null, {
@@ -564,15 +565,29 @@ export async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   const avoidOpts = zones.length > 0 ? { avoidZones: zones } : {};
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
-  const resilientOpts = { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts, ...teleOpts };
   const goal = new Tile(dest.x, dest.z, dest.level ?? 0);
+  // A stop that is not reached is no failure: the walk to the goal itself goes on from wherever that is. With teleports the
+  // client may know a way that passes none of them.
+  for (const stop of legMs > 0 || teleOpts === NAV_WITH_TELES ? [] : walkStops(here, goal)) {
+    if (!isWithinTile(stop, WALK_STOP_RADIUS) && !await walkLeg(stop, WALK_STOP_RADIUS, avoidOpts))
+      break;
+  }
+  return await walkLeg(goal, radius, { ...avoidOpts, ...teleOpts }, avoidOpts, legMs);
+}
+
+const WALK_STOP_RADIUS = 3;
+
+// One walk of the client. `plain`: what to try when it does not take the options.
+async function walkLeg(tile, radius, opts, plain = opts, legMs = 0) {
+  const goal = new Tile(tile.x, tile.z, tile.level ?? 0);
+  const resilient = (o) => Traversal.walkResilient(goal, { radius, attempts: 4, timeoutMs: walkLimitMs(localTile(), goal), ...o });
   walkGoal = goal;
   let walked;
   try {
-    walked = legMs > 0 ? await Traversal.walkTo(goal, { radius, timeoutMs: legMs, ...avoidOpts }) : await Traversal.walkResilient(goal, resilientOpts);
+    walked = legMs > 0 ? await Traversal.walkTo(goal, { radius, timeoutMs: legMs, ...plain }) : await resilient(opts);
   } catch (err) {
     rethrowStop(err);
-    walked = await Traversal.walkResilient(goal, { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts });
+    walked = await resilient(plain);
   } finally {
     if (walkGoal === goal)
       walkGoal = null;

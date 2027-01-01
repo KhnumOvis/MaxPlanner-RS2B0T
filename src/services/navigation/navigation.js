@@ -2,7 +2,8 @@
 import { MUSA_POINT_DOCK_TILE } from "./boatBridge.js";
 import { shortcutMethods } from "./shortcuts.js";
 import { travelPlannerMethods } from "./travelPlanner.js";
-import { BANK_LOCATIONS, Bank, Banking, ChatDialog, Equipment, Execution, Game, Inventory, Locs, Quests, Shop, Skills, Tile, bankUnlocked, nearestBank, nearestUsableBank } from "@rs2b0t/api";
+import { bankWalkTiles } from "./bankDistance.js";
+import { BANK_LOCATIONS, Bank, Banking, ChatDialog, Equipment, Execution, Game, Inventory, Locs, Quests, Shop, Skills, Tile, bankUnlocked, nearestBank } from "@rs2b0t/api";
 import { bankCount, chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCoins, invCountById, invFree, isAltarPlaneTile, isBrimhavenArenaTile, isCrandorTile, isEntranaTile, isGnomeCourseTile, isGnomeStrongholdTile, isGrandTreeTile, isHeroesBasementTile, isInWhiteWolfPass, isKaramjaTile, isMountainTunnelTile, isSameSideOfMountain, isWithinTile, isZanarisTile, localTile, mountainSideOfTile, planarDist, safeWithdrawById, setWolvesAttack, setWwmWalkBlocked, walkNear, wildernessLevelOfTile, rethrowStop } from "../../core/abiHelpers.js";
 import { getNativeQuest } from "../../quests/registry.js";
 import { COINS_ID, ITEM_NAMES, itemOfNote, WHITE_WOLF_DIVIDER_X, itemName, lcName } from "../../data/items.js";
@@ -1072,38 +1073,24 @@ export const navigationMethods = {
       return isKaramjaTile(here) === isKaramjaTile(tile) && (isKaramjaTile(tile) || isSameSideOfMountain(here, tile));
     };
 
-    let pick = null;
-    if (here) {
-      try {
-        const raw = nearestUsableBank(here, (b) => {
-          const cand = this.normalizeBankEntry(b);
-          return !!cand && bankOk(cand.tile, b);
-        });
-        const cand = this.normalizeBankEntry(raw);
-        if (cand && bankOk(cand.tile, raw))
-          pick = cand;
-      } catch (err) { this.recordError("navigation:resolveNearestBank", err); }
-    }
-    if (!pick) {
-      let bestDist = Infinity;
-      for (const entry of BANK_LOCATIONS) {
-        const cand = this.normalizeBankEntry(entry);
-        if (!cand || !bankOk(cand.tile, entry))
-          continue;
-        const d = here ? planarDist(here, cand.tile) : 0;
-        if (d < bestDist) {
-          bestDist = d;
-          pick = cand;
-        }
+    // Nearest on foot: the client measures in a straight line, through water, walls and the 6400 tiles down to a dungeon.
+    let pick = null, bestDist = Infinity;
+    for (const entry of BANK_LOCATIONS) {
+      const cand = this.normalizeBankEntry(entry);
+      if (!cand || !bankOk(cand.tile, entry))
+        continue;
+      const d = here ? bankWalkTiles(here, cand.tile) : 0;
+      if (d < bestDist) {
+        bestDist = d;
+        pick = cand;
       }
     }
     // Verified 2004 bank registry fallback (guarantees a genuine 2004 bank even if ABI BANK_LOCATIONS lacks one)
     if (!pick) {
-      let bestDist = Infinity;
       for (const entry of BANKS_2004_LIST) {
         if (!bankOk(entry.tile, entry))
           continue;
-        const d = here ? planarDist(here, entry.tile) : 0;
+        const d = here ? bankWalkTiles(here, entry.tile) : 0;
         if (d < bestDist) {
           bestDist = d;
           pick = { name: entry.name, tile: entry.tile };

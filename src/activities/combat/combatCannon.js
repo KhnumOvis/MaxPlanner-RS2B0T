@@ -5,6 +5,7 @@ import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE,
 import { COINS_ID, TOOL_NAME_RE, itemName, lcName, n } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
 import { BANKS_2004_LIST, CANNON, CANNON_SPOTS, TRADING_HUB_TILE } from "../../data/world.js";
+import { bankWalkTiles } from "../../services/navigation/bankDistance.js";
 import { DRAMEN_STAFF_ID } from "../../services/navigation/zanaris.js";
 
 const CANNON_GONE_MS = 1800000; // by then the server has taken it away, 25 minutes after the last part
@@ -1312,8 +1313,7 @@ export const combatCannonMethods = {
   bankOnTheWay(from, to) {
     if (!from || !to)
       return null;
-    const above = (t) => new Tile(t.x, t.z % 6400, 0);
-    const way = (b) => planarDist(above(from), above(b.tile)) + planarDist(above(b.tile), above(to));
+    const way = (b) => bankWalkTiles(from, b.tile) + bankWalkTiles(to, b.tile);
     return BANKS_2004_LIST.filter((b) => this.isBankLocationUsable(b) && this.canTravelTo(b.tile) && !this.isBankRouteHeld(b.tile))
       .sort((a, b) => way(a) - way(b))[0] ?? null;
   },
