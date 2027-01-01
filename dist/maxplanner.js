@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 99c4b14ccc357217
+// source da9d65c445360713
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -72236,8 +72236,14 @@ var meshTransferMethods = {
         return;
       }
     } else {
-      if (Skills.hpFraction() < 0.30 || (Game.inCombat() && tx.phase !== "travel")) {
+      const fighting = Game.inCombat() && tx.phase !== "travel";
+      if (Skills.hpFraction() < 0.30 || (fighting && this.isQmFightTooLong(now))) {
         await this.abortMeshTransfer("combat_or_low_hp", true);
+        return;
+      }
+      if (fighting && !Trade.active() && !tx.confirmed) { // every hit would close the trade again
+        this.status = "QM: waiting for the fight to end";
+        await Execution.delayTicks(1);
         return;
       }
     }
@@ -74232,6 +74238,12 @@ var QM_ENROUTE_FAR_TIMEOUT_MS = 600000;
 var QM_BUY_HUB_MAX_MS = 300000;
 var QM_SESSION_MAX_MS = 1800000; // from the start of the round, the end of the shopping or the last delivery
 var QM_SHOP_MAX_MS = 600000; // then he brings what he has; the rest is for the next round
+var QM_FIGHT_MAX_MS = 60000; // a shorter fight is no reason to end a round
+var QM_FIGHT_GAP_MS = 20000; // after so long without one the next is another fight
+var QM_REST_MS = 120000; // after a round that ended because something did not work
+var QM_NAV_FAILS = 8;
+var QM_BANK_TRIES = 4;
+var QM_BANK_TRY_MS = 60000;
 var QM_DETOUR_PAUSE_MS = 120000;
 var QM_ASK_AGAIN_MS = 1500;
 var QM_SILENT_MS = 45000; // no answer and no sign of life for so long: not called now
@@ -74647,6 +74659,8 @@ var meshQuartermasterMethods = {
     if (this.qmSession || this.meshTransfer?.isQmBundle || this.isSkipped?.("activity:mesh_quartermaster"))
       return false;
     if (Skills.hpFraction() < 0.35 || (this.cannon?.placedAt ?? 0) > 0)
+      return false;
+    if (now < (this.mesh.qmRestUntil ?? 0))
       return false;
     if (this.isMidQuestStep())
       return false; // his own quest gets a safe stopping point too
@@ -75064,6 +75078,63 @@ var meshQuartermasterMethods = {
     this.needsReaudit = true;
   },
 
+  // Counts how long he has been fighting. True when it goes on for longer than it is worth waiting.
+  isQmFightTooLong(now = Date.now()) {
+    if (!Game.inCombat())
+      return false;
+    const last = this.mesh.qmFight;
+    const fight = this.mesh.qmFight = last && now - last.seen <= QM_FIGHT_GAP_MS ? last : { since: now };
+    fight.seen = now;
+    return now - fight.since > QM_FIGHT_MAX_MS;
+  },
+
+  // A bot is called or on its way: that is brought to an end, also when the time of the round is up. Both have a limit of their own.
+  isQmServing(qm) {
+    return (qm.phase === "standby" && !!qm.enRoutePeer) || (qm.phase === "distribute" && !!qm.pingPending);
+  },
+
+  // His bank would not open, or he can't get to it: he goes to another one, and when that is no good either the round is over.
+  async leaveQmBase(qm, why) {
+    qm.navFails = 0;
+    qm.bankFails = null;
+    const base = this.qmBase();
+    this.holdQmBase(base.tile);
+    const next = this.qmBase();
+    if (qm.leftBase || next.tile === base.tile) {
+      this.mesh.qmRestUntil = Date.now() + QM_REST_MS;
+      await this.finishQuartermasterSession(why);
+      return;
+    }
+    qm.leftBase = true;
+    qm.tripBase = null;
+    this.log(`mesh qm: ${why === "bank_not_opening" ? "the bank does not open" : "I can't get to the bank"} at ${base.name} - going to ${next.name}`);
+  },
+
+  // One step towards his bank. Returns true once he is there.
+  async reachQmBase(qm) {
+    if (this.isAtQmBase())
+      return true;
+    qm.navFails = await this.stepToQmBase() === "failed" ? (qm.navFails ?? 0) + 1 : 0;
+    if (qm.navFails >= QM_NAV_FAILS)
+      await this.leaveQmBase(qm, "cannot_reach_bank");
+    return false;
+  },
+
+  // Opens his bank. After a minute of trying he looks for another one.
+  async openQmBank(qm) {
+    if (await this.openBankReady()) {
+      qm.bankFails = null;
+      return true;
+    }
+    const now = Date.now();
+    const fails = qm.bankFails ??= { since: now, count: 0 };
+    if (++fails.count >= QM_BANK_TRIES && now - fails.since >= QM_BANK_TRY_MS)
+      await this.leaveQmBase(qm, "bank_not_opening");
+    else
+      await Execution.delayTicks(4);
+    return false;
+  },
+
   async runQuartermasterJob() {
     qmTraceChange(this, this.qmSession, this.qmSession?.phase, "phase", () => ({remainingMs:qmRoundTime(this.qmSession).remaining}));
     const qm = this.qmSession;
@@ -75081,9 +75152,13 @@ var meshQuartermasterMethods = {
       }
     }
     const qmAllowTransitCombat = qm.phase === "sync_banks" || qm.phase === "audit_hub";
-    if (qmRoundTime(qm, now).remaining < 0 || Skills.hpFraction() < 0.30 || (Game.inCombat() && !qmAllowTransitCombat)) {
+    const longFight = this.isQmFightTooLong(now) && !qmAllowTransitCombat;
+    const timeUp = qmRoundTime(qm, now).remaining < 0 && !this.isQmServing(qm);
+    if (timeUp || Skills.hpFraction() < 0.30 || longFight) {
       qmTrace(this, "guard", () => ({ageMs:now-qm.startedAt,lowHp:Skills.hpFraction()<0.30,combat:Game.inCombat()}));
-      await this.finishQuartermasterSession(Game.inCombat() ? "combat_interrupt" : "session_cap");
+      if (longFight)
+        this.mesh.qmRestUntil = now + QM_REST_MS;
+      await this.finishQuartermasterSession(longFight ? "combat_interrupt" : "session_cap");
       return;
     }
 
@@ -75112,17 +75187,8 @@ var meshQuartermasterMethods = {
       }
 
       // Walk/sail to Seers' bank & audit own bank concurrently while peers check their nearest banks!
-      if (!this.isAtQmBase()) {
-        const navState = await this.stepToQmBase();
-        if (navState === "failed") {
-          qm.navFails = (qm.navFails ?? 0) + 1;
-          if (qm.navFails >= 8)
-            await this.finishQuartermasterSession("cannot_reach_seers");
-        } else {
-          qm.navFails = 0;
-        }
+      if (!await this.reachQmBase(qm))
         return;
-      }
 
       if (!qm.selfAudited) {
         if (qm.selfSorting) {
@@ -75138,10 +75204,8 @@ var meshQuartermasterMethods = {
             return;
         }
         this.status = "QM: scanning Seers' bank while peers sync theirs";
-        if (!await this.openBankReady()) {
-          await Execution.delayTicks(3);
+        if (!await this.openQmBank(qm))
           return;
-        }
         if (!qm.selfDeposited) {
           await safeDepositAllExcept([]);
           qm.selfDeposited = true;
@@ -75223,24 +75287,13 @@ var meshQuartermasterMethods = {
 
     // ---- Phase 1: Audit Seers' bank & aggregate total fleet needs across ALL synced peer caches -
     if (qm.phase === "audit_hub") {
-      if (!this.isAtQmBase()) {
-        const navState = await this.stepToQmBase();
-        if (navState === "failed") {
-          qm.navFails = (qm.navFails ?? 0) + 1;
-          if (qm.navFails >= 8)
-            await this.finishQuartermasterSession("cannot_reach_seers");
-        } else {
-          qm.navFails = 0;
-        }
+      if (!await this.reachQmBase(qm))
         return;
-      }
 
       if (!qm.selfAudited) {
         this.status = "QM: scanning Seers' bank for fleet spares & GP";
-        if (!await this.openBankReady()) {
-          await Execution.delayTicks(4);
+        if (!await this.openQmBank(qm))
           return;
-        }
         await safeDepositAllExcept([]);
         await this.closeBankAndSync();
         qm.selfAudited = true;
@@ -75391,13 +75444,20 @@ var meshQuartermasterMethods = {
         this.log("mesh qm: skipping buy_hub because Seers' hub trading (enableHubTrading) is OFF");
         return;
       }
-      if (!this.isAtTradingHub()) {
-        await this.stepTravelToSeersHub(true);
-        return;
-      }
-      if (qm.hubQueue.length === 0 || now - qm.buyHubStartedAt > QM_BUY_HUB_MAX_MS) {
+      const atHub = this.isAtTradingHub();
+      const noWay = !atHub && (qm.hubNavFails ?? 0) >= QM_NAV_FAILS;
+      if (qm.hubQueue.length === 0 || noWay || now - qm.buyHubStartedAt > QM_BUY_HUB_MAX_MS) {
+        if (!atHub && qm.hubQueue.length > 0) { // never got there: the shops instead, as far as they have it
+          this.log("mesh qm: can't get to Seers' hub - buying in the shops what they have");
+          qm.shopQueue.push(...qm.hubQueue.filter((e) => this.resolveQmShopSource(e.id)));
+          qm.hubQueue = [];
+        }
         qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
         qm.phase = qm.shopQueue.length > 0 ? "buy_shop" : "distribute";
+        return;
+      }
+      if (!atHub) {
+        qm.hubNavFails = await this.stepTravelToSeersHub(true) === "failed" ? (qm.hubNavFails ?? 0) + 1 : 0;
         return;
       }
 
@@ -75491,7 +75551,7 @@ var meshQuartermasterMethods = {
           await Shop.close();
         if (!this.isAtQmBase()) {
           this.status = "QM: banking the purchases for the bots";
-          await this.stepToQmBase();
+          await this.reachQmBase(qm);
           return;
         }
         if (await this.openBankReady()) {
@@ -76888,6 +76948,7 @@ var NO_MEETING_BANKS = new Set(["canifis", "zanaris", "shiloVillage", "fishingGu
 // When the way to the usual bank fails
 var FALLBACK_BANK = { east: "faladorEast", west: "seers" };
 var MEET_HOLD_MS = 1800000;
+var QM_BASE_HOLD_MS = 600000;
 // Where a boat puts you down on each side
 var BOAT_TILES = 240; // from one of them to the other by way of Karamja, 180 of them on foot. Two tiles a tick
 var TUNNEL_TILES = 64; // from stairs to stairs
@@ -77008,7 +77069,25 @@ var qmDeliveryMethods = {
   // The Quartermaster works from the nearest bank; buying from players only happens at Seers' Village.
   qmBase() {
     const seers = { name: TRADING_HUB_NAME, tile: TRADING_HUB_TILE };
-    return this.canQuartermasterUseHub() ? seers : (this.resolveNearestBank(true) ?? seers);
+    const base = this.canQuartermasterUseHub() ? seers : (this.resolveNearestBank(true) ?? seers);
+    return this.isQmBaseHeld(base.tile) ? this.otherQmBase() ?? base : base;
+  },
+
+  // The nearest bank on this side of the mountain that is not left out just now.
+  otherQmBase() {
+    const here = getTileCoords(localTile());
+    const side = here && meshRegionForTile(here);
+    return here ? BANKS_2004_LIST.filter((b) => b.side === side && !NO_MEETING_BANKS.has(b.key) && !this.isQmBaseHeld(b.tile))
+      .sort((a, b) => planarDist(here, a.tile) - planarDist(here, b.tile))[0] ?? null : null;
+  },
+
+  // Two lists of banks can differ by a tile or two about where a bank is.
+  isQmBaseHeld(tile, now = Date.now()) {
+    return (this.mesh.qmBaseHolds ?? []).some((h) => h.until > now && planarDist(h, tile) <= 6);
+  },
+
+  holdQmBase(tile, now = Date.now()) {
+    this.mesh.qmBaseHolds = [...(this.mesh.qmBaseHolds ?? []).filter((h) => h.until > now), { x: tile.x, z: tile.z, level: tile.level ?? 0, until: now + QM_BASE_HOLD_MS }];
   },
 
   isAtQmBase() {

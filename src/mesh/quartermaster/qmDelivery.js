@@ -31,6 +31,7 @@ var NO_MEETING_BANKS = new Set(["canifis", "zanaris", "shiloVillage", "fishingGu
 // When the way to the usual bank fails
 var FALLBACK_BANK = { east: "faladorEast", west: "seers" };
 var MEET_HOLD_MS = 1800000;
+var QM_BASE_HOLD_MS = 600000;
 // Where a boat puts you down on each side
 var BOAT_TILES = 240; // from one of them to the other by way of Karamja, 180 of them on foot. Two tiles a tick
 var TUNNEL_TILES = 64; // from stairs to stairs
@@ -151,7 +152,25 @@ export const qmDeliveryMethods = {
   // The Quartermaster works from the nearest bank; buying from players only happens at Seers' Village.
   qmBase() {
     const seers = { name: TRADING_HUB_NAME, tile: TRADING_HUB_TILE };
-    return this.canQuartermasterUseHub() ? seers : (this.resolveNearestBank(true) ?? seers);
+    const base = this.canQuartermasterUseHub() ? seers : (this.resolveNearestBank(true) ?? seers);
+    return this.isQmBaseHeld(base.tile) ? this.otherQmBase() ?? base : base;
+  },
+
+  // The nearest bank on this side of the mountain that is not left out just now.
+  otherQmBase() {
+    const here = getTileCoords(localTile());
+    const side = here && meshRegionForTile(here);
+    return here ? BANKS_2004_LIST.filter((b) => b.side === side && !NO_MEETING_BANKS.has(b.key) && !this.isQmBaseHeld(b.tile))
+      .sort((a, b) => planarDist(here, a.tile) - planarDist(here, b.tile))[0] ?? null : null;
+  },
+
+  // Two lists of banks can differ by a tile or two about where a bank is.
+  isQmBaseHeld(tile, now = Date.now()) {
+    return (this.mesh.qmBaseHolds ?? []).some((h) => h.until > now && planarDist(h, tile) <= 6);
+  },
+
+  holdQmBase(tile, now = Date.now()) {
+    this.mesh.qmBaseHolds = [...(this.mesh.qmBaseHolds ?? []).filter((h) => h.until > now), { x: tile.x, z: tile.z, level: tile.level ?? 0, until: now + QM_BASE_HOLD_MS }];
   },
 
   isAtQmBase() {
