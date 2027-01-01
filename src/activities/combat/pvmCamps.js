@@ -77,8 +77,10 @@ export const pvmCampMethods = {
     const hasRope = (s.bankStock.get(954) ?? 0) >= 1 || invCountById(954) >= 1;
     const meleeStyle = this.resolveMeleeStyleForCamp();
 
+    const isShut = (campKey, subSpot = null) => this.isFightSpotBlocked(this.campSpotKey(campKey, subSpot));
+
     const buildFireGiant = () => {
-      if (!hasWaterfall || !hasGlarial || !hasRope || avg < 55 || food < Math.max(12, minFood))
+      if (isShut("firegiant") || !hasWaterfall || !hasGlarial || !hasRope || avg < 55 || food < Math.max(12, minFood))
         return null;
       if (!this.canTravelTo(PVM_CAMPS.firegiant.raftStand))
         return null;
@@ -103,11 +105,12 @@ export const pvmCampMethods = {
         eligibleSubSpots.push("Yanille Dungeon");
       if (this.settings.bool("allowWilderness", false) && this.canTravelTo(spots["Edgeville Dungeon"].bankTile))
         eligibleSubSpots.push("Edgeville Dungeon");
-      if (!eligibleSubSpots.length)
+      const safeSubSpots = eligibleSubSpots.filter((name) => !isShut("chaosdruid", name));
+      if (!safeSubSpots.length)
         return null;
-      let subSpot = eligibleSubSpots[0];
-      if (this.isMeshEnabled() && eligibleSubSpots.length > 1) {
-        const ranked = eligibleSubSpots.map((name, idx) => {
+      let subSpot = safeSubSpots[0];
+      if (this.isMeshEnabled() && safeSubSpots.length > 1) {
+        const ranked = safeSubSpots.map((name, idx) => {
           const k = `pvm:chaosdruid:${lcName(name)}`;
           return { name, idx, peers: this.meshPeerCountAtSpot(k), tb: this.meshSpotTieBreak(k) };
         });
@@ -128,7 +131,7 @@ export const pvmCampMethods = {
     };
 
     const buildRockCrab = () => {
-      if (avg < 20 || avg >= 75 || !this.canTravelTo(PVM_CAMPS.rockcrab.spots[0]))
+      if (isShut("rockcrab") || avg < 20 || avg >= 75 || !this.canTravelTo(PVM_CAMPS.rockcrab.spots[0]))
         return null;
       return {
         campKey: "rockcrab",
@@ -139,7 +142,7 @@ export const pvmCampMethods = {
     };
 
     const buildHillGiant = () => {
-      if (avg < 25 || food < minFood || !this.canTravelTo(PVM_CAMPS.hillgiant.bankTile))
+      if (isShut("hillgiant") || avg < 25 || food < minFood || !this.canTravelTo(PVM_CAMPS.hillgiant.bankTile))
         return null;
       return {
         campKey: "hillgiant",

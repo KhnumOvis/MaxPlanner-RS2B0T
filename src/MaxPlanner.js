@@ -196,6 +196,7 @@ export class MaxPlanner extends LoopingBot {
   resupplyPausedUntil = 0;
   meshOffWarned = false;
   huntDeaths = new Map();
+  fightBlocks = new Map(); // training spot -> until when this bot stays away, after dying there again and again
   assignedQm = ""; // the Quartermaster this account belongs to, when the settings name none
   qmJobBook = []; // Quartermaster: who has which order, by name
   knownFleet = []; // Quartermaster: every bot he has met
@@ -218,7 +219,7 @@ export class MaxPlanner extends LoopingBot {
   lastTradeSentAt = 0;
   priceHistory = new Map;
   gearAsked = new Map;
-  combat = { deaths: [], specialsArmed: 0, lastSpecialArmAt: 0, lastSpecialWeapon: "" };
+  combat = { deaths: [], spotDeaths: new Map(), specialsArmed: 0, lastSpecialArmAt: 0, lastSpecialWeapon: "" };
   wd = { sig: "", at: Date.now(), checkedAt: 0, warned: false, resets: [] };
   reauditThrash = { sig: "", hits: [] };
   prog = { last: null, lastAt: 0, gain: {}, ms: {}, startedAt: Date.now(), startTotal: null, savedAt: 0, saveFailedAt: 0 };

@@ -10,7 +10,8 @@
     "build": "bun scripts/build-bundle.mjs",
     "watch": "bun build src/index.ts --outfile dist/maxplanner.js --format esm --watch",
     "typecheck": "tsc --noEmit",
-    "check": "bun run audit:2004 && bun run typecheck && bun run build",
+    "check:names": "bun scripts/check-names.mjs",
+    "check": "bun run audit:2004 && bun run typecheck && bun run check:names && bun run build",
     "build:min": "bun scripts/build-min.mjs",
     "build:all": "bun run build && bun run build:min"
   },

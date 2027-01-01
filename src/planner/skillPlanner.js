@@ -645,7 +645,7 @@ export const skillPlannerMethods = {
     const haveFood = this.foodCount();
     const here = localTile();
     const eligible = spots.filter((sp) => {
-      if (!this.canTravelTo(sp.tile))
+      if (!this.canTravelTo(sp.tile) || this.isFightSpotBlocked(`talismans: ${sp.label}`))
         return false;
       if (avg < sp.minAvg)
         return false;

@@ -138,7 +138,7 @@ export const questTrainingMethods = {
     const tier = this.combatTier();
     if (style === "melee" && tier && (!tier.food || this.foodCount() >= 8 + questFood))
       return tier;
-    return COMBAT_TIERS.filter((t) => !t.food && !t.freeHealNpc && this.canTravelTo(t.anchor) && (style !== "melee" ? t.target === "Cow" : this.meleeAvg() >= t.minAvg))
+    return COMBAT_TIERS.filter((t) => !t.food && !t.freeHealNpc && !this.isFightSpotBlocked(t.name) && this.canTravelTo(t.anchor) && (style !== "melee" ? t.target === "Cow" : this.meleeAvg() >= t.minAvg))
       .sort((a, b) => b.minAvg - a.minAvg)[0] ?? null;
   },
 

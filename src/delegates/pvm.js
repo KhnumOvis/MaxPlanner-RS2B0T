@@ -13,7 +13,7 @@ export const pvmDelegateMethods = {
     const modePref = String(this.settings.str("pvmMode", "auto") ?? "auto").trim().toLowerCase();
     if (modePref !== "dragons")
       return null;
-    if (!this.getBuiltinMeta("JiveDragons"))
+    if (!this.getBuiltinMeta("JiveDragons") || this.isFightSpotBlocked("JiveDragons"))
       return null;
 
     const s = snap ?? this.getSnapshot();

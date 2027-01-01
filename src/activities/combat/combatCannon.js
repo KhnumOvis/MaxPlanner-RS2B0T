@@ -12,6 +12,9 @@ const CANNON_GONE_MS = 1800000; // by then the server has taken it away, 25 minu
 const SPILL_MS = 120000; // balls on the ground stay for 200 ticks
 const SPILL_LOOK_MS = 3000; // how long the balls may take to show
 const BONE_IDS = [526, 530, 2859];
+const SPOT_DEATHS_MAX = 3; // so many deaths at one training spot
+const SPOT_DEATHS_MS = 1800000; // within this time,
+const SPOT_BLOCK_MS = 7200000; // and the bot trains somewhere else for so long
 const CANNON_LOOKS = 20; // then the player is told, and the bot looks less often
 
 const sameTile = (a, b) => a.x === b.x && a.z === b.z && (a.level ?? 0) === (b.level ?? 0);
@@ -131,11 +134,14 @@ export const combatCannonMethods = {
         return false;
       return this.canTravelTo(t.anchor);
     });
-    if (!reachable.length)
+    const open = reachable.filter((t) => !this.isFightSpotBlocked(t.name));
+    if (!open.length)
       return null;
-    const matched = reachable.filter((t) => avg >= t.minAvg && avg < t.maxAvg);
-    const pool = this.filterSpotsByRoute(matched.length ? matched : reachable);
-    return pool[0] ?? reachable[0];
+    const matched = open.filter((t) => avg >= t.minAvg && avg < t.maxAvg);
+    if (matched.length || open.length === reachable.length)
+      return this.filterSpotsByRoute(matched.length ? matched : open)[0] ?? open[0];
+    // Kept away from the spots of this level: the best of the easier ones, never a harder one.
+    return this.filterSpotsByRoute(open.filter((t) => avg >= t.minAvg)).sort((a, b) => b.minAvg - a.minAvg)[0] ?? null;
   },
 
   // Switched off in the settings, or put aside until the Quartermaster has brought something.
@@ -799,7 +805,44 @@ export const combatCannonMethods = {
     this.needsReaudit = true;
   },
 
+  // ---- Training spots that kill the bot ------------------------------------------------------------------
+  // The name under which deaths at the present training spot are counted, or "". Quests and hunts on order count their own.
+  fightSpotKey() {
+    if (this.delegate)
+      return this.delegate.canonicalName === "JiveDragons" ? "JiveDragons" : "";
+    const job = this.activeJob;
+    if (job?.hunt)
+      return "";
+    return job?.type === "combat" ? job.tier?.name ?? ""
+      : job?.type === "pvm_camp" ? this.campSpotKey(job.campKey, job.subSpot)
+        : job?.type === "cannon" ? `cannon: ${job.spot?.label}`
+          : job?.type === "talisman_hunt" ? `talismans: ${job.spot?.label}` : "";
+  },
+
+  campSpotKey(campKey, subSpot = null) {
+    return `camp: ${subSpot || campKey}`;
+  },
+
+  isFightSpotBlocked(key) {
+    return Date.now() < (this.fightBlocks?.get(key) ?? 0);
+  },
+
+  noteFightSpotDeath(key, now = Date.now()) {
+    if (!key)
+      return;
+    const all = this.combat.spotDeaths ??= new Map();
+    const times = [...(all.get(key) ?? []).filter((t) => now - t < SPOT_DEATHS_MS), now];
+    all.set(key, times);
+    if (times.length < SPOT_DEATHS_MAX)
+      return;
+    all.delete(key);
+    (this.fightBlocks ??= new Map()).set(key, now + SPOT_BLOCK_MS);
+    this.log(`died ${times.length} times in ${SPOT_DEATHS_MS / 60000} min at "${key}" - training somewhere else for ${SPOT_BLOCK_MS / 3600000} hours (check gear and food)`, "warn");
+    this.saveState?.(true);
+  },
+
   onDeath() {
+    const spotKey = this.fightSpotKey(); // before the delegate and the job are gone
     // Cleanly abort any active delegate, mesh transfer, bank sync, Quartermaster session, or open trade on death!
     if (this.delegate) {
       try { this.stopBuiltin("player died"); } catch (err) { this.recordError("combatCannon:onDeath", err); }
@@ -833,9 +876,7 @@ export const combatCannonMethods = {
     this.combat.deaths = this.combat.deaths.filter((t) => now - t < 30 * 60000);
     this.combat.deaths.push(now);
     this.log(`DIED (${this.combat.deaths.length} in the last 30 min) - re-gearing from the bank`);
-    if (this.combat.deaths.length >= 3) {
-      this.log("3 deaths in 30 min - re-gearing from bank (check gear, food and spot settings)");
-    }
+    this.noteFightSpotDeath(spotKey, now);
     this.noteQuestDeath();
     if (this.activeJob?.hunt)
       this.noteHuntDeath();
@@ -871,7 +912,7 @@ export const combatCannonMethods = {
     if (!this.settings.bool("useCannon", false))
       return false;
     const spot = this.cannonSpotInfo();
-    if (!isQuestComplete(this.questMap.get("dwarf cannon")) || !spot || !this.canTravelTo(spot.tile))
+    if (!isQuestComplete(this.questMap.get("dwarf cannon")) || !spot || !this.canTravelTo(spot.tile) || this.isFightSpotBlocked(`cannon: ${spot.label}`))
       return false;
     const have = (id) => this.bankStock.get(id) ?? 0;
     return CANNON.parts.every((p) => have(p.id) >= 1) && have(CANNON.ball.id) >= 100;
