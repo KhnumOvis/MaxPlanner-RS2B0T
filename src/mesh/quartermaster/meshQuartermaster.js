@@ -132,20 +132,23 @@ export const meshQuartermasterMethods = {
     return this.settings.bool("qmTradeOneByOne", false);
   },
   // Strict QM sender verification: peers ONLY obey QM_SYNC_BANKS / QM_PING from the designated Quartermaster!
+  // The sender's id counts, as its heartbeat gives it. The name in the message itself proves nothing.
   isAuthorizedQuartermasterSender(pkt, now = Date.now()) {
     if (!pkt?.from || pkt.from === this.mesh.peerId)
       return false;
+    const peer = this.refreshMeshPeer(pkt.from, now);
+    if (!peer)
+      return false;
+    const norm = peer.normName || normalizeName(peer.name ?? "");
     const cfgQm = this.getConfiguredQuartermasterName();
-    const peer = this.mesh.peers.get(pkt.from);
-    const senderNorm = normalizeName(pkt.name || peer?.name || "");
     if (cfgQm)
-      return Boolean(senderNorm && senderNorm === cfgQm);
-    if (peer && peer.meshRole !== "quartermaster" && !peer.qmActive)
+      return norm === cfgQm;
+    if (peer.meshRole !== "quartermaster" && !peer.qmActive)
       return false;
     const leader = this.meshElectQuartermaster(now);
     if (leader)
-      return !leader.isSelf && (leader.peerId === pkt.from || Boolean(senderNorm && leader.normName === senderNorm));
-    return true;
+      return !leader.isSelf && leader.peerId === pkt.from;
+    return !this.assignedQm || this.assignedQm === norm; // his heartbeat is late, but he is there: this message is from him
   },
 
   // A bot on this side that stands and waits, for something that is in the bank.
@@ -951,11 +954,12 @@ export const meshQuartermasterMethods = {
     const qmAllowTransitCombat = qm.phase === "sync_banks" || qm.phase === "audit_hub";
     const longFight = this.isQmFightTooLong(now) && !qmAllowTransitCombat;
     const timeUp = qmRoundTime(qm, now).remaining < 0 && !this.isQmServing(qm);
-    if (timeUp || Skills.hpFraction() < 0.30 || longFight) {
-      qmTrace(this, "guard", () => ({ageMs:now-qm.startedAt,lowHp:Skills.hpFraction()<0.30,combat:Game.inCombat()}));
+    const lowHp = Skills.hpFraction() < 0.30;
+    if (timeUp || lowHp || longFight) {
+      qmTrace(this, "guard", () => ({ageMs:now-qm.startedAt,lowHp,combat:Game.inCombat()}));
       if (longFight)
         this.mesh.qmRestUntil = now + QM_REST_MS;
-      await this.finishQuartermasterSession(longFight ? "combat_interrupt" : "session_cap");
+      await this.finishQuartermasterSession(longFight ? "combat_interrupt" : lowHp ? "low_health" : "session_cap");
       return;
     }
 
@@ -2358,7 +2362,8 @@ export const meshQuartermasterMethods = {
       return;
     }
     if (!this.isAuthorizedQuartermasterSender(pkt, now)) {
-      decline("not_quartermaster");
+      if (this.mesh.peers.has(pkt.from)) // from somebody not heard of yet: no answer, he calls again in a moment
+        decline("not_quartermaster");
       return;
     }
     // Turned down is turned down: he has gone on, and calls again under a new number

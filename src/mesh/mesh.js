@@ -149,7 +149,7 @@ export const meshMethods = {
     if (dir && dir.from && dir.from !== m.peerId && isSameMeshWorld(dir.world, this.getMeshWorld())) {
       if (dir.type === "QM_SYNC_BANKS" && dir.syncId && m.lastHandledSyncId !== dir.syncId && m.pendingBankSync?.syncId !== dir.syncId) {
         const doneIds = Array.isArray(dir.doneIds) ? dir.doneIds : [];
-        if (!doneIds.includes(m.peerId) && !this.canAcceptQmSyncReason()) {
+        if (!doneIds.includes(m.peerId) && !this.canAcceptQmSyncReason() && this.isAuthorizedQuartermasterSender(dir, now)) {
           m.qmSyncUrgent = true;
           return true;
         }
@@ -157,7 +157,7 @@ export const meshMethods = {
       if (dir.type === "QM_PING" && dir.to === m.peerId && dir.txId
         && m.lastDeclinedTxId !== dir.txId
         && !(this.meshTransfer?.isQmBundle && this.meshTransfer.txId === dir.txId)
-        && this.canAcceptQmPreempt(dir.txId)) {
+        && this.canAcceptQmPreempt(dir.txId) && this.isAuthorizedQuartermasterSender(dir, now)) {
         m.qmPingUrgent = true;
         return true;
       }
@@ -860,6 +860,17 @@ export const meshMethods = {
     }
   },
 
+  // What is known about a bot right now. Its heartbeat may still be in the queue or in the storage while this bot is on a long walk.
+  refreshMeshPeer(peerId, now = Date.now()) {
+    const beats = (this.mesh.inboundQueue ?? []).filter((q) => q?.from === peerId && q.peer?.peerId === peerId).map((q) => q.peer);
+    const saved = this.mesh.channelName ? storeRead(meshPeerStorageKey(this.mesh.channelName, peerId)) : null;
+    if (saved?.peerId === peerId && now - saved.at <= MESH_PEER_TTL_MS)
+      beats.push(saved);
+    for (const beat of beats)
+      this.upsertMeshPeer(beat, true);
+    return this.mesh.peers.get(peerId) ?? null;
+  },
+
   upsertMeshPeer(peer, silentIfExisting = false) {
     if (!peer || !peer.peerId || peer.peerId === this.mesh.peerId)
       return;
@@ -876,6 +887,8 @@ export const meshMethods = {
     const isNew = !existing;
     // Drop any older peerId belonging to the same character name (tab reload)
     if (peer.normName) {
+      if (isNew && [...this.mesh.peers.values()].some((old) => old.normName === peer.normName && old.at > peer.at))
+        return; // this one is the older: what a closed tab left behind
       for (const [pid, old] of this.mesh.peers) {
         if (pid !== peer.peerId && old.normName === peer.normName)
           this.mesh.peers.delete(pid);
@@ -1038,7 +1051,7 @@ export const meshMethods = {
     if (pkt.type === "QM_PING" && !isLeader && pkt.txId) {
       if (this.mesh.lastDeclinedTxId !== pkt.txId
         && !(this.meshTransfer?.isQmBundle && this.meshTransfer.txId === pkt.txId)
-        && this.canAcceptQmPreempt(pkt.txId)) {
+        && this.canAcceptQmPreempt(pkt.txId) && this.isAuthorizedQuartermasterSender(pkt, now)) {
         this.mesh.qmPingUrgent = true;
       }
     } else if (pkt.type === "QM_READY" && isLeader) {
@@ -1049,7 +1062,7 @@ export const meshMethods = {
       if (this.mesh.lastHandledSyncId !== pkt.syncId
         && this.mesh.pendingBankSync?.syncId !== pkt.syncId
         && !doneIds.includes(this.mesh.peerId)
-        && !this.canAcceptQmSyncReason()) {
+        && !this.canAcceptQmSyncReason() && this.isAuthorizedQuartermasterSender(pkt, now)) {
         this.mesh.qmSyncUrgent = true;
       }
     }
