@@ -3,6 +3,7 @@ import { MUSA_POINT_DOCK_TILE } from "./boatBridge.js";
 import { shortcutMethods } from "./shortcuts.js";
 import { travelPlannerMethods } from "./travelPlanner.js";
 import { bankWalkTiles } from "./bankDistance.js";
+import { setWalkerLevel } from "./roadDangers.js";
 import { BANK_LOCATIONS, Bank, Banking, ChatDialog, Equipment, Execution, Game, Inventory, Locs, Quests, Shop, Skills, Tile, bankUnlocked, nearestBank } from "@rs2b0t/api";
 import { bankCount, chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCoins, invCountById, invFree, isAltarPlaneTile, isBrimhavenArenaTile, isCrandorTile, isEntranaTile, isGnomeCourseTile, isGnomeStrongholdTile, isGrandTreeTile, isHeroesBasementTile, isInWhiteWolfPass, isKaramjaTile, isMountainTunnelTile, isSameSideOfMountain, isWithinTile, isZanarisTile, localTile, mountainSideOfTile, planarDist, safeWithdrawById, setWolvesAttack, setWwmWalkBlocked, walkNear, wildernessLevelOfTile, rethrowStop } from "../../core/abiHelpers.js";
 import { getNativeQuest } from "../../quests/registry.js";
@@ -504,6 +505,7 @@ export const navigationMethods = {
     const allowCross = this.settings.bool("allowCrossWhiteWolf", false) || this.isQuestCrossWwmAllowed();
     setWwmWalkBlocked(!allowCross);
     setWolvesAttack(!this.canWalkOverMountain?.());
+    setWalkerLevel(this.combatLevel?.());
     return !allowCross;
   },
 
