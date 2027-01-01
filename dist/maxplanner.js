@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source e42bf7831ed628c7
+// source 5255f89027f78d6f
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -3098,7 +3098,7 @@ var BANK_DISTANCES = {
   "76_109": "5v7o797q756j64a5zz2y3d262h3i3uzz0g273w3480",
   "77_108": "5m7f707h6v695v9wzz2p331w28383lzz0i1y3m2v7q",
   "77_109": "5u7o787q746i63a4zz2y3c252g3h3tzz0g263v347z",
-  "77_110": "5h7a6v7c6q645q9rzz1z2j1o253d3szz2r1n3h2k7l",
+  "77_110": "5h7a6v7c6q645q9rzz2e2t1o253d3szz2r1n3h2k7l",
   "76_150": "1n3h323j2y2e1z5yzz58554e42586bzz6j4w3n4l3s",
   "76_151": "1r3k353m312h2361zz5b584h465c6ezz6n4z3q4o3v",
   "77_150": "1n3h323j2y2e1z5yzz58554e42586bzz6j4w3n4l3s",
@@ -3141,7 +3141,7 @@ var BANK_DISTANCES = {
   "78_95": "5u7n787p746i63a4zz413z2x2j1d3fzz4k3f3v3f7z",
   "79_94": "5j7d6x7f6t675s9tzz3q3o2m281234zz49343k347o",
   "79_95": "5f786t7a6o625o9pzz3l3k2e240u2vzz402v3f307j",
-  "78_96": "5a746o766k5y5k9lzz3c3g24200s2lzz3q2l3b2v7f",
+  "78_96": "5a736o756k5y5j9kzz3c3f231z0r2kzz3p2k3b2v7f",
   "78_97": "556y6j706e5s5e9fzz363a1y1u0u2fzz3k2f352q79",
   "79_96": "556z6j716f5t5f9gzz3c3b271v0i2rzz3w2q362q7a",
   "79_97": "546y6i706e5s5d9ezz3939211t0n2hzz3n2i352p79",
@@ -3161,21 +3161,21 @@ var BANK_DISTANCES = {
   "78_105": "4o6h626j5x5b4x8yzz1x2b141a2a2nzz1n152o236s",
   "79_104": "4d665r685n514m8nzz1n220v0z202czz1r0w2e1t6i",
   "79_105": "4h6a5v6c5q544q8rzz1o230w13252hzz1p0x2h1u6l",
-  "78_106": "4r6l656n615f5091zz1q250y1d2e2qzz1i102s1x6w",
-  "78_107": "4t6m676o625g5293zz1k25101h2l2zzz1w102t1y6x",
+  "78_106": "4r6l656n615f5091zz1r250y1d2e2qzz1i102s1x6w",
+  "78_107": "4t6m676o625g5293zz1s26101h2l2zzz1w102t1y6x",
   "79_106": "4j6d5x6f5t574t8uzz1j1x0q182c2qzz1q0s2k1p6o",
-  "79_107": "4o6i626k5y5c4y8zzz1f1z0v1d2j2yzz1w0v2p1t6t",
-  "78_108": "5n7g717i6w6a5w9xzz252p1u2b3j3yzz2x1t3n2q7r",
-  "78_109": "58726m746i5w5i9jzz1q2b1f1x353kzz2j1f392c7d",
-  "79_108": "4t6n676p635h5394zz1c1w101i2q35zz24102u1w6y",
-  "79_109": "59726n746j5x5i9jzz1r2b1g1y363lzz2j1f3a2c7e",
-  "78_110": "5e776s796o625n9ozz1w2g1l233b3qzz2o1k3f2h7j",
-  "78_111": "5l7e6z7g6v695u9vzz232n1s2a3i3xzz2v1r3m2o7q",
-  "79_110": "5h7a6v7c6q645q9rzz1z2j1o253d3szz2r1n3h2k7l",
-  "79_111": "5o7i727k6y6c5x9yzz262q1v2d3l40zz2z1u3p2s7t",
-  "78_112": "5q7k747m706e60a1zz282t1x2f3n42zz311x3r2u7v",
+  "79_107": "4o6i626k5y5c4y8zzz1n210v1d2j2yzz1w0v2p1t6t",
+  "78_108": "5n7g717i6w6a5w9xzz2k2z1u2b3j3yzz2x1t3n2q7r",
+  "78_109": "58726m746i5w5i9jzz262k1f1x353kzz2j1f392c7d",
+  "79_108": "4t6n676p635h5394zz1r25101i2q35zz24102u1x6y",
+  "79_109": "59726n746j5x5i9jzz272l1g1y363lzz2j1f3a2d7e",
+  "78_110": "5e776s796o625n9ozz2c2q1l233b3qzz2o1k3f2i7j",
+  "78_111": "5l7e6z7g6v695u9vzz2j2x1s2a3i3xzz2v1r3m2p7q",
+  "79_110": "5h7a6v7c6q645q9rzz2e2t1o253d3szz2r1n3h2k7l",
+  "79_111": "5o7i727k6y6c5x9yzz2m301v2d3l40zz2z1u3p2s7t",
+  "78_112": "5q7k747m706e60a1zz2o321x2f3n42zz311x3r2u7v",
   "78_113": "6z8t8d8v897n79bazz2d2y3k3x575vzz5d3i503m94",
-  "79_112": "5r7k757m716f60a1zz282t1y2g3o43zz311x3s2u7w",
+  "79_112": "5r7k757m716f60a1zz2o321y2g3o43zz311x3s2v7w",
   "79_113": "6p8j838l7z7d6zb0zz232o3a3n4x5lzz53384q3c8u",
   "79_147": "5r4x4n4h3z525865zz605e4t4t5b5mzz4m59685q59",
   "80_296": "4w6q6a6s665k5596zz33311z1l082szz3u2k2x2h71",
@@ -3197,10 +3197,10 @@ var BANK_DISTANCES = {
   "80_305": "5l7e6z7g6u685u9vzz3p3q2g2a2i37zz442z3l367p",
   "81_304": "5t7m777o736h62a3zz3x3y2o2i2r3fzz4d383u3e7y",
   "81_305": "5s7m767o726g62a3zz3w3y2o2i2q3fzz4c373t3d7x",
-  "80_308": "4v6p696r655j5495zz1u29121k2o31zz1z132w2170",
-  "80_309": "4z6t6d6v695n599azz1y2d161o2s36zz2318302574",
-  "81_308": "4x6r6b6t675l5798zz1w2b141m2q34zz21162y2372",
-  "81_309": "556z6j716f5t5e9fzz242j1c1u2y3bzz291d362b7a",
+  "80_308": "4v6p696r655j5495zz1v29121k2o31zz1z132w2170",
+  "80_309": "4y6s6c6u685m5899zz1y2c151n2r35zz22172z2473",
+  "81_308": "4x6r6b6t675l5798zz1x2b141m2q34zz21162y2372",
+  "81_309": "3u2k2y2r2d3u414ozz242j1c1u2y3bzz291d362b2w",
   "80_92": "5u7n787p746i63a4zz413z2x2j1d3mzz4s3i3v3f7z",
   "80_93": "5n7g717i6w6a5w9xzz3u3s2q2c163fzz4k3a3n387r",
   "81_92": "5w7p7a7r766k65a6zz43412z2l1f3ozz4u3k3x3h81",
@@ -3230,13 +3230,13 @@ var BANK_DISTANCES = {
   "81_104": "3z5s5d5u594n4889zz1b1p060n1u2hzz2a0o201d64",
   "81_105": "445y5i605e4s4d8ezz131h0c0u222lzz240e251969",
   "80_106": "4d675r695n514n8ozz1c1q0l122a2pzz1w0j2e1i6i",
-  "80_107": "4l6f5z6h5v594v8wzz1d1v0s1a2i2xzz200r2m1p6q",
+  "80_107": "4l6f5z6h5v594v8wzz1j1x0s1a2i2xzz200r2m1p6q",
   "81_106": "4a645o665k4y4j8kzz161k0k112a2rzz29062b1c6f",
-  "81_107": "4l6e5z6g5v594u8vzz1g1w0s1a2i2xzz210r2m1o6q",
-  "80_108": "4v6p696r655j5596zz141o131k2s37zz28112w1q70",
-  "80_109": "4z6s6d6u695n5899zz141p171p2x3czz2c16301q74",
-  "81_108": "4t6n676p635h5394zz0y1j151l2v3dzz2f132u1k6y",
-  "81_109": "4z6s6d6u695n5899zz0z1m1b1r313kzz2k19301p74",
+  "81_107": "4l6e5z6g5v594u8vzz1i1w0s1a2i2xzz210r2m1o6q",
+  "80_108": "4w6p6a6r655j5596zz1t27131k2s37zz28112w1z70",
+  "80_109": "506u6e6w6a5o599azz1x2c171p2x3czz2c16312375",
+  "81_108": "4t6n676p635h5394zz0y1j151l2v3ezz2w132u1k6y",
+  "81_109": "4z6s6d6u695n5899zz0z1m1b1r313lzz3419301q74",
   "80_112": "6h8a7v8c7r756qarzz1u2f323e4o5czz4u2z4i338m",
   "80_113": "6l8e7z8g7u786uavzz1y2j363i4s5gzz4y334l378p",
   "81_112": "67807l827g6u6gahzz1k252s344e52zz4k2p472t8b",
@@ -3266,10 +3266,10 @@ var BANK_DISTANCES = {
   "82_307": "4m6f606h5v594v8wzz141g181k2t3kzz32172m1a6q",
   "83_306": "4b655p675l4z4l8mzz0u160y192j39zz2s0x2c106g",
   "83_307": "4f695t6b5p534p8qzz0y1a121d2n3dzz2w112g146k",
-  "82_308": "4u6o686q645i5495zz171m1h1s323szz3a1g2v1j6z",
-  "82_309": "5a736o756k5y5j9kzz0t1h1p243f40zz371n3b1y7f",
-  "83_308": "58726m746i5w5i9jzz0s1g1o233d3yzz371l391w7d",
-  "83_309": "56706k726g5u5g9hzz0q1d1m213b3wzz341j371u7b",
+  "82_308": "4r6l656n615f5091zz1a1m1e1p2z3pzz371c2s1g6w",
+  "82_309": "3x2n3r3l373a3g5izz0t1h1p243f40zz2k1n3b1y2z",
+  "83_308": "4w6p6a6r665k5596zz1f1r1j1u333uzz3c1h2x1l71",
+  "83_309": "3u2k3o3h33363d5ezz0q1d1m213b3wzz2g1j371u2v",
   "82_312": "6g8a7u8c7q746qarzz1u2f313e4o5czz4u2z4h338l",
   "82_313": "6g8a7u8c7q746qarzz1u2f313e4o5czz4u2z4h338l",
   "83_312": "6h8a7v8c7q746qarzz1u2f323e4o5czz4u2z4h338l",
@@ -3301,11 +3301,11 @@ var BANK_DISTANCES = {
   "82_107": "4g6a5u6c5q544q8rzz0o170t182j34zz2m0r2h176l",
   "83_106": "455y5j605f4t4e8fzz0p100r122b33zz2l0q260v6a",
   "83_107": "4h6b5v6d5r554r8szz0k130w1b2l37zz2p0u2i176m",
-  "82_108": "5e786s7a6o625n9ozz0x1l1u293j44zz3c1r3f227j",
-  "82_109": "566z6k716f5t5f9gzz0y1l1l203b3vzz321j361v7a",
+  "82_108": "5e786s7a6o625n9ozz0x1l1u293j44zz3m1r3f227j",
+  "82_109": "5e786s7a6o625o9pzz0y1l1u293j44zz3m1r3f227j",
   "83_108": "4l6f5z6h5v594u8vzz0g10111g2q3bzz2t0y2m196q",
-  "83_109": "506u6e6w6a5o5a9bzz0i161g1v353qzz311d311o75",
-  "82_110": "546y6i706e5s5d9ezz0m1a1k1z393uzz2w1h351s79",
+  "83_109": "506t6e6v6a5o599azz0i151f1u353qzz381d311o75",
+  "82_110": "546y6i706e5s5d9ezz0m1a1k1z393uzz3c1h351s79",
   "82_111": "5q7j747l706e5za0zz131o2b2n3x4lzz43283r2c7v",
   "83_110": "5e786s7a6o625o9pzz0s1d1z2c3m4azz3s1x3f217j",
   "83_111": "5l7f6z7h6v695v9wzz0z1k262j3t4hzz3z243m287q",
@@ -3800,16 +3800,16 @@ var BANK_DISTANCES = {
   "96_304": "1k2v2f2x2c2o2a5czz5u5q4z4o5u6xzz755i485737",
   "96_305": "172i222k1y2b1x4yzz5g5d4m4b5h6jzz6s543v4t2t",
   "97_304": "1i2t2d2v2a2m285azz5s5o4x4m5s6vzz735g465535",
-  "96_307": "1u2m0u1b151r1x3qzz625z584w6275zz7d5q4h5f2y",
-  "97_307": "1s2k0r19121o1v3nzz605w554u6073zz7b5o4e5d2v",
+  "96_307": "3b4d2p371m323954zz7i7f6o6d7j8lzz8u765x6v4o",
+  "97_307": "394a2n341j303651zz7g7c6l6a7g8jzz8r745u6t4m",
   "96_308": "21331f1x0c1s1z3uzz68655e53697bzz7k5w4n5l3e",
-  "96_309": "27391l220i1z2540zz6f6b5k596f7izz7q634t5s3k",
-  "97_308": "1u2m0t1a131q1x3pzz615y574w6274zz7d5p4g5e2x",
-  "97_309": "2d381f1x0o252b46zz6l6h5q5f6l7ozz7w694z5y3j",
-  "96_310": "2y3q1y2f1c2t2z4uzz76736c607689zz8h6u5l6j42",
-  "96_311": "2w3o1v2c192q2x4rzz7370695y7486zz8f6r5i6g3z",
-  "97_310": "2l3d1k210y2f2m4gzz6s6p5y5n6t7vzz846g57653o",
-  "97_311": "2p3h1o26132k2q4lzz6x6t625r6x80zz886l5b6a3s",
+  "96_309": "27391l230i1z2540zz6f6b5k596f7izz7q634t5s3k",
+  "97_308": "30422e2w1b2s2y4tzz78746d62788bzz8j6w5m6l4d",
+  "97_309": "2e3f1s290o252b46zz6l6h5q5f6l7ozz7w694z5y3r",
+  "96_310": "32432g2x1c2t2z4uzz79756e63798czz8k6x5n6m4f",
+  "96_311": "2z412d2u192q2x4szz76736c607689zz8h6u5l6j4c",
+  "97_310": "2o3q222j0y2f2m4hzz6v6s615p6v7yzz866j5a6841",
+  "97_311": "2s3u262o132k2q4lzz706w655u7083zz8b6o5e6d45",
   "97_312": "2z301y2f1c2t304uzz433g2v2v3d3ozz2o3b4a3s3b",
   "96_98": "0r232k2o2h291v4rzz5f5b4k495f6izz6q533t4s2e",
   "96_99": "0q222j2n2f281u4qzz5d5a4j485e6gzz6p513s4q2d",
@@ -3872,8 +3872,8 @@ var BANK_DISTANCES = {
   "99_299": "192d2w2z2x2s2e520a5y5u534s5y71zz795m4c5b2o",
   "99_306": "232e0a0t1e202637zz6b685h556b7ezz7m5z4q5o2p",
   "99_307": "1z2a060p1a1w2233zz67645d51677azz7i5v4m5k2l",
-  "98_308": "222u111i151y253xzz69665f546a7czz7l5x4o5m35",
-  "98_309": "2b331a1r0x272e46zz6i6f5o5d6j7lzz7u664x5v3e",
+  "98_308": "2v3u262n152m2s4kzz726y675w7285zz8d6q5g6f45",
+  "98_309": "2n3o212f0x2e2k4czz6u6q5z5o6u7xzz856i586740",
   "99_308": "3u3q211u2y3q3x46zz817y776w8294zz9d7p6g7e41",
   "99_309": "3t3p201t2x3p3w45zz807x766v8193zz9c7o6f7d40",
   "98_93": "3c1i3m3h4a4u4g5jzz7z7w756u8092zz9b7n6e7c15",
@@ -6418,15 +6418,29 @@ async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   const avoidOpts = zones.length > 0 ? { avoidZones: zones } : {};
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
-  const resilientOpts = { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts, ...teleOpts };
   const goal = new Tile(dest.x, dest.z, dest.level ?? 0);
+  // A stop that is not reached is no failure: the walk to the goal itself goes on from wherever that is. With teleports the
+  // client may know a way that passes none of them.
+  for (const stop of legMs > 0 || teleOpts === NAV_WITH_TELES ? [] : walkStops(here, goal)) {
+    if (!isWithinTile(stop, WALK_STOP_RADIUS) && !await walkLeg(stop, WALK_STOP_RADIUS, avoidOpts))
+      break;
+  }
+  return await walkLeg(goal, radius, { ...avoidOpts, ...teleOpts }, avoidOpts, legMs);
+}
+
+var WALK_STOP_RADIUS = 3;
+
+// One walk of the client. `plain`: what to try when it does not take the options.
+async function walkLeg(tile, radius, opts, plain = opts, legMs = 0) {
+  const goal = new Tile(tile.x, tile.z, tile.level ?? 0);
+  const resilient = (o) => Traversal.walkResilient(goal, { radius, attempts: 4, timeoutMs: walkLimitMs(localTile(), goal), ...o });
   walkGoal = goal;
   let walked;
   try {
-    walked = legMs > 0 ? await Traversal.walkTo(goal, { radius, timeoutMs: legMs, ...avoidOpts }) : await Traversal.walkResilient(goal, resilientOpts);
+    walked = legMs > 0 ? await Traversal.walkTo(goal, { radius, timeoutMs: legMs, ...plain }) : await resilient(opts);
   } catch (err) {
     rethrowStop(err);
-    walked = await Traversal.walkResilient(goal, { radius, attempts: 4, timeoutMs: 60000, ...avoidOpts });
+    walked = await resilient(plain);
   } finally {
     if (walkGoal === goal)
       walkGoal = null;
@@ -9079,6 +9093,26 @@ var UNKNOWN_BANK_WAY = 100000;
 // Dungeons lie 6400 tiles north of the place above them
 var bankSurfaceZ = (c) => c.z >= 6400 ? c.z % 6400 : c.z;
 
+// One piece of the map: the steps to each bank, as two base-36 digits
+var bankRow = (c) => BANK_DISTANCES[`${Math.floor(c.x / BANK_DISTANCE_PIECE)}_${Math.floor(c.z / BANK_DISTANCE_PIECE)}`];
+var stepsAt = (row, i) => parseInt(row.slice(i * 2, i * 2 + 2), 36);
+
+// At most about how many tiles it is on foot between two places: over the bank that lies best for both. Null when the table has no
+// way between them.
+function walkTilesAtMost(from, to) {
+  const a = getTileCoords(from), b = getTileCoords(to);
+  const ra = a && bankRow(a), rb = b && bankRow(b);
+  if (!ra || !rb)
+    return null;
+  let best = Infinity;
+  for (let i = 0; i < BANK_DISTANCE_STANDS.length; i++) {
+    const x = stepsAt(ra, i), y = stepsAt(rb, i);
+    if (x !== NO_BANK_WAY && y !== NO_BANK_WAY)
+      best = Math.min(best, x + y);
+  }
+  return best === Infinity ? null : best * BANK_DISTANCE_STEP;
+}
+
 // About how many tiles it is on foot from `from` to the bank standing at `bankTile`. Where the table has nothing to say, the
 // straight line on the surface counts, behind every bank that there is a known way to.
 function bankWalkTiles(from, bankTile) {
@@ -9089,10 +9123,64 @@ function bankWalkTiles(from, bankTile) {
   // Right there: no table is needed, and a piece of the map is too coarse for it
   if ((a.level ?? 0) === (b.level ?? 0) && Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) <= 10)
     return line;
-  const row = BANK_DISTANCES[`${Math.floor(a.x / BANK_DISTANCE_PIECE)}_${Math.floor(a.z / BANK_DISTANCE_PIECE)}`];
+  const row = bankRow(a);
   const at = BANK_DISTANCE_STANDS.findIndex((s) => s.level === (b.level ?? 0) && Math.max(Math.abs(s.x - b.x), Math.abs(s.z - b.z)) <= 8);
-  const steps = row && at >= 0 ? parseInt(row.slice(at * 2, at * 2 + 2), 36) : NO_BANK_WAY;
+  const steps = row && at >= 0 ? stepsAt(row, at) : NO_BANK_WAY;
   return steps === NO_BANK_WAY ? UNKNOWN_BANK_WAY + line : steps * BANK_DISTANCE_STEP;
+}
+
+// ============================================================================
+// Module: src/services/navigation/longWalks.js
+// ============================================================================
+// src/services/navigation/longWalks.js: How long a walk may take, and the places it passes on its way
+
+// The client gives a walk this long. When it is over and the bot is no nearer in a straight line, the client takes it for stuck
+// and walks straight at the goal, back out of every detour. So the time has to do for the whole way.
+var WALK_MS_MIN = 60000;
+var WALK_MS_DETOUR = 150000; // for what looks near but may lie behind a river or a wall
+var WALK_MS_MAX = 10 * 60000;
+var WALK_TICK_MS = 600; // a tile without run energy
+var WALK_SHORT = 20;
+
+function walkLimitMs(from, to) {
+  const a = getTileCoords(from), b = getTileCoords(to);
+  if (!a || !b)
+    return WALK_MS_MIN;
+  const line = Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
+  // Right here a minute does, also when the nearest bank, over which the table measures, is far
+  if (line <= WALK_SHORT && (a.level ?? 0) === (b.level ?? 0))
+    return WALK_MS_MIN;
+  const under = (c) => c.z >= 6400;
+  const tiles = walkTilesAtMost(a, b) ?? (under(a) === under(b) ? line * 2 : 0);
+  return Math.min(WALK_MS_MAX, Math.max(WALK_MS_DETOUR, Math.round(tiles * WALK_TICK_MS * 1.5) + 60000));
+}
+
+// Parts of the world with a single way in: `out` is the tile before it, `in` the one behind it. `from`: the part that leads to it.
+// tests/r52-long-walks.mjs holds them against the server's map.
+var WALK_PARTS = [
+  { name: "Paterdomus tunnel", boxes: [[3392, 3455, 9856, 9919]], out: new Tile(3405, 3506, 0), in: new Tile(3405, 9906, 0) },
+  { name: "Morytania", boxes: [[3418, 3583, 3200, 3583]], from: "Paterdomus tunnel", out: new Tile(3440, 9887, 0), in: new Tile(3423, 3485, 0) },
+  { name: "Taverley Dungeon", boxes: [[2816, 2923, 9728, 9855]], out: new Tile(2884, 3398, 0), in: new Tile(2884, 9798, 0) },
+  { name: "Yanille dungeon", boxes: [[2560, 2579, 9500, 9535]], out: new Tile(2569, 3121, 0), in: new Tile(2569, 9525, 0) },
+  { name: "Varrock sewers", boxes: [[3200, 3290, 9856, 9919]], out: new Tile(3237, 3459, 0), in: new Tile(3237, 9859, 0) }
+];
+
+var partChain = (tile) => {
+  const c = getTileCoords(tile), chain = [];
+  let part = c && WALK_PARTS.find((p) => p.boxes.some(([x1, x2, z1, z2]) => c.x >= x1 && c.x <= x2 && c.z >= z1 && c.z <= z2));
+  for (; part; part = WALK_PARTS.find((p) => p.name === part.from))
+    chain.unshift(part);
+  return chain;
+};
+
+// The tiles to walk to one after the other before the goal itself. Each crossing lies between two walks, so that "nearer in a
+// straight line" means something again on both sides of it.
+function walkStops(from, to) {
+  const a = partChain(from), b = partChain(to);
+  let same = 0;
+  while (same < a.length && a[same] === b[same])
+    same++;
+  return [...a.slice(same).reverse().map((p) => p.in), ...b.slice(same).map((p) => p.out)];
 }
 
 // ============================================================================

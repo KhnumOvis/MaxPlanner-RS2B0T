@@ -749,7 +749,8 @@ await test("the cannon is out and the bot dies: food from a bank on the way, the
   if (!r.can.back) return `the cannon decayed ${r.after} min after the death, the bot was at ${W.me.x},${W.me.z}: ${r.bot.mode} ${r.bot.status}`;
   console.log(`  cannon back ${r.after} min after the death, ${r.food} food left`);
   const stop = r.can.trail[0];
-  if (stop[1] !== 3185 || stop[2] !== 3440) return `first stop ${stop[1]},${stop[2]}`;
+  // Edgeville: its trapdoor is the way down for a bot without the key to the hut above the giants
+  if (stop[1] !== 3094 || stop[2] !== 3493) return `first stop ${stop[1]},${stop[2]}`;
   if (r.can.lost) return `${r.can.lost} cannonballs on the ground`;
   return [6, 8, 10, 12].every((id) => held(id) + (W.bank.get(id) ?? 0) === 1) ? "" : "parts missing";
 });

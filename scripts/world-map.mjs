@@ -122,7 +122,7 @@ export function loadWorld(root) {
     return n >= 0 && !(flags[n] & bit) && free(node(x + dx, z + dz, level)) && straight(x, z, level, a) && straight(x, z, level, b)
       && straight(x + dx, z, level, b) && straight(x, z + dz, level, a);
   };
-  const into = new Map(); // links by the tile they lead to
+  const into = new Map(), outOf = new Map(); // links by the tile they lead to, and by the one they start from
   for (const line of readFileSync(new URL("./data/nav-links.csv", import.meta.url), "utf8").split(/\r?\n/)) {
     if (!line || line.startsWith("#"))
       continue;
@@ -132,6 +132,9 @@ export function loadWorld(root) {
     if (!into.has(to))
       into.set(to, []);
     into.get(to).push({ from, cost, gate: f[7] ?? "" });
+    if (!outOf.has(from))
+      outOf.set(from, []);
+    outOf.get(from).push({ to, cost, gate: f[7] ?? "" });
   }
 
   // The tile itself, or those right beside it when something stands on it
@@ -196,5 +199,23 @@ export function loadWorld(root) {
     }
     return dist;
   };
-  return { squares: origin, node, tile, free, standsAt, walkTo, size: flags.length };
+  // The tiles of the way from tile `n` to the goal that `dist` was made for. `opens` as given to walkTo.
+  const wayFrom = (n, dist, opens = () => false) => {
+    const way = [n];
+    while (dist[n] > 0) {
+      const { x, z, level } = tile(n), left = dist[n];
+      const link = (outOf.get(n) ?? []).find((o) => dist[o.to] >= 0 && dist[o.to] === left - o.cost && (!o.gate || opens(o.gate)));
+      let next = link?.to ?? -1;
+      for (let d = 0; d < 8 && next < 0; d++) {
+        const to = node(x + STEPS[d][0], z + STEPS[d][1], level);
+        if (to >= 0 && dist[to] === left - 1 && canStep(x, z, level, d))
+          next = to;
+      }
+      if (next < 0)
+        break;
+      way.push(n = next);
+    }
+    return way;
+  };
+  return { squares: origin, node, tile, free, standsAt, walkTo, wayFrom, size: flags.length };
 }
