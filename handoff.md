@@ -1,5 +1,13 @@
 # MaxPlanner handoff
 
+## Latest checkpoint · LiveTest through PR #34 · 1 January 2027
+
+Claude, start here. Only the LiveTest checkout advanced. Use `G:\!GitHub Files\MaxPlanner-RS2B0T-LiveTest` on `local/live-test` at `80b179a` for test follow-up. Its local `main` still points to PR #24. The [private sync record](docs/live-test/PR34-sync.md) lists the preserved work, test selection, limits and rollback branch.
+
+Both bundles were rebuilt from GitHub main `1bc4235` plus all nine local commits through `dabea67`. Type checking passed. Focused tests had 260 passes, zero failures and five map checks skipped. The diagnostics corrections are included. Live behaviour is unverified.
+
+Next step is Doughnut's live check of Gather Wood, diagnostics and protected drops using `dist/maxplanner.js`. Wait for observations before coding. Keep Force Task and diagnostics local. Quest work and self-preservation remain on hold. No publishing or further sync requested. Earlier entries below are historical.
+
 ## Current handoff · Timed gathering prototype v2
 
 Claude, start with [the prototype guide](docs/prototypes/tick-v2/README.md), [resource tests](docs/prototypes/tick-v2/resources.mjs) and [integration patch](docs/prototypes/tick-v2/maxplanner.patch). Doughnut wants the controls in MaxPlanner's client Parameters, with resource-driven activation and an off switch. This is a private preparation package against 31fc1b4. The product tree is unchanged. Earlier reviews below remain historical.
