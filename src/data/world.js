@@ -59,6 +59,16 @@ export var TANNER_VENDORS = [
   { npc: "Sbott", label: "Canifis Tanner (Sbott)", tile: new Tile(3490, 3503, 0), bankTile: BANKS_2004.canifis.tile, reqSkill: null, reqQuest: "priest in peril" }
 ];
 
+// Rooms upstairs in the Tree Gnome Stronghold that the client knows no stairs to. `foot`: beside the stairs on the ground,
+// `up`: their south-west corner, `top`: where they lead. tests/r53-gnome-stronghold.mjs holds them against the server's map.
+export var GNOME_UPSTAIRS = [
+  { key: "bank", box: [2443, 2448, 3414, 3435], stairs: [
+    { foot: new Tile(2446, 3415, 0), up: new Tile(2444, 3414, 0), top: new Tile(2445, 3416, 1) },
+    { foot: new Tile(2444, 3434, 0), up: new Tile(2445, 3434, 0), top: new Tile(2445, 3433, 1) }] },
+  { key: "wheel", box: [2486, 2491, 3407, 3411], stairs: [
+    { foot: new Tile(2490, 3408, 0), up: new Tile(2488, 3407, 0), top: new Tile(2489, 3409, 1) }] }
+];
+
 // Verified spinning wheels on both sides of White Wolf Mountain (r289 monstermap.html).
 export var SPIN_WHEELS = [
   { label: "Seers' spinning wheel", tile: new Tile(2711, 3471, 1), bankTile: BANKS_2004.seers.tile },
@@ -554,7 +564,7 @@ export var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)" },
-      { tile: new Tile(2388, 3420, 0), bankTile: BANKS_2004.grandTree.tile, label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
+      { tile: new Tile(2390, 3423, 0), bankTile: BANKS_2004.grandTree.tile, label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
       { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Fly fishing (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Fly fishing (Lumbridge River)", route: "alternative" },
       { tile: new Tile(2841, 2970, 0), bankTile: BANKS_2004.shiloVillage.tile, reqQuest: "shilo village", label: "Fly fishing (Shilo Village)", preferAlt: true }
@@ -565,7 +575,7 @@ export var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Fly fishing (Seers' North River)" },
-      { tile: new Tile(2388, 3420, 0), bankTile: BANKS_2004.grandTree.tile, label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
+      { tile: new Tile(2390, 3423, 0), bankTile: BANKS_2004.grandTree.tile, label: "Fly fishing (Gnome Stronghold)", preferAlt: true },
       { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Fly fishing (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Fly fishing (Lumbridge River)", route: "alternative" },
       { tile: new Tile(2841, 2970, 0), bankTile: BANKS_2004.shiloVillage.tile, reqQuest: "shilo village", label: "Fly fishing (Shilo Village)", preferAlt: true }
@@ -608,7 +618,7 @@ export var GATHER_SOURCES = {
     tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Salmon -> Cook (Seers' North River)",
     altSpots: [
       { tile: new Tile(2716, 3532, 0), bankTile: TRADING_HUB_TILE, label: "Salmon -> Cook (Seers' North River)" },
-      { tile: new Tile(2388, 3420, 0), bankTile: BANKS_2004.grandTree.tile, label: "Salmon -> Cook (Gnome Stronghold)", preferAlt: true },
+      { tile: new Tile(2390, 3423, 0), bankTile: BANKS_2004.grandTree.tile, label: "Salmon -> Cook (Gnome Stronghold)", preferAlt: true },
       { tile: new Tile(3104, 3430, 0), bankTile: BANKS_2004.edgeville.tile, label: "Salmon -> Cook (Barbarian Village)" },
       { tile: new Tile(3241, 3246, 0), bankTile: BANKS_2004.draynor.tile, label: "Salmon -> Cook (Lumbridge River)", route: "alternative" }
     ]
