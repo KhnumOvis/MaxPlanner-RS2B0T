@@ -6,12 +6,13 @@ import { NON_2004_SHOP_NPC_RE, SHOP_OPTIONS, TRADING_HUB_TILE } from "../../data
 import { ownAccount, sharedAccount, shopEntry } from "../../services/shopEntry.js";
 import { QM_QUEST_ANYOF } from "./qmConstants.js";
 import { qmTrace } from "./qmTrace.js";
-import { planShopTrip, shopKey, shopSideOf } from "./shopTrip.js";
+import { planShopTrip, shopCost, shopKey, shopSideOf } from "./shopTrip.js";
 
 var QM_SHELF_MIN_MS = 1800000; // an emptied shelf of a slow shop is not worth another trip before this
 // Ordinary shops. Left alone this long, and twice as long each time the shelf is still empty.
 var QM_SHELF_WAIT_MS = 600000;
 var QM_SHELF_WAIT_MAX_MS = 3600000;
+var QM_PACK_PIECES = 28; // no more than that at a time, unless it stacks
 
 export const qmProcurementMethods = {
   // Every shop where he can buy an item now, on both sides of the mountain.
@@ -101,6 +102,16 @@ export const qmProcurementMethods = {
       return "failed";
     await Execution.delayUntil(() => (localTile()?.level ?? level) !== level, 5000);
     return (localTile()?.level ?? level) !== level ? "on_the_way" : "failed";
+  },
+
+  // Coins to carry for these rows: [{ id, shop, qty }]. Every piece makes the next one dearer, and what others took before counts as well.
+  qmPurseFor(rows) {
+    return Math.ceil(rows.reduce((sum, { id, shop, qty }) => {
+      const rough = qty * Math.max(10, shop.approxCost || 50) * (qty > 3 ? 1.5 : 1.15);
+      const left = this.qmShelf(shop, id);
+      const gone = shop.stock && Number.isFinite(left) ? Math.max(0, shop.stock - left) : 0;
+      return sum + Math.max(rough, shopCost(shop, shop.stackable ? qty : Math.min(qty, QM_PACK_PIECES), gone) * 1.1);
+    }, 0)) + 500;
   },
 
   // The shop a row of the shopping list is meant for, if it is still worth going there.

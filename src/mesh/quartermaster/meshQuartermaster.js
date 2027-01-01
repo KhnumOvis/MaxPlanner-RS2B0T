@@ -36,6 +36,9 @@ var QM_FIGHT_MAX_MS = 60000; // a shorter fight is no reason to end a round
 var QM_FIGHT_GAP_MS = 20000; // after so long without one the next is another fight
 var QM_REST_MS = 120000; // after a round that ended because something did not work
 var QM_NAV_FAILS = 8;
+var QM_BLANK_LOOKS = 3; // so often he opens a shop that shows no goods at all
+var QM_TOP_UPS = 2; // so often he fetches more coins for one item
+var QM_DEAREST = 6; // a price climbs to six times the normal one at most
 var QM_BANK_TRIES = 4;
 var QM_BANK_TRY_MS = 60000;
 var QM_DETOUR_PAUSE_MS = 120000;
@@ -1260,8 +1263,9 @@ export const meshQuartermasterMethods = {
       const reserve = Math.max(this.settings.num("coinReserve", 2000), this.settings.num("meshQuartermasterReserveGp", 25000));
       const spendable = Math.max(0, this.coins - reserve);
       if (spendable < 50) {
-        this.log("mesh qm: GP reserve reached — moving to distribution");
-        qm.phase = "distribute";
+        qm.shopQueue = this.planQmShopQueue(qm.shopQueue);
+        qm.phase = qm.shopQueue.length > 0 ? "buy_shop" : "distribute";
+        this.log(`mesh qm: GP reserve reached at the hub — ${qm.shopQueue.length > 0 ? "going on with the shops" : "moving to distribution"}`);
         return;
       }
 
@@ -1382,12 +1386,9 @@ export const meshQuartermasterMethods = {
         if (Shop.isOpen())
           await Shop.close();
         const reserve = Math.max(this.settings.num("coinReserve", 2000), this.settings.num("meshQuartermasterReserveGp", 25000));
-        const sideTotalGp = Math.max(
-          250,
-          qm.shopQueue
-            .filter((e) => (e.vendorSide || vendorSide) === vendorSide)
-            .reduce((sum, e) => sum + e.qty * Math.max(10, e.estCost || 50), 0) + 600
-        );
+        const sideTotalGp = this.qmPurseFor(qm.shopQueue
+          .filter((e) => (e.vendorSide || vendorSide) === vendorSide)
+          .map((e) => ({ id: e.id, qty: e.qty, shop: this.qmEntryShop(e) })).filter((r) => r.shop)) + 100;
         if (mySide !== "karamja") {
           const wantCrossGp = Math.min(sideTotalGp + 90, Math.max(90, this.coins - reserve));
           if (hasNonCoinItemsInPack() || invCoins() < Math.min(wantCrossGp, 200)) {
@@ -1414,21 +1415,14 @@ export const meshQuartermasterMethods = {
       }
 
       const reserve = Math.max(this.settings.num("coinReserve", 2000), this.settings.num("meshQuartermasterReserveGp", 25000));
-      const totalVendorGp = Math.max(
-        250,
-        Math.ceil(vendorBatch.reduce((sum, b) => {
-          const baseUnit = Math.max(10, b.shop.approxCost || 50);
-          const inflation = b.entry.qty > 3 ? 1.5 : 1.15;
-          return sum + b.entry.qty * baseUnit * inflation;
-        }, 0)) + 500
-      );
+      const totalVendorGp = Math.max(this.qmPurseFor(vendorBatch.map((b) => ({ id: b.entry.id, qty: b.entry.qty, shop: b.shop }))), qm.topUpGp ?? 0);
       const minItemGp = Math.min(...vendorBatch.map((b) => Math.max(1, b.shop.approxCost || 10)));
       const totalNonStack = vendorBatch.reduce((sum, b) => sum + (b.shop.stackable ? 0 : b.entry.qty), 0);
       const nearVendor = isWithinTile(headShop.tile, 10);
       const needPackClear = (totalNonStack > 0 && invFree() < 1)
         || (!nearVendor && (hasNonCoinItemsInPack() || (totalNonStack > 0 && invFree() < Math.min(totalNonStack, 22))));
       const needCoinTopUp = (!nearVendor && invCoins() < Math.min(totalVendorGp, Math.max(0, this.coins - reserve)))
-        || invCoins() < minItemGp;
+        || invCoins() < minItemGp || qm.topUpGp > 0;
 
       if (needPackClear || needCoinTopUp) {
         if (Shop.isOpen())
@@ -1438,6 +1432,7 @@ export const meshQuartermasterMethods = {
         const res = await this.prepCoinsOnlyAtNearestBank(targetGp);
         if (res !== "ready")
           return;
+        qm.topUpGp = 0;
         if (invCoins() < minItemGp) {
           this.log(`mesh qm: insufficient GP for ${headShop.npc} batch (${n(invCoins())}gp held, need >= ${n(minItemGp)}gp) — pruning unaffordable items`);
           const dropped = new Set(vendorBatch.filter((b) => (b.shop.approxCost || 10) > invCoins()).map((b) => b.entry));
@@ -1515,6 +1510,18 @@ export const meshQuartermasterMethods = {
         }
 
         let stock = await waitForShopStock(2500);
+        if (stock.length === 0 && !headShop.qmOnly) { // the goods did not load: look again, and then try another shop
+          head.blankLooks = (head.blankLooks ?? 0) + 1;
+          await Shop.close();
+          if (head.blankLooks >= QM_BLANK_LOOKS) {
+            head.blankLooks = 0;
+            this.log(`mesh qm: ${headShop.npc} shows no goods - leaving that shop out`);
+            this.leaveQmShopOut(qm, headShop);
+          }
+          await Execution.delayTicks(2);
+          return;
+        }
+        head.blankLooks = 0;
         for (const { entry, shop } of vendorBatch) {
           if (!Shop.isOpen())
             break;
@@ -1524,10 +1531,7 @@ export const meshQuartermasterMethods = {
           if (!stockEntry || stockEntry.count <= 0) {
             if (shop.stock)
               this.log(`mesh qm: ${shop.npc} has no ${shop.shopItem} now - again later`);
-            if (shop.qmOnly || stock.length > 0) // nothing at all in the window: the goods did not load
-              this.noteQmShelf(shop, entry.id, 0, true); // the rest of the trip is planned again without this shelf
-            else
-              entry.qty = 0;
+            this.noteQmShelf(shop, entry.id, 0, true); // the rest of the trip is planned again without this shelf
             continue;
           }
 
@@ -1562,6 +1566,17 @@ export const meshQuartermasterMethods = {
               entry.maxBuyChunk = Math.max(1, Math.floor(buyAmt / 2));
             }
             entry.buyFails = (entry.buyFails ?? 0) + 1;
+            // The window shows no prices. If it may be dearer than the coins he has on him, he fetches more.
+            const spendable = Math.max(0, (this.cachedBankOnly.get(COINS_ID) ?? 0) + invCoins() - reserve);
+            if (entry.buyFails >= 2 && (entry.topUps ?? 0) < QM_TOP_UPS && invCoins() < QM_DEAREST * (shop.approxCost || 10) && spendable > invCoins()) {
+              entry.topUps = (entry.topUps ?? 0) + 1;
+              entry.buyFails = 0;
+              entry.maxBuyChunk = 0;
+              qm.topUpGp = 2 ** entry.topUps * totalVendorGp + QM_DEAREST * (shop.approxCost || 10);
+              this.log(`mesh qm: ${n(invCoins())}gp is not enough for ${shop.shopItem} at ${shop.npc} now - fetching more`);
+              await Shop.close();
+              return;
+            }
             if (entry.buyFails >= 4)
               entry.qty = 0;
           }
