@@ -596,7 +596,7 @@ async function tomGetCake(bot, job) {
     if (bread)
       await interactAny(bread, ["Drop"]);
     else
-      await ardMakeRoom(bot, 2, BANKS_2004.ardougneSouth.tile, TOM_KEEP);
+      await ardMakeRoom(bot, 2, BANKS_2004.ardougneSouth.tile, tomKeep());
     return "in_progress";
   }
   const res = await bot.stockFromStall(bot.stallFoodCount() + 1);

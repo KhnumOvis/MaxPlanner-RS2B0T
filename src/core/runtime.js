@@ -34,6 +34,7 @@ const STATE_LOOSE = {
   collectedQuests: (id) => typeof id === "string",
   questDeaths: (r) => isPair(r) && typeof r[0] === "string",
   huntDeaths: (r) => isPair(r) && typeof r[0] === "string",
+  fightBlocks: (r) => isPair(r) && typeof r[0] === "string" && typeof r[1] === "number" && Number.isFinite(r[1]),
   gearAsked: (r) => isPair(r) && isId(r[0]) && typeof r[1] === "number",
   toolUpgradeAsked: (r) => isPair(r) && isId(r[0]) && typeof r[1] === "number"
 };
@@ -230,6 +231,7 @@ export const runtimeMethods = {
     this.collectedQuests = s.collectedQuests ?? [];
     this.questDeaths = new Map(s.questDeaths ?? []);
     this.huntDeaths = new Map(s.huntDeaths ?? []);
+    this.fightBlocks = new Map(s.fightBlocks ?? []);
     for (const [id, t] of s.gearAsked ?? [])
       this.gearAsked.set(Number(id), t);
     for (const [id, t] of s.toolUpgradeAsked ?? [])
@@ -325,6 +327,7 @@ export const runtimeMethods = {
       collectedQuests: this.collectedQuests,
       questDeaths: [...this.questDeaths],
       huntDeaths: [...this.huntDeaths ?? []],
+      fightBlocks: [...this.fightBlocks ?? []].filter(([, until]) => now < until),
       gearAsked: [...this.gearAsked],
       toolUpgradeAsked: [...this.toolUpgradeAsked],
       priceHistory: [...this.priceHistory].filter(([, p]) => now - p.at < 14 * 86400000),

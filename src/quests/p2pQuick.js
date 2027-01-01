@@ -1,6 +1,6 @@
 // src/quests/p2pQuick.js: Phase 4B: Gertrude's Cat & Jungle Potion — 2 QP
 import { ChatDialog, DirectNavigator, Execution, Npcs, Reachability, Skills, Tile } from "@rs2b0t/api";
-import { interactAny, invCoins, invCountById, isKaramjaTile, isWithinTile, localTile, walkNear } from "../core/abiHelpers.js";
+import { interactAny, invCoins, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, walkNear } from "../core/abiHelpers.js";
 import { COINS_ID } from "../data/items.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004 } from "../data/world.js";

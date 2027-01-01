@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 7aaac376f241f09e
+// source 758ae7bec7eed8a5
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -13093,6 +13093,7 @@ var STATE_LOOSE = {
   collectedQuests: (id) => typeof id === "string",
   questDeaths: (r) => isPair(r) && typeof r[0] === "string",
   huntDeaths: (r) => isPair(r) && typeof r[0] === "string",
+  fightBlocks: (r) => isPair(r) && typeof r[0] === "string" && typeof r[1] === "number" && Number.isFinite(r[1]),
   gearAsked: (r) => isPair(r) && isId(r[0]) && typeof r[1] === "number",
   toolUpgradeAsked: (r) => isPair(r) && isId(r[0]) && typeof r[1] === "number"
 };
@@ -13289,6 +13290,7 @@ var runtimeMethods = {
     this.collectedQuests = s.collectedQuests ?? [];
     this.questDeaths = new Map(s.questDeaths ?? []);
     this.huntDeaths = new Map(s.huntDeaths ?? []);
+    this.fightBlocks = new Map(s.fightBlocks ?? []);
     for (const [id, t] of s.gearAsked ?? [])
       this.gearAsked.set(Number(id), t);
     for (const [id, t] of s.toolUpgradeAsked ?? [])
@@ -13384,6 +13386,7 @@ var runtimeMethods = {
       collectedQuests: this.collectedQuests,
       questDeaths: [...this.questDeaths],
       huntDeaths: [...this.huntDeaths ?? []],
+      fightBlocks: [...this.fightBlocks ?? []].filter(([, until]) => now < until),
       gearAsked: [...this.gearAsked],
       toolUpgradeAsked: [...this.toolUpgradeAsked],
       priceHistory: [...this.priceHistory].filter(([, p]) => now - p.at < 14 * 86400000),
@@ -18414,7 +18417,7 @@ var skillPlannerMethods = {
     const haveFood = this.foodCount();
     const here = localTile();
     const eligible = spots.filter((sp) => {
-      if (!this.canTravelTo(sp.tile))
+      if (!this.canTravelTo(sp.tile) || this.isFightSpotBlocked(`talismans: ${sp.label}`))
         return false;
       if (avg < sp.minAvg)
         return false;
@@ -55367,7 +55370,7 @@ async function tomGetCake(bot, job) {
     if (bread)
       await interactAny(bread, ["Drop"]);
     else
-      await ardMakeRoom(bot, 2, BANKS_2004.ardougneSouth.tile, TOM_KEEP);
+      await ardMakeRoom(bot, 2, BANKS_2004.ardougneSouth.tile, tomKeep());
     return "in_progress";
   }
   const res = await bot.stockFromStall(bot.stallFoodCount() + 1);
@@ -61243,7 +61246,7 @@ var pvmDelegateMethods = {
     const modePref = String(this.settings.str("pvmMode", "auto") ?? "auto").trim().toLowerCase();
     if (modePref !== "dragons")
       return null;
-    if (!this.getBuiltinMeta("JiveDragons"))
+    if (!this.getBuiltinMeta("JiveDragons") || this.isFightSpotBlocked("JiveDragons"))
       return null;
 
     const s = snap ?? this.getSnapshot();
@@ -66783,6 +66786,9 @@ var CANNON_GONE_MS = 1800000; // by then the server has taken it away, 25 minute
 var SPILL_MS = 120000; // balls on the ground stay for 200 ticks
 var SPILL_LOOK_MS = 3000; // how long the balls may take to show
 var BONE_IDS = [526, 530, 2859];
+var SPOT_DEATHS_MAX = 3; // so many deaths at one training spot
+var SPOT_DEATHS_MS = 1800000; // within this time,
+var SPOT_BLOCK_MS = 7200000; // and the bot trains somewhere else for so long
 var CANNON_LOOKS = 20; // then the player is told, and the bot looks less often
 
 var sameTile = (a, b) => a.x === b.x && a.z === b.z && (a.level ?? 0) === (b.level ?? 0);
@@ -66902,11 +66908,14 @@ var combatCannonMethods = {
         return false;
       return this.canTravelTo(t.anchor);
     });
-    if (!reachable.length)
+    const open = reachable.filter((t) => !this.isFightSpotBlocked(t.name));
+    if (!open.length)
       return null;
-    const matched = reachable.filter((t) => avg >= t.minAvg && avg < t.maxAvg);
-    const pool = this.filterSpotsByRoute(matched.length ? matched : reachable);
-    return pool[0] ?? reachable[0];
+    const matched = open.filter((t) => avg >= t.minAvg && avg < t.maxAvg);
+    if (matched.length || open.length === reachable.length)
+      return this.filterSpotsByRoute(matched.length ? matched : open)[0] ?? open[0];
+    // Kept away from the spots of this level: the best of the easier ones, never a harder one.
+    return this.filterSpotsByRoute(open.filter((t) => avg >= t.minAvg)).sort((a, b) => b.minAvg - a.minAvg)[0] ?? null;
   },
 
   // Switched off in the settings, or put aside until the Quartermaster has brought something.
@@ -67570,7 +67579,44 @@ var combatCannonMethods = {
     this.needsReaudit = true;
   },
 
+  // ---- Training spots that kill the bot ------------------------------------------------------------------
+  // The name under which deaths at the present training spot are counted, or "". Quests and hunts on order count their own.
+  fightSpotKey() {
+    if (this.delegate)
+      return this.delegate.canonicalName === "JiveDragons" ? "JiveDragons" : "";
+    const job = this.activeJob;
+    if (job?.hunt)
+      return "";
+    return job?.type === "combat" ? job.tier?.name ?? ""
+      : job?.type === "pvm_camp" ? this.campSpotKey(job.campKey, job.subSpot)
+        : job?.type === "cannon" ? `cannon: ${job.spot?.label}`
+          : job?.type === "talisman_hunt" ? `talismans: ${job.spot?.label}` : "";
+  },
+
+  campSpotKey(campKey, subSpot = null) {
+    return `camp: ${subSpot || campKey}`;
+  },
+
+  isFightSpotBlocked(key) {
+    return Date.now() < (this.fightBlocks?.get(key) ?? 0);
+  },
+
+  noteFightSpotDeath(key, now = Date.now()) {
+    if (!key)
+      return;
+    const all = this.combat.spotDeaths ??= new Map();
+    const times = [...(all.get(key) ?? []).filter((t) => now - t < SPOT_DEATHS_MS), now];
+    all.set(key, times);
+    if (times.length < SPOT_DEATHS_MAX)
+      return;
+    all.delete(key);
+    (this.fightBlocks ??= new Map()).set(key, now + SPOT_BLOCK_MS);
+    this.log(`died ${times.length} times in ${SPOT_DEATHS_MS / 60000} min at "${key}" - training somewhere else for ${SPOT_BLOCK_MS / 3600000} hours (check gear and food)`, "warn");
+    this.saveState?.(true);
+  },
+
   onDeath() {
+    const spotKey = this.fightSpotKey(); // before the delegate and the job are gone
     // Cleanly abort any active delegate, mesh transfer, bank sync, Quartermaster session, or open trade on death!
     if (this.delegate) {
       try { this.stopBuiltin("player died"); } catch (err) { this.recordError("combatCannon:onDeath", err); }
@@ -67604,9 +67650,7 @@ var combatCannonMethods = {
     this.combat.deaths = this.combat.deaths.filter((t) => now - t < 30 * 60000);
     this.combat.deaths.push(now);
     this.log(`DIED (${this.combat.deaths.length} in the last 30 min) - re-gearing from the bank`);
-    if (this.combat.deaths.length >= 3) {
-      this.log("3 deaths in 30 min - re-gearing from bank (check gear, food and spot settings)");
-    }
+    this.noteFightSpotDeath(spotKey, now);
     this.noteQuestDeath();
     if (this.activeJob?.hunt)
       this.noteHuntDeath();
@@ -67642,7 +67686,7 @@ var combatCannonMethods = {
     if (!this.settings.bool("useCannon", false))
       return false;
     const spot = this.cannonSpotInfo();
-    if (!isQuestComplete(this.questMap.get("dwarf cannon")) || !spot || !this.canTravelTo(spot.tile))
+    if (!isQuestComplete(this.questMap.get("dwarf cannon")) || !spot || !this.canTravelTo(spot.tile) || this.isFightSpotBlocked(`cannon: ${spot.label}`))
       return false;
     const have = (id) => this.bankStock.get(id) ?? 0;
     return CANNON.parts.every((p) => have(p.id) >= 1) && have(CANNON.ball.id) >= 100;
@@ -69855,7 +69899,7 @@ var questTrainingMethods = {
     const tier = this.combatTier();
     if (style === "melee" && tier && (!tier.food || this.foodCount() >= 8 + questFood))
       return tier;
-    return COMBAT_TIERS.filter((t) => !t.food && !t.freeHealNpc && this.canTravelTo(t.anchor) && (style !== "melee" ? t.target === "Cow" : this.meleeAvg() >= t.minAvg))
+    return COMBAT_TIERS.filter((t) => !t.food && !t.freeHealNpc && !this.isFightSpotBlocked(t.name) && this.canTravelTo(t.anchor) && (style !== "melee" ? t.target === "Cow" : this.meleeAvg() >= t.minAvg))
       .sort((a, b) => b.minAvg - a.minAvg)[0] ?? null;
   },
 
@@ -74438,8 +74482,10 @@ var pvmCampMethods = {
     const hasRope = (s.bankStock.get(954) ?? 0) >= 1 || invCountById(954) >= 1;
     const meleeStyle = this.resolveMeleeStyleForCamp();
 
+    const isShut = (campKey, subSpot = null) => this.isFightSpotBlocked(this.campSpotKey(campKey, subSpot));
+
     const buildFireGiant = () => {
-      if (!hasWaterfall || !hasGlarial || !hasRope || avg < 55 || food < Math.max(12, minFood))
+      if (isShut("firegiant") || !hasWaterfall || !hasGlarial || !hasRope || avg < 55 || food < Math.max(12, minFood))
         return null;
       if (!this.canTravelTo(PVM_CAMPS.firegiant.raftStand))
         return null;
@@ -74464,11 +74510,12 @@ var pvmCampMethods = {
         eligibleSubSpots.push("Yanille Dungeon");
       if (this.settings.bool("allowWilderness", false) && this.canTravelTo(spots["Edgeville Dungeon"].bankTile))
         eligibleSubSpots.push("Edgeville Dungeon");
-      if (!eligibleSubSpots.length)
+      const safeSubSpots = eligibleSubSpots.filter((name) => !isShut("chaosdruid", name));
+      if (!safeSubSpots.length)
         return null;
-      let subSpot = eligibleSubSpots[0];
-      if (this.isMeshEnabled() && eligibleSubSpots.length > 1) {
-        const ranked = eligibleSubSpots.map((name, idx) => {
+      let subSpot = safeSubSpots[0];
+      if (this.isMeshEnabled() && safeSubSpots.length > 1) {
+        const ranked = safeSubSpots.map((name, idx) => {
           const k = `pvm:chaosdruid:${lcName(name)}`;
           return { name, idx, peers: this.meshPeerCountAtSpot(k), tb: this.meshSpotTieBreak(k) };
         });
@@ -74489,7 +74536,7 @@ var pvmCampMethods = {
     };
 
     const buildRockCrab = () => {
-      if (avg < 20 || avg >= 75 || !this.canTravelTo(PVM_CAMPS.rockcrab.spots[0]))
+      if (isShut("rockcrab") || avg < 20 || avg >= 75 || !this.canTravelTo(PVM_CAMPS.rockcrab.spots[0]))
         return null;
       return {
         campKey: "rockcrab",
@@ -74500,7 +74547,7 @@ var pvmCampMethods = {
     };
 
     const buildHillGiant = () => {
-      if (avg < 25 || food < minFood || !this.canTravelTo(PVM_CAMPS.hillgiant.bankTile))
+      if (isShut("hillgiant") || avg < 25 || food < minFood || !this.canTravelTo(PVM_CAMPS.hillgiant.bankTile))
         return null;
       return {
         campKey: "hillgiant",
@@ -82362,6 +82409,7 @@ class MaxPlanner extends LoopingBot {
   resupplyPausedUntil = 0;
   meshOffWarned = false;
   huntDeaths = new Map();
+  fightBlocks = new Map(); // training spot -> until when this bot stays away, after dying there again and again
   assignedQm = ""; // the Quartermaster this account belongs to, when the settings name none
   qmJobBook = []; // Quartermaster: who has which order, by name
   knownFleet = []; // Quartermaster: every bot he has met
@@ -82384,7 +82432,7 @@ class MaxPlanner extends LoopingBot {
   lastTradeSentAt = 0;
   priceHistory = new Map;
   gearAsked = new Map;
-  combat = { deaths: [], specialsArmed: 0, lastSpecialArmAt: 0, lastSpecialWeapon: "" };
+  combat = { deaths: [], spotDeaths: new Map(), specialsArmed: 0, lastSpecialArmAt: 0, lastSpecialWeapon: "" };
   wd = { sig: "", at: Date.now(), checkedAt: 0, warned: false, resets: [] };
   reauditThrash = { sig: "", hits: [] };
   prog = { last: null, lastAt: 0, gain: {}, ms: {}, startedAt: Date.now(), startTotal: null, savedAt: 0, saveFailedAt: 0 };
