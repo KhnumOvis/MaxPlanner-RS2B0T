@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 7b8b423e76123997
+// source 95711886fd1cb958
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -2164,12 +2164,6 @@ var WILDERNESS_AGILITY = {
   ]
 };
 
-// Verified r289 Prayer bone-farming targets (feeds burying recipes when bank bones run low).
-var PRAYER_FARM_SPOTS = [
-  { key: "hillgiant", label: "Edgeville Hill Giants (Big bones)", npc: "Giant", boneId: 532, boneXp: 15, minAvg: 30, food: true, tile: new Tile(3113, 9838, 0), bankTile: BANKS_2004.varrockWest.tile },
-  { key: "goblin", label: "Lumbridge Goblins (Bones)", npc: "Goblin", boneId: 526, boneXp: 4.5, minAvg: 1, food: false, tile: new Tile(3256, 3238, 0), bankTile: BANKS_2004.draynor.tile }
-];
-
 // Verified Brimhaven Agility Arena corridor obstacle rules (r289 agilityarena.rs2 + telejumps.json).
 // Darts are heavily penalized because failure drains Agility by 2; planks carry extra weight due to 2/3 broken boards.
 var BRIMHAVEN_OBSTACLE_RULES = [
@@ -2943,6 +2937,7 @@ var PVM_CAMPS = {
       },
       "Yanille Dungeon": {
         npc: "Chaos druid warrior",
+        poisonous: true, // who slips off the ledge lands among poison spiders
         field: new Tile(2580, 9501, 0),
         radius: 9,
         bankTile: BANKS_2004.yanille.tile,
@@ -2952,6 +2947,7 @@ var PVM_CAMPS = {
       },
       "Edgeville Dungeon": {
         npc: "Chaos druid",
+        poisonous: true, // poison spiders live in the same dungeon
         field: new Tile(3110, 9936, 0),
         radius: 14,
         bankTile: BANKS_2004.edgeville.tile,
@@ -5814,14 +5810,6 @@ var COMBAT_POTIONS = {
   prayer: [2434, 139, 141, 143],
   antipoison: [2448, 181, 183, 185, 2446, 175, 177, 179],
   agility: [3032, 3034, 3036, 3038]
-};
-
-// Ranged / Magic standoff camp profiles built on top of verified PVM_CAMPS keys.
-var RANGED_MAGIC_CAMP_PROFILES = {
-  hillgiant: { campKey: "hillgiant", styles: ["ranged", "magic"], minRanged: 20, minMagic: 13, rangedRange: 7, magicRange: 10, food: 8 },
-  firegiant: { campKey: "firegiant", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12, reqQuest: "waterfall quest" },
-  brimfire: { campKey: "brimfire", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12 },
-  brimdemon: { campKey: "brimdemon", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12 }
 };
 
 var DEFAULT_RATES = { attack: 30000, strength: 30000, defence: 30000, hitpoints: 12000, ranged: 60000, woodcutting: 30000, fishing: 25000, cooking: 120000, mining: 20000, smithing: 35000, magic: 60000, prayer: 50000, herblore: 40000, fletching: 60000, crafting: 45000, runecraft: 22000, agility: 35000, firemaking: 110000, thieving: 70000 };
@@ -12863,17 +12851,18 @@ var upkeepMethods = {
     this.stallLockoutUntil = Game.tick() + 10;
   },
 
-  // Cook raw food in the pack at the nearest reachable range/fire, respecting Cooking level & preferred item ID.
-  async cookRaw(preferredRawId = null) {
+  // Cook raw food in the pack at the range closest on foot to the bank in use (`bankTile`, else the bank nearest to us),
+  // respecting Cooking level & preferred item ID.
+  async cookRaw(preferredRawId = null, bankTile = null) {
     const raw = this.heldCookableRaw(preferredRawId);
     if (!raw.length)
       return false;
     const item = raw[0];
     this.status = `cooking ${item.name ?? "raw food"}`;
-    const here = localTile();
+    const bank = bankTile ?? this.resolveNearestBank()?.tile ?? localTile();
     const eligible = COOK_SPOTS.filter((sp) => this.canTravelTo(sp.tile) && (!sp.reqQuest || this.isQuestConfirmedComplete(sp.reqQuest)));
     const spots = this.filterSpotsByRoute(eligible)
-      .sort((a, b) => planarDist(here, a.tile) - planarDist(here, b.tile));
+      .sort((a, b) => bankWalkTiles(a.tile, bank) - bankWalkTiles(b.tile, bank));
     if (!spots.length) {
       this.log("no reachable cooking range on this side right now");
       return false;
@@ -12943,14 +12932,6 @@ var upkeepMethods = {
           break;
         }
       }
-    }
-    if (invCountById(item.id) >= before) {
-      this.cookFails++;
-      if (this.cookFails >= 3) {
-        this.cookFails = 0;
-      }
-    } else {
-      this.cookFails = 0;
     }
     return true;
   },
@@ -14899,7 +14880,7 @@ var schedulerMethods = {
       await Execution.delayTicks(5);
       return true;
     }
-    return false;
+    return !!await this.curePoison?.();
   },
 
   async stepNavigationSafety() {
@@ -15621,1298 +15602,6 @@ function plan(account) {
 }
 
 // ============================================================================
-// Module: src/planner/synergyPipelines.js
-// ============================================================================
-// src/planner/synergyPipelines.js: Pure cross-skill production pipeline evaluator (2004scape r289)
-// Zero @rs2b0t/api calls so both skillPlanner.js and accountPlan.js can share the exact same logic.
-
-var COOKABLE_FISH = [
-  { rawId: 383, cookedId: 385, level: 80, label: "Shark" },
-  { rawId: 371, cookedId: 373, level: 45, label: "Swordfish" },
-  { rawId: 363, cookedId: 365, level: 43, label: "Bass" },
-  { rawId: 377, cookedId: 379, level: 40, label: "Lobster" },
-  { rawId: 359, cookedId: 361, level: 30, label: "Tuna" },
-  { rawId: 331, cookedId: 329, level: 25, label: "Salmon" },
-  { rawId: 335, cookedId: 333, level: 15, label: "Trout" },
-  { rawId: 317, cookedId: 315, level: 1, label: "Shrimps" }
-];
-
-var FLETCH_ALCH_TIERS = [
-  { key: "magic", logId: 1513, unstrungId: 70, strungId: 859, cutLvl: 85, label: "Magic longbow" },
-  { key: "yew", logId: 1515, unstrungId: 66, strungId: 855, cutLvl: 70, label: "Yew longbow" },
-  { key: "maple", logId: 1517, unstrungId: 62, strungId: 851, cutLvl: 55, label: "Maple longbow" }
-];
-
-var DHIDE_TIERS = [
-  { rawId: 1747, tannedId: 2509, craftLvl: 84, label: "Black d'hide" },
-  { rawId: 1749, tannedId: 2507, craftLvl: 77, label: "Red d'hide" },
-  { rawId: 1751, tannedId: 2505, craftLvl: 71, label: "Blue d'hide" },
-  { rawId: 1753, tannedId: 1745, craftLvl: 63, label: "Green d'hide" }
-];
-
-var CANNON_PARTS = [6, 8, 10, 12];
-
-var qty = (stock, id) => (stock instanceof Map ? stock.get(id) : stock?.[id]) ?? 0;
-var lvl = (levels, sk) => levels?.[sk] ?? 1;
-var questDone = (quests, name) => {
-  if (!quests)
-    return false;
-  const key = normQuest(name);
-  return quests instanceof Map ? isQuestComplete(quests.get(key)) : isQuestComplete(quests[key]);
-};
-
-function evaluateCrossSkillPipelines(stockMap, levels = {}, questMap = null, {
-  foodTarget = 40,
-  cookedFoodCount = 0,
-  coins = 0,
-  wantCannonballs = false
-} = {}) {
-  const out = [];
-
-  // 1. Fishing -> Cooking -> Combat/Agility/Thieving Food Buffer
-  if (cookedFoodCount < foodTarget) {
-    for (const f of COOKABLE_FISH) {
-      const raw = qty(stockMap, f.rawId);
-      if (raw >= 1 && lvl(levels, "cooking") >= f.level) {
-        out.push({
-          key: "fish_cook_buffer",
-          step: "cook_food_buffer",
-          priority: 95,
-          skills: ["cooking"],
-          inputId: f.rawId,
-          outputId: f.cookedId,
-          count: Math.min(raw, foodTarget - cookedFoodCount),
-          reason: `cook ${f.label} to refill food buffer (${cookedFoodCount}/${foodTarget})`
-        });
-        break;
-      }
-    }
-  }
-
-  // 2. Crystal Chest -> Dragonstone -> Amulet of Glory -> Fountain of Heroes recharge
-  const keysReady = qty(stockMap, 989) + Math.min(qty(stockMap, 985), qty(stockMap, 987));
-  if (qty(stockMap, 1704) >= 1 && questDone(questMap, "heroes' quest")) {
-    out.push({
-      key: "crystal_chest_to_glory",
-      step: "recharge_glory",
-      priority: 92,
-      skills: ["magic", "crafting"],
-      inputId: 1704,
-      outputId: 1712,
-      count: qty(stockMap, 1704),
-      reason: `recharge ${qty(stockMap, 1704)} Amulet(s) of glory at Fountain of Heroes`
-    });
-  } else if (qty(stockMap, 1702) >= 1 && qty(stockMap, 564) >= 1 && lvl(levels, "magic") >= 68) {
-    out.push({
-      key: "crystal_chest_to_glory",
-      step: "enchant_glory",
-      priority: 90,
-      skills: ["magic"],
-      inputId: 1702,
-      outputId: 1704,
-      count: Math.min(qty(stockMap, 1702), qty(stockMap, 564)),
-      reason: "Lvl-5 Enchant dragonstone amulet(s) into Glory"
-    });
-  } else if (qty(stockMap, 1683) >= 1 && qty(stockMap, 1759) >= 1 && lvl(levels, "crafting") >= 80) {
-    out.push({
-      key: "crystal_chest_to_glory",
-      step: "string_dragonstone_amulet",
-      priority: 88,
-      skills: ["crafting"],
-      inputId: 1683,
-      outputId: 1702,
-      count: Math.min(qty(stockMap, 1683), qty(stockMap, 1759)),
-      reason: "string dragonstone amulet(s) for Lvl-5 Enchant"
-    });
-  } else if (qty(stockMap, 1615) >= 1 && qty(stockMap, 2357) >= 1 && qty(stockMap, 1595) >= 1 && lvl(levels, "crafting") >= 80) {
-    out.push({
-      key: "crystal_chest_to_glory",
-      step: "craft_dragonstone_amulet",
-      priority: 86,
-      skills: ["crafting"],
-      inputId: 1615,
-      outputId: 1683,
-      count: Math.min(qty(stockMap, 1615), qty(stockMap, 2357)),
-      reason: "craft dragonstone amulet(s) for Glory"
-    });
-  } else if (qty(stockMap, 1631) >= 1 && lvl(levels, "crafting") >= 55) {
-    out.push({
-      key: "crystal_chest_to_glory",
-      step: "cut_dragonstone",
-      priority: 84,
-      skills: ["crafting"],
-      inputId: 1631,
-      outputId: 1615,
-      count: qty(stockMap, 1631),
-      reason: "cut uncut dragonstone(s) for Glory pipeline"
-    });
-  } else if (keysReady >= 1) {
-    out.push({
-      key: "crystal_chest_to_glory",
-      step: "crystal_chest",
-      priority: 82,
-      skills: ["crafting", "magic"],
-      inputId: qty(stockMap, 989) > 0 ? 989 : 985,
-      outputId: 1631,
-      count: keysReady,
-      reason: `open ${keysReady} Crystal Chest(s) for dragonstones`
-    });
-  }
-
-  // 3. Cannonball smelting -> Dwarf Multi-Cannon Ranged training
-  const hasCannon = CANNON_PARTS.every((id) => qty(stockMap, id) >= 1);
-  if (questDone(questMap, "dwarf cannon") && lvl(levels, "smithing") >= 35 && qty(stockMap, 4) >= 1 && qty(stockMap, 2353) >= 1 && (hasCannon || wantCannonballs)) {
-    out.push({
-      key: "cannonball_to_ranged",
-      step: "smelt_cannonballs",
-      priority: 78,
-      skills: ["smithing", "ranged"],
-      inputId: 2353,
-      outputId: 2,
-      count: qty(stockMap, 2353) * 4,
-      reason: `smelt ${qty(stockMap, 2353)} steel bar(s) into ${qty(stockMap, 2353) * 4} cannonballs`
-    });
-  }
-
-  // 4. Woodcutting -> Fletching -> High Alch -> GP
-  const nats = qty(stockMap, 561);
-  for (const t of FLETCH_ALCH_TIERS) {
-    if (qty(stockMap, t.strungId) >= 1 && nats >= 1 && lvl(levels, "magic") >= 55) {
-      out.push({
-        key: "wc_fletch_alch",
-        step: "alch_bows",
-        priority: 74,
-        skills: ["magic"],
-        inputId: t.strungId,
-        outputId: 995,
-        count: Math.min(qty(stockMap, t.strungId), nats),
-        reason: `High Alch ${t.label}(s) for Magic XP + GP`
-      });
-      break;
-    }
-    if (qty(stockMap, t.unstrungId) >= 1 && qty(stockMap, 1777) >= 1 && lvl(levels, "fletching") >= t.cutLvl) {
-      out.push({
-        key: "wc_fletch_alch",
-        step: "string_bows",
-        priority: 72,
-        skills: ["fletching", "magic"],
-        inputId: t.unstrungId,
-        outputId: t.strungId,
-        count: Math.min(qty(stockMap, t.unstrungId), qty(stockMap, 1777)),
-        reason: `string ${t.label}(s) for High Alch`
-      });
-      break;
-    }
-    if (qty(stockMap, t.logId) >= 1 && lvl(levels, "fletching") >= t.cutLvl) {
-      out.push({
-        key: "wc_fletch_alch",
-        step: "cut_bows",
-        priority: 70,
-        skills: ["fletching", "magic"],
-        inputId: t.logId,
-        outputId: t.unstrungId,
-        count: qty(stockMap, t.logId),
-        reason: `cut ${t.label}(s) from banked logs`
-      });
-      break;
-    }
-  }
-
-  // 5. Dragons -> Prayer (bones) + Crafting (tan -> bodies) + Alch
-  if (qty(stockMap, 536) >= 1) {
-    out.push({
-      key: "dragon_to_prayer_craft_alch",
-      step: "bury_dragon_bones",
-      priority: 68,
-      skills: ["prayer"],
-      inputId: 536,
-      outputId: null,
-      count: qty(stockMap, 536),
-      reason: `bury ${qty(stockMap, 536)} dragon bone(s)`
-    });
-  }
-  for (const d of DHIDE_TIERS) {
-    if (qty(stockMap, d.tannedId) >= 3 && lvl(levels, "crafting") >= d.craftLvl) {
-      out.push({
-        key: "dragon_to_prayer_craft_alch",
-        step: "craft_dhide_body",
-        priority: 66,
-        skills: ["crafting", "magic"],
-        inputId: d.tannedId,
-        outputId: null,
-        count: Math.floor(qty(stockMap, d.tannedId) / 3),
-        reason: `craft ${d.label} body/bodies for Crafting + Alch`
-      });
-      break;
-    }
-    if (qty(stockMap, d.rawId) >= 1 && coins >= 20 && lvl(levels, "crafting") >= d.craftLvl - 6) {
-      out.push({
-        key: "dragon_to_prayer_craft_alch",
-        step: "tan_dhide",
-        priority: 64,
-        skills: ["crafting"],
-        inputId: d.rawId,
-        outputId: d.tannedId,
-        count: qty(stockMap, d.rawId),
-        reason: `tan ${qty(stockMap, d.rawId)} ${d.label} hide(s)`
-      });
-      break;
-    }
-  }
-
-  return out.sort((a, b) => b.priority - a.priority);
-}
-
-var UNENCHANTED_JEWELRY_IDS = [1637, 1639, 1641, 1643, 1645, 1656, 1694, 1696, 1698, 1700, 1702];
-var ALCH_BOW_IDS = [851, 855, 859];
-var GLORY_CHARGED_IDS = [1706, 1708, 1710, 1712];
-var DUELING_CHARGED_IDS = [2552, 2554, 2556, 2558, 2560, 2562, 2564, 2566];
-var GAMES_CHARGED_IDS = [3853, 3855, 3857, 3859, 3861, 3863, 3865, 3867];
-
-var sumIds = (stock, ids) => ids.reduce((s, id) => s + qty(stock, id), 0);
-
-// Phase 3: Dynamic Runecraft demand targets (Law for teleports, Nature for Superheat/Alch, Cosmic for Enchant/Orbs).
-function evaluateRuneDemand(stockMap, levels = {}, questMap = null, {
-  lawBase = 50,
-  natureBase = 100,
-  cosmicBase = 50
-} = {}) {
-  if (!questDone(questMap, "rune mysteries"))
-    return [];
-  const rcLvl = lvl(levels, "runecraft");
-  const out = [];
-
-  const lawHave = qty(stockMap, 563);
-  if (rcLvl >= 54 && lawHave < lawBase) {
-    out.push({
-      key: "law",
-      runeId: 563,
-      have: lawHave,
-      target: lawBase,
-      deficit: lawBase - lawHave,
-      priority: 90,
-      reason: `restock Law runes for teleport network (${lawHave}/${lawBase})`
-    });
-  }
-
-  const superheatOre = qty(stockMap, 444) + qty(stockMap, 440);
-  const alchBows = sumIds(stockMap, ALCH_BOW_IDS);
-  const natureTarget = Math.min(500, Math.max(natureBase, superheatOre + alchBows));
-  const natureHave = qty(stockMap, 561);
-  if (rcLvl >= 44 && natureHave < natureTarget) {
-    out.push({
-      key: "nature",
-      runeId: 561,
-      have: natureHave,
-      target: natureTarget,
-      deficit: natureTarget - natureHave,
-      priority: 85,
-      reason: `restock Nature runes for Superheat/Alch (${natureHave}/${natureTarget})`
-    });
-  }
-
-  const cosmicDemand = sumIds(stockMap, UNENCHANTED_JEWELRY_IDS) + qty(stockMap, 567) * 3;
-  const cosmicTarget = Math.min(400, Math.max(cosmicBase, cosmicDemand));
-  const cosmicHave = qty(stockMap, 564);
-  const hasDramen = qty(stockMap, 772) >= 1;
-  if (rcLvl >= 27 && questDone(questMap, "lost city") && hasDramen && cosmicHave < cosmicTarget) {
-    out.push({
-      key: "cosmic",
-      runeId: 564,
-      have: cosmicHave,
-      target: cosmicTarget,
-      deficit: cosmicTarget - cosmicHave,
-      priority: 80,
-      reason: `restock Cosmic runes for Enchant/Orbs (${cosmicHave}/${cosmicTarget})`
-    });
-  }
-
-  return out.sort((a, b) => b.priority - a.priority || b.deficit - a.deficit);
-}
-
-// Phase 3: Charged teleport jewelry reserve status + automatic Heroes' Guild recharge trigger.
-function evaluateJewelryReserve(stockMap, questMap = null, { targetEach = 1 } = {}) {
-  const gloryCharged = sumIds(stockMap, GLORY_CHARGED_IDS);
-  const gloryUncharged = qty(stockMap, 1704);
-  const duelingCharged = sumIds(stockMap, DUELING_CHARGED_IDS);
-  const gamesCharged = sumIds(stockMap, GAMES_CHARGED_IDS);
-  const heroesDone = questDone(questMap, "heroes' quest");
-  const needGloryRecharge = heroesDone && gloryUncharged >= 1 && (gloryCharged < targetEach || gloryUncharged >= 2);
-  return {
-    gloryCharged,
-    gloryUncharged,
-    duelingCharged,
-    gamesCharged,
-    short: {
-      glory: Math.max(0, targetEach - gloryCharged),
-      dueling: Math.max(0, targetEach - duelingCharged),
-      games: Math.max(0, targetEach - gamesCharged)
-    },
-    needGloryRecharge
-  };
-}
-
-// Phase 3: Prefer Ring of Forging (2568) when furnace-smelting iron without Superheat.
-function shouldPreferRingOfForging(stockMap, levels = {}, { superheating = false } = {}) {
-  if (superheating)
-    return { action: "none", reason: "Superheat Item already smelts iron at 100%" };
-  const ironOre = qty(stockMap, 440);
-  if (ironOre < 10)
-    return { action: "none", reason: "too little iron ore" };
-  if (qty(stockMap, 2568) >= 1)
-    return { action: "equip", itemId: 2568, reason: "equip Ring of forging for 100% iron smelting" };
-  if (qty(stockMap, 1641) >= 1 && qty(stockMap, 564) >= 1 && lvl(levels, "magic") >= 49)
-    return { action: "enchant", itemId: 1641, reason: "Lvl-3 Enchant ruby ring into Ring of forging" };
-  if (qty(stockMap, 1603) >= 1 && qty(stockMap, 2357) >= 1 && qty(stockMap, 1592) >= 1 && lvl(levels, "crafting") >= 34 && lvl(levels, "magic") >= 49 && qty(stockMap, 564) >= 1)
-    return { action: "craft", itemId: 1603, reason: "craft ruby ring for Ring of forging" };
-  return { action: "none", reason: "no Ring of forging materials available" };
-}
-
-var pickBestPotion = (stockMap, ids) => ids.find((id) => qty(stockMap, id) >= 1) ?? null;
-
-// Phase 4: Combat & Agility potion loadout planner (picks highest available dose, super over regular).
-function planCombatPotionLoadout(stockMap, {
-  style = "melee",
-  poisonous = false,
-  usePrayer = false,
-  agilityBoostTarget = 0,
-  agilityLevel = 1
-} = {}) {
-  const out = [];
-  if (style === "melee") {
-    for (const key of ["attack", "strength", "defence"]) {
-      const id = pickBestPotion(stockMap, COMBAT_POTIONS[key]);
-      if (id)
-        out.push({ key, itemId: id, qty: 1 });
-    }
-  } else if (style === "ranged") {
-    const id = pickBestPotion(stockMap, COMBAT_POTIONS.ranged);
-    if (id)
-      out.push({ key: "ranged", itemId: id, qty: 1 });
-  }
-  if (poisonous) {
-    const id = pickBestPotion(stockMap, COMBAT_POTIONS.antipoison);
-    if (id)
-      out.push({ key: "antipoison", itemId: id, qty: 1 });
-  }
-  if (usePrayer) {
-    const id = pickBestPotion(stockMap, COMBAT_POTIONS.prayer);
-    if (id)
-      out.push({ key: "prayer", itemId: id, qty: 1 });
-  }
-  if (agilityBoostTarget > 0 && agilityLevel < agilityBoostTarget && agilityLevel + 3 >= agilityBoostTarget) {
-    const id = pickBestPotion(stockMap, COMBAT_POTIONS.agility);
-    if (id)
-      out.push({ key: "agility", itemId: id, qty: 1 });
-  }
-  return out;
-}
-
-// Phase 4: Should we bring/drink an Agility potion (3032/3034/3036/3038) to reach a course unlock threshold?
-function pickAgilityBoostPotion(stockMap, agilLvl, courseTargets = [35, 40, 52]) {
-  const target = courseTargets.find((t) => agilLvl < t && agilLvl + 3 >= t);
-  if (!target)
-    return null;
-  const itemId = pickBestPotion(stockMap, COMBAT_POTIONS.agility);
-  return itemId ? { itemId, target } : null;
-}
-
-var meetsGearReqs = (entry, levels, questMap) => {
-  if (entry.reqQuest && !questDone(questMap, entry.reqQuest))
-    return false;
-  if (entry.reqs && typeof entry.reqs === "object") {
-    for (const [sk, reqLvl] of Object.entries(entry.reqs)) {
-      if (lvl(levels, sk) < reqLvl)
-        return false;
-    }
-  }
-  return true;
-};
-
-// Phase 4: High Alch sink for superseded combat drops (lower-tier duplicate armor/weapons in bank).
-// Never alchs quest-locked items, tier >= 7 (Rune/Dragon/Red+Black d'hide), amulets, or the best wearable piece per slot.
-function findSupersededAlchCandidates(stockMap, levels = {}, questMap = null, {
-  minValue = 500,
-  maxItems = 25
-} = {}) {
-  if (lvl(levels, "magic") < 55 || qty(stockMap, 561) < 1)
-    return [];
-  const candidates = [];
-  const tables = [
-    { style: "melee", slots: COMBAT_MELEE_SLOTS, skipSlots: new Set(["amulet"]) },
-    { style: "ranged", slots: COMBAT_RANGED_SLOTS, skipSlots: new Set() }
-  ];
-  const seen = new Set();
-  for (const { style, slots, skipSlots } of tables) {
-    for (const [slot, list] of Object.entries(slots)) {
-      if (skipSlots.has(slot))
-        continue;
-      const bestOwned = list.find((e) => qty(stockMap, e.id) >= 1 && meetsGearReqs(e, levels, questMap));
-      if (!bestOwned)
-        continue;
-      for (const e of list) {
-        if (seen.has(e.id) || e.id === bestOwned.id)
-          continue;
-        if (e.tier >= bestOwned.tier || e.tier >= 7 || e.reqQuest)
-          continue;
-        const count = qty(stockMap, e.id);
-        if (count < 1 || (e.cost ?? 0) < minValue)
-          continue;
-        seen.add(e.id);
-        candidates.push({
-          id: e.id,
-          name: e.name,
-          style,
-          slot,
-          tier: e.tier,
-          count,
-          estValue: e.cost ?? 0,
-          keptName: bestOwned.name
-        });
-      }
-    }
-  }
-  return candidates
-    .sort((a, b) => b.estValue - a.estValue || b.count - a.count)
-    .slice(0, maxItems);
-}
-
-// Phase 4: Pick a Ranged or Magic safe-standoff PvM camp profile matching current levels & quests.
-function pickRangedMagicCampSpot(campKey, style = "ranged", levels = {}, questMap = null) {
-  const keys = campKey ? [campKey] : Object.keys(RANGED_MAGIC_CAMP_PROFILES);
-  for (const k of keys) {
-    const p = RANGED_MAGIC_CAMP_PROFILES[k];
-    if (!p || !p.styles.includes(style))
-      continue;
-    if (p.reqQuest && !questDone(questMap, p.reqQuest))
-      continue;
-    if (style === "ranged" && lvl(levels, "ranged") < p.minRanged)
-      continue;
-    if (style === "magic" && lvl(levels, "magic") < p.minMagic)
-      continue;
-    return {
-      campKey: p.campKey,
-      style,
-      standoffRange: style === "magic" ? p.magicRange : p.rangedRange,
-      food: p.food
-    };
-  }
-  return null;
-}
-
-// Phase 6: Mesh-wide specialization routing & measured XP/hr, GP/hr, tiles/sec telemetry loop.
-var SPECIALIZATION_ROLES = {
-  runecraft: { skill: "runecraft", minLevel: 27, reqQuests: ["rune mysteries"], bonusQuest: "lost city" },
-  herblore: { skill: "herblore", minLevel: 3, reqQuests: ["druidic ritual"] },
-  crafting: { skill: "crafting", minLevel: 20, reqQuests: [] },
-  smithing: { skill: "smithing", minLevel: 30, reqQuests: [] },
-  cooking: { skill: "cooking", minLevel: 30, reqQuests: [] },
-  combat: { skill: "strength", minLevel: 30, reqQuests: [] },
-  glory_recharge: { skill: "magic", minLevel: 1, reqQuests: ["heroes' quest"] }
-};
-
-var QUEST_FLAG_ALIASES = {
-  "lost city": "lostCity",
-  "dragon slayer": "dragonSlayer",
-  "heroes' quest": "heroesQuest",
-  "legends' quest": "legendsQuest",
-  "waterfall quest": "waterfall"
-};
-
-function peerHasQuest(peer, questName) {
-  const q = peer?.quests;
-  if (!q)
-    return false;
-  const key = normQuest(questName);
-  if (q instanceof Map)
-    return isQuestComplete(q.get(key));
-  if (key in q)
-    return q[key] === true || isQuestComplete(q[key]);
-  const alias = QUEST_FLAG_ALIASES[key];
-  return alias ? Boolean(q[alias]) : false;
-}
-
-function peerSkillDisabled(peer, skill) {
-  const d = peer?.disabledSkills;
-  if (!d)
-    return false;
-  if (d instanceof Set)
-    return d.has(skill);
-  return Array.isArray(d) && d.includes(skill);
-}
-
-function routeMeshSpecialization(peers, taskKey, {
-  minLevelOverride = null,
-  excludePeerId = null,
-  allowBusy = true
-} = {}) {
-  const spec = SPECIALIZATION_ROLES[taskKey];
-  if (!spec || !Array.isArray(peers))
-    return { role: taskKey, peer: null, candidates: [] };
-  const minLvl = minLevelOverride ?? spec.minLevel;
-  const eligible = [];
-  for (const p of peers) {
-    if (!p || (excludePeerId && p.peerId === excludePeerId))
-      continue;
-    if (p.role === "quartermaster" && taskKey !== "glory_recharge")
-      continue;
-    if (p.online === false || p.stale === true)
-      continue;
-    if (!allowBusy && p.busy)
-      continue;
-    if (peerSkillDisabled(p, spec.skill))
-      continue;
-    const skLvl = Number(p.levels?.[spec.skill] ?? p.skills?.[spec.skill] ?? 1) || 1;
-    if (skLvl < minLvl)
-      continue;
-    if ((spec.reqQuests ?? []).some((qn) => !peerHasQuest(p, qn)))
-      continue;
-    const bonusQuest = spec.bonusQuest && peerHasQuest(p, spec.bonusQuest) ? 20 : 0;
-    const idleBonus = p.busy ? 0 : 15;
-    const queuePenalty = Math.min(25, (Number(p.queueLen ?? 0) || 0) * 5);
-    const score = skLvl + bonusQuest + idleBonus - queuePenalty;
-    eligible.push({ peer: p, skill: spec.skill, level: skLvl, score });
-  }
-  eligible.sort((a, b) => b.score - a.score || b.level - a.level || String(a.peer.peerId ?? "").localeCompare(String(b.peer.peerId ?? "")));
-  return {
-    role: taskKey,
-    peer: eligible[0]?.peer ?? null,
-    candidates: eligible
-  };
-}
-
-var MAX_XP_PER_HR = 600000;
-var MAX_TILES_PER_SEC = 4;
-
-function createTelemetryStore({ maxSamples = 20 } = {}) {
-  return {
-    maxSamples: Math.max(1, Number(maxSamples) || 20),
-    buckets: new Map()
-  };
-}
-
-function recordTelemetrySample(store, bucket, { xpDelta = 0, gpDelta = 0, tiles = 0, elapsedMs = 0 } = {}) {
-  if (!store?.buckets || !bucket || !(elapsedMs > 0))
-    return false;
-  const hrs = elapsedMs / 3600000;
-  const secs = elapsedMs / 1000;
-  const safeXp = Math.max(0, Number(xpDelta) || 0);
-  const safeGp = Number.isFinite(Number(gpDelta)) ? Number(gpDelta) : 0;
-  const safeTiles = Math.max(0, Number(tiles) || 0);
-  // Clamp extreme single-tick spikes so telemetry cannot poison planner rate estimates.
-  const clampedXp = Math.min(safeXp, MAX_XP_PER_HR * hrs);
-  const clampedTiles = Math.min(safeTiles, MAX_TILES_PER_SEC * secs);
-  let list = store.buckets.get(bucket);
-  if (!list) {
-    list = [];
-    store.buckets.set(bucket, list);
-  }
-  list.push({ xpDelta: clampedXp, gpDelta: safeGp, tiles: clampedTiles, elapsedMs });
-  if (list.length > store.maxSamples)
-    list.splice(0, list.length - store.maxSamples);
-  return true;
-}
-
-function computeTelemetryRates(store, bucket) {
-  const list = store?.buckets?.get(bucket);
-  if (!list || list.length === 0)
-    return { samples: 0, elapsedMs: 0, xpPerHr: 0, gpPerHr: 0, tilesPerSec: 0 };
-  let xp = 0;
-  let gp = 0;
-  let tiles = 0;
-  let elapsedMs = 0;
-  for (const s of list) {
-    xp += s.xpDelta;
-    gp += s.gpDelta;
-    tiles += s.tiles;
-    elapsedMs += s.elapsedMs;
-  }
-  if (!(elapsedMs > 0))
-    return { samples: list.length, elapsedMs: 0, xpPerHr: 0, gpPerHr: 0, tilesPerSec: 0 };
-  const hrs = elapsedMs / 3600000;
-  const secs = elapsedMs / 1000;
-  return {
-    samples: list.length,
-    elapsedMs,
-    xpPerHr: Math.round(xp / hrs),
-    gpPerHr: Math.round(gp / hrs),
-    tilesPerSec: Number((tiles / secs).toFixed(2))
-  };
-}
-
-function blendObservedRates(baseRates = {}, store = null, { alpha = 0.35, minElapsedMs = 60000 } = {}) {
-  const out = { ...baseRates };
-  if (!store?.buckets)
-    return out;
-  const weight = Math.max(0, Math.min(1, Number(alpha) || 0));
-  for (const bucket of store.buckets.keys()) {
-    const stats = computeTelemetryRates(store, bucket);
-    if (stats.elapsedMs < minElapsedMs || stats.xpPerHr <= 0)
-      continue;
-    const base = Number(out[bucket] ?? 0) || 0;
-    out[bucket] = base > 0
-      ? Math.round(base * (1 - weight) + stats.xpPerHr * weight)
-      : stats.xpPerHr;
-  }
-  return out;
-}
-
-// ============================================================================
-// Module: src/planner/accountPlan.js
-// ============================================================================
-// src/planner/accountPlan.js: Pure side-by-side holistic account planner prototype.
-// Single simulation over an immutable AccountCache with unified quest-gate, cross-skill chain,
-// resource-aware stop condition, and switching-hysteresis logic. No live @rs2b0t/api calls.
-
-var PLAN_BANK_SKILL_ORDER = [
-  "prayer",
-  "cooking",
-  "smithing",
-  "crafting",
-  "magic",
-  "fletching",
-  "firemaking",
-  "herblore",
-  "runecraft"
-];
-
-var PLAN_PROPAGATED_IDS = new Set([
-  2357, 1615, 1601, 1603, 1605, 1607,
-  1637, 1639, 1641, 1643, 1645,
-  1656, 1675, 1677, 1679, 1681, 1683,
-  1694, 1696, 1698, 1700, 1702, 1777
-]);
-
-var PLAN_RAW_HIDE_ORDER = [1747, 1749, 1751, 1753, 1739];
-
-var PLAN_GATHER_SKILLS = ["woodcutting", "fishing", "mining"];
-var PLAN_DEFAULT_SWITCH_MARGIN = 0.25;
-var PLAN_DEFAULT_BATCH_MINUTES = 45;
-
-function toStockMap(source) {
-  if (source instanceof Map)
-    return new Map(source);
-  const out = new Map();
-  if (Array.isArray(source)) {
-    for (const row of source) {
-      if (Array.isArray(row) && row.length >= 2 && row[1] > 0)
-        out.set(Number(row[0]), (out.get(Number(row[0])) ?? 0) + Number(row[1]));
-      else if (row && typeof row.id === "number" && (row.count ?? 1) > 0)
-        out.set(row.id, (out.get(row.id) ?? 0) + (row.count ?? 1));
-    }
-  } else if (source && typeof source === "object") {
-    for (const [k, v] of Object.entries(source)) {
-      const qty = Number(v);
-      if (Number.isFinite(qty) && qty > 0)
-        out.set(Number(k), qty);
-    }
-  }
-  return out;
-}
-
-function mergeStockMaps(maps, subtract = null) {
-  const out = new Map();
-  for (const m of maps) {
-    for (const [id, qty] of toStockMap(m)) {
-      if (qty > 0)
-        out.set(id, (out.get(id) ?? 0) + qty);
-    }
-  }
-  if (subtract) {
-    for (const [id, qty] of toStockMap(subtract)) {
-      if (qty > 0 && out.has(id))
-        out.set(id, Math.max(0, out.get(id) - qty));
-    }
-  }
-  return out;
-}
-
-function isRecipeQuestMet(recipe, questMap) {
-  if (!questMap || questMap.size === 0)
-    return true;
-  if (recipe.reqQuest && !isQuestComplete(questMap.get(normQuest(recipe.reqQuest))))
-    return false;
-  if (Array.isArray(recipe.reqQuests) && recipe.reqQuests.some((q) => !isQuestComplete(questMap.get(normQuest(q)))))
-    return false;
-  return true;
-}
-
-function nextBreakpointFor(skill, curLvl, milestones, extraLevels = []) {
-  const set = new Set(milestones?.[skill] ?? []);
-  for (const lvl of extraLevels) {
-    if (typeof lvl === "number" && lvl > curLvl && lvl < 99)
-      set.add(lvl);
-  }
-  const sorted = [...set].filter((l) => l > curLvl && l < 99).sort((a, b) => a - b);
-  return sorted[0] ?? null;
-}
-
-function estimateSkillHours(skill, curXp, targetLevel, rates) {
-  const targetXp = xpForLevel(Math.min(99, Math.max(1, targetLevel)));
-  const needed = Math.max(0, targetXp - curXp);
-  if (needed <= 0)
-    return 0;
-  const rate = rates?.[skill] ?? DEFAULT_RATES[skill] ?? 0;
-  return rate > 0 ? needed / rate : Infinity;
-}
-
-// Normalizes raw bank/inv/equip/skill/quest observations into one immutable AccountCache snapshot.
-function buildAccountCache(input = {}) {
-  const xp = Object.fromEntries(SKILLS.map((sk) => [sk, Math.max(0, Number(input.xp?.[sk] ?? 0) || 0)]));
-  const levels = Object.fromEntries(SKILLS.map((sk) => [sk, levelForXp(xp[sk])]));
-  const stock = input.stock instanceof Map
-    ? new Map(input.stock)
-    : mergeStockMaps([input.bank, input.inv, input.equip], input.fleetStock);
-  const questMap = input.questMap instanceof Map ? new Map(input.questMap) : new Map();
-  const qp = typeof input.qp === "number" && Number.isFinite(input.qp) ? input.qp : null;
-  const prepQuests = input.prepQuests !== false;
-  const questMode = input.questMode ?? "unlocks";
-
-  let questStatuses = Array.isArray(input.questStatuses) ? input.questStatuses : null;
-  let questReserved = toStockMap(input.questReserved);
-  let readyQuestNeeds = toStockMap(input.readyQuestNeeds);
-
-  if (!questStatuses && questMap.size > 0) {
-    const evalRes = evaluateQuests(xp, stock, questMap, prepQuests, qp, questMode, input.itemsShort ?? null, input.firstQuestIds ?? []);
-    questStatuses = evalRes.questStatuses;
-    questReserved = evalRes.questReserved;
-    readyQuestNeeds = evalRes.readyQuestNeeds;
-  } else if (!questStatuses) {
-    questStatuses = [];
-  }
-
-  const usableStock = mergeStockMaps([stock], questReserved);
-  const disabled = new Set([...(input.disabledSkills ?? [])].map((s) => String(s).trim().toLowerCase()));
-  if (disabled.has("defense"))
-    disabled.add("defence");
-  if (disabled.has("rc"))
-    disabled.add("runecraft");
-  if (disabled.has("wc"))
-    disabled.add("woodcutting");
-  if (disabled.has("fm"))
-    disabled.add("firemaking");
-  if (disabled.has("melee"))
-    disabled.add("combat");
-
-  return {
-    rev: Number(input.rev ?? 0) || 0,
-    capturedAt: Number(input.capturedAt ?? 0) || 0,
-    xp,
-    levels,
-    stock,
-    usableStock,
-    coins: usableStock.get(COINS_ID) ?? 0,
-    questMap,
-    qp,
-    questStatuses,
-    questReserved,
-    readyQuestNeeds,
-    hasGauntlets: !!input.hasGauntlets || stock.has(775),
-    disabledSkills: disabled,
-    rates: { ...DEFAULT_RATES, ...(input.rates ?? {}) }
-  };
-}
-
-function isCacheSkillDisabled(cache, skill) {
-  if (cache.disabledSkills.has(skill))
-    return true;
-  if (MELEE_SKILLS.includes(skill) && cache.disabledSkills.has("combat"))
-    return true;
-  if (skill === "combat" && MELEE_SKILLS.every((m) => cache.disabledSkills.has(m)))
-    return true;
-  return false;
-}
-
-function computeBankPlansPure(cache, settings) {
-  const plans = new Map();
-  const canExecute = typeof settings.canExecuteRecipe === "function"
-    ? settings.canExecuteRecipe
-    : () => true;
-  const canTan = typeof settings.canTan === "function" ? settings.canTan : () => true;
-  const rofCap = Math.max(0, Number(settings.ringOfForgingCap ?? 0) || 0);
-  const lawCap = Math.max(0, Number(settings.lawRuneCap ?? 10000) || 0);
-  const burnFactor = typeof settings.cookBurnFactor === "number" ? settings.cookBurnFactor : 0.95;
-
-  const questGateLevels = new Map();
-  for (const qs of cache.questStatuses) {
-    if (qs.state !== "NEEDS_SKILLS")
-      continue;
-    for (const [sk, reqLvl] of Object.entries(qs.quest?.skills ?? {})) {
-      if ((cache.levels[sk] ?? 1) < reqLvl) {
-        const list = questGateLevels.get(sk) ?? [];
-        list.push(reqLvl);
-        questGateLevels.set(sk, list);
-      }
-    }
-  }
-
-  const rawSkillSet = [...new Set(RECIPES.map((rc) => rc.skill))];
-  const skillOrder = [
-    ...PLAN_BANK_SKILL_ORDER.filter((s) => rawSkillSet.includes(s)),
-    ...rawSkillSet.filter((s) => !PLAN_BANK_SKILL_ORDER.includes(s))
-  ];
-  const globalStock = new Map(cache.usableStock);
-
-  for (const skill of skillOrder) {
-    const startXp = cache.xp[skill] ?? 0;
-    if (startXp >= MAX_XP || isCacheSkillDisabled(cache, skill))
-      continue;
-    const startLevel = levelForXp(startXp);
-    const stock = new Map(globalStock);
-    const has = (id) => stock.get(id) ?? 0;
-    let simXp = startXp;
-    let simCoins = has(COINS_ID);
-    const steps = [];
-    const skillRecipes = RECIPES.filter((rc) => rc.skill === skill);
-
-    if (skill === "crafting") {
-      for (const rawId of PLAN_RAW_HIDE_ORDER) {
-        const rawQty = has(rawId);
-        if (rawQty <= 0)
-          continue;
-        const curCraftLvl = levelForXp(simXp);
-        const tan = TAN_RECIPES.find((t) => t.rawId === rawId && (rawId !== 1739 || curCraftLvl >= t.minCraft));
-        if (!tan)
-          continue;
-        const maxAfford = tan.cost > 0 ? Math.floor(simCoins / tan.cost) : rawQty;
-        const tanQty = Math.min(rawQty, maxAfford);
-        if (tanQty <= 0)
-          continue;
-        const executable = Boolean(canTan(tan, stock, curCraftLvl));
-        if (!executable)
-          continue;
-        stock.set(rawId, rawQty - tanQty);
-        stock.set(tan.outId, has(tan.outId) + tanQty);
-        simCoins -= tanQty * tan.cost;
-        steps.push({
-          kind: "tan",
-          name: `Tan -> ${tan.label}`,
-          count: tanQty,
-          xpGain: 0,
-          xpPerHr: 120000,
-          estMinutes: Math.max(0.5, (tanQty / 1200) * 60),
-          executable
-        });
-      }
-    }
-
-    for (let guard = 0; guard < 80 && simXp < MAX_XP; guard++) {
-      const curLvl = levelForXp(simXp);
-      let best = null;
-      let bestRate = -1;
-      for (const rc of skillRecipes) {
-        if (rc.level > curLvl)
-          continue;
-        if (!isRecipeQuestMet(rc, cache.questMap))
-          continue;
-        if (rc.gauntlets && !cache.hasGauntlets)
-          continue;
-        if (rc.bonus && (cache.levels[rc.bonus.skill] ?? 1) < rc.bonus.level)
-          continue;
-        if (rc.outputs?.[0]?.id === 1641 && (has(2568) + has(1641)) >= rofCap)
-          continue;
-        if (rc.outputs?.[0]?.id === 2568 && has(2568) >= rofCap)
-          continue;
-        if (rc.altarKey === "law" && has(563) >= lawCap)
-          continue;
-        if (!rc.inputs.every((inp) => has(inp.id) >= inp.qty))
-          continue;
-        if (!canExecute(rc, stock, cache.levels))
-          continue;
-        const rate = rc.rate ?? rc.xp * 1400;
-        if (!best || rate > bestRate || (rate === bestRate && rc.xp > best.xp)) {
-          best = rc;
-          bestRate = rate;
-        }
-      }
-      if (!best)
-        break;
-
-      const eachXp = best.xp * (skill === "cooking" ? burnFactor : 1);
-      const toNext = curLvl < 99 ? xpForLevel(curLvl + 1) - simXp : MAX_XP - simXp;
-      let maxSets = Math.min(...best.inputs.map((inp) => Math.floor(has(inp.id) / inp.qty)));
-      if (best.outputs?.[0]?.id === 1641)
-        maxSets = Math.min(maxSets, Math.max(0, rofCap - (has(2568) + has(1641))));
-      if (best.outputs?.[0]?.id === 2568)
-        maxSets = Math.min(maxSets, Math.max(0, rofCap - has(2568)));
-      if (best.altarKey === "law")
-        maxSets = Math.min(maxSets, Math.max(0, lawCap - has(563)));
-      const count = Math.min(maxSets, Math.max(1, Math.ceil(Math.min(toNext, MAX_XP - simXp) / eachXp)));
-      if (count <= 0)
-        break;
-
-      for (const inp of best.inputs)
-        stock.set(inp.id, has(inp.id) - inp.qty * count);
-      for (const out of best.outputs ?? []) {
-        const produced = out.qty * count;
-        stock.set(out.id, has(out.id) + produced);
-        if (PLAN_PROPAGATED_IDS.has(out.id))
-          globalStock.set(out.id, (globalStock.get(out.id) ?? 0) + produced);
-      }
-      const gained = eachXp * count;
-      simXp += gained;
-      const estMins = bestRate > 0 ? (gained / bestRate) * 60 : 0;
-      const prev = steps[steps.length - 1];
-      if (prev && prev.name === best.name) {
-        prev.count += count;
-        prev.xpGain += gained;
-        prev.estMinutes += estMins;
-      } else {
-        steps.push({
-          kind: "recipe",
-          name: best.name,
-          count,
-          xpGain: gained,
-          xpPerHr: bestRate,
-          estMinutes: estMins,
-          executable: true
-        });
-      }
-    }
-
-    if (steps.length > 0) {
-      const bankedXp = Math.floor(simXp - startXp);
-      const estMinutes = steps.reduce((s, st) => s + st.estMinutes, 0);
-      const avgXpPerHr = estMinutes > 0 ? Math.round((bankedXp / estMinutes) * 60) : 0;
-      const endLevel = levelForXp(simXp);
-      const xpSteps = steps.filter((s) => s.xpGain > 0);
-      plans.set(skill, {
-        skill,
-        startLevel,
-        endLevel,
-        bankedXp,
-        estMinutes,
-        avgXpPerHr,
-        bestExecRate: xpSteps.length ? Math.max(...xpSteps.map((s) => s.xpPerHr)) : 0,
-        questRequired: questGateLevels.has(skill),
-        steps
-      });
-    }
-  }
-
-  return plans;
-}
-
-function hasUnmetNonSkillGates(qs, cache) {
-  if (qs.lacks) {
-    if (Array.isArray(qs.lacks.quests) && qs.lacks.quests.length > 0)
-      return true;
-    if (qs.lacks.qp)
-      return true;
-    if (qs.lacks.combat)
-      return true;
-  }
-  const hasMap = cache.questMap instanceof Map && cache.questMap.size > 0;
-  if (hasMap && Array.isArray(qs.quest?.prereqQuests)) {
-    if (qs.quest.prereqQuests.some((pq) => !isQuestComplete(cache.questMap.get(normQuest(pq)))))
-      return true;
-  }
-  if (qs.quest?.questPoints && typeof cache.qp === "number" && cache.qp < qs.quest.questPoints)
-    return true;
-  return false;
-}
-
-function collectQuestSkillTargets(cache, settings) {
-  const maxQuestHours = typeof settings.maxQuestSkillHours === "number" ? settings.maxQuestSkillHours : 12;
-  const targets = [];
-  for (const qs of cache.questStatuses) {
-    if (qs.state !== "NEEDS_SKILLS" || !qs.quest)
-      continue;
-    if (hasUnmetNonSkillGates(qs, cache))
-      continue;
-    const missing = [];
-    for (const [sk, reqLvl] of Object.entries(qs.quest.skills ?? {})) {
-      const curLvl = cache.levels[sk] ?? 1;
-      if (curLvl >= reqLvl || isCacheSkillDisabled(cache, sk))
-        continue;
-      missing.push({
-        skill: sk,
-        from: curLvl,
-        to: reqLvl,
-        hours: estimateSkillHours(sk, cache.xp[sk] ?? 0, reqLvl, cache.rates)
-      });
-    }
-    if (missing.length === 0)
-      continue;
-    const totalHours = missing.reduce((s, m) => s + m.hours, 0);
-    if (!Number.isFinite(totalHours) || totalHours > maxQuestHours)
-      continue;
-    targets.push({
-      questName: qs.quest.name,
-      aioId: qs.quest.aioId,
-      tier: qs.quest.tier ?? "unlock",
-      missing,
-      totalHours
-    });
-  }
-  targets.sort((a, b) => a.totalHours - b.totalHours);
-  return targets;
-}
-
-// Single pure entry point: returns a holistic, ROI-scored leveling plan from an immutable AccountCache.
-function buildAccountPlan(inputCache, settings = {}) {
-  const cache = inputCache?.usableStock instanceof Map ? inputCache : buildAccountCache(inputCache);
-  const milestones = settings.milestones ?? {};
-  const batchMinutes = typeof settings.batchMinutes === "number" ? settings.batchMinutes : PLAN_DEFAULT_BATCH_MINUTES;
-  const preferBankedXp = settings.bankPlanPriority === "banked_xp" || settings.bankPlanPriority === "most_xp";
-
-  const readyQuests = cache.questStatuses
-    .filter((qs) => qs.state === "READY_FOR_AIOQUESTER" && qs.quest)
-    .map((qs) => ({ aioId: qs.quest.aioId, name: qs.quest.name, tier: qs.quest.tier ?? "unlock" }));
-
-  const bankPlans = computeBankPlansPure(cache, settings);
-  const questSkillTargets = settings.questMode === "off" ? [] : collectQuestSkillTargets(cache, settings);
-  const cookedFoodIds = [385, 373, 365, 379, 361, 329, 333, 315];
-  const cookedFoodCount = typeof settings.cookedFoodCount === "number"
-    ? settings.cookedFoodCount
-    : cookedFoodIds.reduce((sum, id) => sum + (cache.usableStock.get(id) ?? 0), 0);
-  const pipelines = evaluateCrossSkillPipelines(cache.usableStock, cache.levels, cache.questMap, {
-    cookedFoodCount,
-    coins: cache.coins,
-    wantCannonballs: !!settings.wantCannonballs
-  });
-  const runeDemand = evaluateRuneDemand(cache.usableStock, cache.levels, cache.questMap, settings.runeDemandOpts);
-  const jewelryReserve = evaluateJewelryReserve(cache.usableStock, cache.questMap, settings.jewelryReserveOpts);
-  const ringOfForging = shouldPreferRingOfForging(cache.usableStock, cache.levels, {
-    superheating: (cache.levels.magic ?? 1) >= 43 && (cache.usableStock.get(561) ?? 0) >= 1
-  });
-  const alchCandidates = findSupersededAlchCandidates(cache.usableStock, cache.levels, cache.questMap, settings.alchOpts);
-
-  const candidates = [];
-
-  // 1. Immediately runnable quests always lead.
-  for (const q of readyQuests) {
-    candidates.push({
-      kind: "quest",
-      key: `quest:${q.aioId}`,
-      skill: null,
-      score: q.tier === "unlock" ? 1000 : 960,
-      reason: `ready quest: ${q.name}`,
-      stopCondition: { kind: "quest", target: q.aioId, reason: `complete ${q.name}` }
-    });
-  }
-
-  // 2. Short quest-unlock skill prerequisites (both combat AND non-combat skills!).
-  for (const qt of questSkillTargets) {
-    const first = qt.missing.sort((a, b) => a.hours - b.hours)[0];
-    const hasXpBankPlan = (bankPlans.get(first.skill)?.bankedXp ?? 0) > 0;
-    const bankBonus = hasXpBankPlan ? 25 : 0;
-    const speedScore = Math.max(0, 120 - Math.round(qt.totalHours * 15));
-    const unlockBonus = qt.tier === "unlock" ? 40 : 0;
-    candidates.push({
-      kind: hasXpBankPlan ? "bank_plan" : "quest_skill",
-      key: `quest_skill:${qt.aioId}:${first.skill}`,
-      skill: first.skill,
-      questAioId: qt.aioId,
-      estHours: first.hours,
-      score: 740 + speedScore + unlockBonus + bankBonus,
-      reason: `${first.skill} ${first.from}->${first.to} for ${qt.questName} (~${first.hours.toFixed(1)}h)`,
-      stopCondition: { kind: "level", target: first.to, reason: `unlock ${qt.questName}` }
-    });
-  }
-
-  // 3. Executable cached-bank plans (single unified simulation, resource-bounded stop targets).
-  for (const [skill, bp] of bankPlans) {
-    if (bp.bankedXp <= 0)
-      continue;
-    const rateNorm = Math.min(180, Math.round(bp.bestExecRate / 1000));
-    const bankedNorm = Math.min(140, Math.round(bp.bankedXp / 2500));
-    const value = preferBankedXp ? (bankedNorm * 1.4 + rateNorm * 0.4) : (rateNorm + bankedNorm * 0.4);
-    const questBonus = bp.questRequired ? 60 : 0;
-    candidates.push({
-      kind: "bank_plan",
-      key: `bank:${skill}`,
-      skill,
-      estMinutes: bp.estMinutes,
-      score: Math.round(520 + value + questBonus),
-      reason: `${skill} bank plan ${bp.startLevel}->${bp.endLevel} (+${bp.bankedXp} xp, ~${Math.round(bp.estMinutes)}m)`,
-      stopCondition: {
-        kind: "supplies",
-        target: bp.endLevel,
-        reason: `exhaust cached ${skill} supplies (lvl ${bp.endLevel})`
-      }
-    });
-  }
-
-  // 4. Sustainable gathering / combat / utility skills scored by lowest-level catch-up & breakpoint distance.
-  const openGather = PLAN_GATHER_SKILLS.filter((sk) => (cache.xp[sk] ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, sk));
-  const lowestGather = openGather.length ? Math.min(...openGather.map((sk) => cache.levels[sk])) : 99;
-  for (const sk of openGather) {
-    const lvl = cache.levels[sk];
-    const bp = nextBreakpointFor(sk, lvl, milestones);
-    const target = bp ?? Math.min(99, lvl + 1);
-    const hrs = estimateSkillHours(sk, cache.xp[sk] ?? 0, target, cache.rates);
-    const catchup = Math.max(0, (lowestGather + 10) - lvl) * 6;
-    const boundedByTime = hrs * 60 > batchMinutes;
-    candidates.push({
-      kind: "gather",
-      key: `gather:${sk}`,
-      skill: sk,
-      estHours: hrs,
-      score: Math.round(360 + catchup + (bp ? 20 : 0)),
-      reason: `${sk} ${lvl}->${target}${bp ? " (unlock breakpoint)" : ""}`,
-      stopCondition: boundedByTime
-        ? { kind: "batch", target: batchMinutes, reason: `${batchMinutes}m ${sk} segment before re-scoring` }
-        : { kind: "level", target, reason: `${sk} lvl ${target}` }
-    });
-  }
-
-  const meleeOpen = MELEE_SKILLS.filter((sk) => (cache.xp[sk] ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, sk));
-  if (meleeOpen.length) {
-    const avg = meleeOpen.reduce((s, sk) => s + cache.levels[sk], 0) / meleeOpen.length;
-    const lowestMelee = meleeOpen.sort((a, b) => cache.levels[a] - cache.levels[b])[0];
-    const bp = nextBreakpointFor(lowestMelee, cache.levels[lowestMelee], milestones);
-    const target = bp ?? Math.min(99, cache.levels[lowestMelee] + 1);
-    const catchup = Math.max(0, (lowestGather + 12) - avg) * 6;
-    candidates.push({
-      kind: "combat",
-      key: "combat:melee",
-      skill: lowestMelee,
-      score: Math.round(350 + catchup + (bp ? 15 : 0)),
-      reason: `melee (${lowestMelee} ${cache.levels[lowestMelee]}->${target})`,
-      stopCondition: { kind: "batch", target: batchMinutes, reason: `${batchMinutes}m combat segment before re-scoring` }
-    });
-  }
-
-  // 5. Phase 5 synergy signals: cross-skill pipelines, dynamic RC demand, superseded drop High Alch sink.
-  for (const pipe of pipelines) {
-    const primarySkill = (pipe.skills ?? []).find((sk) => (cache.xp[sk] ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, sk)) ?? null;
-    if (pipe.skills?.length && !primarySkill)
-      continue;
-    const rechargeBoost = pipe.step === "recharge_glory" && jewelryReserve.needGloryRecharge ? 35 : 0;
-    candidates.push({
-      kind: "synergy",
-      key: `synergy:${pipe.key}:${pipe.step}`,
-      skill: primarySkill,
-      score: Math.round(460 + Math.min(120, pipe.priority) + rechargeBoost),
-      reason: pipe.reason,
-      stopCondition: { kind: "supplies", target: pipe.count, reason: `complete ${pipe.step} batch (${pipe.count})` }
-    });
-  }
-
-  const essenceHave = cache.usableStock.get(1436) ?? 0;
-  if (essenceHave >= 1 && (cache.xp.runecraft ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, "runecraft")) {
-    const topDemand = runeDemand[0];
-    if (topDemand) {
-      candidates.push({
-        kind: "runecraft_demand",
-        key: `rc_demand:${topDemand.key}`,
-        skill: "runecraft",
-        score: Math.round(480 + topDemand.priority),
-        reason: topDemand.reason,
-        stopCondition: { kind: "supplies", target: topDemand.target, reason: `craft ${topDemand.key} runes up to ${topDemand.target}` }
-      });
-    }
-  }
-
-  if (alchCandidates.length > 0 && (cache.xp.magic ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, "magic")) {
-    const totalDrops = alchCandidates.reduce((s, c) => s + c.count, 0);
-    candidates.push({
-      kind: "alch_sink",
-      key: "alch:superseded_drops",
-      skill: "magic",
-      score: 495,
-      reason: `High Alch ${totalDrops} superseded drop(s) (top: ${alchCandidates[0].name})`,
-      stopCondition: { kind: "supplies", target: totalDrops, reason: `alch ${totalDrops} superseded item(s)` }
-    });
-  }
-
-  // 6. Utility & ranged/magic camp coverage so all 19 skills are visible to the holistic planner.
-  for (const utilSk of ["agility", "thieving"]) {
-    if ((cache.xp[utilSk] ?? 0) >= MAX_XP || isCacheSkillDisabled(cache, utilSk))
-      continue;
-    const lvl = cache.levels[utilSk];
-    const bp = nextBreakpointFor(utilSk, lvl, milestones);
-    const target = bp ?? Math.min(99, lvl + 1);
-    const catchup = Math.max(0, (lowestGather + 8) - lvl) * 5;
-    candidates.push({
-      kind: utilSk,
-      key: `skill:${utilSk}`,
-      skill: utilSk,
-      score: Math.round(330 + catchup + (bp ? 15 : 0)),
-      reason: `${utilSk} ${lvl}->${target}${bp ? " (unlock breakpoint)" : ""}`,
-      stopCondition: { kind: "batch", target: batchMinutes, reason: `${batchMinutes}m ${utilSk} segment before re-scoring` }
-    });
-  }
-
-  for (const campStyle of ["ranged", "magic"]) {
-    if ((cache.xp[campStyle] ?? 0) >= MAX_XP || isCacheSkillDisabled(cache, campStyle))
-      continue;
-    const camp = pickRangedMagicCampSpot(null, campStyle, cache.levels, cache.questMap);
-    if (!camp)
-      continue;
-    const hasSupply = campStyle === "ranged"
-      ? ((cache.usableStock.get(882) ?? 0) + (cache.usableStock.get(884) ?? 0) + (cache.usableStock.get(886) ?? 0) + (cache.usableStock.get(888) ?? 0) + (cache.usableStock.get(890) ?? 0) + (cache.usableStock.get(892) ?? 0)) >= 20
-      : (cache.usableStock.get(558) ?? 0) >= 20;
-    if (!hasSupply)
-      continue;
-    const lvl = cache.levels[campStyle];
-    candidates.push({
-      kind: "camp",
-      key: `camp:${campStyle}:${camp.campKey}`,
-      skill: campStyle,
-      score: 345,
-      reason: `${campStyle} standoff camp at ${camp.campKey} (lvl ${lvl})`,
-      stopCondition: { kind: "batch", target: batchMinutes, reason: `${batchMinutes}m ${campStyle} camp segment` }
-    });
-  }
-
-  candidates.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
-  const recommended = candidates[0] ?? null;
-
-  return {
-    rev: cache.rev,
-    capturedAt: cache.capturedAt,
-    readyQuests,
-    questSkillTargets,
-    bankPlans,
-    pipelines,
-    runeDemand,
-    jewelryReserve,
-    ringOfForging,
-    alchCandidates,
-    candidates,
-    recommended,
-    stopCondition: recommended?.stopCondition ?? null
-  };
-}
-
-// Shadow-mode comparison helper used to measure agreement before promoting accountPlan.js to primary.
-function evaluatePromotionReadiness(shadowPlan, liveFocus) {
-  const rec = shadowPlan?.recommended ?? null;
-  if (!rec && !liveFocus)
-    return { agree: true, shadowKey: null, liveKey: null, deltaKind: "both_idle" };
-  if (!rec)
-    return { agree: false, shadowKey: null, liveKey: liveFocus?.skill ?? liveFocus?.key ?? "unknown", deltaKind: "shadow_idle" };
-  if (!liveFocus)
-    return { agree: false, shadowKey: rec.key, liveKey: null, deltaKind: "live_idle" };
-  const liveSkill = liveFocus.skill ?? null;
-  const agree = rec.key === liveFocus.key || (!!rec.skill && rec.skill === liveSkill);
-  return {
-    agree,
-    shadowKey: rec.key,
-    liveKey: liveFocus.key ?? liveSkill ?? "unknown",
-    deltaKind: agree ? "match" : "diverged"
-  };
-}
-
-// Hysteresis guard: keep the active task unless a new candidate is urgent (ready quest),
-// the active task is missing/exhausted, or the challenger beats it by >= switchMargin.
-function shouldSwitchTask(currentTask, nextCandidate, opts = {}) {
-  if (!nextCandidate)
-    return false;
-  if (!currentTask || currentTask.exhausted)
-    return true;
-  if (nextCandidate.kind === "quest" && currentTask.kind !== "quest")
-    return true;
-  if (currentTask.key === nextCandidate.key)
-    return false;
-  const margin = typeof opts.switchMargin === "number" ? opts.switchMargin : PLAN_DEFAULT_SWITCH_MARGIN;
-  const curScore = Number(currentTask.score ?? 0);
-  return nextCandidate.score >= curScore * (1 + margin);
-}
-
-// ============================================================================
 // Module: src/planner/skills/milestones.js
 // ============================================================================
 // src/planner/skills/milestones.js: Pure milestone table, skill/melee goal targets & trip sizing
@@ -17412,49 +16101,6 @@ var auditMethods = {
     this.skillPlans = this.buildSkillGamePlans(xp, remainingStock, rawStock.has(GAUNTLETS));
     if (firstReport || fromBankAudit)
       this.logSkillGamePlans();
-
-    // Shadow comparison (logging only): evaluate pure buildAccountPlan() without changing live selection.
-    if (firstReport || fromBankAudit) {
-      try {
-        const shadowCache = buildAccountCache({
-          rev: this.order?.rev ?? 0,
-          capturedAt: Date.now(),
-          xp,
-          stock: remainingStock, // quest reservations are already off; passing questReserved too would take them off twice
-          questMap: this.questMap,
-          qp: currentQp,
-          questStatuses,
-          readyQuestNeeds: this.readyQuestNeeds,
-          hasGauntlets: rawStock.has(GAUNTLETS),
-          disabledSkills: [...this.getDisabledSkillsSet()]
-        });
-        const shadowPlan = buildAccountPlan(shadowCache, {
-          milestones: SKILL_MILESTONES,
-          questMode: this.getQuestMode(),
-          bankPlanPriority: this.settings.str("bankPlanPriority", "normal"),
-          ringOfForgingCap: this.ringOfForgingCap(),
-          lawRuneCap: this.lawRuneCap(),
-          canExecuteRecipe: (rc) => {
-            const tp = this.trainSteps?.(rc);
-            return !!tp && (tp.kind === "bank_spin" ? !!this.resolveSpinWheel?.() : tp.tools.every((tid) => this.hasToolOrFreeSpawn(tid)));
-          },
-          canTan: () => !!this.resolveTanner() && this.hasToolOrFreeSpawn(1733) && ((remainingStock.get(1734) ?? 0) > 0 || this.hasToolOrFreeSpawn(1734))
-        });
-        if (shadowPlan.recommended) {
-          const rec = shadowPlan.recommended;
-          const stop = shadowPlan.stopCondition;
-          const cmp = evaluatePromotionReadiness(shadowPlan, this.focus);
-          const stats = (this.shadowStats ??= { compared: 0, agreed: 0 });
-          if (this.focus) {
-            stats.compared++;
-            if (cmp.agree)
-              stats.agreed++;
-          }
-          const pct = stats.compared > 0 ? `, agree=${Math.round((stats.agreed / stats.compared) * 100)}% (${stats.agreed}/${stats.compared})` : "";
-          this.log(`[SHADOW PLAN] rec=${rec.key} (score=${rec.score}) — ${rec.reason}${stop ? ` [stop: ${stop.kind}:${stop.target}]` : ""} [${cmp.deltaKind}${pct}]`);
-        }
-      } catch (err) { this.recordError("audit:shadowAccountPlan", err); }
-    }
 
     const maxed = reports.filter((row) => row.xp >= MAX_XP).length;
     const covered = reports.filter((row) => row.short === 0).length - maxed;
@@ -18344,108 +16990,6 @@ var skillPlannerMethods = {
       return 0;
     const perEss = Skills.level("runecraft") >= 59 ? 2 : 1;
     return Math.ceil(deficit / perEss);
-  },
-
-  // Cross-skill production pipelines (Fishing->Cook, Crystal Chest->Glory, Cannonballs->Ranged, WC->Fletch->Alch, Dragons->Prayer/Craft).
-  crossSkillPipelines(stockMap = this.usableStockMap(), opts = {}) {
-    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
-    return evaluateCrossSkillPipelines(stockMap, levels, this.questMap, {
-      cookedFoodCount: this.foodCount?.() ?? 0,
-      coins: this.coins ?? 0,
-      ...opts
-    });
-  },
-
-  pickCrossSkillPipeline(stockMap = this.usableStockMap(), opts = {}) {
-    return this.crossSkillPipelines(stockMap, opts)[0] ?? null;
-  },
-
-  // Dynamic Runecraft demand targets (Law -> teleports, Nature -> Superheat/Alch, Cosmic -> Enchant/Orbs).
-  runeDemandTargets(stockMap = this.usableStockMap(), opts = {}) {
-    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
-    return evaluateRuneDemand(stockMap, levels, this.questMap, opts);
-  },
-
-  pickDemandRunecraftAltar(stockMap = this.usableStockMap(), opts = {}) {
-    const top = this.runeDemandTargets(stockMap, opts)[0];
-    return top ? (RC_ALTARS[top.key] ?? null) : null;
-  },
-
-  jewelryReserveStatus(stockMap = this.usableStockMap(), opts = {}) {
-    return evaluateJewelryReserve(stockMap, this.questMap, opts);
-  },
-
-  shouldPreferRingOfForging(stockMap = this.usableStockMap(), opts = {}) {
-    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
-    return shouldPreferRingOfForging(stockMap, levels, opts);
-  },
-
-  // Phase 4: Combat/agility potion loadout, superseded gear High Alch sink & Ranged/Magic standoff camps.
-  combatPotionLoadout(stockMap = this.usableStockMap(), opts = {}) {
-    return planCombatPotionLoadout(stockMap, {
-      agilityLevel: Skills.level("agility"),
-      ...opts
-    });
-  },
-
-  supersededAlchCandidates(stockMap = this.usableStockMap(), opts = {}) {
-    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
-    return findSupersededAlchCandidates(stockMap, levels, this.questMap, opts);
-  },
-
-  pickRangedMagicCamp(campKey = null, style = "ranged") {
-    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
-    return pickRangedMagicCampSpot(campKey, style, levels, this.questMap);
-  },
-
-  // Phase 6: Mesh specialization routing & measured XP/hr, GP/hr, tiles/sec telemetry.
-  routeSpecialistPeer(taskKey, opts = {}) {
-    const peers = this.mesh?.peers ? [...this.mesh.peers.values()] : [];
-    return routeMeshSpecialization(peers, taskKey, { excludePeerId: this.mesh?.peerId ?? null, ...opts });
-  },
-
-  recordSkillTelemetry(bucket, sample) {
-    this.telemetryStore ??= createTelemetryStore();
-    return recordTelemetrySample(this.telemetryStore, bucket, sample);
-  },
-
-  observedTelemetryRates(bucket) {
-    return computeTelemetryRates(this.telemetryStore, bucket);
-  },
-
-  blendedAccountRates(baseRates = DEFAULT_RATES, opts = {}) {
-    return blendObservedRates(baseRates, this.telemetryStore, opts);
-  },
-
-  // Mid-game Magic bridge: High Alchemy (55+) -> Low Alchemy (21-54) when Nature runes are available.
-  resolveMagicAlchSpell(magicLvl = Skills.level("magic")) {
-    if (magicLvl >= 55)
-      return "High alchemy";
-    if (magicLvl >= 21)
-      return "Low alchemy";
-    return null;
-  },
-
-  // Prayer bone-farming fallback when bank holds too few bones to train Prayer directly.
-  pickPrayerBoneFarmPlan() {
-    if (this.isSkillDisabled("prayer") || this.isCombatOff?.())
-      return null;
-    const boneIds = [536, 534, 532, 530, 2859, 526];
-    const haveBones = boneIds.reduce((sum, id) => sum + (this.bankStock?.get(id) ?? 0), 0);
-    if (haveBones >= 5)
-      return null;
-    const avg = this.meleeAvg?.() ?? 1;
-    const food = this.foodCount?.() ?? 0;
-    for (const sp of PRAYER_FARM_SPOTS) {
-      if (avg < sp.minAvg)
-        continue;
-      if (sp.food && food < 8)
-        continue;
-      if (!this.canTravelTo?.(sp.tile))
-        continue;
-      return sp;
-    }
-    return null;
   },
 
   agilityCourseLabel(course) {
@@ -61735,8 +60279,10 @@ var tradingHubMethods = {
     const cleanText = stripChatEffects(text);
     const now = Date.now();
 
-    if (type === 0)
+    if (type === 0) {
       this.hearPipeBusy(cleanText); // before the filter: every refusal counts
+      this.hearPoison?.(cleanText, now);
+    }
 
     // Deduplicate identical messages arriving from both chat.message events and polled chat buffers
     const msgDedupeKey = `${type}|${normalizeName(username)}|${cleanText}`;
@@ -63351,7 +61897,7 @@ var bankstandingMethods = {
     this.status = `${job.skill}: ${job.recipe.name} (${before} left)`;
 
     if (step.kind === "cook") {
-      const cooked = await this.cookRaw(step.a);
+      const cooked = await this.cookRaw(step.a, job.trips ? this.activeBankInfo?.tile : null);
       const progressed = Skills.xp(job.skill) > xp0 || invCountById(step.watch) < before;
       job.stuck = (cooked && progressed) ? 0 : job.stuck + 1;
       return;
@@ -66901,6 +65447,7 @@ var BONE_IDS = [526, 530, 2859];
 var SPOT_DEATHS_MAX = 3; // so many deaths at one training spot
 var SPOT_DEATHS_MS = 1800000; // within this time,
 var SPOT_BLOCK_MS = 7200000; // and the bot trains somewhere else for so long
+var POISON_MS = 990000; // the strongest poison has worn off by then
 var CANNON_LOOKS = 20; // then the player is told, and the bot looks less often
 
 var sameTile = (a, b) => a.x === b.x && a.z === b.z && (a.level ?? 0) === (b.level ?? 0);
@@ -66962,11 +65509,9 @@ var combatCannonMethods = {
 
   // Phase 4: Withdraw 1 best dose of each useful combat potion when spare bank/pack slots allow.
   async withdrawCombatPotions(style = "melee", { poisonous = false, minFreeSlots = 3 } = {}) {
-    if (this.settings?.bool && !this.settings.bool("useCombatPotions", true))
-      return 0;
-    const keys = style === "ranged" ? ["ranged"] : (style === "magic" ? [] : ["attack", "strength", "defence"]);
+    const keys = this.settings?.bool && !this.settings.bool("useCombatPotions", true) ? [] : style === "ranged" ? ["ranged"] : (style === "magic" ? [] : ["attack", "strength", "defence"]);
     if (poisonous)
-      keys.push("antipoison");
+      keys.unshift("antipoison"); // a cure, whatever the setting for the others says
     let taken = 0;
     for (const key of keys) {
       if (invFree() < minFreeSlots)
@@ -66974,11 +65519,36 @@ var combatCannonMethods = {
       const list = COMBAT_POTIONS[key] ?? [];
       if (list.some((id) => invCountById(id) > 0))
         continue;
-      const pick = list.find((id) => bankCount(id) > 0);
+      const kept = (id) => key === "antipoison" ? (this.questReserved?.get(id) ?? 0) + (this.fleetStock?.get(id) ?? 0) : 0;
+      const pick = list.find((id) => bankCount(id) > kept(id));
       if (pick && await safeWithdrawById(pick, 1))
         taken++;
     }
     return taken;
+  },
+
+  // The client hears of poison only in the chat box. It wears off by itself, and a dose ends it at once.
+  hearPoison(text, now = Date.now()) {
+    if (/^you have been poisoned/i.test(text))
+      this.poisonedUntil = now + POISON_MS;
+  },
+
+  // Only in fights of its own: elsewhere a dose in the pack may belong to a quest or to another bot.
+  async curePoison() {
+    if (Date.now() >= (this.poisonedUntil ?? 0) || !["combat", "pvm_camp", "cannon", "talisman_hunt"].includes(this.activeJob?.type) || Bank.isOpen() || Trade.active())
+      return false;
+    const dose = Inventory.items().find((i) => i && COMBAT_POTIONS.antipoison.includes(i.id));
+    if (!dose)
+      return false;
+    this.status = `poisoned: drinking ${dose.name}`;
+    const before = invCountById(dose.id);
+    await interactAny(dose, ["Drink"]);
+    await Execution.delayUntil(() => invCountById(dose.id) < before, 2400);
+    if (invCountById(dose.id) < before) {
+      this.poisonedUntil = 0;
+      this.log("poisoned: took a dose of antipoison");
+    }
+    return true;
   },
 
   // Phase 4: Drink stat-boost potions when effective level is near base (at most +2 above base).
@@ -67768,6 +66338,7 @@ var combatCannonMethods = {
     this.combat.deaths = this.combat.deaths.filter((t) => now - t < 30 * 60000);
     this.combat.deaths.push(now);
     this.log(`DIED (${this.combat.deaths.length} in the last 30 min) - re-gearing from the bank`);
+    this.poisonedUntil = 0;
     this.noteFightSpotDeath(spotKey, now);
     this.noteQuestDeath();
     if (this.activeJob?.hunt)
@@ -69160,10 +67731,10 @@ var gatheringEconomyMethods = {
     const readyToBankQuestFish = wantCooked && heldCookedTarget >= (job.qty ?? 1);
 
     if (invFull() || readyToCookQuestFish || readyToBankQuestFish) {
-      // On combat food runs OR Family Crest cooked quest fish, cook cookable raw fish at the nearest range BEFORE banking!
+      // On combat food runs OR Family Crest cooked quest fish, cook cookable raw fish at the range closest to the bank BEFORE banking!
       const prefRaw = wantCooked ? source.rawId : null;
       if ((this.focus?.foodRun || wantCooked) && !readyToBankQuestFish && this.heldCookableRaw(prefRaw).length > 0) {
-        const cooked = await this.cookRaw(prefRaw);
+        const cooked = await this.cookRaw(prefRaw, source.bankTile);
         if (cooked && this.heldCookableRaw(prefRaw).length > 0 && (!wantCooked || invCountById(job.id) < (job.qty ?? 1)))
           return;
       }
@@ -75142,7 +73713,7 @@ var pvmCampMethods = {
     }
 
     // Withdraw optional combat potions when pack space leaves room for the full food load
-    await this.withdrawCombatPotions?.(job.style ?? "melee", { poisonous: !!PVM_CAMPS[job.campKey]?.poisonous, minFreeSlots: (job.foodWithdraw ?? 14) + 3 });
+    await this.withdrawCombatPotions?.(job.style ?? "melee", { poisonous: !!PVM_CAMPS[job.campKey]?.spots?.[job.subSpot]?.poisonous, minFreeSlots: (job.foodWithdraw ?? 14) + 3 });
     // Withdraw food (leave 1 spare slot so equipping never fails on swap)
     await this.withdrawFood(Math.min(Math.max(0, (job.foodWithdraw ?? 14) - this.foodInPack()), Math.max(0, invFree() - 1)));
 
@@ -82485,7 +81056,7 @@ class MaxPlanner extends LoopingBot {
   auditBankRetryAt = 0;
   auditFails = 0;
   lastQuestReadAt = 0;
-  shopWatch = { at: 0, qp: null, open: new Set(), locked: new Set() }; // services/shopUnlocks.js
+  shopWatch = { at: 0, qp: null }; // services/shopUnlocks.js
   activeBankInfo = { name: TRADING_HUB_NAME, tile: TRADING_HUB_TILE };
   lastMainlandSide = null;
   deadline = 0;
@@ -82624,7 +81195,7 @@ class MaxPlanner extends LoopingBot {
   stallLockout = false;
   stallLockoutUntil = 0;
   stallStandAlt = false;
-  cookFails = 0;
+  poisonedUntil = 0;
   lastJunkCheck = 0;
   readyCallouts = [];
   vendorDoesNotSell = new Set;
@@ -82735,6 +81306,10 @@ class MaxPlanner extends LoopingBot {
 
   onStop() {
     qmTrace(this, "stop");
+    this.log(`travel: ${this.navTelemetrySummary()}`);
+    const { total, byTag } = this.errorTelemetrySummary();
+    if (total > 0)
+      this.log(`errors: ${Object.entries(byTag).map(([tag, count]) => `${tag} x${count}`).join(", ")}`);
     this.logControls?.remove();
     this.stopBotMesh(true);
     this.stopBuiltin("MaxPlanner stopped");
@@ -82742,12 +81317,7 @@ class MaxPlanner extends LoopingBot {
       this.saveState(true); // stopped before the start was through, there is nothing to save, only something to lose
   }
 
-  stallDetails() {
-    const f = this.focus ? `${this.focus.skill}/${this.focus.mode}` : "none";
-    const jobTag = this.activeJob?.type ? `${this.activeJob.type}${this.activeJob.phase ? `/${this.activeJob.phase}` : ""}` : "none";
-    return `mode=${this.mode} act=${this.lastActivityId || "none"} job=${jobTag} focus=${f} bank=${Bank.isOpen()} shop=${Shop.isOpen()} inv=${invUsed()}/28 status="${this.status}"`;
-  }
-
+  // Called by the client when the script fails.
   failureEvidence() {
     return {
       mode: this.mode,
@@ -82786,6 +81356,12 @@ class MaxPlanner extends LoopingBot {
       nav: { ...this.navTelemetry },
       errors: this.errorTelemetrySummary()
     };
+  }
+
+  stallDetails() {
+    const f = this.focus ? `${this.focus.skill}/${this.focus.mode}` : "none";
+    const jobTag = this.activeJob?.type ? `${this.activeJob.type}${this.activeJob.phase ? `/${this.activeJob.phase}` : ""}` : "none";
+    return `mode=${this.mode} act=${this.lastActivityId || "none"} job=${jobTag} focus=${f} bank=${Bank.isOpen()} shop=${Shop.isOpen()} inv=${invUsed()}/28 status="${this.status}"`;
   }
 
   // --------------------------------------------------------------------------

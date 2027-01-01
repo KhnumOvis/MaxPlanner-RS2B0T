@@ -2,16 +2,15 @@
 import { Equipment, Skills } from "@rs2b0t/api";
 import { isBrimhavenArenaTile, isZanarisTile, localTile, planarDist } from "../core/abiHelpers.js";
 import { fmtXp } from "../core/persistence.js";
-import { DEFAULT_RATES, MELEE_SKILLS } from "../data/combat.js";
+import { MELEE_SKILLS } from "../data/combat.js";
 import { COINS_ID, GAUNTLETS, MAX_XP, itemName, lcName, n } from "../data/items.js";
 import { isQuestComplete, normQuest } from "../data/quests.js";
 import { ANVIL_PRODUCTS, ANVIL_TIERS, ENCHANT_SPELLS, JEWELRY_RECIPES, RECIPES, SMELT_RECIPES, SUPERHEAT_SPELL, TAN_RECIPES } from "../data/recipes.js";
-import { ANVIL_SPOTS, BARBARIAN_AGILITY, BRIMHAVEN_AGILITY, COOK_SPOTS, ESSENCE_TELEPORTERS, FURNACE_SPOTS, GATHER_SKILL, GATHER_SOURCES, GNOME_AGILITY, PRAYER_FARM_SPOTS, RC_ALTARS, SPIN_WHEELS, TALISMAN_HUNT_SPOTS, TANNER_VENDORS, TELEPORT_JEWELRY, WILDERNESS_AGILITY } from "../data/world.js";
-import { levelForXp, xpForLevel, SKILLS } from "./engine.js";
+import { ANVIL_SPOTS, BARBARIAN_AGILITY, BRIMHAVEN_AGILITY, COOK_SPOTS, ESSENCE_TELEPORTERS, FURNACE_SPOTS, GATHER_SKILL, GATHER_SOURCES, GNOME_AGILITY, RC_ALTARS, SPIN_WHEELS, TALISMAN_HUNT_SPOTS, TANNER_VENDORS, TELEPORT_JEWELRY, WILDERNESS_AGILITY } from "../data/world.js";
+import { levelForXp, xpForLevel } from "./engine.js";
 import { skillGoalMethods } from "./skills/milestones.js";
 import { skillPreferenceMethods } from "./skills/preferences.js";
 import { taskManagerMethods } from "./skills/taskManager.js";
-import { blendObservedRates, computeTelemetryRates, createTelemetryStore, evaluateCrossSkillPipelines, evaluateJewelryReserve, evaluateRuneDemand, findSupersededAlchCandidates, pickRangedMagicCampSpot, planCombatPotionLoadout, recordTelemetrySample, routeMeshSpecialization, shouldPreferRingOfForging } from "./synergyPipelines.js";
 
 var CROSS_SKILL_OUTPUT_IDS = new Set([2357, 1615, 1601, 1603, 1605, 1607, 1637, 1639, 1641, 1643, 1645, 1656, 1675, 1677, 1679, 1681, 1683, 1694, 1696, 1698, 1700, 1702, 1777]);
 
@@ -495,108 +494,6 @@ export const skillPlannerMethods = {
       return 0;
     const perEss = Skills.level("runecraft") >= 59 ? 2 : 1;
     return Math.ceil(deficit / perEss);
-  },
-
-  // Cross-skill production pipelines (Fishing->Cook, Crystal Chest->Glory, Cannonballs->Ranged, WC->Fletch->Alch, Dragons->Prayer/Craft).
-  crossSkillPipelines(stockMap = this.usableStockMap(), opts = {}) {
-    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
-    return evaluateCrossSkillPipelines(stockMap, levels, this.questMap, {
-      cookedFoodCount: this.foodCount?.() ?? 0,
-      coins: this.coins ?? 0,
-      ...opts
-    });
-  },
-
-  pickCrossSkillPipeline(stockMap = this.usableStockMap(), opts = {}) {
-    return this.crossSkillPipelines(stockMap, opts)[0] ?? null;
-  },
-
-  // Dynamic Runecraft demand targets (Law -> teleports, Nature -> Superheat/Alch, Cosmic -> Enchant/Orbs).
-  runeDemandTargets(stockMap = this.usableStockMap(), opts = {}) {
-    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
-    return evaluateRuneDemand(stockMap, levels, this.questMap, opts);
-  },
-
-  pickDemandRunecraftAltar(stockMap = this.usableStockMap(), opts = {}) {
-    const top = this.runeDemandTargets(stockMap, opts)[0];
-    return top ? (RC_ALTARS[top.key] ?? null) : null;
-  },
-
-  jewelryReserveStatus(stockMap = this.usableStockMap(), opts = {}) {
-    return evaluateJewelryReserve(stockMap, this.questMap, opts);
-  },
-
-  shouldPreferRingOfForging(stockMap = this.usableStockMap(), opts = {}) {
-    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
-    return shouldPreferRingOfForging(stockMap, levels, opts);
-  },
-
-  // Phase 4: Combat/agility potion loadout, superseded gear High Alch sink & Ranged/Magic standoff camps.
-  combatPotionLoadout(stockMap = this.usableStockMap(), opts = {}) {
-    return planCombatPotionLoadout(stockMap, {
-      agilityLevel: Skills.level("agility"),
-      ...opts
-    });
-  },
-
-  supersededAlchCandidates(stockMap = this.usableStockMap(), opts = {}) {
-    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
-    return findSupersededAlchCandidates(stockMap, levels, this.questMap, opts);
-  },
-
-  pickRangedMagicCamp(campKey = null, style = "ranged") {
-    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
-    return pickRangedMagicCampSpot(campKey, style, levels, this.questMap);
-  },
-
-  // Phase 6: Mesh specialization routing & measured XP/hr, GP/hr, tiles/sec telemetry.
-  routeSpecialistPeer(taskKey, opts = {}) {
-    const peers = this.mesh?.peers ? [...this.mesh.peers.values()] : [];
-    return routeMeshSpecialization(peers, taskKey, { excludePeerId: this.mesh?.peerId ?? null, ...opts });
-  },
-
-  recordSkillTelemetry(bucket, sample) {
-    this.telemetryStore ??= createTelemetryStore();
-    return recordTelemetrySample(this.telemetryStore, bucket, sample);
-  },
-
-  observedTelemetryRates(bucket) {
-    return computeTelemetryRates(this.telemetryStore, bucket);
-  },
-
-  blendedAccountRates(baseRates = DEFAULT_RATES, opts = {}) {
-    return blendObservedRates(baseRates, this.telemetryStore, opts);
-  },
-
-  // Mid-game Magic bridge: High Alchemy (55+) -> Low Alchemy (21-54) when Nature runes are available.
-  resolveMagicAlchSpell(magicLvl = Skills.level("magic")) {
-    if (magicLvl >= 55)
-      return "High alchemy";
-    if (magicLvl >= 21)
-      return "Low alchemy";
-    return null;
-  },
-
-  // Prayer bone-farming fallback when bank holds too few bones to train Prayer directly.
-  pickPrayerBoneFarmPlan() {
-    if (this.isSkillDisabled("prayer") || this.isCombatOff?.())
-      return null;
-    const boneIds = [536, 534, 532, 530, 2859, 526];
-    const haveBones = boneIds.reduce((sum, id) => sum + (this.bankStock?.get(id) ?? 0), 0);
-    if (haveBones >= 5)
-      return null;
-    const avg = this.meleeAvg?.() ?? 1;
-    const food = this.foodCount?.() ?? 0;
-    for (const sp of PRAYER_FARM_SPOTS) {
-      if (avg < sp.minAvg)
-        continue;
-      if (sp.food && food < 8)
-        continue;
-      if (!this.canTravelTo?.(sp.tile))
-        continue;
-      return sp;
-    }
-    return null;
   },
 
   agilityCourseLabel(course) {

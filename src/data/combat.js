@@ -200,12 +200,4 @@ export var COMBAT_POTIONS = {
   agility: [3032, 3034, 3036, 3038]
 };
 
-// Ranged / Magic standoff camp profiles built on top of verified PVM_CAMPS keys.
-export var RANGED_MAGIC_CAMP_PROFILES = {
-  hillgiant: { campKey: "hillgiant", styles: ["ranged", "magic"], minRanged: 20, minMagic: 13, rangedRange: 7, magicRange: 10, food: 8 },
-  firegiant: { campKey: "firegiant", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12, reqQuest: "waterfall quest" },
-  brimfire: { campKey: "brimfire", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12 },
-  brimdemon: { campKey: "brimdemon", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12 }
-};
-
 export var DEFAULT_RATES = { attack: 30000, strength: 30000, defence: 30000, hitpoints: 12000, ranged: 60000, woodcutting: 30000, fishing: 25000, cooking: 120000, mining: 20000, smithing: 35000, magic: 60000, prayer: 50000, herblore: 40000, fletching: 60000, crafting: 45000, runecraft: 22000, agility: 35000, firemaking: 110000, thieving: 70000 };

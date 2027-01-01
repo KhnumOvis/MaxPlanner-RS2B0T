@@ -2,7 +2,6 @@
 import { Game, Skills } from "@rs2b0t/api";
 import { activityRegistryMethods } from "../core/activityRegistry.js";
 import { isKaramjaTile, isSameSideOfMountain, localTile, rethrowStop } from "../core/abiHelpers.js";
-import { itemName, lcName, n } from "../data/items.js";
 import { QUEST_START, normQuest, normalizeQuestStatus, questNeedsFullKit, questRequirements } from "../data/quests.js";
 import { getNativeQuest, isNativeQuest } from "../quests/registry.js";
 import { SKILLS, levelForXp } from "./engine.js";

@@ -417,12 +417,6 @@ export var WILDERNESS_AGILITY = {
   ]
 };
 
-// Verified r289 Prayer bone-farming targets (feeds burying recipes when bank bones run low).
-export var PRAYER_FARM_SPOTS = [
-  { key: "hillgiant", label: "Edgeville Hill Giants (Big bones)", npc: "Giant", boneId: 532, boneXp: 15, minAvg: 30, food: true, tile: new Tile(3113, 9838, 0), bankTile: BANKS_2004.varrockWest.tile },
-  { key: "goblin", label: "Lumbridge Goblins (Bones)", npc: "Goblin", boneId: 526, boneXp: 4.5, minAvg: 1, food: false, tile: new Tile(3256, 3238, 0), bankTile: BANKS_2004.draynor.tile }
-];
-
 // Verified Brimhaven Agility Arena corridor obstacle rules (r289 agilityarena.rs2 + telejumps.json).
 // Darts are heavily penalized because failure drains Agility by 2; planks carry extra weight due to 2/3 broken boards.
 export var BRIMHAVEN_OBSTACLE_RULES = [
@@ -1197,6 +1191,7 @@ export var PVM_CAMPS = {
       },
       "Yanille Dungeon": {
         npc: "Chaos druid warrior",
+        poisonous: true, // who slips off the ledge lands among poison spiders
         field: new Tile(2580, 9501, 0),
         radius: 9,
         bankTile: BANKS_2004.yanille.tile,
@@ -1206,6 +1201,7 @@ export var PVM_CAMPS = {
       },
       "Edgeville Dungeon": {
         npc: "Chaos druid",
+        poisonous: true, // poison spiders live in the same dungeon
         field: new Tile(3110, 9936, 0),
         radius: 14,
         bankTile: BANKS_2004.edgeville.tile,

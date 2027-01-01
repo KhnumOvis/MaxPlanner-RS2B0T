@@ -4,9 +4,7 @@ import { brimhavenRoom, inWaterfallDungeon, invUsed, localTile, safeDepositAllEx
 import { GAUNTLETS, MAX_XP, itemName, n } from "../data/items.js";
 import { QUEST_CATALOG, QUEST_START, isQuestComplete, normQuest } from "../data/quests.js";
 import { getNativeQuest } from "../quests/registry.js";
-import { buildAccountCache, buildAccountPlan, evaluatePromotionReadiness } from "./accountPlan.js";
 import { SKILLS, evaluateQuests, levelForXp, plan } from "./engine.js";
-import { SKILL_MILESTONES } from "./skills/milestones.js";
 
 export const auditMethods = {
   // --------------------------------------------------------------------------
@@ -259,49 +257,6 @@ export const auditMethods = {
     this.skillPlans = this.buildSkillGamePlans(xp, remainingStock, rawStock.has(GAUNTLETS));
     if (firstReport || fromBankAudit)
       this.logSkillGamePlans();
-
-    // Shadow comparison (logging only): evaluate pure buildAccountPlan() without changing live selection.
-    if (firstReport || fromBankAudit) {
-      try {
-        const shadowCache = buildAccountCache({
-          rev: this.order?.rev ?? 0,
-          capturedAt: Date.now(),
-          xp,
-          stock: remainingStock, // quest reservations are already off; passing questReserved too would take them off twice
-          questMap: this.questMap,
-          qp: currentQp,
-          questStatuses,
-          readyQuestNeeds: this.readyQuestNeeds,
-          hasGauntlets: rawStock.has(GAUNTLETS),
-          disabledSkills: [...this.getDisabledSkillsSet()]
-        });
-        const shadowPlan = buildAccountPlan(shadowCache, {
-          milestones: SKILL_MILESTONES,
-          questMode: this.getQuestMode(),
-          bankPlanPriority: this.settings.str("bankPlanPriority", "normal"),
-          ringOfForgingCap: this.ringOfForgingCap(),
-          lawRuneCap: this.lawRuneCap(),
-          canExecuteRecipe: (rc) => {
-            const tp = this.trainSteps?.(rc);
-            return !!tp && (tp.kind === "bank_spin" ? !!this.resolveSpinWheel?.() : tp.tools.every((tid) => this.hasToolOrFreeSpawn(tid)));
-          },
-          canTan: () => !!this.resolveTanner() && this.hasToolOrFreeSpawn(1733) && ((remainingStock.get(1734) ?? 0) > 0 || this.hasToolOrFreeSpawn(1734))
-        });
-        if (shadowPlan.recommended) {
-          const rec = shadowPlan.recommended;
-          const stop = shadowPlan.stopCondition;
-          const cmp = evaluatePromotionReadiness(shadowPlan, this.focus);
-          const stats = (this.shadowStats ??= { compared: 0, agreed: 0 });
-          if (this.focus) {
-            stats.compared++;
-            if (cmp.agree)
-              stats.agreed++;
-          }
-          const pct = stats.compared > 0 ? `, agree=${Math.round((stats.agreed / stats.compared) * 100)}% (${stats.agreed}/${stats.compared})` : "";
-          this.log(`[SHADOW PLAN] rec=${rec.key} (score=${rec.score}) — ${rec.reason}${stop ? ` [stop: ${stop.kind}:${stop.target}]` : ""} [${cmp.deltaKind}${pct}]`);
-        }
-      } catch (err) { this.recordError("audit:shadowAccountPlan", err); }
-    }
 
     const maxed = reports.filter((row) => row.xp >= MAX_XP).length;
     const covered = reports.filter((row) => row.short === 0).length - maxed;

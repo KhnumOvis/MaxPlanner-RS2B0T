@@ -560,10 +560,10 @@ export const gatheringEconomyMethods = {
     const readyToBankQuestFish = wantCooked && heldCookedTarget >= (job.qty ?? 1);
 
     if (invFull() || readyToCookQuestFish || readyToBankQuestFish) {
-      // On combat food runs OR Family Crest cooked quest fish, cook cookable raw fish at the nearest range BEFORE banking!
+      // On combat food runs OR Family Crest cooked quest fish, cook cookable raw fish at the range closest to the bank BEFORE banking!
       const prefRaw = wantCooked ? source.rawId : null;
       if ((this.focus?.foodRun || wantCooked) && !readyToBankQuestFish && this.heldCookableRaw(prefRaw).length > 0) {
-        const cooked = await this.cookRaw(prefRaw);
+        const cooked = await this.cookRaw(prefRaw, source.bankTile);
         if (cooked && this.heldCookableRaw(prefRaw).length > 0 && (!wantCooked || invCountById(job.id) < (job.qty ?? 1)))
           return;
       }

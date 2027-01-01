@@ -454,7 +454,7 @@ export const bankstandingMethods = {
     this.status = `${job.skill}: ${job.recipe.name} (${before} left)`;
 
     if (step.kind === "cook") {
-      const cooked = await this.cookRaw(step.a);
+      const cooked = await this.cookRaw(step.a, job.trips ? this.activeBankInfo?.tile : null);
       const progressed = Skills.xp(job.skill) > xp0 || invCountById(step.watch) < before;
       job.stuck = (cooked && progressed) ? 0 : job.stuck + 1;
       return;

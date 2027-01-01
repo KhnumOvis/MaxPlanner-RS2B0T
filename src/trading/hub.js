@@ -243,8 +243,10 @@ export const tradingHubMethods = {
     const cleanText = stripChatEffects(text);
     const now = Date.now();
 
-    if (type === 0)
+    if (type === 0) {
       this.hearPipeBusy(cleanText); // before the filter: every refusal counts
+      this.hearPoison?.(cleanText, now);
+    }
 
     // Deduplicate identical messages arriving from both chat.message events and polled chat buffers
     const msgDedupeKey = `${type}|${normalizeName(username)}|${cleanText}`;

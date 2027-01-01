@@ -39,7 +39,7 @@ test("the four meats are kept until Druidic Ritual is complete",()=>{
  assert.equal(look("complete",3).remainingStock.get(BEEF),3);
  assert.equal(look("in_progress",3,false).remainingStock.get(BEEF),3); // quests are off
 });
-const cook=(reserved,bank={})=>({...up,...tr,questReserved:new Map([[BEEF,reserved]]),cachedBankOnly:new Map(Object.entries(bank).map(([k,v])=>[+k,v])),cookFails:0,log(){},hasUrgentQmInterrupt:no,canTravelTo:()=>true,filterSpotsByRoute:s=>s,isQuestConfirmedComplete:()=>true,checkJobSkillGoal:()=>null});
+const cook=(reserved,bank={})=>({...up,...tr,questReserved:new Map([[BEEF,reserved]]),cachedBankOnly:new Map(Object.entries(bank).map(([k,v])=>[+k,v])),resolveNearestBank:()=>null,log(){},hasUrgentQmInterrupt:no,canTravelTo:()=>true,filterSpotsByRoute:s=>s,isQuestConfirmedComplete:()=>true,checkJobSkillGoal:()=>null});
 test("cooking stops before the piece the quest wants",async()=>{
  pack=Array.from({length:5},()=>raw(BEEF,"Raw beef"));
  const b=cook(1);for(let i=0;i<9;i++)await b.cookRaw();

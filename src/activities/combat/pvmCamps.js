@@ -540,7 +540,7 @@ export const pvmCampMethods = {
     }
 
     // Withdraw optional combat potions when pack space leaves room for the full food load
-    await this.withdrawCombatPotions?.(job.style ?? "melee", { poisonous: !!PVM_CAMPS[job.campKey]?.poisonous, minFreeSlots: (job.foodWithdraw ?? 14) + 3 });
+    await this.withdrawCombatPotions?.(job.style ?? "melee", { poisonous: !!PVM_CAMPS[job.campKey]?.spots?.[job.subSpot]?.poisonous, minFreeSlots: (job.foodWithdraw ?? 14) + 3 });
     // Withdraw food (leave 1 spare slot so equipping never fails on swap)
     await this.withdrawFood(Math.min(Math.max(0, (job.foodWithdraw ?? 14) - this.foodInPack()), Math.max(0, invFree() - 1)));
 

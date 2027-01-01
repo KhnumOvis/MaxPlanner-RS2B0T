@@ -1,6 +1,6 @@
 // src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
 import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Reachability, Skills, Special, Tile, Trade } from "@rs2b0t/api";
-import { bankCount, driveChatDialog, interactAny, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, noteAlive, planarDist, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
+import { bankCount, driveChatDialog, interactAny, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, noteAlive, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
 import { COMBAT_MELEE_SLOTS, COMBAT_POTIONS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE, MELEE_SKILLS } from "../../data/combat.js";
 import { COINS_ID, TOOL_NAME_RE, itemName, lcName, n } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
@@ -15,6 +15,7 @@ const BONE_IDS = [526, 530, 2859];
 const SPOT_DEATHS_MAX = 3; // so many deaths at one training spot
 const SPOT_DEATHS_MS = 1800000; // within this time,
 const SPOT_BLOCK_MS = 7200000; // and the bot trains somewhere else for so long
+const POISON_MS = 990000; // the strongest poison has worn off by then
 const CANNON_LOOKS = 20; // then the player is told, and the bot looks less often
 
 const sameTile = (a, b) => a.x === b.x && a.z === b.z && (a.level ?? 0) === (b.level ?? 0);
@@ -76,11 +77,9 @@ export const combatCannonMethods = {
 
   // Phase 4: Withdraw 1 best dose of each useful combat potion when spare bank/pack slots allow.
   async withdrawCombatPotions(style = "melee", { poisonous = false, minFreeSlots = 3 } = {}) {
-    if (this.settings?.bool && !this.settings.bool("useCombatPotions", true))
-      return 0;
-    const keys = style === "ranged" ? ["ranged"] : (style === "magic" ? [] : ["attack", "strength", "defence"]);
+    const keys = this.settings?.bool && !this.settings.bool("useCombatPotions", true) ? [] : style === "ranged" ? ["ranged"] : (style === "magic" ? [] : ["attack", "strength", "defence"]);
     if (poisonous)
-      keys.push("antipoison");
+      keys.unshift("antipoison"); // a cure, whatever the setting for the others says
     let taken = 0;
     for (const key of keys) {
       if (invFree() < minFreeSlots)
@@ -88,11 +87,36 @@ export const combatCannonMethods = {
       const list = COMBAT_POTIONS[key] ?? [];
       if (list.some((id) => invCountById(id) > 0))
         continue;
-      const pick = list.find((id) => bankCount(id) > 0);
+      const kept = (id) => key === "antipoison" ? (this.questReserved?.get(id) ?? 0) + (this.fleetStock?.get(id) ?? 0) : 0;
+      const pick = list.find((id) => bankCount(id) > kept(id));
       if (pick && await safeWithdrawById(pick, 1))
         taken++;
     }
     return taken;
+  },
+
+  // The client hears of poison only in the chat box. It wears off by itself, and a dose ends it at once.
+  hearPoison(text, now = Date.now()) {
+    if (/^you have been poisoned/i.test(text))
+      this.poisonedUntil = now + POISON_MS;
+  },
+
+  // Only in fights of its own: elsewhere a dose in the pack may belong to a quest or to another bot.
+  async curePoison() {
+    if (Date.now() >= (this.poisonedUntil ?? 0) || !["combat", "pvm_camp", "cannon", "talisman_hunt"].includes(this.activeJob?.type) || Bank.isOpen() || Trade.active())
+      return false;
+    const dose = Inventory.items().find((i) => i && COMBAT_POTIONS.antipoison.includes(i.id));
+    if (!dose)
+      return false;
+    this.status = `poisoned: drinking ${dose.name}`;
+    const before = invCountById(dose.id);
+    await interactAny(dose, ["Drink"]);
+    await Execution.delayUntil(() => invCountById(dose.id) < before, 2400);
+    if (invCountById(dose.id) < before) {
+      this.poisonedUntil = 0;
+      this.log("poisoned: took a dose of antipoison");
+    }
+    return true;
   },
 
   // Phase 4: Drink stat-boost potions when effective level is near base (at most +2 above base).
@@ -882,6 +906,7 @@ export const combatCannonMethods = {
     this.combat.deaths = this.combat.deaths.filter((t) => now - t < 30 * 60000);
     this.combat.deaths.push(now);
     this.log(`DIED (${this.combat.deaths.length} in the last 30 min) - re-gearing from the bank`);
+    this.poisonedUntil = 0;
     this.noteFightSpotDeath(spotKey, now);
     this.noteQuestDeath();
     if (this.activeJob?.hunt)
