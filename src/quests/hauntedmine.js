@@ -245,10 +245,13 @@ async function hmPassShortCart(bot, job, southward) {
       return false;
     // Walking takes four ticks and leaves one to spare. The client turns running back on by itself, at 20 energy by default.
     if (Game.energy() < (Game.runEnabled() ? 8 : 25)) {
-      job.lastProgressAt = Date.now();
+      if (Game.energy() > (job.data.cartBreath ?? -1))
+        job.lastProgressAt = Date.now();
+      job.data.cartBreath = Game.energy();
       await Execution.delayTicks(3);
       return false;
     }
+    job.data.cartBreath = -1;
     bot.status = "Haunted Mine: waiting for the cart on the short track";
     // Watched from here for a whole round of 12 ticks: a look per step comes ticks late and meets the cart setting off again.
     let last = hmShortCartZ(), clear = false;
@@ -787,6 +790,10 @@ async function hmBossFight(bot, job, p) {
     const shootFrom = (reach) => hmRoomPath((t) => isNearTile(t, at, reach) && !deaf[spot(t)] && hmTwoWays(t)
       && Reachability.lineOfSight(t, at, 1) && Reachability.lineOfSight(at, t, 1), carts);
     const path = shootFrom(4) ?? shootFrom(9);
+    if (!faded && !path) {
+      await Execution.delayTicks(1);
+      return;
+    }
     if (faded || (path && path.length > 1)) {
       if (faded && Skills.level("hitpoints") - Skills.effective("hitpoints") >= 14)
         await bot.heldFood()?.interact("Eat"); // now it costs no spell

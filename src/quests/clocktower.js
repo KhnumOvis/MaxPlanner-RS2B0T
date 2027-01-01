@@ -161,7 +161,7 @@ async function ctFetchWhite(bot, job, cog) {
       return;
     }
     const lever = () => Locs.query().where((l) => l.id === CT_LEVER_OPEN).withinOf(CT_LEVER_STAND, 5).nearest();
-    if (!isWithinTile(CT_CAGE_OUTSIDE, 8) || !lever()) {
+    if (!lever()) {
       await ardUseLoc(bot, job, { loc: { ids: [CT_LEVER_SHUT, CT_LEVER_OPEN], tile: CT_LEVER_STAND, tolerance: 4 }, stand: CT_LEVER_STAND, op: "Pull", label: "rat cage lever", done: () => !!lever(), radius: 2 });
       return;
     }

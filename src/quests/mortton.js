@@ -327,17 +327,20 @@ async function mtStock(bot, job, { building, oil }) {
   if (oil && mtFirst([...MT_OLIVE, ...MT_SACRED]) === undefined)
     general.push({ id: 3424, name: "Olive oil(3)", qty: 1 });
   if (general.length > 0) {
-    if (invFree() < general.length)
-      await mtMakeRoom(bot);
-    else
+    if (invFree() < general.length) {
+      if (!await mtMakeRoom(bot))
+        job.data.needBank = true;
+    } else {
       await mtShop(bot, job, "general", general);
+    }
     return true;
   }
   if (!building || mtSets() > 0 || (mtMaterial() > 5 && !job.data.dry))
     return false;
   const sets = Math.min(5, Math.floor((invFree() - 1) / 2));
   if (sets < 2) {
-    await mtMakeRoom(bot);
+    if (!await mtMakeRoom(bot))
+      job.data.needBank = true;
     return true;
   }
   await mtShop(bot, job, "builders", [
@@ -352,9 +355,13 @@ async function mtStock(bot, job, { building, oil }) {
 
 async function mtMakeRoom(bot) {
   const bite = bot.heldFood() ?? findQuestItem(MT_VIAL) ?? findQuestItem(MT_WATER);
-  if (bite)
-    await interactAny(bite, ["Eat", "Drop"]);
+  if (!bite) {
+    await Execution.delayTicks(3);
+    return false;
+  }
+  await interactAny(bite, ["Eat", "Drop"]);
   await Execution.delayTicks(3);
+  return true;
 }
 
 // Every success adds sanctity and lifts a wall one level. One click keeps the server building until something interrupts it.
@@ -486,11 +493,17 @@ async function mtCremate(bot, job) {
   await findQuestItem(MT_PYRE_LOGS).useOn(pyre);
   if (!await Execution.delayUntil(() => !!at(4094), 8000))
     return "in_progress";
-  await findQuestItem(MT_REMAINS).useOn(at(4094));
+  const loaded = at(4094);
+  if (!loaded)
+    return "in_progress";
+  await findQuestItem(MT_REMAINS).useOn(loaded);
   if (!await Execution.delayUntil(() => !!at(4100), 6000))
     return "in_progress";
+  const ready = at(4100);
+  if (!ready)
+    return "in_progress";
   const xp = Skills.xp("firemaking");
-  await interactAny(at(4100), ["Light"]);
+  await interactAny(ready, ["Light"]);
   if (await Execution.delayUntil(() => Skills.xp("firemaking") > xp, 25000))
     questSetProgress(job, 80);
   job.journalDirty = true;

@@ -535,7 +535,7 @@ async function bkfPrepare(bot, job) {
   const required = missing.map(({ id }) => ({ id, qty: 1 }));
   if (!fpzHeld(BKF_CABBAGE_ID) && fpzBanked(bot, BKF_CABBAGE_ID))
     required.push({ id: BKF_CABBAGE_ID, qty: 1 });
-  if (required.length > 0) {
+  if (required.length > 0 || (bot.foodInPack() < 6 && bot.foodCount() >= 6)) {
     const prep = await ensureQuestLoadout(bot, { required, optionalFood: 10, bankTile: FALADOR_WEST_BANK, keepIds: BKF_ALL_IDS });
     if (prep !== "ready")
       return prep;
@@ -892,7 +892,9 @@ export const PRINCE_ALI_RESCUE_QUEST = {
     // A guard's blows break off every talk at the jail, so deal with him first.
     if (Npcs.query().name("Jail guard").where((n) => n.targetsMe()).within(6).nearest()) {
       job.stage = "fight_jail_guard";
-      await questFightAndLoot(bot, { npcNames: ["Jail guard"], anchorTile: PAR_JAIL_TILE, radius: 12, minFoodHp: 0.6, needs: "nothing", label: "Jail guard" });
+      const fight = await questFightAndLoot(bot, { npcNames: ["Jail guard"], anchorTile: PAR_JAIL_TILE, radius: 12, minFoodHp: 0.6, needs: "nothing", label: "Jail guard" });
+      if (fight === "retreat_low_hp")
+        await bot.safeWalkNear(BANKS_2004.draynor.tile, 2, "Draynor bank");
       return "in_progress";
     }
 

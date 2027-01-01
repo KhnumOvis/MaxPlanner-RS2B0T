@@ -180,7 +180,8 @@ export const ELEMENTAL_WORKSHOP_QUEST = {
     const bellows = ewDone(job, /bellows in the eastern air area are now fixed/i);
     const lit = ewDone(job, /lit the furnace with lava/i);
     const inside = ewInWorkshop(localTile());
-    const needOre = !ewHeld(EW_ORE_ID) && !ewHeld(EW_BAR_ID);
+    const banked = (id) => (bot.cachedBankOnly.get(id) ?? 0) > 0;
+    const needOre = !ewHeld(EW_ORE_ID) && !ewHeld(EW_BAR_ID) && !banked(EW_BAR_ID);
 
     if (!job.data.prepped) {
       job.stage = "bank_kit";
@@ -189,7 +190,6 @@ export const ELEMENTAL_WORKSHOP_QUEST = {
         return "in_progress";
       }
       const pick = EW_PICKAXES.filter(([, level]) => Skills.level("mining") >= level).map(([id]) => id);
-      const banked = (id) => (bot.cachedBankOnly.get(id) ?? 0) > 0;
       const crateItem = (id) => (!bellows && banked(id) ? [{ id, qty: 1 }] : []);
       const required = [
         { id: EW_HAMMER_ID, qty: 1 },
@@ -255,6 +255,8 @@ export const ELEMENTAL_WORKSHOP_QUEST = {
       } else {
         job.stage = "find_bowl";
         await ewCrate(bot, job, EW_BOWL_ID, 3394, ewAt(2717, 9893));
+        if ((job.data[`empty${EW_BOWL_ID}`] ?? 0) >= 3)
+          return "abort_missing_items";
       }
       return "in_progress";
     }

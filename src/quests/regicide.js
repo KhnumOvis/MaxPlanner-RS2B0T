@@ -816,7 +816,7 @@ async function regSoldier(bot, job, stage) {
       job.data.retreat = true;
       return;
     }
-    const res = await questFightAndLoot(bot, { npcNames: ["Tyras guard"], npcIds: [1200, 1203], anchorTile: localTile(), radius: 12, needs: 0, label: "Tyras guard" });
+    const res = await questFightAndLoot(bot, { npcNames: ["Tyras guard"], npcIds: [1200, 1203], anchorTile: localTile(), radius: 12, needs: 3, label: "Tyras guard" });
     if (res === "retreat_low_hp")
       job.data.retreat = true;
     return;
@@ -914,7 +914,11 @@ async function regGather(bot, job, stage) {
     await regGrind(bot, job, REG_SULPHUR, REG_SULPHUR_DUST, "grinding sulphur");
     return true;
   }
-  if (!c.lime && !c.limeSource && Skills.level("mining") >= 10 && REG_PICKAXES.some((id) => regHas(id) || ardWorn(id))) {
+  if (!c.lime && !c.limeSource && REG_PICKAXES.some((id) => regHas(id) || ardWorn(id))) {
+    if (Skills.level("mining") < 10) {
+      bot.log(`${REG_NAME}: Mining 10 is required to mine limestone`);
+      return false;
+    }
     await regMine(bot, job, stage);
     return true;
   }

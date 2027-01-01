@@ -11,13 +11,14 @@ const f2pqInBox = (t, x0, x1, z0, z1) => !!t && (t.level ?? 0) === 0 && t.x >= x
 // One bank visit per run: fetches the `wanted` items the bank already holds and clears junk when fewer
 // than `minFree` slots are open. Skipped when neither is needed. Returns true once the pack is ready.
 async function f2pqPreparePack(bot, job, { wanted = [], keepIds = [], minFree = 0, bankTile }) {
-  if (job.data.packReady)
+  const wantedSig = `${minFree}:${wanted.map((w) => `${w.id}x${w.qty ?? 1}`).join(",")}`;
+  if (job.data.packReady === wantedSig)
     return true;
   const fetch = wanted
     .map(({ id, qty = 1 }) => ({ id, take: Math.min(qty - invCountById(id), bot.cachedBankOnly.get(id) ?? 0) }))
     .filter((w) => w.take > 0);
   if (fetch.length === 0 && invFree() >= minFree) {
-    job.data.packReady = true;
+    job.data.packReady = wantedSig;
     return true;
   }
   job.stage = "prepare_pack";
@@ -43,7 +44,8 @@ async function f2pqPreparePack(bot, job, { wanted = [], keepIds = [], minFree = 
   for (const { id, take } of fetch)
     await safeWithdrawById(id, take);
   await bot.closeBankAndSync();
-  job.data.packReady = true;
+  if (invFree() >= minFree && wanted.every(({ id, qty = 1 }) => invCountById(id) >= Math.min(qty, invCountById(id) + (bot.cachedBankOnly.get(id) ?? 0))))
+    job.data.packReady = wantedSig;
   return false;
 }
 

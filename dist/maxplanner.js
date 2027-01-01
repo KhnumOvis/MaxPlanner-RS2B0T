@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 065c6a4a9825698f
+// source 99c4b14ccc357217
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -18035,7 +18035,8 @@ function rmResolveStage(bot, job) {
 async function rmFetchFromBank(bot, job, itemId) {
   if (!await rmEnsureOutOfBasement(bot))
     return;
-  const res = await ensureQuestLoadout(bot, { required: [{ id: itemId, qty: 1 }], bankTile: BANKS_2004.draynor.tile, keepIds: RM_ALL_ITEM_IDS });
+  const bankTile = bot.resolveNearestBank(true)?.tile ?? BANKS_2004.draynor.tile;
+  const res = await ensureQuestLoadout(bot, { required: [{ id: itemId, qty: 1 }], bankTile, keepIds: RM_ALL_ITEM_IDS });
   if (res === "missing_items")
     job.journalDirty = true;
 }
@@ -18046,9 +18047,10 @@ async function rmEnsureFreeSlot(bot) {
     return true;
   if (!await rmEnsureOutOfBasement(bot))
     return false;
-  if (!isWithinTile(BANKS_2004.draynor.tile, 6)) {
+  const bankTile = bot.resolveNearestBank(true)?.tile ?? BANKS_2004.draynor.tile;
+  if (!isWithinTile(bankTile, 6)) {
     bot.status = "Rune Mysteries: banking to free a slot";
-    await bot.safeWalkNear(BANKS_2004.draynor.tile, 2, "Draynor bank");
+    await bot.safeWalkNear(bankTile, 2, "nearest bank");
     return false;
   }
   if (await bot.openBankReady()) {
@@ -18810,7 +18812,7 @@ var PP_ABORTS = { missing_items: "abort_missing_items", not_ready: "abort_not_re
 
 // Food and gear for the monks. Returns "ready", "in_progress", "missing_items" or "not_ready".
 async function ppPrepCombat(bot, job, label) {
-  if (job.data.preppedCombat)
+  if (job.data.preppedCombat && bot.foodInPack() >= 6)
     return "ready";
   if (!await ppEnsureSurface(bot, job))
     return "in_progress";
@@ -18826,7 +18828,7 @@ async function ppPrepCombat(bot, job, label) {
   });
   if (prep === "ready")
     Object.assign(job.data, { preppedCombat: true, retreating: false });
-  return prep === "ready" ? "in_progress" : prep;
+  return prep;
 }
 
 async function ppWithdrawEssence(bot, job) {
@@ -19627,6 +19629,8 @@ var WATERFALL_QUEST = {
         // Opening the book is what counts; it is a full-screen page, not a chat box.
         if (await interactAny(book, ["Read"])) {
           await Execution.delayTicks(3);
+          questCloseWindow(bot);
+          await Execution.delayTicks(1);
           questSetProgress(job, 3);
         }
         return "in_progress";
@@ -22040,14 +22044,15 @@ async function fcJohnathonStep(bot, job, stage) {
 
 // A lost piece is replaced by the brother who gave it, but only when it is not in the bank either.
 async function fcRecoverPiece(bot, job, pieceId, talk) {
-  if (!job.data.bankChecked) {
+  const checked = job.data.bankChecked ??= {};
+  if (!checked[pieceId]) {
     if (await fcFetch(bot, job, [{ id: pieceId, qty: 1 }], null) === "missing_items")
-      job.data.bankChecked = true;
+      checked[pieceId] = true;
     return;
   }
   const res = await talk([/i have lost the (?:piece|fragment) you gave me/i]);
   if (res.talked && invCountById(pieceId) === 0)
-    job.data.bankChecked = false;
+    checked[pieceId] = false;
 }
 
 async function fcTeleportOut(bot) {
@@ -22129,12 +22134,14 @@ async function fcKillChronozon(bot, job) {
   };
   const unsubscribe = events.on("chat.message", listener);
   let fight;
+  const probeRune = spell === "Fire Blast" || spell === "Earth Blast" || spell === "Water Blast" || spell === "Wind Blast" ? 560 : 558;
+  const beforeRune = invCountById(probeRune);
   try {
     fight = await questSafespotFight(bot, "familycrest", "chronozon", {
       npcNames: ["Chronozon"], npcIds: [667], anchorTile: FC_CHRONOZON_TILE, radius: 16, lootIds: [FC_CREST_JOHNATHON_ID],
       minFoodHp: 0.65, retreatHp: 0.35, needs: { needs: 6, weapon: false }, label: `Chronozon (${spell ?? "melee"})`
     }, { spell });
-    if (spell && fight === "fought")
+    if (spell && fight === "fought" && invCountById(probeRune) < beforeRune)
       await Execution.delayUntil(() => weakened, 2400);
   } finally {
     unsubscribe();
@@ -22922,7 +22929,7 @@ async function dsPrepElvarg(bot, job) {
   const coins = invCountById(DS_COINS_ID) + (bot.cachedBankOnly.get(DS_COINS_ID) ?? 0);
   const prep = await questPrepCombatAtBank(bot, {
     bankTile: BANKS_2004.draynor.tile,
-    required: [...dsPlanPack(plan, loose).filter((r) => r.qty > 0), ...(coins >= DS_BOAT_FARES ? [{ id: DS_COINS_ID, qty: DS_BOAT_FARES }] : [])],
+    required: [...dsPlanPack(plan, loose).filter((r) => r.qty > 0), ...(coins >= 30 ? [{ id: DS_COINS_ID, qty: Math.min(coins, DS_BOAT_FARES) }] : [])],
     skipSlots: plan.spell || plan.kit ? ["shield", "weapon", "body", "legs", "helm"] : ["shield"],
     forceEquipIds: [DS_SHIELD_ID], optionalFood: DS_ELVARG_FOOD, label: "Dragon Slayer (Elvarg)"
   });
@@ -23147,13 +23154,14 @@ var f2pqInBox = (t, x0, x1, z0, z1) => !!t && (t.level ?? 0) === 0 && t.x >= x0 
 // One bank visit per run: fetches the `wanted` items the bank already holds and clears junk when fewer
 // than `minFree` slots are open. Skipped when neither is needed. Returns true once the pack is ready.
 async function f2pqPreparePack(bot, job, { wanted = [], keepIds = [], minFree = 0, bankTile }) {
-  if (job.data.packReady)
+  const wantedSig = `${minFree}:${wanted.map((w) => `${w.id}x${w.qty ?? 1}`).join(",")}`;
+  if (job.data.packReady === wantedSig)
     return true;
   const fetch = wanted
     .map(({ id, qty = 1 }) => ({ id, take: Math.min(qty - invCountById(id), bot.cachedBankOnly.get(id) ?? 0) }))
     .filter((w) => w.take > 0);
   if (fetch.length === 0 && invFree() >= minFree) {
-    job.data.packReady = true;
+    job.data.packReady = wantedSig;
     return true;
   }
   job.stage = "prepare_pack";
@@ -23179,7 +23187,8 @@ async function f2pqPreparePack(bot, job, { wanted = [], keepIds = [], minFree = 
   for (const { id, take } of fetch)
     await safeWithdrawById(id, take);
   await bot.closeBankAndSync();
-  job.data.packReady = true;
+  if (invFree() >= minFree && wanted.every(({ id, qty = 1 }) => invCountById(id) >= Math.min(qty, invCountById(id) + (bot.cachedBankOnly.get(id) ?? 0))))
+    job.data.packReady = wantedSig;
   return false;
 }
 
@@ -25518,7 +25527,7 @@ async function bkfPrepare(bot, job) {
   const required = missing.map(({ id }) => ({ id, qty: 1 }));
   if (!fpzHeld(BKF_CABBAGE_ID) && fpzBanked(bot, BKF_CABBAGE_ID))
     required.push({ id: BKF_CABBAGE_ID, qty: 1 });
-  if (required.length > 0) {
+  if (required.length > 0 || (bot.foodInPack() < 6 && bot.foodCount() >= 6)) {
     const prep = await ensureQuestLoadout(bot, { required, optionalFood: 10, bankTile: FALADOR_WEST_BANK, keepIds: BKF_ALL_IDS });
     if (prep !== "ready")
       return prep;
@@ -25875,7 +25884,9 @@ var PRINCE_ALI_RESCUE_QUEST = {
     // A guard's blows break off every talk at the jail, so deal with him first.
     if (Npcs.query().name("Jail guard").where((n) => n.targetsMe()).within(6).nearest()) {
       job.stage = "fight_jail_guard";
-      await questFightAndLoot(bot, { npcNames: ["Jail guard"], anchorTile: PAR_JAIL_TILE, radius: 12, minFoodHp: 0.6, needs: "nothing", label: "Jail guard" });
+      const fight = await questFightAndLoot(bot, { npcNames: ["Jail guard"], anchorTile: PAR_JAIL_TILE, radius: 12, minFoodHp: 0.6, needs: "nothing", label: "Jail guard" });
+      if (fight === "retreat_low_hp")
+        await bot.safeWalkNear(BANKS_2004.draynor.tile, 2, "Draynor bank");
       return "in_progress";
     }
 
@@ -26710,6 +26721,8 @@ var MURDER_MYSTERY_QUEST = {
     // 3. Poison alibi: salesman -> suspect -> the spot they claim to have used it
     if (!data.salesman) {
       job.stage = "talk_poison_salesman";
+      if (!await mmGoToLevel(bot, 0))
+        return "in_progress";
       const res = await talkThrough(bot, "Poison Salesman", MM_POISON_SALESMAN, [/who did you sell/i, /murder mystery/i], { label: "Poison salesman" });
       if (res.optionsPicked.some((o) => /who did you sell/i.test(o)))
         data.salesman = true;
@@ -29261,6 +29274,16 @@ async function gcGiveFluffs(bot, job, itemId, nextProgress) {
 }
 
 async function gcSearchCrates(bot, job) {
+  if (invFree() === 0) {
+    const food = bot.heldFood();
+    if (food) {
+      await interactAny(food, ["Eat"]);
+      await Execution.delayTicks(2);
+    } else if (await gcLeaveYard(bot, job)) {
+      await bot.safeWalkNear(BANKS_2004.varrockEast.tile, 2, "Varrock East bank");
+    }
+    return;
+  }
   if (!await gcReachYardFloor(bot, job, 0))
     return;
   if (ChatDialog.isOpen())
@@ -29450,7 +29473,7 @@ async function jpCrossCave(bot, job, inward) {
   }
   const rocks = findQuestLoc(inward ? JP_CAVE_ENTRANCE : JP_CAVE_EXIT);
   if (rocks && await interactAny(rocks, inward ? ["Search"] : ["Climb"])) {
-    await Execution.delayUntil(() => ChatDialog.isOpen(), 4500);
+    await Execution.delayUntil(() => ChatDialog.isOpen() || done(), 4500);
     await advanceQuestDialog(bot, [/^yes, i'?ll enter the cave/i], { label: "Jungle Potion cave" });
     await Execution.delayUntil(done, 4000);
   }
@@ -29763,10 +29786,10 @@ var TRIBAL_TOTEM_QUEST = {
     if (questMainModal() !== -1 && questMainModal() !== TT_LOCK_WINDOW)
       questCloseWindow(bot);
 
-    if (!job.data.packed && !held(TT_TOTEM_ID) && !ttInMansion() && !isWithinTile(TT_KANGAI_TILE, 60)) {
+    const banked = (bot.cachedBankOnly.get(TT_TOTEM_ID) ?? 0) > 0; // the chest gives no second one
+    if (!job.data.packed && !held(TT_TOTEM_ID) && !ttInMansion() && (banked || !isWithinTile(TT_KANGAI_TILE, 60))) {
       job.stage = "pack";
       const required = [{ id: COINS_ID, qty: progress <= 0 ? TT_COINS : 70 }];
-      const banked = (bot.cachedBankOnly.get(TT_TOTEM_ID) ?? 0) > 0; // the chest gives no second one
       if (banked)
         required.push({ id: TT_TOTEM_ID, qty: 1 });
       const prep = await ensureQuestLoadout(bot, { required, optionalFood: 5, keepIds: TT_KEEP_IDS });
@@ -30280,12 +30303,12 @@ var OBSERVATORY_QUEST = {
       need.push({ id: OB_BAR_ID, qty: 1 });
     if (progress <= 3 || (progress === 5 && !held(OB_LENS_ID)))
       need.push({ id: OB_GLASS_ID, qty: 1 });
+    for (const id of [OB_MOULD_ID, OB_LENS_ID, OB_KEY_ID]) {
+      if ((bot.cachedBankOnly.get(id) ?? 0) > 0 && !held(id))
+        need.push({ id, qty: 1 });
+    }
     if (!obBelow() && (need.some((r) => held(r.id) < r.qty) || !job.data.packed)) {
       job.stage = "pack";
-      for (const id of [OB_MOULD_ID, OB_LENS_ID, OB_KEY_ID]) {
-        if ((bot.cachedBankOnly.get(id) ?? 0) > 0)
-          need.push({ id, qty: 1 });
-      }
       const prep = await questPrepCombatAtBank(bot, { required: need, optionalFood: 10, minFood: (progress < 5 || (!held(OB_MOULD_ID) && !held(OB_LENS_ID))) ? 4 : 0, keepIds: OB_KEEP_IDS, label: "Observatory Quest" });
       if (prep === "missing_items")
         return "abort_missing_items";
@@ -30868,6 +30891,10 @@ async function whReadDiary(bot, job) {
   if (diary) {
     await interactAny(diary, ["Read"]);
     await Execution.delayTicks(3);
+    if (questMainModal() !== -1) {
+      questCloseWindow(bot);
+      await Execution.delayTicks(1);
+    }
     job.data.diaryRead = true;
     await interactAny(diary, ["Drop"]);
     return;
@@ -31029,8 +31056,11 @@ var WITCHS_HOUSE_QUEST = {
           await whCrossShedDoor(bot, true, true);
         return "in_progress";
       }
-      if (invFree() === 0)
-        await interactAny(bot.heldFood() ?? Inventory.items()[0], ["Eat", "Drop"]);
+      if (invFree() === 0) {
+        const drop = bot.heldFood() ?? Inventory.items().find((i) => i && !WH_KEEP_IDS.includes(i.id));
+        if (drop)
+          await interactAny(drop, ["Eat", "Drop"]);
+      }
       const ball = GroundItems.query().where((g) => g.id === WH_BALL_ID).within(8).nearest();
       if (ball && await interactAny(ball, ["Take"]))
         await Execution.delayUntil(() => whHeld(WH_BALL_ID), 4000);
@@ -31240,7 +31270,8 @@ var ELEMENTAL_WORKSHOP_QUEST = {
     const bellows = ewDone(job, /bellows in the eastern air area are now fixed/i);
     const lit = ewDone(job, /lit the furnace with lava/i);
     const inside = ewInWorkshop(localTile());
-    const needOre = !ewHeld(EW_ORE_ID) && !ewHeld(EW_BAR_ID);
+    const banked = (id) => (bot.cachedBankOnly.get(id) ?? 0) > 0;
+    const needOre = !ewHeld(EW_ORE_ID) && !ewHeld(EW_BAR_ID) && !banked(EW_BAR_ID);
 
     if (!job.data.prepped) {
       job.stage = "bank_kit";
@@ -31249,7 +31280,6 @@ var ELEMENTAL_WORKSHOP_QUEST = {
         return "in_progress";
       }
       const pick = EW_PICKAXES.filter(([, level]) => Skills.level("mining") >= level).map(([id]) => id);
-      const banked = (id) => (bot.cachedBankOnly.get(id) ?? 0) > 0;
       const crateItem = (id) => (!bellows && banked(id) ? [{ id, qty: 1 }] : []);
       const required = [
         { id: EW_HAMMER_ID, qty: 1 },
@@ -31315,6 +31345,8 @@ var ELEMENTAL_WORKSHOP_QUEST = {
       } else {
         job.stage = "find_bowl";
         await ewCrate(bot, job, EW_BOWL_ID, 3394, ewAt(2717, 9893));
+        if ((job.data[`empty${EW_BOWL_ID}`] ?? 0) >= 3)
+          return "abort_missing_items";
       }
       return "in_progress";
     }
@@ -31583,6 +31615,15 @@ async function nsPrepare(bot, job, progress) {
 }
 
 async function nsPick(bot, onlyFungi = false) {
+  if (invFree() === 0) {
+    const food = bot.heldFood();
+    if (food) {
+      await interactAny(food, ["Eat"]);
+      await Execution.delayTicks(2);
+    } else {
+      return false;
+    }
+  }
   for (const [id, op] of onlyFungi ? NS_BLOOMED.slice(2) : NS_BLOOMED) {
     const loc = Locs.query().where((l) => l.id === id).within(4).nearest();
     if (!loc)
@@ -31730,7 +31771,8 @@ async function nsHuntGhasts(bot, job, progress) {
     return;
   job.stage = `kill_ghasts (${3 - left}/3)`;
   if (visible() || !nsHas(NS_POUCH)) {
-    const fight = await questFightAndLoot(bot, { npcNames: ["Ghast"], npcIds: visible() ? [visible().id] : null, anchorTile: localTile(), radius: 10, minFoodHp: 0.5, retreatHp: 0.3, needs: 4, label: "Ghast" });
+    const vis = visible();
+    const fight = await questFightAndLoot(bot, { npcNames: ["Ghast"], npcIds: vis ? [vis.id] : null, anchorTile: localTile(), radius: 10, minFoodHp: 0.5, retreatHp: 0.3, needs: 4, label: "Ghast" });
     if (fight === "retreat_low_hp")
       job.data.retreating = true;
     if (!visible())
@@ -32650,8 +32692,7 @@ async function tbFishBait(bot, job, want) {
     return "in_progress";
   }
   bot.status = `Tai Bwo Wannai Trio: netting Karambwanji (${invCountById(TB_FISH)}/${want})`;
-  const before = invCountById(TB_FISH);
-  await Execution.delayUntil(() => invCountById(TB_FISH) >= want || invCountById(TB_FISH) >= before + 3 || invFree() === 0 || ChatDialog.isOpen() || bot.hasUrgentQmInterrupt(), 20000);
+  await Execution.delayUntil(() => invCountById(TB_FISH) >= want || invFree() === 0 || ChatDialog.isOpen() || bot.hasUrgentQmInterrupt(), 20000);
   if (ChatDialog.isOpen())
     await advanceQuestDialog(bot, [], { label: "Fishing spot" });
   return "in_progress";
@@ -33269,10 +33310,10 @@ var BARCRAWL_QUEST = {
   ownStatus: (bot) => (bot.barcrawlDone ? "complete" : "not_started"),
 
   async step(bot, job) {
-    if (await sustainQuestHp(bot, 0.6))
-      return "in_progress";
     if (bot.barcrawlDone)
       return "complete";
+    if (await sustainQuestHp(bot, 0.6))
+      return "in_progress";
 
     const area = bcArea(localTile());
     const held = invCountById(BC_CARD_ID) > 0;
@@ -33509,7 +33550,7 @@ async function ctFetchWhite(bot, job, cog) {
       return;
     }
     const lever = () => Locs.query().where((l) => l.id === CT_LEVER_OPEN).withinOf(CT_LEVER_STAND, 5).nearest();
-    if (!isWithinTile(CT_CAGE_OUTSIDE, 8) || !lever()) {
+    if (!lever()) {
       await ardUseLoc(bot, job, { loc: { ids: [CT_LEVER_SHUT, CT_LEVER_OPEN], tile: CT_LEVER_STAND, tolerance: 4 }, stand: CT_LEVER_STAND, op: "Pull", label: "rat cage lever", done: () => !!lever(), radius: 2 });
       return;
     }
@@ -35073,7 +35114,7 @@ var HOLY_GRAIL_QUEST = {
       return "in_progress";
     }
     if (p === 8) {
-      if (!hgHas(HG_WHISTLE)) {
+      if (invCountById(HG_WHISTLE) < 2) {
         const prep = await hgPrepare(bot, job, 2);
         if (prep !== "ready")
           return prep;
@@ -36150,17 +36191,20 @@ async function mtStock(bot, job, { building, oil }) {
   if (oil && mtFirst([...MT_OLIVE, ...MT_SACRED]) === undefined)
     general.push({ id: 3424, name: "Olive oil(3)", qty: 1 });
   if (general.length > 0) {
-    if (invFree() < general.length)
-      await mtMakeRoom(bot);
-    else
+    if (invFree() < general.length) {
+      if (!await mtMakeRoom(bot))
+        job.data.needBank = true;
+    } else {
       await mtShop(bot, job, "general", general);
+    }
     return true;
   }
   if (!building || mtSets() > 0 || (mtMaterial() > 5 && !job.data.dry))
     return false;
   const sets = Math.min(5, Math.floor((invFree() - 1) / 2));
   if (sets < 2) {
-    await mtMakeRoom(bot);
+    if (!await mtMakeRoom(bot))
+      job.data.needBank = true;
     return true;
   }
   await mtShop(bot, job, "builders", [
@@ -36175,9 +36219,13 @@ async function mtStock(bot, job, { building, oil }) {
 
 async function mtMakeRoom(bot) {
   const bite = bot.heldFood() ?? findQuestItem(MT_VIAL) ?? findQuestItem(MT_WATER);
-  if (bite)
-    await interactAny(bite, ["Eat", "Drop"]);
+  if (!bite) {
+    await Execution.delayTicks(3);
+    return false;
+  }
+  await interactAny(bite, ["Eat", "Drop"]);
   await Execution.delayTicks(3);
+  return true;
 }
 
 // Every success adds sanctity and lifts a wall one level. One click keeps the server building until something interrupts it.
@@ -36309,11 +36357,17 @@ async function mtCremate(bot, job) {
   await findQuestItem(MT_PYRE_LOGS).useOn(pyre);
   if (!await Execution.delayUntil(() => !!at(4094), 8000))
     return "in_progress";
-  await findQuestItem(MT_REMAINS).useOn(at(4094));
+  const loaded = at(4094);
+  if (!loaded)
+    return "in_progress";
+  await findQuestItem(MT_REMAINS).useOn(loaded);
   if (!await Execution.delayUntil(() => !!at(4100), 6000))
     return "in_progress";
+  const ready = at(4100);
+  if (!ready)
+    return "in_progress";
   const xp = Skills.xp("firemaking");
-  await interactAny(at(4100), ["Light"]);
+  await interactAny(ready, ["Light"]);
   if (await Execution.delayUntil(() => Skills.xp("firemaking") > xp, 25000))
     questSetProgress(job, 80);
   job.journalDirty = true;
@@ -36786,7 +36840,7 @@ async function gtFightDemon(bot, job) {
   }
   job.data.noDemon = 0;
   const fight = await questSafespotFight(bot, "grandtree", "demon", {
-    npcNames: ["Black Demon"], npcIds: [GT_DEMON_NPC], anchorTile: GT_CAVE_LANDING, radius: 18, minFoodHp: 0.55, retreatHp: 0.35,
+    npcNames: ["Black Demon"], npcIds: [GT_DEMON_NPC], anchorTile: GT_CAVE_LANDING, radius: 24, minFoodHp: 0.55, retreatHp: 0.35,
     dialogMatchers: GT_ANSWERS, needs: 0, label: "Black Demon"
   });
   if (fight === "retreat_low_hp") {
@@ -40811,8 +40865,10 @@ async function myqBridgeStep(bot, job, dz) {
   const canMend = myqHas(MYQ_PLANK) && myqHas(MYQ_NAILS, 10) && myqHas(MYQ_HAMMER);
   const mended = (job.data.rungs ??= {});
   const ops = rung.id === 5003 || (dz > 0 && canMend && !mended[z]) ? ["Repair"] : ["Walk-here"];
-  if (ops[0] === "Repair" && !canMend)
+  if (ops[0] === "Repair" && !canMend) {
+    await Execution.delayTicks(5);
     return "need_bank";
+  }
   bot.status = `In Search of the Myreque: ${ops[0] === "Repair" ? "mending" : "crossing"} the rope bridge (${z})`;
   await interactAny(rung, ops);
   await Execution.delayUntil(() => moved() || ChatDialog.isOpen(), 5000);
@@ -41396,10 +41452,13 @@ async function hmPassShortCart(bot, job, southward) {
       return false;
     // Walking takes four ticks and leaves one to spare. The client turns running back on by itself, at 20 energy by default.
     if (Game.energy() < (Game.runEnabled() ? 8 : 25)) {
-      job.lastProgressAt = Date.now();
+      if (Game.energy() > (job.data.cartBreath ?? -1))
+        job.lastProgressAt = Date.now();
+      job.data.cartBreath = Game.energy();
       await Execution.delayTicks(3);
       return false;
     }
+    job.data.cartBreath = -1;
     bot.status = "Haunted Mine: waiting for the cart on the short track";
     // Watched from here for a whole round of 12 ticks: a look per step comes ticks late and meets the cart setting off again.
     let last = hmShortCartZ(), clear = false;
@@ -41938,6 +41997,10 @@ async function hmBossFight(bot, job, p) {
     const shootFrom = (reach) => hmRoomPath((t) => isNearTile(t, at, reach) && !deaf[spot(t)] && hmTwoWays(t)
       && Reachability.lineOfSight(t, at, 1) && Reachability.lineOfSight(at, t, 1), carts);
     const path = shootFrom(4) ?? shootFrom(9);
+    if (!faded && !path) {
+      await Execution.delayTicks(1);
+      return;
+    }
     if (faded || (path && path.length > 1)) {
       if (faded && Skills.level("hitpoints") - Skills.effective("hitpoints") >= 14)
         await bot.heldFood()?.interact("Eat"); // now it costs no spell
@@ -43748,6 +43811,7 @@ async function hdFight(bot, job) {
     const guarded = Prayer.active(prayer);
     if (mother && Prayer.points() < 8 && hdPotion()) {
       await interactAny(hdPotion(), ["Drink"]);
+      state.swungAt = null;
       await Execution.delayTicks(1);
       continue;
     }
@@ -43758,6 +43822,7 @@ async function hdFight(bot, job) {
       const food = bot.heldFood();
       if (food) {
         await interactAny(food, ["Eat"]);
+        state.swungAt = null;
         await Execution.delayTicks(1);
         continue;
       }
@@ -43942,7 +44007,7 @@ var UP_CLOTH = 1485;
 var UP_POTIONS = [143, 141, 139, 2434];
 var UP_DOLL = 1492;
 // Everything the quest hands out: orbs, railing, horn, badges, cat, doll, book, gauntlets, dove, amulets, shadow, brew, ashes.
-var UP_QUEST_ITEMS = [1481, 1482, 1483, 1484, 1486, 1487, 1488, 1489, 1490, 1491, UP_DOLL, 1494, 1495, 1496, 1497, 1498, 1499, 1500, 1501, 1502, 1409];
+var UP_QUEST_ITEMS = [1481, 1482, 1483, 1484, UP_CLOTH, UP_UNLIT, UP_LIT, 1486, 1487, 1488, 1489, 1490, 1491, UP_DOLL, 1494, 1495, 1496, 1497, 1498, 1499, 1500, 1501, 1502, 1409];
 
 var upHas = (id) => invCountById(id) > 0;
 var upDistance = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
@@ -45003,7 +45068,7 @@ var UNDERGROUND_PASS_QUEST = {
     if (await sustainQuestHp(bot, 0.6))
       return "in_progress";
     const F = upJournal(job, status !== "not_started");
-    if (F.p === null && !job.data.progress) {
+    if (F.p === null && !job.data.progress && (job.journalTimeouts ?? 0) < 3) {
       job.stage = "read_journal";
       job.journalDirty = true;
       await Execution.delayTicks(3);
@@ -45885,7 +45950,7 @@ async function regSoldier(bot, job, stage) {
       job.data.retreat = true;
       return;
     }
-    const res = await questFightAndLoot(bot, { npcNames: ["Tyras guard"], npcIds: [1200, 1203], anchorTile: localTile(), radius: 12, needs: 0, label: "Tyras guard" });
+    const res = await questFightAndLoot(bot, { npcNames: ["Tyras guard"], npcIds: [1200, 1203], anchorTile: localTile(), radius: 12, needs: 3, label: "Tyras guard" });
     if (res === "retreat_low_hp")
       job.data.retreat = true;
     return;
@@ -45983,7 +46048,11 @@ async function regGather(bot, job, stage) {
     await regGrind(bot, job, REG_SULPHUR, REG_SULPHUR_DUST, "grinding sulphur");
     return true;
   }
-  if (!c.lime && !c.limeSource && Skills.level("mining") >= 10 && REG_PICKAXES.some((id) => regHas(id) || ardWorn(id))) {
+  if (!c.lime && !c.limeSource && REG_PICKAXES.some((id) => regHas(id) || ardWorn(id))) {
+    if (Skills.level("mining") < 10) {
+      bot.log(`${REG_NAME}: Mining 10 is required to mine limestone`);
+      return false;
+    }
     await regMine(bot, job, stage);
     return true;
   }
@@ -55677,7 +55746,7 @@ function legStage(bot, job, status) {
   if (p >= LEG_S.FINAL_DEAD && p < LEG_S.GIFT && legHas(LEG_ID.GIFT))
     p = LEG_S.GIFT;
   if (p < LEG_S.RETURNED && /i've placed? (some crystal chunks|a crystal chunk)/.test(legFlat(job.journalText)))
-    job.data.placedCount = /i've place some crystal chunks/.test(legFlat(job.journalText)) ? 2 : 1;
+    job.data.placedCount = /i've placed? some crystal chunks/.test(legFlat(job.journalText)) ? 2 : 1;
   return p;
 }
 
@@ -55759,7 +55828,7 @@ function legKit(bot, job, stage) {
   const k = [];
   const add = (id, qty = 1, extra = {}) => k.push({ id, qty, ...extra });
   const descents = (stage >= LEG_S.TALKED_POOL && stage < LEG_S.WATER_DEAD);
-  add(LEG_ID.COINS, 300);
+  add(LEG_ID.COINS, 650);
   const doneMap = legOwned(bot, LEG_ID.MAP_DONE) > 0;
   if ((stage >= LEG_S.STARTED && stage < LEG_S.GIFT) || (stage === LEG_S.GIFT && (!doneMap || legOwned(bot, LEG_ID.GIFT) === 0))) {
     add(doneMap ? LEG_ID.MAP_DONE : LEG_ID.MAP, 1, { anyOf: [LEG_ID.MAP_DONE, LEG_ID.MAP] });

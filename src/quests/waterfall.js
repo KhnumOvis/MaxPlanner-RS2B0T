@@ -4,7 +4,7 @@ import { chebyshevDist, interactAny, invCountById, invFree, isWithinTile, localT
 import { FOOD_PREF, lcName } from "../data/items.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004, PVM_CAMPS } from "../data/world.js";
-import { advanceQuestDialog, climbTransition, ensureQuestLoadout, findQuestItem, findQuestLoc, questClearFailure, questNoteFailure, questProgress, questSetProgress, questHasAnyGearOrWeapon, questStripGearAtBank, sustainQuestHp, talkThrough, useItemOnQuestLoc } from "./helpers.js";
+import { advanceQuestDialog, climbTransition, ensureQuestLoadout, findQuestItem, findQuestLoc, questClearFailure, questCloseWindow, questNoteFailure, questProgress, questSetProgress, questHasAnyGearOrWeapon, questStripGearAtBank, sustainQuestHp, talkThrough, useItemOnQuestLoc } from "./helpers.js";
 
 const WF_BOOK_ID = 292;
 const WF_GOLRIE_KEY_ID = 293;
@@ -451,6 +451,8 @@ export const WATERFALL_QUEST = {
         // Opening the book is what counts; it is a full-screen page, not a chat box.
         if (await interactAny(book, ["Read"])) {
           await Execution.delayTicks(3);
+          questCloseWindow(bot);
+          await Execution.delayTicks(1);
           questSetProgress(job, 3);
         }
         return "in_progress";

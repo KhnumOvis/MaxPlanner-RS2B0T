@@ -83,7 +83,7 @@ function legStage(bot, job, status) {
   if (p >= LEG_S.FINAL_DEAD && p < LEG_S.GIFT && legHas(LEG_ID.GIFT))
     p = LEG_S.GIFT;
   if (p < LEG_S.RETURNED && /i've placed? (some crystal chunks|a crystal chunk)/.test(legFlat(job.journalText)))
-    job.data.placedCount = /i've place some crystal chunks/.test(legFlat(job.journalText)) ? 2 : 1;
+    job.data.placedCount = /i've placed? some crystal chunks/.test(legFlat(job.journalText)) ? 2 : 1;
   return p;
 }
 
@@ -165,7 +165,7 @@ function legKit(bot, job, stage) {
   const k = [];
   const add = (id, qty = 1, extra = {}) => k.push({ id, qty, ...extra });
   const descents = (stage >= LEG_S.TALKED_POOL && stage < LEG_S.WATER_DEAD);
-  add(LEG_ID.COINS, 300);
+  add(LEG_ID.COINS, 650);
   const doneMap = legOwned(bot, LEG_ID.MAP_DONE) > 0;
   if ((stage >= LEG_S.STARTED && stage < LEG_S.GIFT) || (stage === LEG_S.GIFT && (!doneMap || legOwned(bot, LEG_ID.GIFT) === 0))) {
     add(doneMap ? LEG_ID.MAP_DONE : LEG_ID.MAP, 1, { anyOf: [LEG_ID.MAP_DONE, LEG_ID.MAP] });

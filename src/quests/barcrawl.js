@@ -166,10 +166,10 @@ export const BARCRAWL_QUEST = {
   ownStatus: (bot) => (bot.barcrawlDone ? "complete" : "not_started"),
 
   async step(bot, job) {
-    if (await sustainQuestHp(bot, 0.6))
-      return "in_progress";
     if (bot.barcrawlDone)
       return "complete";
+    if (await sustainQuestHp(bot, 0.6))
+      return "in_progress";
 
     const area = bcArea(localTile());
     const held = invCountById(BC_CARD_ID) > 0;

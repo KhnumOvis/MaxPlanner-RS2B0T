@@ -24,7 +24,7 @@ const UP_CLOTH = 1485;
 const UP_POTIONS = [143, 141, 139, 2434];
 const UP_DOLL = 1492;
 // Everything the quest hands out: orbs, railing, horn, badges, cat, doll, book, gauntlets, dove, amulets, shadow, brew, ashes.
-const UP_QUEST_ITEMS = [1481, 1482, 1483, 1484, 1486, 1487, 1488, 1489, 1490, 1491, UP_DOLL, 1494, 1495, 1496, 1497, 1498, 1499, 1500, 1501, 1502, 1409];
+const UP_QUEST_ITEMS = [1481, 1482, 1483, 1484, UP_CLOTH, UP_UNLIT, UP_LIT, 1486, 1487, 1488, 1489, 1490, 1491, UP_DOLL, 1494, 1495, 1496, 1497, 1498, 1499, 1500, 1501, 1502, 1409];
 
 const upHas = (id) => invCountById(id) > 0;
 const upDistance = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
@@ -1085,7 +1085,7 @@ export const UNDERGROUND_PASS_QUEST = {
     if (await sustainQuestHp(bot, 0.6))
       return "in_progress";
     const F = upJournal(job, status !== "not_started");
-    if (F.p === null && !job.data.progress) {
+    if (F.p === null && !job.data.progress && (job.journalTimeouts ?? 0) < 3) {
       job.stage = "read_journal";
       job.journalDirty = true;
       await Execution.delayTicks(3);

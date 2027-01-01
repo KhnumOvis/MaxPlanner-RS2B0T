@@ -216,6 +216,16 @@ async function gcGiveFluffs(bot, job, itemId, nextProgress) {
 }
 
 async function gcSearchCrates(bot, job) {
+  if (invFree() === 0) {
+    const food = bot.heldFood();
+    if (food) {
+      await interactAny(food, ["Eat"]);
+      await Execution.delayTicks(2);
+    } else if (await gcLeaveYard(bot, job)) {
+      await bot.safeWalkNear(BANKS_2004.varrockEast.tile, 2, "Varrock East bank");
+    }
+    return;
+  }
   if (!await gcReachYardFloor(bot, job, 0))
     return;
   if (ChatDialog.isOpen())
@@ -405,7 +415,7 @@ async function jpCrossCave(bot, job, inward) {
   }
   const rocks = findQuestLoc(inward ? JP_CAVE_ENTRANCE : JP_CAVE_EXIT);
   if (rocks && await interactAny(rocks, inward ? ["Search"] : ["Climb"])) {
-    await Execution.delayUntil(() => ChatDialog.isOpen(), 4500);
+    await Execution.delayUntil(() => ChatDialog.isOpen() || done(), 4500);
     await advanceQuestDialog(bot, [/^yes, i'?ll enter the cave/i], { label: "Jungle Potion cave" });
     await Execution.delayUntil(done, 4000);
   }

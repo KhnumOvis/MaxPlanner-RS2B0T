@@ -435,6 +435,7 @@ async function hdFight(bot, job) {
     const guarded = Prayer.active(prayer);
     if (mother && Prayer.points() < 8 && hdPotion()) {
       await interactAny(hdPotion(), ["Drink"]);
+      state.swungAt = null;
       await Execution.delayTicks(1);
       continue;
     }
@@ -445,6 +446,7 @@ async function hdFight(bot, job) {
       const food = bot.heldFood();
       if (food) {
         await interactAny(food, ["Eat"]);
+        state.swungAt = null;
         await Execution.delayTicks(1);
         continue;
       }

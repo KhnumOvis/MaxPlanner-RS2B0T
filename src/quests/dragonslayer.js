@@ -643,7 +643,7 @@ async function dsPrepElvarg(bot, job) {
   const coins = invCountById(DS_COINS_ID) + (bot.cachedBankOnly.get(DS_COINS_ID) ?? 0);
   const prep = await questPrepCombatAtBank(bot, {
     bankTile: BANKS_2004.draynor.tile,
-    required: [...dsPlanPack(plan, loose).filter((r) => r.qty > 0), ...(coins >= DS_BOAT_FARES ? [{ id: DS_COINS_ID, qty: DS_BOAT_FARES }] : [])],
+    required: [...dsPlanPack(plan, loose).filter((r) => r.qty > 0), ...(coins >= 30 ? [{ id: DS_COINS_ID, qty: Math.min(coins, DS_BOAT_FARES) }] : [])],
     skipSlots: plan.spell || plan.kit ? ["shield", "weapon", "body", "legs", "helm"] : ["shield"],
     forceEquipIds: [DS_SHIELD_ID], optionalFood: DS_ELVARG_FOOD, label: "Dragon Slayer (Elvarg)"
   });

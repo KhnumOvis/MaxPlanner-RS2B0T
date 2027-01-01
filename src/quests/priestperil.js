@@ -304,7 +304,7 @@ const PP_ABORTS = { missing_items: "abort_missing_items", not_ready: "abort_not_
 
 // Food and gear for the monks. Returns "ready", "in_progress", "missing_items" or "not_ready".
 async function ppPrepCombat(bot, job, label) {
-  if (job.data.preppedCombat)
+  if (job.data.preppedCombat && bot.foodInPack() >= 6)
     return "ready";
   if (!await ppEnsureSurface(bot, job))
     return "in_progress";
@@ -320,7 +320,7 @@ async function ppPrepCombat(bot, job, label) {
   });
   if (prep === "ready")
     Object.assign(job.data, { preppedCombat: true, retreating: false });
-  return prep === "ready" ? "in_progress" : prep;
+  return prep;
 }
 
 async function ppWithdrawEssence(bot, job) {
