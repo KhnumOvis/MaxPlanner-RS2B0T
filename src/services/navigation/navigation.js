@@ -6,7 +6,7 @@ import { bankWalkTiles } from "./bankDistance.js";
 import { getNativeQuest } from "../../quests/registry.js";
 import { COINS_ID, ITEM_NAMES, itemOfNote, WHITE_WOLF_DIVIDER_X, itemName, lcName } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
-import { BANKS_2004, BANKS_2004_LIST, BRIMHAVEN_AGILITY, GNOME_AGILITY, HEROES_FOUNTAIN, NON_2004_BANK_ZONES, RC_ALTARS, SPELLBOOK_TELEPORTS, TELEPORT_JEWELRY, TRADING_HUB_NAME, TRADING_HUB_RADIUS, TRADING_HUB_TILE } from "../../data/world.js";
+import { BANKS_2004, BANKS_2004_LIST, BRIMHAVEN_AGILITY, GNOME_AGILITY, GNOME_UPSTAIRS, HEROES_FOUNTAIN, NON_2004_BANK_ZONES, RC_ALTARS, SPELLBOOK_TELEPORTS, TELEPORT_JEWELRY, TRADING_HUB_NAME, TRADING_HUB_RADIUS, TRADING_HUB_TILE } from "../../data/world.js";
 
 var GRAND_TREE_HUB_X = 2466;
 var GRAND_TREE_HUB_Z = 3495;
@@ -34,6 +34,11 @@ function hasTeleportedFrom(before) {
     return false;
   return chebyshevDist(before, now) > 15 || (before.level ?? 0) !== (now.level ?? 0);
 }
+
+const gnomeRoomOf = (tile) => {
+  const c = getTileCoords(tile);
+  return c?.level === 1 ? GNOME_UPSTAIRS.find(({ box: [x1, x2, z1, z2] }) => c.x >= x1 && c.x <= x2 && c.z >= z1 && c.z <= z2) : undefined;
+};
 
 const BANK_ROUTE_HOLD_MS = 30 * 60000;
 const tileOfKey = (key) => { const [x, z, level] = key.split(",").map(Number); return { x, z, level }; };
@@ -604,6 +609,24 @@ export const navigationMethods = {
     return isGnomeStrongholdTile(localTile()) === destIn;
   },
 
+  // Up into the room of `dest`, by the nearest of its stairs that works.
+  async climbGnomeStairsIfNeeded(dest) {
+    const room = gnomeRoomOf(dest), inside = () => gnomeRoomOf(localTile()) === room;
+    if (!room || inside())
+      return true;
+    for (const { foot, up } of [...room.stairs].sort((a, b) => planarDist(localTile(), a.foot) - planarDist(localTile(), b.foot))) {
+      if (!isWithinTile(foot, 2) && !await walkNear(foot, 1, false) && !isWithinTile(foot, 4))
+        continue;
+      const stairs = Locs.query().name("Staircase").action("Climb-up").withinOf(up, 2).nearest();
+      if (!stairs || !await interactAny(stairs, ["Climb-up"]))
+        continue;
+      await Execution.delayUntil(inside, 6000);
+      if (inside())
+        return true;
+    }
+    return false;
+  },
+
   async safeWalkNear(dest, radius = 2, label = "destination", allowBridgeBankFetch = true) {
     if (!dest)
       return false;
@@ -613,7 +636,10 @@ export const navigationMethods = {
     await this.disembarkShipIfNeeded();
     const curPos = localTile();
     if (curPos && (curPos.level ?? 0) > 0 && isGnomeStrongholdTile(curPos) && !isGnomeCourseTile(curPos)) {
-      if ((dest.level ?? 0) < curPos.level || !isGnomeStrongholdTile(dest) || planarDist(curPos, dest) > 22) {
+      // Every one of the rooms has its own stairs: down to the ground, even when the next one is on the same floor
+      if (gnomeRoomOf(curPos) !== gnomeRoomOf(dest)) {
+        await this.descendUpperFloorIfNeeded(null, true);
+      } else if ((dest.level ?? 0) < curPos.level || !isGnomeStrongholdTile(dest) || planarDist(curPos, dest) > 22) {
         await this.descendUpperFloorIfNeeded(dest, false);
       }
     }
@@ -697,6 +723,8 @@ export const navigationMethods = {
     if (isGnomeStrongholdTile(localTile()) !== isGnomeStrongholdTile(dest) && (localTile()?.level ?? 0) === 0) {
       await this.crossGnomeStrongholdGateIfNeeded(dest);
     }
+    if (!await this.climbGnomeStairsIfNeeded(dest))
+      return false;
     const walked = await walkNear(dest, radius, useTeles);
     if (!allowCross && isInWhiteWolfPass(localTile())) {
       await this.retreatFromWhiteWolfMountain();
@@ -1051,6 +1079,12 @@ export const navigationMethods = {
     // Only a walk that got us nowhere counts; a long one may take several legs.
     if (ok || isWithinTile(bank.tile, 6))
       this.noteBankRoute(bank, true);
+    else if (gnomeRoomOf(bank.tile)?.stairs.some((s) => isWithinTile(s.foot, 6))) {
+      // At the stairs, but not up: no use in trying that again, the Grand Tree has a bank as well
+      this.noteBankRoute(bank, false, 3);
+      if (!this.isBankRouteHeld(BANKS_2004.grandTree.tile))
+        return await this.walkToNearestBank(BANKS_2004.grandTree);
+    }
     else if (from && isWithinTile(from, 6))
       this.noteBankRoute(bank, false);
     if (!ok && !isWithinTile(bank.tile, 6)) {
