@@ -12,7 +12,7 @@ const abi = { apiVersion: 1, Tile, defineBot: (x) => x, LoopingBot: class {}, ev
 globalThis.__rs2b0t = new Proxy(abi, { get: (t, k) => t[k] ?? (typeof k === "string" ? () => null : undefined), has: () => true });
 const I = (f) => import(`${PROJ}/src/${f}`);
 const { QUEST_CATALOG, normQuest, meleeCombatLevel } = await I("data/quests.js"); const { xpForLevel, evaluateQuests } = await I("planner/engine.js"); W.xpOf = xpForLevel;
-const mix = [await I("planner/snapshot.js"), await I("services/navigation/navigation.js"), await I("core/runtime.js"), await I("planner/skillPlanner.js"), await I("activities/utilities/shopAndTools.js"), await I("activities/combat/combatCannon.js"), await I("activities/quests/questSupplies.js"), await I("activities/quests/nativeQuests.js"), await I("activities/quests/questTraining.js")];
+const mix = [await I("planner/snapshot.js"), await I("services/navigation/navigation.js"), await I("core/runtime.js"), await I("planner/skillPlanner.js"), await I("activities/utilities/shopAndTools.js"), await I("activities/combat/combatCannon.js"), await I("activities/quests/questSupplies.js"), await I("activities/quests/nativeQuests.js"), await I("activities/quests/questTraining.js"), await I("services/navigation/zanaris.js")];
 const quest = (id) => QUEST_CATALOG.find((x) => x.aioId === id);
 const combat = (n, more = {}) => ({ attack: n, strength: n, defence: n, hitpoints: n, prayer: 1, magic: 1, ranged: 1, agility: 1, ...more }); // melee combat is about 1.15 n
 const forCombat = (want, more) => { for (let n = 1; ; n++) if (meleeCombatLevel((s) => combat(n)[s] ?? 1) >= want) return combat(n, more); };
@@ -22,7 +22,7 @@ function bot({ stock = RICH, set = {}, status = {} } = {}) {
     holdForQuartermaster: () => false, isMountainTunnelOpen: () => false, logs: [], log(m) { b.logs.push(m); }, recordError(k, e) { b.logs.push(`ERR ${k} ${e.message}`); }, settings: { bool: (k, d) => set[k] ?? d, str: (k, d) => set[k] ?? d, num: (k, d) => set[k] ?? d },
     bankStock: new Map(stock), cachedBankOnly: new Map(stock), foodCount: () => b.bankStock.get(379) ?? 0, foodInPack: () => 0,
     questDeaths: new Map, nativeQuestFails: new Map, nativeQuestHolds: new Map, questItemsShort: new Set, collectedQuests: [], prepQuestId: null, easierQuestWait: {}, readyQuestNeeds: new Map, wantedMap: new Map, questWantedIds: new Set, supplyHolds: new Map, extraWanted: new Map,
-    questMap: new Map(QUEST_CATALOG.map((x) => [normQuest(x.name), status[x.aioId] ?? "notStarted"])), questStatuses: [], activities: [], activityById: new Map, activityByMode: new Map, combat: { deaths: [] }, mesh: { spotAvoids: 0 }, thieving: {}, sourceFails: new Map,
+    questMap: new Map(QUEST_CATALOG.map((x) => [normQuest(x.name), status[x.aioId] ?? "notStarted"])), questStatuses: [], activities: [], activityById: new Map, activityByMode: new Map, combat: { deaths: [] }, cannon: {}, mesh: { spotAvoids: 0 }, thieving: {}, sourceFails: new Map,
     lockedTask: null, suspendedTask: null, focus: null, activeJob: null, mode: "waiting", saveState() {}, liveQuestStatusByAioId: (id) => ({ inProgress: "in_progress", notStarted: "not_started" }[status[id]] ?? status[id] ?? "not_started"), isQuestConfirmedComplete: (n) => b.questMap.get(normQuest(n)) === "complete",
     meshClaimSpot() {}, sortSpots: (l) => l, bestAnyTeleportFor: () => null, isSourceBlocked: () => false, hasJewelryFamily: () => false, evalQuests(qp = 99) { const r = evaluateQuests(Object.fromEntries(Object.keys(combat(1)).concat("crafting", "woodcutting", "mining", "smithing", "herblore", "firemaking", "cooking", "fishing", "agility", "thieving", "fletching").map((s) => [s, xpForLevel(lv(s))])), b.bankStock, b.questMap, true, qp, set.questMode ?? "all"); b.questStatuses = r.questStatuses; return b; }, qs: (id) => b.questStatuses.find((x) => x.quest.aioId === id) });
   Object.defineProperty(b, "coins", { get: () => b.bankStock.get(995) ?? 0 }); return b;
@@ -74,3 +74,4 @@ for (const [side, home] of [["west", WEST], ["east", EAST]])
   await test("no way to the bank, never seen its bank yet: looks into another one", async () => { const b = await given(); b.hasAuditedBankOnce = false; const seen = []; b.safeWalkNear = async (tile) => { seen.push(tile); return true; }; await b.walkToNearestBank(b.resolveNearestBank()); return [seen.length === 1 && Math.abs(seen[0].x - ARDY.x) + Math.abs(seen[0].z - ARDY.z) > 20, JSON.stringify(seen)]; });
 }
 console.log(`${pass} passed, ${fail} failed`);
+if (fail) process.exitCode = 1;
