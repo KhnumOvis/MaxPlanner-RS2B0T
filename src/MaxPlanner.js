@@ -195,6 +195,11 @@ export class MaxPlanner extends LoopingBot {
   qmHold = null;
   resupplyPausedUntil = 0;
   meshOffWarned = false;
+  noQmSince = 0; // since when no Quartermaster has shown up, and when that was last in the log
+  noQmWarnedAt = 0;
+  metQm = null; // the name in the settings, or "", with which one was met
+  clueHeldLogged = "";
+  lowBidders = new Map(); // "trader:item id" -> until when nothing of it is offered to him
   huntDeaths = new Map();
   fightBlocks = new Map(); // training spot -> until when this bot stays away, after dying there again and again
   assignedQm = ""; // the Quartermaster this account belongs to, when the settings name none

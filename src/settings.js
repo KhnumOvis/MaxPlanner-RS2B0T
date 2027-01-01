@@ -1,7 +1,7 @@
-// src/settings.js: 35-Parameter Schema (grouped below)
+// src/settings.js: every setting, by group
 
 export var SETTINGS = {
-  // ---- Core & Navigation (6) -----------------------------------------------------------------
+  // ---- Core & Navigation -------------------------------------------------------------------
   allowCrossWhiteWolf: {
     type: "boolean", default: false, group: "Core & Navigation",
     label: "Work on both sides of White Wolf Mountain (OFF = stay on your side). Below combat 77 bots always cross by boat"
@@ -9,6 +9,10 @@ export var SETTINGS = {
   useTeleports: {
     type: "boolean", default: true, group: "Core & Navigation",
     label: "Use charged teleport jewelry & standard spellbook teleports (Camelot, Glory, Dueling, etc.)"
+  },
+  useShortcuts: {
+    type: "boolean", default: true, group: "Core & Navigation",
+    label: "Use agility shortcuts on the way where they save time (OFF = always walk round)"
   },
   eatBelowPercent: {
     type: "number", default: 60, min: 10, max: 95, group: "Core & Navigation",
@@ -29,7 +33,7 @@ export var SETTINGS = {
     label: "GP target when earning gold"
   },
 
-  // ---- Quests & Utilities (4) ----------------------------------------------------------------
+  // ---- Quests & Utilities ------------------------------------------------------------------
   questMode: {
     type: "string", default: "unlocks", group: "Quests & Utilities",
     options: ["unlocks", "all", "prep_only", "off"],
@@ -41,9 +45,13 @@ export var SETTINGS = {
     },
     label: "Quest automation mode"
   },
+  legendsReward: {
+    type: "string", default: "Prayer", group: "Quests & Utilities",
+    label: "Legends' Quest reward: skill for the four lots of 7,650 xp, or four skills with commas (e.g. Prayer, Prayer, Herblore, Herblore)"
+  },
   autoSolveClues: {
     type: "boolean", default: true, group: "Quests & Utilities",
-    label: "Automatically run built-in ClueSolver when a clue scroll or casket is owned"
+    label: "Solve owned clue scrolls with the built-in ClueSolver (also needs 'Work on both sides of White Wolf Mountain' ON and combat 77)"
   },
   allowWilderness: {
     type: "boolean", default: false, group: "Quests & Utilities",
@@ -54,7 +62,7 @@ export var SETTINGS = {
     label: "Auto-run Barcrawl, BankSorter (right before QM bank sync), ordinary Caskets & Taverley Crystal Chests"
   },
 
-  // ---- Skills & Combat (11) ------------------------------------------------------------------
+  // ---- Skills & Combat ---------------------------------------------------------------------
   autoTrain: {
     type: "boolean", default: true, group: "Skills & Combat",
     label: "Train skills & combat (runs uninterrupted to next milestone or +1 level when no milestone remains)"
@@ -89,6 +97,11 @@ export var SETTINGS = {
     },
     showIf: { key: "autoTrain", anyOf: ["true"] },
     label: "Preferred mining ore"
+  },
+  powermineIron: {
+    type: "boolean", default: false, group: "Skills & Combat",
+    showIf: { key: "autoTrain", anyOf: ["true"] },
+    label: "Drop iron ore while training Mining instead of banking it (faster xp, no ore)"
   },
   disabledSkills: {
     type: "string", default: "", group: "Skills & Combat",
@@ -140,6 +153,11 @@ export var SETTINGS = {
     showIf: { key: "autoTrain", anyOf: ["true"] },
     label: "PvM combat camp mode"
   },
+  useCombatPotions: {
+    type: "boolean", default: true, group: "Skills & Combat",
+    showIf: { key: "autoTrain", anyOf: ["true"] },
+    label: "Take attack, strength, defence and ranging potions from the bank to fights and drink them"
+  },
   useCannon: {
     type: "boolean", default: false, group: "Skills & Combat",
     showIf: { key: "autoTrain", anyOf: ["true"] },
@@ -151,7 +169,7 @@ export var SETTINGS = {
     label: "Cannon spot: hillgiants, mossgiants, or x,z[,level]"
   },
 
-  // ---- Seers' Hub Trading (4) ----------------------------------------------------------------
+  // ---- Seers' Hub Trading ------------------------------------------------------------------
   enableHubTrading: {
     type: "boolean", default: false, group: "Seers' Hub Trading",
     label: "Enable Seers' hub trading (OFF = self-sufficient only; never trade/chat with hub bots)"
@@ -172,7 +190,7 @@ export var SETTINGS = {
     label: "Highest price each, e.g. yew logs:300, dragon bones:3k"
   },
 
-  // ---- Bot Mesh & Quartermaster (10) ---------------------------------------------------------
+  // ---- Bot Mesh & Quartermaster ------------------------------------------------------------
   enableBotMesh: {
     type: "boolean", default: true, group: "Bot Mesh & Quartermaster",
     label: "Enable Bot Mesh (Quartermaster fleet supply, shared intel & spot spreading)"
@@ -200,7 +218,7 @@ export var SETTINGS = {
       independent: "Independent (no Quartermaster: every bot supplies itself)"
     },
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
-    label: "Who gets the supplies"
+    label: "Who gets the supplies (choose Independent if you run a bot without a Quartermaster)"
   },
   fleetSize: {
     type: "number", default: 29, min: 0, max: 60, group: "Bot Mesh & Quartermaster",

@@ -7,6 +7,7 @@ import { COINS_ID, itemName, n, vendorOrderPhrase } from "../data/items.js";
 import { TRADING_HUB_TILE } from "../data/world.js";
 
 var HUB_TRADE_MAX_MS = 180000;
+var LOW_BIDDER_MS = 1800000;
 
 export const tradingHubMethods = {
   seedConfiguredVendors() {
@@ -890,9 +891,11 @@ export const tradingHubMethods = {
     if (!this.isHubTradeEnabled())
       return null;
     const now = Date.now();
+    const floor = this.lowestSalePrice(itemId);
+    const isLowBidder = (name) => now < (this.lowBidders.get(`${normalizeName(name)}:${itemId}`) ?? 0);
     let best = null;
     for (const offer of this.buyerOffers.values()) {
-      if (offer.id !== itemId || now - offer.seenAt > 300000)
+      if (offer.id !== itemId || now - offer.seenAt > 300000 || offer.unitPrice < floor || isLowBidder(offer.buyer))
         continue;
       if (this.isVendorBlockedForItem(offer.buyer, itemId))
         continue;
@@ -905,13 +908,18 @@ export const tradingHubMethods = {
       return best;
 
     for (const bot of this.merchantBots.values()) {
-      if (!bot.canSellDirect || this.isVendorBlockedForItem(bot.name, itemId))
+      if (!bot.canSellDirect || this.isVendorBlockedForItem(bot.name, itemId) || isLowBidder(bot.name))
         continue;
       if (!findNearbyPlayer(bot.name, 25))
         continue;
-      return { partner: bot.name, minUnitPrice: 1 };
+      return { partner: bot.name, minUnitPrice: floor };
     }
     return null;
+  },
+
+  // The least for one of an item: half of what it costs, and with a strange quote around still a quarter of the usual price.
+  lowestSalePrice(itemId) {
+    return Math.max(1, Math.ceil((this.referencePrice(itemId) ?? 0) / 2), Math.ceil((MARKET_BASELINE[itemId] ?? 0) / 4));
   },
 
   // --------------------------------------------------------------------------
@@ -1066,6 +1074,10 @@ export const tradingHubMethods = {
     if (Date.now() - Math.max(this.tradeStartedAt, deal.movedAt ?? 0) > 45000 && !(deal.confirmed && !Trade.active())) {
       if (Trade.active())
         await Trade.decline();
+      if (deal.side === "sell") {
+        this.lowBidders.set(`${normalizeName(deal.partner)}:${deal.id}`, Date.now() + LOW_BIDDER_MS);
+        this.log(`no sale of ${itemName(deal.id)} to ${deal.partner} at ${n(deal.minUnitPrice ?? 1)}gp each or more - not asked again for ${LOW_BIDDER_MS / 60000} min`);
+      }
       this.fallbackOrExitDeal(`trade with ${deal.partner} (${itemName(deal.id)}) timed out`);
       return;
     }

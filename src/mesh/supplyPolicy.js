@@ -9,6 +9,8 @@ const ASK_KEEP_MS = 7200000; // so long the Quartermaster hears of it after the 
 const ASK_MAX = 40;
 const SKILL_REST_MS = 1200000;
 const ROSTER_LOG_MS = 60000;
+const NO_QM_MS = 300000; // so long after the start a Quartermaster may take to show up
+const NO_QM_AGAIN_MS = 1800000;
 
 export const supplyPolicyMethods = {
   // ---- Who may get supplies ---------------------------------------------------------------------------
@@ -120,6 +122,25 @@ export const supplyPolicyMethods = {
     this.assignedQm = norm;
     this.log(`${norm} is the Quartermaster from now on. To change him, set the Quartermaster name in the settings`);
     this.saveState(true);
+  },
+
+  // A bot that waits for a Quartermaster nobody has seen: a single bot on the default settings, or a name typed wrong.
+  // He is not missed when this bot has met him before: then he is only away.
+  warnWithoutQm(now = Date.now()) {
+    const name = this.getConfiguredQuartermasterName();
+    if (this.metQm === name || this.stateUnread)
+      return;
+    if (!name && this.assignedQm || this.meshElectQuartermaster(now))
+      this.metQm = name;
+    if (this.metQm === name || !this.mustAskQm(null)) {
+      this.noQmSince = 0;
+      return;
+    }
+    this.noQmSince ||= now;
+    if (now - this.noQmSince < NO_QM_MS || now - this.noQmWarnedAt < NO_QM_AGAIN_MS)
+      return;
+    this.noQmWarnedAt = now;
+    this.log(`${name ? `the Quartermaster "${name}" has not shown up (is the name right, and is he on this world?)` : "there is no Quartermaster"}. Until there is one I buy and gather no supplies of my own. For a bot on its own set "Who gets the supplies" to "Independent"`, "warn");
   },
 
   // ---- Quartermaster: is everybody there? ----------------------------------------------------------------

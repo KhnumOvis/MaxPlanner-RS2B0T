@@ -4,6 +4,7 @@ import { invCountById, isInWhiteWolfPass, localTile, safeDepositAllExcept, safeW
 import { CLUE_LIKE_IDS, FOOD_PREF, itemName, lcName } from "../data/items.js";
 import { QUEST_CATALOG, normQuest, normalizeQuestStatus } from "../data/quests.js";
 import { getNativeQuest } from "../quests/registry.js";
+import { WOLF_SAFE_LEVEL } from "../services/navigation/boatBridge.js";
 
 const DELEGATE_ALIASES = {
   AIOQuester: ["AIOQuester", "AioQuester", "Quester"],
@@ -592,6 +593,18 @@ export const delegateMethods = {
         return { id, name: this.idNames.get(id) || `clue #${id}`, where: "bank" };
     }
     return null;
+  },
+
+  // The solver walks over White Wolf Mountain by itself: not for bots the wolves attack. Says so once for every clue and reason.
+  isClueHeldBack(clue) {
+    const why = !this.settings.bool("allowCrossWhiteWolf", false) ? "the setting \"Work on both sides of White Wolf Mountain\" is off"
+      : !this.canWalkOverMountain() ? `it needs combat ${WOLF_SAFE_LEVEL} to walk over White Wolf Mountain` : "";
+    const key = `${clue.id}:${why}`;
+    if (why && this.clueHeldLogged !== key) {
+      this.clueHeldLogged = key;
+      this.log(`clue #${clue.id} is not started: ${why}`, "warn");
+    }
+    return !!why;
   },
 
   bestOwnedFoodName() {
