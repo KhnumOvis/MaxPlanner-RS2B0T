@@ -1,6 +1,6 @@
 // src/quests/scorpcatcher.js: Phase 8B: Native Scorpion Catcher
 // Checked against the 289 server scripts (quest_scorpcatcher, taverley dungeon, monastery) and collision map.
-import { Execution, Npcs, Prayer, Reachability, Skills, Tile, Traversal } from "@rs2b0t/api";
+import { Execution, Npcs, Reachability, Skills, Tile, Traversal } from "@rs2b0t/api";
 import { interactAny, invCountById, invFree, isWithinTile, localTile, mountainSideOfTile, noteAlive, wildernessToAvoid } from "../core/abiHelpers.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004 } from "../data/world.js";

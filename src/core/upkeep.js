@@ -1,9 +1,10 @@
 // src/core/upkeep.js: Food, HP, coins and pack clean-up
 import { Bank, ChatDialog, Execution, Game, Inventory, Locs, Shop, Skills, Trade, Traversal } from "@rs2b0t/api";
-import { bankCoins, chebyshevDist, invCoins, invCountById, invFree, invFull, invUsed, isWithinTile, localTile, planarDist, safeDepositAllExcept, safeWithdrawByName } from "./abiHelpers.js";
+import { bankCoins, chebyshevDist, invCoins, invCountById, invFree, invFull, invUsed, isWithinTile, localTile, safeDepositAllExcept, safeWithdrawByName } from "./abiHelpers.js";
 import { COINS_ID, FOOD_PREF, FOOD_RANK, FOOD_SET, ITEM_NAMES, KEEP_NAME_RE, RAW_COOK_LEVEL, RAW_FOOD, RAW_SET, STALL_FOOD, TOOL_NAME_RE, TRAIN_TOOLS, noteOf, itemName, lcName } from "../data/items.js";
 import { QUEST_CATALOG } from "../data/quests.js";
 import { RECIPES } from "../data/recipes.js";
+import { bankWalkTiles } from "../services/navigation/bankDistance.js";
 import { ALL_TELE_JEWELRY_IDS, CAKE_STALL, COOK_SPOTS, GATHER_SOURCES, SHOP_OPTIONS, isArdougneTarget } from "../data/world.js";
 
 const STARVING_HP = 0.35; // below this his life comes before the delivery
@@ -262,17 +263,18 @@ export const upkeepMethods = {
     this.stallLockoutUntil = Game.tick() + 10;
   },
 
-  // Cook raw food in the pack at the nearest reachable range/fire, respecting Cooking level & preferred item ID.
-  async cookRaw(preferredRawId = null) {
+  // Cook raw food in the pack at the range closest on foot to the bank in use (`bankTile`, else the bank nearest to us),
+  // respecting Cooking level & preferred item ID.
+  async cookRaw(preferredRawId = null, bankTile = null) {
     const raw = this.heldCookableRaw(preferredRawId);
     if (!raw.length)
       return false;
     const item = raw[0];
     this.status = `cooking ${item.name ?? "raw food"}`;
-    const here = localTile();
+    const bank = bankTile ?? this.resolveNearestBank()?.tile ?? localTile();
     const eligible = COOK_SPOTS.filter((sp) => this.canTravelTo(sp.tile) && (!sp.reqQuest || this.isQuestConfirmedComplete(sp.reqQuest)));
     const spots = this.filterSpotsByRoute(eligible)
-      .sort((a, b) => planarDist(here, a.tile) - planarDist(here, b.tile));
+      .sort((a, b) => bankWalkTiles(a.tile, bank) - bankWalkTiles(b.tile, bank));
     if (!spots.length) {
       this.log("no reachable cooking range on this side right now");
       return false;
@@ -342,14 +344,6 @@ export const upkeepMethods = {
           break;
         }
       }
-    }
-    if (invCountById(item.id) >= before) {
-      this.cookFails++;
-      if (this.cookFails >= 3) {
-        this.cookFails = 0;
-      }
-    } else {
-      this.cookFails = 0;
     }
     return true;
   },

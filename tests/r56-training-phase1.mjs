@@ -153,21 +153,10 @@ test("Iron powermining drops only iron ore (440) instead of banking", async () =
 });
 
 test("Magic mid-game bridge adds Low alchemy and r289 Charge Orb recipes", () => {
-  const b = makeBot();
-  assert.equal(b.resolveMagicAlchSpell(20), null);
-  assert.equal(b.resolveMagicAlchSpell(21), "Low alchemy");
-  assert.equal(b.resolveMagicAlchSpell(54), "Low alchemy");
-  assert.equal(b.resolveMagicAlchSpell(55), "High alchemy");
   const byName = new Map(RECIPES.map((r) => [r.name, r]));
   assert.equal(byName.get("Low alchemy")?.level, 21);
   assert.equal(byName.get("Charge water orb")?.outputs[0].id, 571);
   assert.equal(byName.get("Charge earth orb")?.outputs[0].id, 575);
   assert.equal(byName.get("Charge fire orb")?.outputs[0].id, 569);
   assert.equal(byName.get("Charge air orb")?.outputs[0].id, 573);
-});
-
-test("pickPrayerBoneFarmPlan picks Hill Giants, Goblins for starters, and null when bones stocked", () => {
-  assert.equal(makeBot({ stock: new Map([[532, 10]]) }).pickPrayerBoneFarmPlan(), null);
-  assert.equal(makeBot({ stock: new Map(), avg: 40, food: 10 }).pickPrayerBoneFarmPlan()?.key, "hillgiant");
-  assert.equal(makeBot({ stock: new Map(), avg: 10, food: 0 }).pickPrayerBoneFarmPlan()?.key, "goblin");
 });

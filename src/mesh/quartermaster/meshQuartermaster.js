@@ -1,12 +1,11 @@
 // src/mesh/quartermaster/meshQuartermaster.js: Audit Hardening: Quest-Log Ping Guard, AnyOf Spare Pooling, Operational Floors & Shop Escalation Resilience
 import { qmTrace, qmTraceChange } from "./qmTrace.js";
-import { Bank, Banking, ChatDialog, Equipment, Execution, Game, Inventory, Locs, Quests, Shop, Skills, Tile, Trade } from "@rs2b0t/api";
-import { bankCount, countHeld, findNearbyPlayer, findShopStockEntry, getTileCoords, hasNonCoinItemsInPack, idsForItem, inHuntingDungeon, interactAny, isAltarPlaneTile, invCoins, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, planarDist, safeDepositAllExcept, safeShopBuy, waitForShopStock, rethrowStop } from "../../core/abiHelpers.js";
+import { Bank, Banking, ChatDialog, Execution, Game, Shop, Skills, Tile, Trade } from "@rs2b0t/api";
+import { findNearbyPlayer, findShopStockEntry, getTileCoords, hasNonCoinItemsInPack, idsForItem, inHuntingDungeon, isAltarPlaneTile, invCoins, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, planarDist, safeDepositAllExcept, safeShopBuy, waitForShopStock, rethrowStop } from "../../core/abiHelpers.js";
 import { AMULET_PARTS } from "./amuletOrder.js";
 import { cleanUsername, normalizeName } from "../../core/chatParsers.js";
 import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS } from "../../data/combat.js";
 import { COINS_ID, FOOD_SET, noteOf, WHITE_WOLF_DIVIDER_X, itemName, lcName, n } from "../../data/items.js";
-import { normalizeQuestStatus } from "../../data/quests.js";
 import { meshRegionForTile } from "../mesh.js";
 import { QM_CORE_TOOLS, QM_QUEST_ANYOF, isMeshTransferStackable, qmBundleEntrySlots, qmMaxQty } from "./qmConstants.js";
 export { QM_QUEST_ANYOF, qmMaxQty } from "./qmConstants.js";
@@ -16,7 +15,7 @@ import { qmOwnershipMethods } from "./ownership.js";
 import { qmProcurementMethods } from "./procurement.js";
 import { shopSideOf } from "./shopTrip.js";
 import { qmStockMethods } from "./stock.js";
-import { NON_2004_SHOP_NPC_RE, SHOP_OPTIONS, TOOL_TIER_CATALOG, TRADING_HUB_NAME, TRADING_HUB_TILE } from "../../data/world.js";
+import { TOOL_TIER_CATALOG, TRADING_HUB_NAME, TRADING_HUB_TILE } from "../../data/world.js";
 
 var QM_PING_TIMEOUT_MS = 45000;
 var QM_PING_RETRY_MS = 10000;

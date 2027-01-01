@@ -75,7 +75,7 @@ export class MaxPlanner extends LoopingBot {
   auditBankRetryAt = 0;
   auditFails = 0;
   lastQuestReadAt = 0;
-  shopWatch = { at: 0, qp: null, open: new Set(), locked: new Set() }; // services/shopUnlocks.js
+  shopWatch = { at: 0, qp: null }; // services/shopUnlocks.js
   activeBankInfo = { name: TRADING_HUB_NAME, tile: TRADING_HUB_TILE };
   lastMainlandSide = null;
   deadline = 0;
@@ -214,7 +214,7 @@ export class MaxPlanner extends LoopingBot {
   stallLockout = false;
   stallLockoutUntil = 0;
   stallStandAlt = false;
-  cookFails = 0;
+  poisonedUntil = 0;
   lastJunkCheck = 0;
   readyCallouts = [];
   vendorDoesNotSell = new Set;
@@ -325,6 +325,10 @@ export class MaxPlanner extends LoopingBot {
 
   onStop() {
     qmTrace(this, "stop");
+    this.log(`travel: ${this.navTelemetrySummary()}`);
+    const { total, byTag } = this.errorTelemetrySummary();
+    if (total > 0)
+      this.log(`errors: ${Object.entries(byTag).map(([tag, count]) => `${tag} x${count}`).join(", ")}`);
     this.logControls?.remove();
     this.stopBotMesh(true);
     this.stopBuiltin("MaxPlanner stopped");
@@ -332,12 +336,7 @@ export class MaxPlanner extends LoopingBot {
       this.saveState(true); // stopped before the start was through, there is nothing to save, only something to lose
   }
 
-  stallDetails() {
-    const f = this.focus ? `${this.focus.skill}/${this.focus.mode}` : "none";
-    const jobTag = this.activeJob?.type ? `${this.activeJob.type}${this.activeJob.phase ? `/${this.activeJob.phase}` : ""}` : "none";
-    return `mode=${this.mode} act=${this.lastActivityId || "none"} job=${jobTag} focus=${f} bank=${Bank.isOpen()} shop=${Shop.isOpen()} inv=${invUsed()}/28 status="${this.status}"`;
-  }
-
+  // Called by the client when the script fails.
   failureEvidence() {
     return {
       mode: this.mode,
@@ -376,6 +375,12 @@ export class MaxPlanner extends LoopingBot {
       nav: { ...this.navTelemetry },
       errors: this.errorTelemetrySummary()
     };
+  }
+
+  stallDetails() {
+    const f = this.focus ? `${this.focus.skill}/${this.focus.mode}` : "none";
+    const jobTag = this.activeJob?.type ? `${this.activeJob.type}${this.activeJob.phase ? `/${this.activeJob.phase}` : ""}` : "none";
+    return `mode=${this.mode} act=${this.lastActivityId || "none"} job=${jobTag} focus=${f} bank=${Bank.isOpen()} shop=${Shop.isOpen()} inv=${invUsed()}/28 status="${this.status}"`;
   }
 
   // --------------------------------------------------------------------------

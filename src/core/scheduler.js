@@ -58,7 +58,7 @@ export const schedulerMethods = {
       await Execution.delayTicks(5);
       return true;
     }
-    return false;
+    return !!await this.curePoison?.();
   },
 
   async stepNavigationSafety() {

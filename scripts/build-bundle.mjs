@@ -40,8 +40,6 @@ const ORDER = [
   "core/scheduler.js",
   "ui/overlay.js",
   "planner/engine.js",
-  "planner/synergyPipelines.js",
-  "planner/accountPlan.js",
   "planner/skills/milestones.js",
   "planner/audit.js",
   "planner/skills/preferences.js",
