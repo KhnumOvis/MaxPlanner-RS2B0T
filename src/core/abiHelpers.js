@@ -4,6 +4,7 @@ import { cleanUsername, escapeRegex, normalizeName, stripChatEffects } from "./c
 import { COINS_ID, ITEM_ALIASES, ITEM_NAMES, ITEM_SEARCH_PHRASES, noteOf, WHITE_WOLF_DIVIDER_X } from "../data/items.js";
 import { BRIMHAVEN_AGILITY, GNOME_AGILITY } from "../data/world.js";
 import { walkLimitMs, walkStops } from "../services/navigation/longWalks.js";
+import { dangersOnWay } from "../services/navigation/roadDangers.js";
 
 // Shared multi-page NPC/object dialog driver (replaces ad-hoc continue/options loops across boats, healers, ladders & quests).
 export async function driveChatDialog(optionMatcher = null, {
@@ -562,17 +563,23 @@ export async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   }
   const avoidWolves = !blockWwm && wolvesAttack && !hereInPass && !isInWhiteWolfPass(dest);
   const zones = [...(avoidWolves || (blockWwm && !hereInPass) ? WWM_AVOID_ZONES : []), ...wildernessToAvoid(dest, here)];
-  const avoidOpts = zones.length > 0 ? { avoidZones: zones } : {};
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
   const goal = new Tile(dest.x, dest.z, dest.level ?? 0);
-  // A stop that is not reached is no failure: the walk to the goal itself goes on from wherever that is. With teleports the
-  // client may know a way that passes none of them.
-  for (const stop of legMs > 0 || teleOpts === NAV_WITH_TELES ? [] : walkStops(here, goal)) {
-    if (!isWithinTile(stop, WALK_STOP_RADIUS) && !await walkLeg(stop, WALK_STOP_RADIUS, avoidOpts))
-      break;
-  }
-  return await walkLeg(goal, radius, { ...avoidOpts, ...teleOpts }, avoidOpts, legMs);
+  const walkRound = async (avoidZones) => {
+    const avoidOpts = avoidZones.length > 0 ? { avoidZones } : {};
+    // A stop that is not reached is no failure: the walk to the goal itself goes on from wherever that is. With teleports the
+    // client may know a way that passes none of them.
+    for (const stop of legMs > 0 || teleOpts === NAV_WITH_TELES ? [] : walkStops(localTile(), goal)) {
+      if (!isWithinTile(stop, WALK_STOP_RADIUS) && !await walkLeg(stop, WALK_STOP_RADIUS, avoidOpts))
+        break;
+    }
+    return await walkLeg(goal, radius, { ...avoidOpts, ...teleOpts }, avoidOpts, legMs);
+  };
+  const dangers = dangersOnWay(here, goal);
+  const walked = await walkRound([...zones, ...dangers]);
+  // Not a step nearer: rather past the monsters than not at all
+  return !walked && dangers.length > 0 && here && isWithinTile(here, 6) ? await walkRound(zones) : walked;
 }
 
 const WALK_STOP_RADIUS = 3;

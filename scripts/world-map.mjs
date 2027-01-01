@@ -221,5 +221,16 @@ export function loadWorld(root) {
     }
     return way;
   };
-  return { squares: origin, node, tile, free, standsAt, walkTo, wayFrom, size: flags.length };
+  // Where a bot can go from tile `n`: [tile, steps] each, without the links that have a condition
+  const nextTo = (n) => {
+    const { x, z, level } = tile(n), out = [];
+    for (let d = 0; d < 8; d++)
+      if (canStep(x, z, level, d))
+        out.push([node(x + STEPS[d][0], z + STEPS[d][1], level), 1]);
+    for (const link of outOf.get(n) ?? [])
+      if (!link.gate)
+        out.push([link.to, link.cost]);
+    return out;
+  };
+  return { squares: origin, node, tile, free, standsAt, walkTo, wayFrom, nextTo, size: flags.length };
 }
