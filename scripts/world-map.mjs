@@ -167,7 +167,8 @@ export function loadWorld(root) {
   };
 
   // Steps from every tile to `goal`, -1 where there is no way. `opens(gate)`: may a link with this condition be used?
-  const walkTo = (goal, { avoid = () => false, opens = () => false } = {}) => {
+  // `skip(from, to)`: links to leave out. `outward`: the steps from `goal` to every tile instead.
+  const walkTo = (goal, { avoid = () => false, opens = () => false, skip = () => false, outward = false } = {}) => {
     const dist = new Int32Array(flags.length).fill(-1), queue = [];
     const reach = (n, cost) => {
       if (dist[n] >= 0 && dist[n] <= cost)
@@ -186,14 +187,17 @@ export function loadWorld(root) {
       for (const n of queue[cost] ?? []) {
         if (dist[n] !== cost)
           continue;
-        const { x, z, level } = tile(n), mask = entriesOf(n, x, z, level), lx = n >> 6 & 63, lz = n & 63;
+        const { x, z, level } = tile(n), mask = outward ? 0 : entriesOf(n, x, z, level), lx = n >> 6 & 63, lz = n & 63;
         const inner = lx > 0 && lx < 63 && lz > 0 && lz < 63;
         for (let d = 0; d < 8; d++)
           if (mask & 1 << d)
             reach(inner ? n - STEPS[d][0] * 64 - STEPS[d][1] : node(x - STEPS[d][0], z - STEPS[d][1], level), cost + 1);
-        for (const link of into.get(n) ?? [])
-          if (!link.gate || opens(link.gate))
-            reach(link.from, cost + link.cost);
+        for (let d = 0; outward && d < 8; d++)
+          if (canStep(x, z, level, d))
+            reach(node(x + STEPS[d][0], z + STEPS[d][1], level), cost + 1);
+        for (const link of (outward ? outOf : into).get(n) ?? [])
+          if ((!link.gate || opens(link.gate)) && !(outward ? skip(n, link.to) : skip(link.from, n)))
+            reach(outward ? link.to : link.from, cost + link.cost);
       }
       queue[cost] = undefined;
     }
