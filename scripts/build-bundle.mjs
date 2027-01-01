@@ -20,6 +20,8 @@ const ORDER = [
   "mesh/mesh.js",
   "services/shopEntry.js",
   "services/shopUnlocks.js",
+  "services/navigation/shortcuts.js",
+  "services/navigation/travelPlanner.js",
   "services/navigation/navigation.js",
   "services/navigation/zanaris.js",
   "services/navigation/boatBridge.js",

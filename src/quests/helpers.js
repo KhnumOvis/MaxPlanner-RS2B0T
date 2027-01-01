@@ -978,6 +978,20 @@ export function questDiagnosticSnapshot(bot, job) {
 export async function questTravel(bot, tile, radius, label, gp = 60) {
   if (isWithinTile(tile, radius))
     return true;
+  const hop = bot.planTravelRoute?.(tile, { heldOnly: true })?.firstHop;
+  if (hop) {
+    if (hop.kind === "spell" && await bot.castSpellbookTeleport?.(hop.spellKey))
+      return isWithinTile(tile, radius);
+    if (hop.kind === "jewelry" && await bot.rubTeleportJewelry?.(hop.familyKey, hop.destKey))
+      return isWithinTile(tile, radius);
+    if (hop.kind === "tunnel" && await bot.passMountainTunnel?.(hop.side))
+      return isWithinTile(tile, radius);
+    if (hop.kind === "shortcut") {
+      const choice = bot.bestShortcutFor?.(tile);
+      if (choice && await bot.tryCrossShortcut?.(choice, tile))
+        return isWithinTile(tile, radius);
+    }
+  }
   const here = localTile();
   if (isKaramjaTile(tile) && !isKaramjaTile(here))
     await bot.stepTravelToKaramja(gp);

@@ -501,7 +501,8 @@ export const skillPlannerMethods = {
     const eligible = ESSENCE_TELEPORTERS.filter((t) => this.canTravelTo(t.tile));
     if (!eligible.length)
       return null;
-    eligible.sort((a, b) => planarDist(here, a.tile) - planarDist(here, b.tile));
+    const costOf = (t) => this.planTravelRoute?.(t.tile, { heldOnly: false })?.totalCost ?? planarDist(here, t.tile);
+    eligible.sort((a, b) => costOf(a) - costOf(b));
     return eligible[0];
   },
 

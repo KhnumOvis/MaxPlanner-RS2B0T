@@ -1,11 +1,13 @@
 // src/services/navigation/navigation.js: Standard Spellbook + Jewelry Teleports, White Wolf Mountain Fence, Upper-Floor Descent, Banking & Live Stock
 import { MUSA_POINT_DOCK_TILE } from "./boatBridge.js";
+import { shortcutMethods } from "./shortcuts.js";
+import { travelPlannerMethods } from "./travelPlanner.js";
 import { BANK_LOCATIONS, Bank, Banking, ChatDialog, Equipment, Execution, Game, Inventory, Locs, Quests, Shop, Skills, Tile, bankUnlocked, nearestBank, nearestUsableBank } from "@rs2b0t/api";
-import { bankCount, chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCoins, invCountById, invFree, isAltarPlaneTile, isBrimhavenArenaTile, isCrandorTile, isEntranaTile, isGnomeCourseTile, isGnomeStrongholdTile, isGrandTreeTile, isHeroesBasementTile, isInWhiteWolfPass, isKaramjaTile, isMountainTunnelTile, isSameSideOfMountain, isWithinTile, isZanarisTile, localTile, mountainSideOfTile, planarDist, safeWithdrawById, setWolvesAttack, setWwmWalkBlocked, walkNear, rethrowStop } from "../../core/abiHelpers.js";
+import { bankCount, chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCoins, invCountById, invFree, isAltarPlaneTile, isBrimhavenArenaTile, isCrandorTile, isEntranaTile, isGnomeCourseTile, isGnomeStrongholdTile, isGrandTreeTile, isHeroesBasementTile, isInWhiteWolfPass, isKaramjaTile, isMountainTunnelTile, isSameSideOfMountain, isWithinTile, isZanarisTile, localTile, mountainSideOfTile, planarDist, safeWithdrawById, setWolvesAttack, setWwmWalkBlocked, walkNear, wildernessLevelOfTile, rethrowStop } from "../../core/abiHelpers.js";
 import { getNativeQuest } from "../../quests/registry.js";
 import { COINS_ID, ITEM_NAMES, itemOfNote, WHITE_WOLF_DIVIDER_X, itemName, lcName } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
-import { BANKS_2004, BANKS_2004_LIST, BRIMHAVEN_AGILITY, GNOME_AGILITY, HEROES_FOUNTAIN, NON_2004_BANK_ZONES, RC_ALTARS, SPELLBOOK_TELEPORTS, TELEPORT_JEWELRY, TRADING_HUB_NAME, TRADING_HUB_RADIUS, TRADING_HUB_TILE } from "../../data/world.js";
+import { BANKS_2004, BANKS_2004_LIST, BRIMHAVEN_AGILITY, ELEMENTAL_STAFF_IDS, GNOME_AGILITY, HEROES_FOUNTAIN, NON_2004_BANK_ZONES, RC_ALTARS, SPELLBOOK_MAX_WILDY, SPELLBOOK_TELEPORTS, TELEPORT_FRAGILE_ITEM_IDS, TELEPORT_JEWELRY, TRADING_HUB_NAME, TRADING_HUB_RADIUS, TRADING_HUB_TILE } from "../../data/world.js";
 
 var GRAND_TREE_HUB_X = 2466;
 var GRAND_TREE_HUB_Z = 3495;
@@ -35,9 +37,91 @@ function hasTeleportedFrom(before) {
 }
 
 const BANK_ROUTE_HOLD_MS = 30 * 60000;
+const TELE_MAX_FAILS = 2;
+const TELE_COOLDOWN_MS = 5 * 60000;
 const tileOfKey = (key) => { const [x, z, level] = key.split(",").map(Number); return { x, z, level }; };
 
 export const navigationMethods = {
+  ...shortcutMethods,
+  ...travelPlannerMethods,
+  // ---- Teleport Safety & Cost Model (r289) ------------------------------------------------------
+  hasFragileTeleportItem() {
+    try {
+      return (Inventory.items() ?? []).some((i) => i && TELEPORT_FRAGILE_ITEM_IDS.has(i.id));
+    } catch {
+      return false;
+    }
+  },
+
+  hasEquippedElementalStaff(staffId) {
+    if (!staffId)
+      return false;
+    const ids = ELEMENTAL_STAFF_IDS[staffId] ?? [staffId];
+    if (Equipment.contains(itemName(staffId)))
+      return true;
+    try {
+      return (Equipment.items() ?? []).some((i) => i && ids.includes(i.id));
+    } catch {
+      return false;
+    }
+  },
+
+  // Resource cost expressed in equivalent walking tiles so distance + cost compare on one scale.
+  teleportCostPenalty(entry) {
+    if (!entry)
+      return Infinity;
+    if (entry.kind === "jewelry") {
+      if (entry.familyKey === "glory")
+        return this.isQuestConfirmedComplete("heroes' quest") ? 8 : 18;
+      if (entry.familyKey === "dueling")
+        return 14;
+      if (entry.familyKey === "games")
+        return 16;
+      return 20;
+    }
+    const lawQty = (entry.spell?.runes ?? []).find((r) => r.id === 563)?.qty ?? 1;
+    return 18 + lawQty * 6;
+  },
+
+  // ---- Teleport Circuit Breakers & Telemetry --------------------------------------------------
+  teleCircuitState() {
+    this.teleCooldowns ??= new Map();
+    return this.teleCooldowns;
+  },
+
+  isTeleportOnCooldown(key, now = Date.now()) {
+    const rec = this.teleCircuitState().get(key);
+    return !!rec && rec.cooldownUntil > now;
+  },
+
+  recordTeleportFailure(key, now = Date.now()) {
+    const map = this.teleCircuitState();
+    const prev = map.get(key) ?? { fails: 0, cooldownUntil: 0 };
+    const fails = prev.fails + 1;
+    const cooldownUntil = fails >= TELE_MAX_FAILS ? now + TELE_COOLDOWN_MS : 0;
+    map.set(key, { fails: cooldownUntil ? 0 : fails, cooldownUntil });
+    if (this.navTelemetry)
+      this.navTelemetry.failedTeleports = (this.navTelemetry.failedTeleports ?? 0) + 1;
+    if (cooldownUntil)
+      this.log?.(`teleport ${key}: paused for ${Math.round(TELE_COOLDOWN_MS / 60000)}m after ${fails} failures`);
+  },
+
+  recordTeleportSuccess(key, before = null, after = localTile()) {
+    this.teleCircuitState().delete(key);
+    if (!this.navTelemetry)
+      return;
+    const moved = before && after && isSameSideOfMountain(before, after) && !isKaramjaTile(before) && !isKaramjaTile(after)
+      ? planarDist(before, after)
+      : 0;
+    if (moved > 0 && Number.isFinite(moved))
+      this.navTelemetry.tilesSaved = (this.navTelemetry.tilesSaved ?? 0) + Math.round(moved);
+  },
+
+  navTelemetrySummary() {
+    const t = this.navTelemetry ?? {};
+    return `spells=${t.spellTeleports ?? 0} jewelry=${t.jewelryTeleports ?? 0} shortcuts=${t.shortcutsUsed ?? 0} fails=${t.failedTeleports ?? 0} tilesSaved=${t.tilesSaved ?? 0}`;
+  },
+
   // ---- Teleport Jewelry Navigation Engine ------------------------------------------------------
   hasJewelryFamily(familyKey, stockMap = this.bankStock) {
     const fam = TELEPORT_JEWELRY[familyKey];
@@ -88,9 +172,12 @@ export const navigationMethods = {
   bestJewelryTeleportFor(destTile, heldOnly = true, stockMap = this.bankStock) {
     if (!destTile || !this.settings.bool("useTeleports", true))
       return null;
+    if (this.hasFragileTeleportItem())
+      return null;
     const here = localTile();
     if (!here)
       return null;
+    const wildyLvl = wildernessLevelOfTile(here);
     const destIsKaramja = isKaramjaTile(destTile);
     const destSide = destIsKaramja ? "karamja" : mountainSideOfTile(destTile);
     const hereIsKaramja = isKaramjaTile(here);
@@ -100,11 +187,16 @@ export const navigationMethods = {
 
     let best = null;
     for (const [familyKey, fam] of Object.entries(TELEPORT_JEWELRY)) {
+      if (wildyLvl > (fam.maxWildy ?? 20))
+        continue;
       const available = heldOnly ? !!this.findHeldTeleportItem(familyKey) : this.hasJewelryFamily(familyKey, stockMap);
       if (!available)
         continue;
+      const penalty = this.teleportCostPenalty({ kind: "jewelry", familyKey });
       for (const [destKey, d] of Object.entries(fam.dests)) {
         if (d.side !== destSide)
+          continue;
+        if (this.isTeleportOnCooldown(`jewelry:${familyKey}:${destKey}`))
           continue;
         const landTile = d.surfaceTile ?? d.tile;
         const distAfter = planarDist(landTile, destTile);
@@ -112,8 +204,9 @@ export const navigationMethods = {
         const bridges = !sameRegion;
         if (!bridges && (curDist < 55 || saves < 35))
           continue;
-        if (!best || distAfter < best.distAfter)
-          best = { familyKey, destKey, dest: d, distAfter, saves, bridges };
+        const cost = distAfter + penalty;
+        if (!best || cost < best.cost)
+          best = { familyKey, destKey, dest: d, distAfter, saves, bridges, cost };
       }
     }
     return best;
@@ -123,6 +216,10 @@ export const navigationMethods = {
     const fam = TELEPORT_JEWELRY[familyKey];
     const dest = fam?.dests?.[destKey];
     if (!fam || !dest)
+      return false;
+    if (this.hasFragileTeleportItem())
+      return false;
+    if (wildernessLevelOfTile(localTile()) > (fam.maxWildy ?? 20))
       return false;
     if (Bank.isOpen())
       await Bank.close();
@@ -168,17 +265,22 @@ export const navigationMethods = {
         } catch (err) { rethrowStop(err); this.recordError("navigation:rubTeleportJewelry", err); }
       }
     }
-    if (!triggered)
+    if (!triggered) {
+      this.recordTeleportFailure(`jewelry:${familyKey}:${destKey}`);
       return false;
+    }
 
     await Execution.delayUntil(() => movedAway() || ChatDialog.isOpen(), 3500);
     await driveChatDialog((o) => dest.optionMatch.some((k) => lcName(o).includes(k)), {
       maxSteps: 4, stopWhen: movedAway, breakOnMatch: true, waitAfterOptionMs: 5000
     });
 
-    if (!movedAway())
+    if (!movedAway()) {
+      this.recordTeleportFailure(`jewelry:${familyKey}:${destKey}`);
       return false;
+    }
 
+    this.recordTeleportSuccess(`jewelry:${familyKey}:${destKey}`, before, localTile());
     if (this.navTelemetry)
       this.navTelemetry.jewelryTeleports++;
     this.log(`teleported via ${fam.label} -> ${dest.label}`);
@@ -198,13 +300,19 @@ export const navigationMethods = {
     return true;
   },
 
-  // ---- Standard Spellbook Teleport Routing Engine (Camelot, Ardougne, Varrock, Falador, Lumbridge) ----
+  // ---- Standard Spellbook Teleport Routing Engine (Camelot, Ardougne, Watchtower, Trollheim, Varrock, Falador, Lumbridge) ----
   isSpellbookTeleEnabled() {
     return this.settings.bool("useTeleports", true);
   },
 
   canCastSpellbookTeleport(spell, heldOnly = true, stockMap = this.bankStock) {
     if (!spell || !this.isSpellbookTeleEnabled())
+      return false;
+    if (this.hasFragileTeleportItem())
+      return false;
+    if (wildernessLevelOfTile(localTile()) > SPELLBOOK_MAX_WILDY)
+      return false;
+    if (this.isTeleportOnCooldown(`spell:${spell.key}`))
       return false;
     if (Skills.level("magic") < spell.level)
       return false;
@@ -213,7 +321,7 @@ export const navigationMethods = {
 
     const src = heldOnly ? null : this.usableStockMap(stockMap);
     for (const ru of spell.runes ?? []) {
-      if (ru.staffId && Equipment.contains(itemName(ru.staffId)))
+      if (ru.staffId && this.hasEquippedElementalStaff(ru.staffId))
         continue;
       const have = heldOnly ? invCountById(ru.id) : (src.get(ru.id) ?? 0);
       if (have < ru.qty)
@@ -225,8 +333,12 @@ export const navigationMethods = {
   bestSpellbookTeleportFor(destTile, heldOnly = true, stockMap = this.bankStock) {
     if (!destTile || !this.isSpellbookTeleEnabled())
       return null;
+    if (this.hasFragileTeleportItem())
+      return null;
     const here = localTile();
     if (!here)
+      return null;
+    if (wildernessLevelOfTile(here) > SPELLBOOK_MAX_WILDY)
       return null;
     const destIsKaramja = isKaramjaTile(destTile);
     if (destIsKaramja)
@@ -252,8 +364,9 @@ export const navigationMethods = {
       const minSave = isHubDest ? 30 : 40;
       if (!bridges && (curDist < minDist || saves < minSave))
         continue;
-      if (!best || distAfter < best.distAfter)
-        best = { kind: "spell", spellKey: spell.key, spell, distAfter, saves, bridges };
+      const cost = distAfter + this.teleportCostPenalty({ kind: "spell", spell });
+      if (!best || cost < best.cost)
+        best = { kind: "spell", spellKey: spell.key, spell, distAfter, saves, bridges, cost };
     }
     return best;
   },
@@ -263,7 +376,7 @@ export const navigationMethods = {
       return false;
     const needed = [];
     for (const ru of spell.runes ?? []) {
-      if (ru.staffId && Equipment.contains(itemName(ru.staffId)))
+      if (ru.staffId && this.hasEquippedElementalStaff(ru.staffId))
         continue;
       const deficit = Math.max(0, ru.qty - invCountById(ru.id));
       if (deficit <= 0)
@@ -305,11 +418,14 @@ export const navigationMethods = {
         }
       } catch (err) { rethrowStop(err); this.recordError("navigation:castSpellbookTeleport", err); }
     }
-    if (!dispatched)
+    if (!dispatched) {
+      this.recordTeleportFailure(`spell:${spell.key}`);
       return false;
+    }
 
     await Execution.delayUntil(() => movedAway(), 5500);
     if (!movedAway()) {
+      this.recordTeleportFailure(`spell:${spell.key}`);
       const fails = (this.spellTeleFails.get(spell.key) ?? 0) + 1;
       this.spellTeleFails.set(spell.key, fails);
       if (fails >= 2) {
@@ -320,6 +436,7 @@ export const navigationMethods = {
     }
 
     this.spellTeleFails.set(spell.key, 0);
+    this.recordTeleportSuccess(`spell:${spell.key}`, before, localTile());
     if (this.navTelemetry) {
       this.navTelemetry.spellTeleports++;
       this.navTelemetry.lastSpellTeleport = spell.label;
@@ -331,7 +448,7 @@ export const navigationMethods = {
     return true;
   },
 
-  // Pick the closest available teleport (comparing Standard Spellbook vs Teleport Jewelry)
+  // Pick the best available teleport by distance + resource cost (Glory < Dueling < Games < Law-heavy spells).
   bestAnyTeleportFor(destTile, heldOnly = true) {
     const stockMap = this.bankStock;
     const jew = this.bestJewelryTeleportFor(destTile, heldOnly, stockMap);
@@ -342,8 +459,9 @@ export const navigationMethods = {
       return { ...jew, kind: "jewelry" };
     if (spl && !jew)
       return spl;
-    // Prefer whichever lands closer to the destination!
-    return spl.distAfter <= jew.distAfter ? spl : { ...jew, kind: "jewelry" };
+    const jewScore = jew.cost ?? jew.distAfter;
+    const splScore = spl.cost ?? spl.distAfter;
+    return splScore < jewScore ? spl : { ...jew, kind: "jewelry" };
   },
 
   // Only active quests that genuinely span both sides of White Wolf Mountain are exempt when allowCrossWhiteWolf is OFF.
@@ -653,23 +771,28 @@ export const navigationMethods = {
           await this.rubTeleportJewelry(tele.familyKey, tele.destKey);
         }
       } else if (allowBridgeBankFetch) {
-        // Only fetch cross-region teleports from bank for Karamja crossings or approved cross-WWM quests!
+        // Fetch cross-region teleports from bank, or smart same-side teleports when a nearby bank saves >= 60 tiles net.
         const here = localTile();
         const needBridge = here && (isKaramjaTile(dest) !== isKaramjaTile(here) || (allowCross && !isSameSideOfMountain(here, dest)));
-        if (needBridge) {
-          const bankTele = this.bestAnyTeleportFor(dest, false);
-          const localBank = this.resolveNearestBank(true);
-          if (bankTele && localBank && await this.safeWalkNear(localBank.tile, 2, localBank.name, false) && await this.openBankReady()) {
-            const ok = bankTele.kind === "spell"
-              ? await this.withdrawSpellbookTeleportRunes(bankTele.spell)
-              : await this.withdrawLowestChargeJewelry(bankTele.familyKey, false);
-            await this.closeBankAndSync();
-            if (ok) {
-              if (bankTele.kind === "spell")
-                await this.castSpellbookTeleport(bankTele.spellKey);
-              else
-                await this.rubTeleportJewelry(bankTele.familyKey, bankTele.destKey);
-            }
+        const inCombat = typeof Game?.inCombat === "function" && Game.inCombat();
+        const surface = here && (here.z ?? 0) < 6400 && !isAltarPlaneTile(here) && !isZanarisTile(here) && !isHeroesBasementTile(here) && !isEntranaTile(here);
+        const curDist = here ? planarDist(here, dest) : 0;
+        const localBank = here ? this.resolveNearestBank(true) : null;
+        const bankDist = localBank ? planarDist(here, localBank.tile) : Infinity;
+        const bankTele = (needBridge || (surface && !inCombat && invFree() >= 2 && curDist >= 110 && bankDist <= 22 && !isKaramjaTile(here) && !isKaramjaTile(dest)))
+          ? this.bestAnyTeleportFor(dest, false)
+          : null;
+        const netSaves = bankTele ? curDist - (bankTele.distAfter + bankDist) : 0;
+        if (bankTele && localBank && (needBridge || netSaves >= 60) && await this.safeWalkNear(localBank.tile, 2, localBank.name, false) && await this.openBankReady()) {
+          const ok = bankTele.kind === "spell"
+            ? await this.withdrawSpellbookTeleportRunes(bankTele.spell)
+            : await this.withdrawLowestChargeJewelry(bankTele.familyKey, false);
+          await this.closeBankAndSync();
+          if (ok) {
+            if (bankTele.kind === "spell")
+              await this.castSpellbookTeleport(bankTele.spellKey);
+            else
+              await this.rubTeleportJewelry(bankTele.familyKey, bankTele.destKey);
           }
         }
       }
@@ -695,6 +818,11 @@ export const navigationMethods = {
     }
     if (isGnomeStrongholdTile(localTile()) !== isGnomeStrongholdTile(dest) && (localTile()?.level ?? 0) === 0) {
       await this.crossGnomeStrongholdGateIfNeeded(dest);
+    }
+    if (this.settings.bool("useShortcuts", true) && !(typeof Game?.inCombat === "function" && Game.inCombat())) {
+      const sc = this.bestShortcutFor?.(dest);
+      if (sc)
+        await this.tryCrossShortcut?.(sc, dest);
     }
     const walked = await walkNear(dest, radius, useTeles);
     if (!allowCross && isInWhiteWolfPass(localTile())) {
