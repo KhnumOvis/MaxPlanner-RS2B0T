@@ -1348,10 +1348,10 @@ export const meshQuartermasterMethods = {
           await this.reachQmBase(qm);
           return;
         }
-        if (await this.openBankReady()) {
-          await safeDepositAllExcept([]);
-          await this.closeBankAndSync();
-        }
+        if (!await this.openQmBank(qm))
+          return; // with the purchases in the pack nobody could be served
+        await safeDepositAllExcept([]);
+        await this.closeBankAndSync();
         qm.phase = "distribute";
         qm.capFrom = now;
         return;
@@ -1585,17 +1585,14 @@ export const meshQuartermasterMethods = {
       // Items left in the pack by a canceled trade are missing from the bank count and would never be offered again
       // On the way to the other side the pack holds food for the trip: taking that for a leftover sent him back from the dock for good.
       if (!qm.pingPending && !qm.crossTo && hasNonCoinItemsInPack() && qm.packClearTries < 4) {
-        if (!this.isAtQmBase()) {
-          if (await this.stepToQmBase() === "failed")
-            qm.packClearTries++;
+        if (!await this.reachQmBase(qm))
           return;
-        }
-        qm.packClearTries++;
         this.status = "QM: putting leftover items back in the bank";
-        if (await this.openBankReady()) {
-          await safeDepositAllExcept([]);
-          await this.closeBankAndSync();
-        }
+        if (!await this.openQmBank(qm))
+          return;
+        qm.packClearTries++; // the bank can be full
+        await safeDepositAllExcept([]);
+        await this.closeBankAndSync();
         return;
       }
       qm.packClearTries = 0;

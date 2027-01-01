@@ -176,6 +176,9 @@ await sim("round: fight of twenty seconds while handing over", () => { lone(); l
 await sim("round: time is up with the bot on its way", () => { lone(); let k = 0; W.tick = (_, q) => { if (!k && q?.enRoutePeer && q.phase === "standby") { k = 1; q.startedAt = q.capFrom = Date.now() - 1799000; } }; }, 20 * MIN, () => all(P[1]) || (W.pk.TX_CANCEL ? "delivery canceled" : ""));
 await sim("round: no bank opens for him for two minutes", () => { lone(); W.tick = (s) => { P[0].bankBroken = s < 120; }; }, 30 * MIN, () => all(P[1]));
 await sim("round: no bank ever opens for him, no storm", () => { lone(); P[0].bankBroken = true; }, 30 * MIN, () => (!roundEnds("bank_not_opening") ? "never gave up" : roundEnds("") > 10 ? `${roundEnds("")} rounds` : ""));
+await sim("unclear trade from before: her bank list shows nothing arrived, so she is served", () => { lone(); const old = { txId: "old", world: 0, rev: 0, collect: false, at: clock - 600000, items: [[960, 5]], state: "uncertain" };
+  localStorage.setItem("maxplanner:ledger:boss", JSON.stringify({ v: 1, done: [], open: [{ ...old, role: "donor", peer: "alice", before: [[960, 203]] }] }));
+  localStorage.setItem("maxplanner:ledger:alice", JSON.stringify({ v: 1, done: [], open: [{ ...old, role: "receiver", peer: "boss", before: [[960, 0]] }] })); }, 20 * MIN, () => all(P[1]));
 await sim("random event fight at the bank", () => { P = [boss(), A()]; let d = 0; W.onOffer = () => { if (!d++) { P[0].combat = true; closeTrade(P[0]); at(15000, () => { P[0].combat = false; }); } }; }, 30 * MIN, () => all(P[1]));
 await sim("confirm screen shows no items", () => { W.emptyConfirm = true; P = [boss(), A()]; }, 15 * MIN, () => all(P[1]));
 await sim("needs an untradeable item too", () => { P = [boss({ bank: { 522: 3, 960: 20 } }), A({ wants: { 522: 1, 960: 5 } })]; }, 20 * MIN, () => (has(P[1], 960) < 5 ? "no planks" : "") || (P[0].work < 300 ? `Boss only worked ${P[0].work}` : ""));
