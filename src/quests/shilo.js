@@ -475,8 +475,9 @@ async function svEnterTomb(bot, job) {
   }
   // From stage 10 on the carved doors open for anyone; the bone key opens them the first time.
   if (svHas(SV_KEY) && !job.data.keyUsed) {
-    await svLoc(bot, job, { ids: SV_LOC_DOORS_SHUT, stand: SV_DOORS, itemId: SV_KEY, label: "the carved doors (bone key)", radius: 1, tolerance: 4, waitMs: 5000, done: () => !!Locs.query().where((l) => !!l && SV_LOC_DOORS_OPEN.includes(l.id)).withinOf(SV_DOORS, 4).nearest() });
-    job.data.keyUsed = true;
+    const opened = await svLoc(bot, job, { ids: SV_LOC_DOORS_SHUT, stand: SV_DOORS, itemId: SV_KEY, label: "the carved doors (bone key)", radius: 1, tolerance: 4, waitMs: 5000, done: () => !!Locs.query().where((l) => !!l && SV_LOC_DOORS_OPEN.includes(l.id)).withinOf(SV_DOORS, 4).nearest() });
+    if (opened)
+      job.data.keyUsed = true;
     return;
   }
   await svLoc(bot, job, { ids: SV_LOC_DOORS_SHUT, stand: SV_DOORS, op: "Open", label: "the carved doors", radius: 1, tolerance: 4, waitMs: 5000, done: () => !!Locs.query().where((l) => !!l && SV_LOC_DOORS_OPEN.includes(l.id)).withinOf(SV_DOORS, 4).nearest() });

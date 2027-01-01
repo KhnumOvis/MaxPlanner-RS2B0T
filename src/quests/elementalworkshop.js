@@ -198,7 +198,7 @@ export const ELEMENTAL_WORKSHOP_QUEST = {
         ...(needOre && !banked(EW_ORE_ID) ? [{ id: pick[0], qty: 1, anyOf: pick }] : []),
         ...(bellows ? [] : [{ id: EW_THREAD_ID, qty: 1 }]),
         ...crateItem(EW_NEEDLE_ID), ...crateItem(EW_LEATHER_ID),
-        ...[EW_BOOK_ID, EW_KEY_ID, EW_ORE_ID, EW_BAR_ID, EW_BOWL_ID].filter((id) => banked(id)).map((id) => ({ id, qty: 1 }))
+        ...[EW_BOOK_ID, EW_KEY_ID, EW_ORE_ID, EW_BAR_ID, EW_BOWL_ID, EW_LAVA_BOWL_ID].filter((id) => banked(id)).map((id) => ({ id, qty: 1 }))
       ];
       const prep = await questPrepCombatAtBank(bot, { bankTile: BANKS_2004.seers.tile, required, keepIds: EW_KEEP_IDS, optionalFood: 10, minFood: needOre ? 4 : 0, label: "Elemental Workshop" });
       if (prep === "not_ready")

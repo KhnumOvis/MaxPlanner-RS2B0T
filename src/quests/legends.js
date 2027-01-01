@@ -22,7 +22,7 @@
 import { Bank, ChatDialog, Equipment, Execution, Game, Npcs, Shop, Skills } from "@rs2b0t/api";
 import { interactAny, invCoins, invCountById, invFree, isWithinTile, localTile, safeShopBuy, waitForShopStock } from "../core/abiHelpers.js";
 import { isQuestComplete } from "../data/quests.js";
-import { ensureQuestLoadout, findQuestItem, questCloseWindow, questMainModal, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, questTravel } from "./helpers.js";
+import { ensureQuestLoadout, findQuestItem, questClearFailure, questCloseWindow, questMainModal, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, questTravel } from "./helpers.js";
 import {
   LEG_AT, LEG_AXES, LEG_BLESSED_BOWLS, LEG_BOWLS, LEG_GEMS, LEG_GUARDIANS, LEG_ID, LEG_KEEP, LEG_LOC, LEG_NAME, LEG_NPC, LEG_ORB_CAST, LEG_PICKAXES,
   LEG_PRAYER_POTS, LEG_S, legBanked, legCombine, legDrinkPrayer, legEat, legFight, legFindLoc, legFindNpc, legFlat, legFood,
@@ -1090,7 +1090,7 @@ export const LEGENDS_QUEST = {
       if (job.data.needOut)
         bot.log(`${LEG_NAME}: out of the jungle for ${job.data.needOut}`);
       const retreats = job.data.retreat ? questNoteFailure(bot, job.data, "retreat") : 0;
-      Object.assign(job.data, { retreat: false, needOut: null, packedFor: -1 });
+      Object.assign(job.data, { retreat: false, needOut: null, packedFor: -1, wallFed: false, wallAllTried: false });
       if (retreats >= 4)
         return "abort_not_ready";
     }

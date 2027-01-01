@@ -222,7 +222,7 @@ async function gcSearchCrates(bot, job) {
       await interactAny(food, ["Eat"]);
       await Execution.delayTicks(2);
     } else if (await gcLeaveYard(bot, job)) {
-      await bot.safeWalkNear(BANKS_2004.varrockEast.tile, 2, "Varrock East bank");
+      await ensureQuestLoadout(bot, { required: [], bankTile: BANKS_2004.varrockEast.tile, keepIds: GC_ALL_ITEM_IDS });
     }
     return;
   }

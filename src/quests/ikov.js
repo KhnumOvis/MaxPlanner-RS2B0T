@@ -64,11 +64,11 @@ const IK_JOURNAL_STAGES = [
   [10, /asked me to retrieve the staff/]
 ];
 
-// Both gates close behind us. `outer` lies outside the entrance hall, `inner` within it.
-async function ikPassGate(bot, ids, outer, inner) {
-  const wasInHall = ikInHall(localTile());
-  const near = wasInHall ? inner : outer;
-  const through = () => ikInHall(localTile()) !== wasInHall;
+// Both gates close behind us. `outer` lies outside `inside`, `inner` within it.
+async function ikPassGate(bot, ids, outer, inner, inside = ikInHall) {
+  const wasIn = inside(localTile());
+  const near = wasIn ? inner : outer;
+  const through = () => inside(localTile()) !== wasIn;
   bot.status = "Temple of Ikov: passing a gate";
   if (!isWithinTile(near, 1) && !await Traversal.walkResilient(near, { radius: 1, attempts: 1, timeoutMs: 15000, avoidZones: [IK_BRIDGE] }))
     return false;
@@ -76,7 +76,7 @@ async function ikPassGate(bot, ids, outer, inner) {
   if (gate && await interactAny(gate, ["Open"]))
     await Execution.delayUntil(() => through() || ChatDialog.isOpen(), 4000);
   if (!through() && !ChatDialog.isOpen())
-    await DirectNavigator.walkTo(wasInHall ? outer : inner, 0, 4000);
+    await DirectNavigator.walkTo(wasIn ? outer : inner, 0, 4000);
   return through();
 }
 
@@ -500,7 +500,7 @@ async function ikTalkWinelda(bot, job, progress) {
     }
     if (!await ikEnter(bot, job) || !await ikEscapeCorner(bot, job))
       return "in_progress";
-    if (ikInWarriorRoom(localTile()) && ikLoc([93], 8) && !await ikPassGate(bot, [93], IK_WINELDA, IK_FIRE_DOOR))
+    if (ikInWarriorRoom(localTile()) && ikLoc([93], 8) && !await ikPassGate(bot, [93], IK_WINELDA, IK_FIRE_DOOR, ikInWarriorRoom))
       return "in_progress";
     if (!await ikWalk(bot, IK_WINELDA, 3, "Winelda"))
       return "in_progress";
