@@ -536,6 +536,8 @@ export const pvmCampMethods = {
       return;
     }
 
+    // Withdraw optional combat potions when pack space leaves room for the full food load
+    await this.withdrawCombatPotions?.(job.style ?? "melee", { poisonous: !!PVM_CAMPS[job.campKey]?.poisonous, minFreeSlots: (job.foodWithdraw ?? 14) + 3 });
     // Withdraw food (leave 1 spare slot so equipping never fails on swap)
     await this.withdrawFood(Math.min(Math.max(0, (job.foodWithdraw ?? 14) - this.foodInPack()), Math.max(0, invFree() - 1)));
 
@@ -803,8 +805,10 @@ export const pvmCampMethods = {
     }
 
     // Arm weapon special attack when ready (e.g. Dragon longsword / dagger / Magic shortbow)
-    if (Game.inCombat())
+    if (Game.inCombat()) {
       await this.tryArmCombatSpecial(PVM_CAMPS[job.campKey].label);
+      await this.maybeDrinkCombatPotions?.(job);
+    }
 
     const radius = job.campKey === "chaosdruid"
       ? PVM_CAMPS.chaosdruid.spots[job.subSpot].radius

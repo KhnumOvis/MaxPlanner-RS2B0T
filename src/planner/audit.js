@@ -4,7 +4,7 @@ import { brimhavenRoom, inWaterfallDungeon, invUsed, localTile, safeDepositAllEx
 import { GAUNTLETS, MAX_XP, itemName, n } from "../data/items.js";
 import { QUEST_CATALOG, QUEST_START, isQuestComplete, normQuest } from "../data/quests.js";
 import { getNativeQuest } from "../quests/registry.js";
-import { buildAccountCache, buildAccountPlan } from "./accountPlan.js";
+import { buildAccountCache, buildAccountPlan, evaluatePromotionReadiness } from "./accountPlan.js";
 import { SKILLS, evaluateQuests, levelForXp, plan } from "./engine.js";
 import { SKILL_MILESTONES } from "./skills/milestones.js";
 
@@ -290,7 +290,15 @@ export const auditMethods = {
         if (shadowPlan.recommended) {
           const rec = shadowPlan.recommended;
           const stop = shadowPlan.stopCondition;
-          this.log(`[SHADOW PLAN] rec=${rec.key} (score=${rec.score}) — ${rec.reason}${stop ? ` [stop: ${stop.kind}:${stop.target}]` : ""}`);
+          const cmp = evaluatePromotionReadiness(shadowPlan, this.focus);
+          const stats = (this.shadowStats ??= { compared: 0, agreed: 0 });
+          if (this.focus) {
+            stats.compared++;
+            if (cmp.agree)
+              stats.agreed++;
+          }
+          const pct = stats.compared > 0 ? `, agree=${Math.round((stats.agreed / stats.compared) * 100)}% (${stats.agreed}/${stats.compared})` : "";
+          this.log(`[SHADOW PLAN] rec=${rec.key} (score=${rec.score}) — ${rec.reason}${stop ? ` [stop: ${stop.kind}:${stop.target}]` : ""} [${cmp.deltaKind}${pct}]`);
         }
       } catch (err) { this.recordError("audit:shadowAccountPlan", err); }
     }

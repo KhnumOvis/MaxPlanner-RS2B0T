@@ -1,5 +1,5 @@
 // MaxPlanner v10.39.1 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 7c9d50bedc124d6d
+// source 65e0725438655cd9
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -2129,6 +2129,47 @@ var BRIMHAVEN_AGILITY = {
   ]
 };
 
+// Verified r289 Barbarian Outpost (35+) & Wilderness (52+) Agility Courses (LostCityRS/Content@289).
+var BARBARIAN_AGILITY = {
+  label: "Barbarian Outpost Agility Course",
+  level: 35,
+  pipeId: 2287,
+  pipeTile: new Tile(2552, 3560, 0),
+  startTile: new Tile(2551, 3554, 0),
+  bankTile: BANKS_2004.ardougneNorth.tile,
+  bounds: { minX: 2528, maxX: 2556, minZ: 3541, maxZ: 3558 },
+  stages: [
+    { key: "swing", name: "Ropeswing", ids: [2282], action: "Swing-on", stand: new Tile(2551, 3554, 0), xp: 20 },
+    { key: "log", name: "Log balance", ids: [2294], action: "Walk-across", stand: new Tile(2551, 3546, 0), xp: 12.5 },
+    { key: "net", name: "Obstacle net", ids: [2284], action: "Climb-over", stand: new Tile(2538, 3546, 0), xp: 7.5 },
+    { key: "ledge", name: "Balancing ledge", ids: [2302], action: "Walk-across", stand: new Tile(2536, 3547, 1), xp: 20 },
+    { key: "wall", name: "Crumbling wall", ids: [1948], action: "Climb-over", stand: new Tile(2536, 3553, 0), xp: 12.5 }
+  ]
+};
+
+var WILDERNESS_AGILITY = {
+  label: "Wilderness Agility Course",
+  level: 52,
+  gateTile: new Tile(2998, 3916, 0),
+  gateIds: [2309, 2307, 2308],
+  startTile: new Tile(3004, 3937, 0),
+  bankTile: BANKS_2004.edgeville.tile,
+  bounds: { minX: 2987, maxX: 3009, minZ: 3930, maxZ: 3966 },
+  stages: [
+    { key: "pipe", name: "Obstacle pipe", ids: [2288], action: "Squeeze-through", stand: new Tile(3004, 3937, 0), xp: 12.5 },
+    { key: "swing", name: "Ropeswing", ids: [2283], action: "Swing-on", stand: new Tile(3005, 3953, 0), xp: 20 },
+    { key: "stones", name: "Stepping stone", ids: [2311], action: "Jump-from", stand: new Tile(3002, 3960, 0), xp: 20 },
+    { key: "log", name: "Log balance", ids: [2297], action: "Walk-across", stand: new Tile(3002, 3945, 0), xp: 20 },
+    { key: "rocks", name: "Rocks", ids: [2328], action: "Climb", stand: new Tile(2993, 3937, 0), xp: 0 }
+  ]
+};
+
+// Verified r289 Prayer bone-farming targets (feeds burying recipes when bank bones run low).
+var PRAYER_FARM_SPOTS = [
+  { key: "hillgiant", label: "Edgeville Hill Giants (Big bones)", npc: "Giant", boneId: 532, boneXp: 15, minAvg: 30, food: true, tile: new Tile(3113, 9838, 0), bankTile: BANKS_2004.varrockWest.tile },
+  { key: "goblin", label: "Lumbridge Goblins (Bones)", npc: "Goblin", boneId: 526, boneXp: 4.5, minAvg: 1, food: false, tile: new Tile(3256, 3238, 0), bankTile: BANKS_2004.draynor.tile }
+];
+
 // Verified Brimhaven Agility Arena corridor obstacle rules (r289 agilityarena.rs2 + telejumps.json).
 // Darts are heavily penalized because failure drains Agility by 2; planks carry extra weight due to 2/3 broken boards.
 var BRIMHAVEN_OBSTACLE_RULES = [
@@ -2529,6 +2570,32 @@ var GATHER_SOURCES = {
       { tile: new Tile(2976, 3234, 0), bankTile: BANKS_2004.faladorEast.tile, label: "Gold ore (Rimmington)" },
       { tile: new Tile(3294, 3288, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Gold ore (Al Kharid Mine)" },
       { tile: new Tile(2733, 3224, 0), bankTile: BANKS_2004.ardougneSouth.tile, label: "Gold ore (North Brimhaven)", preferAlt: true }
+    ]
+  },
+  447: {
+    kind: "mining", level: 55, rockType: "mithril",
+    tile: new Tile(3040, 9736, 0), bankTile: BANKS_2004.faladorEast.tile, reqSkill: { skill: "mining", level: 60 }, label: "Mithril ore (Mining Guild)",
+    altSpots: [
+      { tile: new Tile(3040, 9736, 0), bankTile: BANKS_2004.faladorEast.tile, reqSkill: { skill: "mining", level: 60 }, label: "Mithril ore (Mining Guild)", preferAlt: true },
+      { tile: new Tile(3034, 9768, 0), bankTile: BANKS_2004.faladorEast.tile, minCombat: 65, label: "Mithril ore (Dwarven Mine)" },
+      { tile: new Tile(3302, 3304, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Mithril ore (Al Kharid Mine)" },
+      { tile: new Tile(3229, 3148, 0), bankTile: BANKS_2004.draynor.tile, label: "Mithril ore (Lumbridge Swamp)" }
+    ]
+  },
+  449: {
+    kind: "mining", level: 70, rockType: "adamant",
+    tile: new Tile(3043, 9740, 0), bankTile: BANKS_2004.faladorEast.tile, reqSkill: { skill: "mining", level: 60 }, label: "Adamantite ore (Mining Guild)",
+    altSpots: [
+      { tile: new Tile(3043, 9740, 0), bankTile: BANKS_2004.faladorEast.tile, reqSkill: { skill: "mining", level: 60 }, label: "Adamantite ore (Mining Guild)", preferAlt: true },
+      { tile: new Tile(3299, 3315, 0), bankTile: BANKS_2004.alKharid.tile, minCombat: 29, label: "Adamantite ore (Al Kharid Mine)" },
+      { tile: new Tile(3229, 3146, 0), bankTile: BANKS_2004.draynor.tile, label: "Adamantite ore (Lumbridge Swamp)" }
+    ]
+  },
+  451: {
+    kind: "mining", level: 85, rockType: "runite",
+    tile: new Tile(2936, 9884, 0), bankTile: BANKS_2004.faladorWest.tile, reqQuest: "heroes' quest", label: "Runite ore (Heroes' Guild)",
+    altSpots: [
+      { tile: new Tile(2936, 9884, 0), bankTile: BANKS_2004.faladorWest.tile, reqQuest: "heroes' quest", label: "Runite ore (Heroes' Guild)" }
     ]
   }
 };
@@ -5191,6 +5258,7 @@ var RECIPES = [
   r("smithing", "Smith steel bars", 30, 37.5, [[2353, 1]], { rate: 75000 }),
   r("smithing", "Smith iron bars", 15, 25, [[2351, 1]], { rate: 50000 }),
   r("smithing", "Smith bronze bars", 1, 12.5, [[2349, 1]], { rate: 25000 }),
+  r("smithing", "Smelt cannonballs", 35, 25.6, [[2353, 1]], { outputs: [{ id: 2, qty: 4 }], rate: 16500, toolId: 4, reqQuest: "dwarf cannon" }),
 
   // Magic — Enchant Jewelry (Lvl-5 down to Lvl-1, consumes Cosmic runes 564) + High Alchemy
   r("magic", "Lvl-5 Enchant (Dragonstone amulet)", 68, 78, [[1702, 1], [564, 1]], { outputs: [{ id: 1704, qty: 1 }], rate: 105000, enchantTier: 5 }),
@@ -5205,6 +5273,11 @@ var RECIPES = [
   r("magic", "Lvl-1 Enchant (Sapphire necklace)", 7, 17.5, [[1656, 1], [564, 1]], { outputs: [{ id: 3853, qty: 1 }], rate: 24000, enchantTier: 1 }),
   r("magic", "Lvl-1 Enchant (Sapphire ring)", 7, 17.5, [[1637, 1], [564, 1]], { outputs: [{ id: 2550, qty: 1 }], rate: 24000, enchantTier: 1 }),
   r("magic", "High alchemy", 55, 65, [[NATURE, 1]], { rate: 78000 }),
+  r("magic", "Low alchemy", 21, 31, [[NATURE, 1]], { rate: 37200 }),
+  r("magic", "Charge air orb", 66, 76, [[567, 1], [564, 3], [556, 30]], { outputs: [{ id: 573, qty: 1 }], rate: 45000 }),
+  r("magic", "Charge fire orb", 63, 73, [[567, 1], [564, 3], [554, 30]], { outputs: [{ id: 569, qty: 1 }], rate: 43000 }),
+  r("magic", "Charge earth orb", 60, 70, [[567, 1], [564, 3], [557, 30]], { outputs: [{ id: 575, qty: 1 }], rate: 41000 }),
+  r("magic", "Charge water orb", 56, 66, [[567, 1], [564, 3], [555, 30]], { outputs: [{ id: 571, qty: 1 }], rate: 39000 }),
 
   // Crafting — Gems (fastest; outputs cut gems for Jewelry), Jewelry (all gems + gold), Amulet stringing, D'hide, Leather, Flax
   r("crafting", "Cut dragonstone", 55, 137.5, [[1631, 1]], { outputs: [{ id: 1615, qty: 1 }], rate: 370000 }),
@@ -5730,6 +5803,26 @@ var COMBAT_RANGED_SLOTS = {
 var MARKET_BASELINE = {"2": 440, "6": 650000, "42": 55, "52": 25, "66": 320, "115": 450, "139": 5000, "145": 1250, "157": 4050, "163": 1200, "169": 9250, "227": 210, "231": 1250, "239": 1500, "241": 1950, "249": 400, "251": 80, "255": 2250, "257": 5500, "259": 3600, "261": 5000, "265": 2600, "314": 20, "335": 40, "361": 125, "383": 1050, "385": 1000, "440": 328, "444": 1150, "447": 500, "449": 950, "453": 550, "536": 3000, "554": 25, "555": 25, "556": 37, "558": 24, "560": 310, "561": 355, "562": 188, "563": 368, "564": 230, "565": 925, "577": 5000, "592": 180, "660": 9000, "807": 40, "855": 640, "859": 1400, "863": 55, "882": 18, "886": 45, "888": 82, "892": 360, "985": 170000, "987": 110000, "989": 10000, "1033": 10000, "1035": 8000, "1050": 220000000, "1055": 240000000, "1079": 45000, "1127": 42000, "1249": 350000, "1289": 11250, "1333": 25000, "1359": 17000, "1436": 192, "1452": 10000, "1511": 245, "1513": 1400, "1515": 500, "1519": 70, "1603": 2500, "1617": 3100, "1619": 2200, "1621": 4100, "1623": 1000, "1631": 245000, "1712": 256250, "1725": 4000, "1739": 400, "1741": 650, "1743": 605, "1751": 2700, "1753": 2300, "1777": 340, "1779": 310, "1891": 165, "1897": 777, "1975": 600, "2351": 403, "2357": 360, "2363": 10000, "2434": 6000, "2454": 3525, "2481": 3900, "2491": 6000, "2552": 5450, "2572": 280000, "2583": 100000, "2597": 100000, "2619": 40000, "2635": 190000, "2643": 750000, "2651": 250000, "2653": 325000, "2655": 275000, "2667": 125000, "2669": 250000, "2671": 250000, "2970": 900, "3010": 1387, "3018": 3500, "3053": 400000, "3122": 160000, "3387": 400000, "3751": 55000, "3753": 55000, "3829": 10000, "3830": 12500, "3831": 485000, "3832": 275000, "3833": 456250, "3834": 490000, "3835": 20000, "3837": 30000, "3838": 20000, "1000002": 16500, "1000003": 25000, "1000004": 30000, "1000050": 650000}; // median hub prices, snapshot 2026-08-26 from markets.lostcity.rs; only used to size budgets
 
 var MELEE_SKILLS = ["attack", "strength", "defence", "hitpoints"];
+
+// Verified 2004scape r289 potion dose ladders (best-to-worst: 4-dose -> 1-dose, super -> regular).
+// Note: regular Strength(4) is id 113 (`strength4`) in r289 obj.pack.
+var COMBAT_POTIONS = {
+  attack: [2436, 145, 147, 149, 2428, 121, 123, 125],
+  strength: [2440, 157, 159, 161, 113, 115, 117, 119],
+  defence: [2442, 163, 165, 167, 2432, 133, 135, 137],
+  ranged: [2444, 169, 171, 173],
+  prayer: [2434, 139, 141, 143],
+  antipoison: [2448, 181, 183, 185, 2446, 175, 177, 179],
+  agility: [3032, 3034, 3036, 3038]
+};
+
+// Ranged / Magic standoff camp profiles built on top of verified PVM_CAMPS keys.
+var RANGED_MAGIC_CAMP_PROFILES = {
+  hillgiant: { campKey: "hillgiant", styles: ["ranged", "magic"], minRanged: 20, minMagic: 13, rangedRange: 7, magicRange: 10, food: 8 },
+  firegiant: { campKey: "firegiant", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12, reqQuest: "waterfall quest" },
+  brimfire: { campKey: "brimfire", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12 },
+  brimdemon: { campKey: "brimdemon", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12 }
+};
 
 var DEFAULT_RATES = { attack: 30000, strength: 30000, defence: 30000, hitpoints: 12000, ranged: 60000, woodcutting: 30000, fishing: 25000, cooking: 120000, mining: 20000, smithing: 35000, magic: 60000, prayer: 50000, herblore: 40000, fletching: 60000, crafting: 45000, runecraft: 22000, agility: 35000, firemaking: 110000, thieving: 70000 };
 
@@ -15448,6 +15541,643 @@ function plan(account) {
 }
 
 // ============================================================================
+// Module: src/planner/synergyPipelines.js
+// ============================================================================
+// src/planner/synergyPipelines.js: Pure cross-skill production pipeline evaluator (2004scape r289)
+// Zero @rs2b0t/api calls so both skillPlanner.js and accountPlan.js can share the exact same logic.
+
+var COOKABLE_FISH = [
+  { rawId: 383, cookedId: 385, level: 80, label: "Shark" },
+  { rawId: 371, cookedId: 373, level: 45, label: "Swordfish" },
+  { rawId: 363, cookedId: 365, level: 43, label: "Bass" },
+  { rawId: 377, cookedId: 379, level: 40, label: "Lobster" },
+  { rawId: 359, cookedId: 361, level: 30, label: "Tuna" },
+  { rawId: 331, cookedId: 329, level: 25, label: "Salmon" },
+  { rawId: 335, cookedId: 333, level: 15, label: "Trout" },
+  { rawId: 317, cookedId: 315, level: 1, label: "Shrimps" }
+];
+
+var FLETCH_ALCH_TIERS = [
+  { key: "magic", logId: 1513, unstrungId: 70, strungId: 859, cutLvl: 85, label: "Magic longbow" },
+  { key: "yew", logId: 1515, unstrungId: 66, strungId: 855, cutLvl: 70, label: "Yew longbow" },
+  { key: "maple", logId: 1517, unstrungId: 62, strungId: 851, cutLvl: 55, label: "Maple longbow" }
+];
+
+var DHIDE_TIERS = [
+  { rawId: 1747, tannedId: 2509, craftLvl: 84, label: "Black d'hide" },
+  { rawId: 1749, tannedId: 2507, craftLvl: 77, label: "Red d'hide" },
+  { rawId: 1751, tannedId: 2505, craftLvl: 71, label: "Blue d'hide" },
+  { rawId: 1753, tannedId: 1745, craftLvl: 63, label: "Green d'hide" }
+];
+
+var CANNON_PARTS = [6, 8, 10, 12];
+
+var qty = (stock, id) => (stock instanceof Map ? stock.get(id) : stock?.[id]) ?? 0;
+var lvl = (levels, sk) => levels?.[sk] ?? 1;
+var questDone = (quests, name) => {
+  if (!quests)
+    return false;
+  const key = normQuest(name);
+  return quests instanceof Map ? isQuestComplete(quests.get(key)) : isQuestComplete(quests[key]);
+};
+
+function evaluateCrossSkillPipelines(stockMap, levels = {}, questMap = null, {
+  foodTarget = 40,
+  cookedFoodCount = 0,
+  coins = 0,
+  wantCannonballs = false
+} = {}) {
+  const out = [];
+
+  // 1. Fishing -> Cooking -> Combat/Agility/Thieving Food Buffer
+  if (cookedFoodCount < foodTarget) {
+    for (const f of COOKABLE_FISH) {
+      const raw = qty(stockMap, f.rawId);
+      if (raw >= 1 && lvl(levels, "cooking") >= f.level) {
+        out.push({
+          key: "fish_cook_buffer",
+          step: "cook_food_buffer",
+          priority: 95,
+          skills: ["cooking"],
+          inputId: f.rawId,
+          outputId: f.cookedId,
+          count: Math.min(raw, foodTarget - cookedFoodCount),
+          reason: `cook ${f.label} to refill food buffer (${cookedFoodCount}/${foodTarget})`
+        });
+        break;
+      }
+    }
+  }
+
+  // 2. Crystal Chest -> Dragonstone -> Amulet of Glory -> Fountain of Heroes recharge
+  const keysReady = qty(stockMap, 989) + Math.min(qty(stockMap, 985), qty(stockMap, 987));
+  if (qty(stockMap, 1704) >= 1 && questDone(questMap, "heroes' quest")) {
+    out.push({
+      key: "crystal_chest_to_glory",
+      step: "recharge_glory",
+      priority: 92,
+      skills: ["magic", "crafting"],
+      inputId: 1704,
+      outputId: 1712,
+      count: qty(stockMap, 1704),
+      reason: `recharge ${qty(stockMap, 1704)} Amulet(s) of glory at Fountain of Heroes`
+    });
+  } else if (qty(stockMap, 1702) >= 1 && qty(stockMap, 564) >= 1 && lvl(levels, "magic") >= 68) {
+    out.push({
+      key: "crystal_chest_to_glory",
+      step: "enchant_glory",
+      priority: 90,
+      skills: ["magic"],
+      inputId: 1702,
+      outputId: 1704,
+      count: Math.min(qty(stockMap, 1702), qty(stockMap, 564)),
+      reason: "Lvl-5 Enchant dragonstone amulet(s) into Glory"
+    });
+  } else if (qty(stockMap, 1683) >= 1 && qty(stockMap, 1759) >= 1 && lvl(levels, "crafting") >= 80) {
+    out.push({
+      key: "crystal_chest_to_glory",
+      step: "string_dragonstone_amulet",
+      priority: 88,
+      skills: ["crafting"],
+      inputId: 1683,
+      outputId: 1702,
+      count: Math.min(qty(stockMap, 1683), qty(stockMap, 1759)),
+      reason: "string dragonstone amulet(s) for Lvl-5 Enchant"
+    });
+  } else if (qty(stockMap, 1615) >= 1 && qty(stockMap, 2357) >= 1 && qty(stockMap, 1595) >= 1 && lvl(levels, "crafting") >= 80) {
+    out.push({
+      key: "crystal_chest_to_glory",
+      step: "craft_dragonstone_amulet",
+      priority: 86,
+      skills: ["crafting"],
+      inputId: 1615,
+      outputId: 1683,
+      count: Math.min(qty(stockMap, 1615), qty(stockMap, 2357)),
+      reason: "craft dragonstone amulet(s) for Glory"
+    });
+  } else if (qty(stockMap, 1631) >= 1 && lvl(levels, "crafting") >= 55) {
+    out.push({
+      key: "crystal_chest_to_glory",
+      step: "cut_dragonstone",
+      priority: 84,
+      skills: ["crafting"],
+      inputId: 1631,
+      outputId: 1615,
+      count: qty(stockMap, 1631),
+      reason: "cut uncut dragonstone(s) for Glory pipeline"
+    });
+  } else if (keysReady >= 1) {
+    out.push({
+      key: "crystal_chest_to_glory",
+      step: "crystal_chest",
+      priority: 82,
+      skills: ["crafting", "magic"],
+      inputId: qty(stockMap, 989) > 0 ? 989 : 985,
+      outputId: 1631,
+      count: keysReady,
+      reason: `open ${keysReady} Crystal Chest(s) for dragonstones`
+    });
+  }
+
+  // 3. Cannonball smelting -> Dwarf Multi-Cannon Ranged training
+  const hasCannon = CANNON_PARTS.every((id) => qty(stockMap, id) >= 1);
+  if (questDone(questMap, "dwarf cannon") && lvl(levels, "smithing") >= 35 && qty(stockMap, 4) >= 1 && qty(stockMap, 2353) >= 1 && (hasCannon || wantCannonballs)) {
+    out.push({
+      key: "cannonball_to_ranged",
+      step: "smelt_cannonballs",
+      priority: 78,
+      skills: ["smithing", "ranged"],
+      inputId: 2353,
+      outputId: 2,
+      count: qty(stockMap, 2353) * 4,
+      reason: `smelt ${qty(stockMap, 2353)} steel bar(s) into ${qty(stockMap, 2353) * 4} cannonballs`
+    });
+  }
+
+  // 4. Woodcutting -> Fletching -> High Alch -> GP
+  const nats = qty(stockMap, 561);
+  for (const t of FLETCH_ALCH_TIERS) {
+    if (qty(stockMap, t.strungId) >= 1 && nats >= 1 && lvl(levels, "magic") >= 55) {
+      out.push({
+        key: "wc_fletch_alch",
+        step: "alch_bows",
+        priority: 74,
+        skills: ["magic"],
+        inputId: t.strungId,
+        outputId: 995,
+        count: Math.min(qty(stockMap, t.strungId), nats),
+        reason: `High Alch ${t.label}(s) for Magic XP + GP`
+      });
+      break;
+    }
+    if (qty(stockMap, t.unstrungId) >= 1 && qty(stockMap, 1777) >= 1 && lvl(levels, "fletching") >= t.cutLvl) {
+      out.push({
+        key: "wc_fletch_alch",
+        step: "string_bows",
+        priority: 72,
+        skills: ["fletching", "magic"],
+        inputId: t.unstrungId,
+        outputId: t.strungId,
+        count: Math.min(qty(stockMap, t.unstrungId), qty(stockMap, 1777)),
+        reason: `string ${t.label}(s) for High Alch`
+      });
+      break;
+    }
+    if (qty(stockMap, t.logId) >= 1 && lvl(levels, "fletching") >= t.cutLvl) {
+      out.push({
+        key: "wc_fletch_alch",
+        step: "cut_bows",
+        priority: 70,
+        skills: ["fletching", "magic"],
+        inputId: t.logId,
+        outputId: t.unstrungId,
+        count: qty(stockMap, t.logId),
+        reason: `cut ${t.label}(s) from banked logs`
+      });
+      break;
+    }
+  }
+
+  // 5. Dragons -> Prayer (bones) + Crafting (tan -> bodies) + Alch
+  if (qty(stockMap, 536) >= 1) {
+    out.push({
+      key: "dragon_to_prayer_craft_alch",
+      step: "bury_dragon_bones",
+      priority: 68,
+      skills: ["prayer"],
+      inputId: 536,
+      outputId: null,
+      count: qty(stockMap, 536),
+      reason: `bury ${qty(stockMap, 536)} dragon bone(s)`
+    });
+  }
+  for (const d of DHIDE_TIERS) {
+    if (qty(stockMap, d.tannedId) >= 3 && lvl(levels, "crafting") >= d.craftLvl) {
+      out.push({
+        key: "dragon_to_prayer_craft_alch",
+        step: "craft_dhide_body",
+        priority: 66,
+        skills: ["crafting", "magic"],
+        inputId: d.tannedId,
+        outputId: null,
+        count: Math.floor(qty(stockMap, d.tannedId) / 3),
+        reason: `craft ${d.label} body/bodies for Crafting + Alch`
+      });
+      break;
+    }
+    if (qty(stockMap, d.rawId) >= 1 && coins >= 20 && lvl(levels, "crafting") >= d.craftLvl - 6) {
+      out.push({
+        key: "dragon_to_prayer_craft_alch",
+        step: "tan_dhide",
+        priority: 64,
+        skills: ["crafting"],
+        inputId: d.rawId,
+        outputId: d.tannedId,
+        count: qty(stockMap, d.rawId),
+        reason: `tan ${qty(stockMap, d.rawId)} ${d.label} hide(s)`
+      });
+      break;
+    }
+  }
+
+  return out.sort((a, b) => b.priority - a.priority);
+}
+
+var UNENCHANTED_JEWELRY_IDS = [1637, 1639, 1641, 1643, 1645, 1656, 1694, 1696, 1698, 1700, 1702];
+var ALCH_BOW_IDS = [851, 855, 859];
+var GLORY_CHARGED_IDS = [1706, 1708, 1710, 1712];
+var DUELING_CHARGED_IDS = [2552, 2554, 2556, 2558, 2560, 2562, 2564, 2566];
+var GAMES_CHARGED_IDS = [3853, 3855, 3857, 3859, 3861, 3863, 3865, 3867];
+
+var sumIds = (stock, ids) => ids.reduce((s, id) => s + qty(stock, id), 0);
+
+// Phase 3: Dynamic Runecraft demand targets (Law for teleports, Nature for Superheat/Alch, Cosmic for Enchant/Orbs).
+function evaluateRuneDemand(stockMap, levels = {}, questMap = null, {
+  lawBase = 50,
+  natureBase = 100,
+  cosmicBase = 50
+} = {}) {
+  if (!questDone(questMap, "rune mysteries"))
+    return [];
+  const rcLvl = lvl(levels, "runecraft");
+  const out = [];
+
+  const lawHave = qty(stockMap, 563);
+  if (rcLvl >= 54 && lawHave < lawBase) {
+    out.push({
+      key: "law",
+      runeId: 563,
+      have: lawHave,
+      target: lawBase,
+      deficit: lawBase - lawHave,
+      priority: 90,
+      reason: `restock Law runes for teleport network (${lawHave}/${lawBase})`
+    });
+  }
+
+  const superheatOre = qty(stockMap, 444) + qty(stockMap, 440);
+  const alchBows = sumIds(stockMap, ALCH_BOW_IDS);
+  const natureTarget = Math.min(500, Math.max(natureBase, superheatOre + alchBows));
+  const natureHave = qty(stockMap, 561);
+  if (rcLvl >= 44 && natureHave < natureTarget) {
+    out.push({
+      key: "nature",
+      runeId: 561,
+      have: natureHave,
+      target: natureTarget,
+      deficit: natureTarget - natureHave,
+      priority: 85,
+      reason: `restock Nature runes for Superheat/Alch (${natureHave}/${natureTarget})`
+    });
+  }
+
+  const cosmicDemand = sumIds(stockMap, UNENCHANTED_JEWELRY_IDS) + qty(stockMap, 567) * 3;
+  const cosmicTarget = Math.min(400, Math.max(cosmicBase, cosmicDemand));
+  const cosmicHave = qty(stockMap, 564);
+  const hasDramen = qty(stockMap, 772) >= 1;
+  if (rcLvl >= 27 && questDone(questMap, "lost city") && hasDramen && cosmicHave < cosmicTarget) {
+    out.push({
+      key: "cosmic",
+      runeId: 564,
+      have: cosmicHave,
+      target: cosmicTarget,
+      deficit: cosmicTarget - cosmicHave,
+      priority: 80,
+      reason: `restock Cosmic runes for Enchant/Orbs (${cosmicHave}/${cosmicTarget})`
+    });
+  }
+
+  return out.sort((a, b) => b.priority - a.priority || b.deficit - a.deficit);
+}
+
+// Phase 3: Charged teleport jewelry reserve status + automatic Heroes' Guild recharge trigger.
+function evaluateJewelryReserve(stockMap, questMap = null, { targetEach = 1 } = {}) {
+  const gloryCharged = sumIds(stockMap, GLORY_CHARGED_IDS);
+  const gloryUncharged = qty(stockMap, 1704);
+  const duelingCharged = sumIds(stockMap, DUELING_CHARGED_IDS);
+  const gamesCharged = sumIds(stockMap, GAMES_CHARGED_IDS);
+  const heroesDone = questDone(questMap, "heroes' quest");
+  const needGloryRecharge = heroesDone && gloryUncharged >= 1 && (gloryCharged < targetEach || gloryUncharged >= 2);
+  return {
+    gloryCharged,
+    gloryUncharged,
+    duelingCharged,
+    gamesCharged,
+    short: {
+      glory: Math.max(0, targetEach - gloryCharged),
+      dueling: Math.max(0, targetEach - duelingCharged),
+      games: Math.max(0, targetEach - gamesCharged)
+    },
+    needGloryRecharge
+  };
+}
+
+// Phase 3: Prefer Ring of Forging (2568) when furnace-smelting iron without Superheat.
+function shouldPreferRingOfForging(stockMap, levels = {}, { superheating = false } = {}) {
+  if (superheating)
+    return { action: "none", reason: "Superheat Item already smelts iron at 100%" };
+  const ironOre = qty(stockMap, 440);
+  if (ironOre < 10)
+    return { action: "none", reason: "too little iron ore" };
+  if (qty(stockMap, 2568) >= 1)
+    return { action: "equip", itemId: 2568, reason: "equip Ring of forging for 100% iron smelting" };
+  if (qty(stockMap, 1641) >= 1 && qty(stockMap, 564) >= 1 && lvl(levels, "magic") >= 49)
+    return { action: "enchant", itemId: 1641, reason: "Lvl-3 Enchant ruby ring into Ring of forging" };
+  if (qty(stockMap, 1603) >= 1 && qty(stockMap, 2357) >= 1 && qty(stockMap, 1592) >= 1 && lvl(levels, "crafting") >= 34 && lvl(levels, "magic") >= 49 && qty(stockMap, 564) >= 1)
+    return { action: "craft", itemId: 1603, reason: "craft ruby ring for Ring of forging" };
+  return { action: "none", reason: "no Ring of forging materials available" };
+}
+
+var pickBestPotion = (stockMap, ids) => ids.find((id) => qty(stockMap, id) >= 1) ?? null;
+
+// Phase 4: Combat & Agility potion loadout planner (picks highest available dose, super over regular).
+function planCombatPotionLoadout(stockMap, {
+  style = "melee",
+  poisonous = false,
+  usePrayer = false,
+  agilityBoostTarget = 0,
+  agilityLevel = 1
+} = {}) {
+  const out = [];
+  if (style === "melee") {
+    for (const key of ["attack", "strength", "defence"]) {
+      const id = pickBestPotion(stockMap, COMBAT_POTIONS[key]);
+      if (id)
+        out.push({ key, itemId: id, qty: 1 });
+    }
+  } else if (style === "ranged") {
+    const id = pickBestPotion(stockMap, COMBAT_POTIONS.ranged);
+    if (id)
+      out.push({ key: "ranged", itemId: id, qty: 1 });
+  }
+  if (poisonous) {
+    const id = pickBestPotion(stockMap, COMBAT_POTIONS.antipoison);
+    if (id)
+      out.push({ key: "antipoison", itemId: id, qty: 1 });
+  }
+  if (usePrayer) {
+    const id = pickBestPotion(stockMap, COMBAT_POTIONS.prayer);
+    if (id)
+      out.push({ key: "prayer", itemId: id, qty: 1 });
+  }
+  if (agilityBoostTarget > 0 && agilityLevel < agilityBoostTarget && agilityLevel + 3 >= agilityBoostTarget) {
+    const id = pickBestPotion(stockMap, COMBAT_POTIONS.agility);
+    if (id)
+      out.push({ key: "agility", itemId: id, qty: 1 });
+  }
+  return out;
+}
+
+// Phase 4: Should we bring/drink an Agility potion (3032/3034/3036/3038) to reach a course unlock threshold?
+function pickAgilityBoostPotion(stockMap, agilLvl, courseTargets = [35, 40, 52]) {
+  const target = courseTargets.find((t) => agilLvl < t && agilLvl + 3 >= t);
+  if (!target)
+    return null;
+  const itemId = pickBestPotion(stockMap, COMBAT_POTIONS.agility);
+  return itemId ? { itemId, target } : null;
+}
+
+var meetsGearReqs = (entry, levels, questMap) => {
+  if (entry.reqQuest && !questDone(questMap, entry.reqQuest))
+    return false;
+  if (entry.reqs && typeof entry.reqs === "object") {
+    for (const [sk, reqLvl] of Object.entries(entry.reqs)) {
+      if (lvl(levels, sk) < reqLvl)
+        return false;
+    }
+  }
+  return true;
+};
+
+// Phase 4: High Alch sink for superseded combat drops (lower-tier duplicate armor/weapons in bank).
+// Never alchs quest-locked items, tier >= 7 (Rune/Dragon/Red+Black d'hide), amulets, or the best wearable piece per slot.
+function findSupersededAlchCandidates(stockMap, levels = {}, questMap = null, {
+  minValue = 500,
+  maxItems = 25
+} = {}) {
+  if (lvl(levels, "magic") < 55 || qty(stockMap, 561) < 1)
+    return [];
+  const candidates = [];
+  const tables = [
+    { style: "melee", slots: COMBAT_MELEE_SLOTS, skipSlots: new Set(["amulet"]) },
+    { style: "ranged", slots: COMBAT_RANGED_SLOTS, skipSlots: new Set() }
+  ];
+  const seen = new Set();
+  for (const { style, slots, skipSlots } of tables) {
+    for (const [slot, list] of Object.entries(slots)) {
+      if (skipSlots.has(slot))
+        continue;
+      const bestOwned = list.find((e) => qty(stockMap, e.id) >= 1 && meetsGearReqs(e, levels, questMap));
+      if (!bestOwned)
+        continue;
+      for (const e of list) {
+        if (seen.has(e.id) || e.id === bestOwned.id)
+          continue;
+        if (e.tier >= bestOwned.tier || e.tier >= 7 || e.reqQuest)
+          continue;
+        const count = qty(stockMap, e.id);
+        if (count < 1 || (e.cost ?? 0) < minValue)
+          continue;
+        seen.add(e.id);
+        candidates.push({
+          id: e.id,
+          name: e.name,
+          style,
+          slot,
+          tier: e.tier,
+          count,
+          estValue: e.cost ?? 0,
+          keptName: bestOwned.name
+        });
+      }
+    }
+  }
+  return candidates
+    .sort((a, b) => b.estValue - a.estValue || b.count - a.count)
+    .slice(0, maxItems);
+}
+
+// Phase 4: Pick a Ranged or Magic safe-standoff PvM camp profile matching current levels & quests.
+function pickRangedMagicCampSpot(campKey, style = "ranged", levels = {}, questMap = null) {
+  const keys = campKey ? [campKey] : Object.keys(RANGED_MAGIC_CAMP_PROFILES);
+  for (const k of keys) {
+    const p = RANGED_MAGIC_CAMP_PROFILES[k];
+    if (!p || !p.styles.includes(style))
+      continue;
+    if (p.reqQuest && !questDone(questMap, p.reqQuest))
+      continue;
+    if (style === "ranged" && lvl(levels, "ranged") < p.minRanged)
+      continue;
+    if (style === "magic" && lvl(levels, "magic") < p.minMagic)
+      continue;
+    return {
+      campKey: p.campKey,
+      style,
+      standoffRange: style === "magic" ? p.magicRange : p.rangedRange,
+      food: p.food
+    };
+  }
+  return null;
+}
+
+// Phase 6: Mesh-wide specialization routing & measured XP/hr, GP/hr, tiles/sec telemetry loop.
+var SPECIALIZATION_ROLES = {
+  runecraft: { skill: "runecraft", minLevel: 27, reqQuests: ["rune mysteries"], bonusQuest: "lost city" },
+  herblore: { skill: "herblore", minLevel: 3, reqQuests: ["druidic ritual"] },
+  crafting: { skill: "crafting", minLevel: 20, reqQuests: [] },
+  smithing: { skill: "smithing", minLevel: 30, reqQuests: [] },
+  cooking: { skill: "cooking", minLevel: 30, reqQuests: [] },
+  combat: { skill: "strength", minLevel: 30, reqQuests: [] },
+  glory_recharge: { skill: "magic", minLevel: 1, reqQuests: ["heroes' quest"] }
+};
+
+var QUEST_FLAG_ALIASES = {
+  "lost city": "lostCity",
+  "dragon slayer": "dragonSlayer",
+  "heroes' quest": "heroesQuest",
+  "legends' quest": "legendsQuest",
+  "waterfall quest": "waterfall"
+};
+
+function peerHasQuest(peer, questName) {
+  const q = peer?.quests;
+  if (!q)
+    return false;
+  const key = normQuest(questName);
+  if (q instanceof Map)
+    return isQuestComplete(q.get(key));
+  if (key in q)
+    return q[key] === true || isQuestComplete(q[key]);
+  const alias = QUEST_FLAG_ALIASES[key];
+  return alias ? Boolean(q[alias]) : false;
+}
+
+function peerSkillDisabled(peer, skill) {
+  const d = peer?.disabledSkills;
+  if (!d)
+    return false;
+  if (d instanceof Set)
+    return d.has(skill);
+  return Array.isArray(d) && d.includes(skill);
+}
+
+function routeMeshSpecialization(peers, taskKey, {
+  minLevelOverride = null,
+  excludePeerId = null,
+  allowBusy = true
+} = {}) {
+  const spec = SPECIALIZATION_ROLES[taskKey];
+  if (!spec || !Array.isArray(peers))
+    return { role: taskKey, peer: null, candidates: [] };
+  const minLvl = minLevelOverride ?? spec.minLevel;
+  const eligible = [];
+  for (const p of peers) {
+    if (!p || (excludePeerId && p.peerId === excludePeerId))
+      continue;
+    if (p.role === "quartermaster" && taskKey !== "glory_recharge")
+      continue;
+    if (p.online === false || p.stale === true)
+      continue;
+    if (!allowBusy && p.busy)
+      continue;
+    if (peerSkillDisabled(p, spec.skill))
+      continue;
+    const skLvl = Number(p.levels?.[spec.skill] ?? p.skills?.[spec.skill] ?? 1) || 1;
+    if (skLvl < minLvl)
+      continue;
+    if ((spec.reqQuests ?? []).some((qn) => !peerHasQuest(p, qn)))
+      continue;
+    const bonusQuest = spec.bonusQuest && peerHasQuest(p, spec.bonusQuest) ? 20 : 0;
+    const idleBonus = p.busy ? 0 : 15;
+    const queuePenalty = Math.min(25, (Number(p.queueLen ?? 0) || 0) * 5);
+    const score = skLvl + bonusQuest + idleBonus - queuePenalty;
+    eligible.push({ peer: p, skill: spec.skill, level: skLvl, score });
+  }
+  eligible.sort((a, b) => b.score - a.score || b.level - a.level || String(a.peer.peerId ?? "").localeCompare(String(b.peer.peerId ?? "")));
+  return {
+    role: taskKey,
+    peer: eligible[0]?.peer ?? null,
+    candidates: eligible
+  };
+}
+
+var MAX_XP_PER_HR = 600000;
+var MAX_TILES_PER_SEC = 4;
+
+function createTelemetryStore({ maxSamples = 20 } = {}) {
+  return {
+    maxSamples: Math.max(1, Number(maxSamples) || 20),
+    buckets: new Map()
+  };
+}
+
+function recordTelemetrySample(store, bucket, { xpDelta = 0, gpDelta = 0, tiles = 0, elapsedMs = 0 } = {}) {
+  if (!store?.buckets || !bucket || !(elapsedMs > 0))
+    return false;
+  const hrs = elapsedMs / 3600000;
+  const secs = elapsedMs / 1000;
+  const safeXp = Math.max(0, Number(xpDelta) || 0);
+  const safeGp = Number.isFinite(Number(gpDelta)) ? Number(gpDelta) : 0;
+  const safeTiles = Math.max(0, Number(tiles) || 0);
+  // Clamp extreme single-tick spikes so telemetry cannot poison planner rate estimates.
+  const clampedXp = Math.min(safeXp, MAX_XP_PER_HR * hrs);
+  const clampedTiles = Math.min(safeTiles, MAX_TILES_PER_SEC * secs);
+  let list = store.buckets.get(bucket);
+  if (!list) {
+    list = [];
+    store.buckets.set(bucket, list);
+  }
+  list.push({ xpDelta: clampedXp, gpDelta: safeGp, tiles: clampedTiles, elapsedMs });
+  if (list.length > store.maxSamples)
+    list.splice(0, list.length - store.maxSamples);
+  return true;
+}
+
+function computeTelemetryRates(store, bucket) {
+  const list = store?.buckets?.get(bucket);
+  if (!list || list.length === 0)
+    return { samples: 0, elapsedMs: 0, xpPerHr: 0, gpPerHr: 0, tilesPerSec: 0 };
+  let xp = 0;
+  let gp = 0;
+  let tiles = 0;
+  let elapsedMs = 0;
+  for (const s of list) {
+    xp += s.xpDelta;
+    gp += s.gpDelta;
+    tiles += s.tiles;
+    elapsedMs += s.elapsedMs;
+  }
+  if (!(elapsedMs > 0))
+    return { samples: list.length, elapsedMs: 0, xpPerHr: 0, gpPerHr: 0, tilesPerSec: 0 };
+  const hrs = elapsedMs / 3600000;
+  const secs = elapsedMs / 1000;
+  return {
+    samples: list.length,
+    elapsedMs,
+    xpPerHr: Math.round(xp / hrs),
+    gpPerHr: Math.round(gp / hrs),
+    tilesPerSec: Number((tiles / secs).toFixed(2))
+  };
+}
+
+function blendObservedRates(baseRates = {}, store = null, { alpha = 0.35, minElapsedMs = 60000 } = {}) {
+  const out = { ...baseRates };
+  if (!store?.buckets)
+    return out;
+  const weight = Math.max(0, Math.min(1, Number(alpha) || 0));
+  for (const bucket of store.buckets.keys()) {
+    const stats = computeTelemetryRates(store, bucket);
+    if (stats.elapsedMs < minElapsedMs || stats.xpPerHr <= 0)
+      continue;
+    const base = Number(out[bucket] ?? 0) || 0;
+    out[bucket] = base > 0
+      ? Math.round(base * (1 - weight) + stats.xpPerHr * weight)
+      : stats.xpPerHr;
+  }
+  return out;
+}
+
+// ============================================================================
 // Module: src/planner/accountPlan.js
 // ============================================================================
 // src/planner/accountPlan.js: Pure side-by-side holistic account planner prototype.
@@ -15572,7 +16302,7 @@ function buildAccountCache(input = {}) {
   }
 
   const usableStock = mergeStockMaps([stock], questReserved);
-  const disabled = new Set((input.disabledSkills ?? []).map((s) => String(s).trim().toLowerCase()));
+  const disabled = new Set([...(input.disabledSkills ?? [])].map((s) => String(s).trim().toLowerCase()));
   if (disabled.has("defense"))
     disabled.add("defence");
   if (disabled.has("rc"))
@@ -15852,6 +16582,21 @@ function buildAccountPlan(inputCache, settings = {}) {
 
   const bankPlans = computeBankPlansPure(cache, settings);
   const questSkillTargets = settings.questMode === "off" ? [] : collectQuestSkillTargets(cache, settings);
+  const cookedFoodIds = [385, 373, 365, 379, 361, 329, 333, 315];
+  const cookedFoodCount = typeof settings.cookedFoodCount === "number"
+    ? settings.cookedFoodCount
+    : cookedFoodIds.reduce((sum, id) => sum + (cache.usableStock.get(id) ?? 0), 0);
+  const pipelines = evaluateCrossSkillPipelines(cache.usableStock, cache.levels, cache.questMap, {
+    cookedFoodCount,
+    coins: cache.coins,
+    wantCannonballs: !!settings.wantCannonballs
+  });
+  const runeDemand = evaluateRuneDemand(cache.usableStock, cache.levels, cache.questMap, settings.runeDemandOpts);
+  const jewelryReserve = evaluateJewelryReserve(cache.usableStock, cache.questMap, settings.jewelryReserveOpts);
+  const ringOfForging = shouldPreferRingOfForging(cache.usableStock, cache.levels, {
+    superheating: (cache.levels.magic ?? 1) >= 43 && (cache.usableStock.get(561) ?? 0) >= 1
+  });
+  const alchCandidates = findSupersededAlchCandidates(cache.usableStock, cache.levels, cache.questMap, settings.alchOpts);
 
   const candidates = [];
 
@@ -15949,6 +16694,89 @@ function buildAccountPlan(inputCache, settings = {}) {
     });
   }
 
+  // 5. Phase 5 synergy signals: cross-skill pipelines, dynamic RC demand, superseded drop High Alch sink.
+  for (const pipe of pipelines) {
+    const primarySkill = (pipe.skills ?? []).find((sk) => (cache.xp[sk] ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, sk)) ?? null;
+    if (pipe.skills?.length && !primarySkill)
+      continue;
+    const rechargeBoost = pipe.step === "recharge_glory" && jewelryReserve.needGloryRecharge ? 35 : 0;
+    candidates.push({
+      kind: "synergy",
+      key: `synergy:${pipe.key}:${pipe.step}`,
+      skill: primarySkill,
+      score: Math.round(460 + Math.min(120, pipe.priority) + rechargeBoost),
+      reason: pipe.reason,
+      stopCondition: { kind: "supplies", target: pipe.count, reason: `complete ${pipe.step} batch (${pipe.count})` }
+    });
+  }
+
+  const essenceHave = cache.usableStock.get(1436) ?? 0;
+  if (essenceHave >= 1 && (cache.xp.runecraft ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, "runecraft")) {
+    const topDemand = runeDemand[0];
+    if (topDemand) {
+      candidates.push({
+        kind: "runecraft_demand",
+        key: `rc_demand:${topDemand.key}`,
+        skill: "runecraft",
+        score: Math.round(480 + topDemand.priority),
+        reason: topDemand.reason,
+        stopCondition: { kind: "supplies", target: topDemand.target, reason: `craft ${topDemand.key} runes up to ${topDemand.target}` }
+      });
+    }
+  }
+
+  if (alchCandidates.length > 0 && (cache.xp.magic ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, "magic")) {
+    const totalDrops = alchCandidates.reduce((s, c) => s + c.count, 0);
+    candidates.push({
+      kind: "alch_sink",
+      key: "alch:superseded_drops",
+      skill: "magic",
+      score: 495,
+      reason: `High Alch ${totalDrops} superseded drop(s) (top: ${alchCandidates[0].name})`,
+      stopCondition: { kind: "supplies", target: totalDrops, reason: `alch ${totalDrops} superseded item(s)` }
+    });
+  }
+
+  // 6. Utility & ranged/magic camp coverage so all 19 skills are visible to the holistic planner.
+  for (const utilSk of ["agility", "thieving"]) {
+    if ((cache.xp[utilSk] ?? 0) >= MAX_XP || isCacheSkillDisabled(cache, utilSk))
+      continue;
+    const lvl = cache.levels[utilSk];
+    const bp = nextBreakpointFor(utilSk, lvl, milestones);
+    const target = bp ?? Math.min(99, lvl + 1);
+    const catchup = Math.max(0, (lowestGather + 8) - lvl) * 5;
+    candidates.push({
+      kind: utilSk,
+      key: `skill:${utilSk}`,
+      skill: utilSk,
+      score: Math.round(330 + catchup + (bp ? 15 : 0)),
+      reason: `${utilSk} ${lvl}->${target}${bp ? " (unlock breakpoint)" : ""}`,
+      stopCondition: { kind: "batch", target: batchMinutes, reason: `${batchMinutes}m ${utilSk} segment before re-scoring` }
+    });
+  }
+
+  for (const campStyle of ["ranged", "magic"]) {
+    if ((cache.xp[campStyle] ?? 0) >= MAX_XP || isCacheSkillDisabled(cache, campStyle))
+      continue;
+    const camp = pickRangedMagicCampSpot(null, campStyle, cache.levels, cache.questMap);
+    if (!camp)
+      continue;
+    const hasSupply = campStyle === "ranged"
+      ? ((cache.usableStock.get(882) ?? 0) + (cache.usableStock.get(884) ?? 0) + (cache.usableStock.get(886) ?? 0) + (cache.usableStock.get(888) ?? 0) + (cache.usableStock.get(890) ?? 0) + (cache.usableStock.get(892) ?? 0)) >= 20
+      : (cache.usableStock.get(558) ?? 0) >= 20;
+    if (!hasSupply)
+      continue;
+    const lvl = cache.levels[campStyle];
+    candidates.push({
+      kind: "camp",
+      key: `camp:${campStyle}:${camp.campKey}`,
+      skill: campStyle,
+      score: 345,
+      reason: `${campStyle} standoff camp at ${camp.campKey} (lvl ${lvl})`,
+      stopCondition: { kind: "batch", target: batchMinutes, reason: `${batchMinutes}m ${campStyle} camp segment` }
+    });
+  }
+
   candidates.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
   const recommended = candidates[0] ?? null;
 
@@ -15958,9 +16786,33 @@ function buildAccountPlan(inputCache, settings = {}) {
     readyQuests,
     questSkillTargets,
     bankPlans,
+    pipelines,
+    runeDemand,
+    jewelryReserve,
+    ringOfForging,
+    alchCandidates,
     candidates,
     recommended,
     stopCondition: recommended?.stopCondition ?? null
+  };
+}
+
+// Shadow-mode comparison helper used to measure agreement before promoting accountPlan.js to primary.
+function evaluatePromotionReadiness(shadowPlan, liveFocus) {
+  const rec = shadowPlan?.recommended ?? null;
+  if (!rec && !liveFocus)
+    return { agree: true, shadowKey: null, liveKey: null, deltaKind: "both_idle" };
+  if (!rec)
+    return { agree: false, shadowKey: null, liveKey: liveFocus?.skill ?? liveFocus?.key ?? "unknown", deltaKind: "shadow_idle" };
+  if (!liveFocus)
+    return { agree: false, shadowKey: rec.key, liveKey: null, deltaKind: "live_idle" };
+  const liveSkill = liveFocus.skill ?? null;
+  const agree = rec.key === liveFocus.key || (!!rec.skill && rec.skill === liveSkill);
+  return {
+    agree,
+    shadowKey: rec.key,
+    liveKey: liveFocus.key ?? liveSkill ?? "unknown",
+    deltaKind: agree ? "match" : "diverged"
   };
 }
 
@@ -16511,7 +17363,15 @@ var auditMethods = {
         if (shadowPlan.recommended) {
           const rec = shadowPlan.recommended;
           const stop = shadowPlan.stopCondition;
-          this.log(`[SHADOW PLAN] rec=${rec.key} (score=${rec.score}) — ${rec.reason}${stop ? ` [stop: ${stop.kind}:${stop.target}]` : ""}`);
+          const cmp = evaluatePromotionReadiness(shadowPlan, this.focus);
+          const stats = (this.shadowStats ??= { compared: 0, agreed: 0 });
+          if (this.focus) {
+            stats.compared++;
+            if (cmp.agree)
+              stats.agreed++;
+          }
+          const pct = stats.compared > 0 ? `, agree=${Math.round((stats.agreed / stats.compared) * 100)}% (${stats.agreed}/${stats.compared})` : "";
+          this.log(`[SHADOW PLAN] rec=${rec.key} (score=${rec.score}) — ${rec.reason}${stop ? ` [stop: ${stop.kind}:${stop.target}]` : ""} [${cmp.deltaKind}${pct}]`);
         }
       } catch (err) { this.recordError("audit:shadowAccountPlan", err); }
     }
@@ -17406,6 +18266,118 @@ var skillPlannerMethods = {
     return Math.ceil(deficit / perEss);
   },
 
+  // Cross-skill production pipelines (Fishing->Cook, Crystal Chest->Glory, Cannonballs->Ranged, WC->Fletch->Alch, Dragons->Prayer/Craft).
+  crossSkillPipelines(stockMap = this.usableStockMap(), opts = {}) {
+    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
+    return evaluateCrossSkillPipelines(stockMap, levels, this.questMap, {
+      cookedFoodCount: this.foodCount?.() ?? 0,
+      coins: this.coins ?? 0,
+      ...opts
+    });
+  },
+
+  pickCrossSkillPipeline(stockMap = this.usableStockMap(), opts = {}) {
+    return this.crossSkillPipelines(stockMap, opts)[0] ?? null;
+  },
+
+  // Dynamic Runecraft demand targets (Law -> teleports, Nature -> Superheat/Alch, Cosmic -> Enchant/Orbs).
+  runeDemandTargets(stockMap = this.usableStockMap(), opts = {}) {
+    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
+    return evaluateRuneDemand(stockMap, levels, this.questMap, opts);
+  },
+
+  pickDemandRunecraftAltar(stockMap = this.usableStockMap(), opts = {}) {
+    const top = this.runeDemandTargets(stockMap, opts)[0];
+    return top ? (RC_ALTARS[top.key] ?? null) : null;
+  },
+
+  jewelryReserveStatus(stockMap = this.usableStockMap(), opts = {}) {
+    return evaluateJewelryReserve(stockMap, this.questMap, opts);
+  },
+
+  shouldPreferRingOfForging(stockMap = this.usableStockMap(), opts = {}) {
+    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
+    return shouldPreferRingOfForging(stockMap, levels, opts);
+  },
+
+  // Phase 4: Combat/agility potion loadout, superseded gear High Alch sink & Ranged/Magic standoff camps.
+  combatPotionLoadout(stockMap = this.usableStockMap(), opts = {}) {
+    return planCombatPotionLoadout(stockMap, {
+      agilityLevel: Skills.level("agility"),
+      ...opts
+    });
+  },
+
+  supersededAlchCandidates(stockMap = this.usableStockMap(), opts = {}) {
+    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
+    return findSupersededAlchCandidates(stockMap, levels, this.questMap, opts);
+  },
+
+  pickRangedMagicCamp(campKey = null, style = "ranged") {
+    const levels = Object.fromEntries(SKILLS.map((sk) => [sk, Skills.level(sk)]));
+    return pickRangedMagicCampSpot(campKey, style, levels, this.questMap);
+  },
+
+  // Phase 6: Mesh specialization routing & measured XP/hr, GP/hr, tiles/sec telemetry.
+  routeSpecialistPeer(taskKey, opts = {}) {
+    const peers = this.mesh?.peers ? [...this.mesh.peers.values()] : [];
+    return routeMeshSpecialization(peers, taskKey, { excludePeerId: this.mesh?.peerId ?? null, ...opts });
+  },
+
+  recordSkillTelemetry(bucket, sample) {
+    this.telemetryStore ??= createTelemetryStore();
+    return recordTelemetrySample(this.telemetryStore, bucket, sample);
+  },
+
+  observedTelemetryRates(bucket) {
+    return computeTelemetryRates(this.telemetryStore, bucket);
+  },
+
+  blendedAccountRates(baseRates = DEFAULT_RATES, opts = {}) {
+    return blendObservedRates(baseRates, this.telemetryStore, opts);
+  },
+
+  // Mid-game Magic bridge: High Alchemy (55+) -> Low Alchemy (21-54) when Nature runes are available.
+  resolveMagicAlchSpell(magicLvl = Skills.level("magic")) {
+    if (magicLvl >= 55)
+      return "High alchemy";
+    if (magicLvl >= 21)
+      return "Low alchemy";
+    return null;
+  },
+
+  // Prayer bone-farming fallback when bank holds too few bones to train Prayer directly.
+  pickPrayerBoneFarmPlan() {
+    if (this.isSkillDisabled("prayer") || this.isCombatOff?.())
+      return null;
+    const boneIds = [536, 534, 532, 530, 2859, 526];
+    const haveBones = boneIds.reduce((sum, id) => sum + (this.bankStock?.get(id) ?? 0), 0);
+    if (haveBones >= 5)
+      return null;
+    const avg = this.meleeAvg?.() ?? 1;
+    const food = this.foodCount?.() ?? 0;
+    for (const sp of PRAYER_FARM_SPOTS) {
+      if (avg < sp.minAvg)
+        continue;
+      if (sp.food && food < 8)
+        continue;
+      if (!this.canTravelTo?.(sp.tile))
+        continue;
+      return sp;
+    }
+    return null;
+  },
+
+  agilityCourseLabel(course) {
+    if (course === "wilderness")
+      return WILDERNESS_AGILITY.label;
+    if (course === "brimhaven")
+      return BRIMHAVEN_AGILITY.label;
+    if (course === "barbarian")
+      return BARBARIAN_AGILITY.label;
+    return GNOME_AGILITY.label;
+  },
+
   resolveEssenceTeleporter() {
     const here = localTile();
     const eligible = ESSENCE_TELEPORTERS.filter((t) => this.canTravelTo(t.tile));
@@ -18284,7 +19256,7 @@ var skillPlannerMethods = {
       const lowestGatherLvl = Math.min(99, ...["woodcutting", "fishing", "mining"].filter((s) => open.some((r) => r.skill === s)).map((s) => Skills.level(s)));
       if (needForQuest || agilLvl <= lowestGatherLvl + 5) {
         this.focus = this.attachFocusGoal({ skill: "agility", mode: "agility", course: agilCourse });
-        this.log(`TRAINING FOCUS: agility ${agilLvl}${this.formatFocusGoalTag(this.focus)} at ${agilCourse === "brimhaven" ? BRIMHAVEN_AGILITY.label : GNOME_AGILITY.label}${needForQuest ? " (Troll Stronghold unlock)" : ""}`);
+        this.log(`TRAINING FOCUS: agility ${agilLvl}${this.formatFocusGoalTag(this.focus)} at ${this.agilityCourseLabel(agilCourse)}${needForQuest ? " (Troll Stronghold unlock)" : ""}`);
         return this.focus;
       }
     }
@@ -18525,7 +19497,7 @@ var skillPlannerMethods = {
           lastXpAt: Date.now(),
           noXpRounds: 0
         };
-        this.log(`agility: ${course === "brimhaven" ? BRIMHAVEN_AGILITY.label : GNOME_AGILITY.label} (lvl ${Skills.level("agility")}${this.formatFocusGoalTag(this.focus)})`);
+        this.log(`agility: ${this.agilityCourseLabel(course)} (lvl ${Skills.level("agility")}${this.formatFocusGoalTag(this.focus)})`);
         return true;
       },
       thieving: () => {
@@ -64099,6 +65071,9 @@ var agilityMethods = {
     if (this.isSkillDisabled("agility") || Skills.xp("agility") >= MAX_XP)
       return null;
     const agilLvl = Skills.level("agility");
+    const allowWildy = this.settings.bool("allowWilderness", false);
+    if (agilLvl >= WILDERNESS_AGILITY.level && allowWildy && this.foodCount() >= 8 && this.canTravelTo(WILDERNESS_AGILITY.gateTile))
+      return "wilderness";
     const brimLvl = 40;
     const canGnome = this.canTravelTo(GNOME_AGILITY.gateTile);
     const canBrim = agilLvl >= brimLvl
@@ -64107,6 +65082,8 @@ var agilityMethods = {
       && (this.canTravelTo(BRIMHAVEN_AGILITY.izzyTile) || this.canTravelTo(BRIMHAVEN_AGILITY.ardyDockTile));
     if (canBrim)
       return "brimhaven";
+    if (agilLvl >= BARBARIAN_AGILITY.level && this.barcrawlDone && this.foodCount() >= 6 && this.canTravelTo(BARBARIAN_AGILITY.pipeTile))
+      return "barbarian";
     if (canGnome)
       return "gnome";
     return null;
@@ -64142,10 +65119,144 @@ var agilityMethods = {
       }
     }
 
-    if (job.course === "brimhaven")
+    if (job.course === "wilderness")
+      await this.runWildernessAgility(job, sessionOver);
+    else if (job.course === "barbarian")
+      await this.runBarbarianAgility(job, sessionOver);
+    else if (job.course === "brimhaven")
       await this.runBrimhavenAgility(job, sessionOver);
     else
       await this.runGnomeAgility(job, sessionOver);
+  },
+
+  detectBarbarianStage(tile) {
+    const c = getTileCoords(tile);
+    if (!c)
+      return 0;
+    if (c.level === 1)
+      return 3; // Balancing ledge
+    if (c.x <= 2539 && c.z <= 3547)
+      return 2; // Obstacle net
+    if (c.x <= 2545 && c.z >= 3550)
+      return 4; // Crumbling wall
+    if (c.z <= 3548)
+      return 1; // Log balance
+    return 0; // Ropeswing
+  },
+
+  detectWildernessStage(tile) {
+    const c = getTileCoords(tile);
+    if (!c)
+      return 0;
+    if (c.z <= 3938 && c.x <= 2997)
+      return 4; // Rocks
+    if (c.x <= 3003 && c.z <= 3948 && c.z >= 3941)
+      return 3; // Log balance
+    if (c.z >= 3958)
+      return 2; // Stepping stone
+    if (c.z >= 3949)
+      return 1; // Ropeswing
+    return 0; // Obstacle pipe
+  },
+
+  // Phase 4: Drink an Agility potion when carrying one and effective Agility is below target.
+  async maybeDrinkAgilityPotion(targetLevel) {
+    const eff = typeof Skills.effective === "function" ? Skills.effective("agility") : Skills.level("agility");
+    if (!targetLevel || eff >= targetLevel || eff + 3 < targetLevel)
+      return false;
+    const pot = Inventory.items().find((i) => i && COMBAT_POTIONS.agility.includes(i.id));
+    if (!pot)
+      return false;
+    if (await interactAny(pot, ["Drink"])) {
+      this.status = `drinking ${pot.name}`;
+      await Execution.delayTicks(2);
+      return true;
+    }
+    return false;
+  },
+
+  async runObstacleCourseLoop(job, cfg, stageIdx, sessionOver) {
+    const here = localTile();
+    if (sessionOver || Skills.xp("agility") >= MAX_XP) {
+      if (job.goalHit)
+        this.completeSkillGoal(job.goalHit, `${job.course} agility`);
+      this.activeJob = null;
+      this.focus = null;
+      this.needsReaudit = true;
+      return;
+    }
+    if ((job.fails ?? 0) >= 8) {
+      this.log(`${job.course} agility: repeated obstacle failures - resetting job`);
+      this.activeJob = null;
+      this.focus = null;
+      this.needsReaudit = true;
+      return;
+    }
+    if (Skills.hpFraction() < 0.55) {
+      const food = this.heldFood?.();
+      if (food) {
+        await interactAny(food, ["Eat"]);
+        await Execution.delayTicks(2);
+        return;
+      }
+      if (await this.walkToNearestBank() && await this.openBankReady()) {
+        await this.withdrawFood(10, { perItemCap: 8 });
+        await this.closeBankAndSync();
+      }
+      return;
+    }
+    const b = cfg.bounds;
+    const inCourse = !!here && here.x >= b.minX && here.x <= b.maxX && here.z >= b.minZ && here.z <= b.maxZ;
+    if (!inCourse) {
+      const entry = cfg.pipeTile ?? cfg.gateTile ?? cfg.startTile;
+      if (!isWithinTile(entry, 4)) {
+        this.status = `walking to ${cfg.label}`;
+        if (!await this.safeWalkNear(entry, 2, cfg.label))
+          job.fails = (job.fails ?? 0) + 1;
+        return;
+      }
+      const gateIds = cfg.gateIds ?? (cfg.pipeId ? [cfg.pipeId] : []);
+      const gate = Locs.query().where((l) => l && gateIds.includes(l.id)).withinOf(entry, 6).nearest();
+      if (gate && await interactAny(gate, ["Squeeze-through", "Open"])) {
+        await Execution.delayUntil(() => {
+          const t = localTile();
+          return !!t && t.x >= b.minX && t.x <= b.maxX && t.z >= b.minZ && t.z <= b.maxZ;
+        }, 6500);
+        return;
+      }
+      job.fails = (job.fails ?? 0) + 1;
+      return;
+    }
+    const stage = cfg.stages[stageIdx] ?? cfg.stages[0];
+    if (cfg.level)
+      await this.maybeDrinkAgilityPotion(cfg.level);
+    this.status = `${cfg.label}: ${stage.name}`;
+    const loc = Locs.query().where((l) => l && stage.ids.includes(l.id)).withinOf(stage.stand, 8).nearest();
+    if (!loc) {
+      if (!await walkNear(stage.stand, 1, false))
+        job.fails = (job.fails ?? 0) + 1;
+      return;
+    }
+    const xp0 = Skills.xp("agility");
+    const before = getTileCoords(here);
+    if (await interactAny(loc, [stage.action])) {
+      await Execution.delayUntil(() => this.hasGnomeStageProgressed(xp0, before), 8500);
+      if (this.hasGnomeStageProgressed(xp0, before)) {
+        job.fails = 0;
+        if (stageIdx === cfg.stages.length - 1)
+          this.agility.laps++;
+        return;
+      }
+    }
+    job.fails = (job.fails ?? 0) + 1;
+  },
+
+  async runBarbarianAgility(job, sessionOver) {
+    await this.runObstacleCourseLoop(job, BARBARIAN_AGILITY, this.detectBarbarianStage(localTile()), sessionOver);
+  },
+
+  async runWildernessAgility(job, sessionOver) {
+    await this.runObstacleCourseLoop(job, WILDERNESS_AGILITY, this.detectWildernessStage(localTile()), sessionOver);
   },
 
   // ---- Gnome Stronghold Agility Course (Lvl 1 -> 39, 7-stage stateless recovery) ----------------
@@ -65629,6 +66740,55 @@ var combatCannonMethods = {
     return true;
   },
 
+  // Phase 4: Withdraw 1 best dose of each useful combat potion when spare bank/pack slots allow.
+  async withdrawCombatPotions(style = "melee", { poisonous = false, minFreeSlots = 3 } = {}) {
+    if (this.settings?.bool && !this.settings.bool("useCombatPotions", true))
+      return 0;
+    const keys = style === "ranged" ? ["ranged"] : (style === "magic" ? [] : ["attack", "strength", "defence"]);
+    if (poisonous)
+      keys.push("antipoison");
+    let taken = 0;
+    for (const key of keys) {
+      if (invFree() < minFreeSlots)
+        break;
+      const list = COMBAT_POTIONS[key] ?? [];
+      if (list.some((id) => invCountById(id) > 0))
+        continue;
+      const pick = list.find((id) => bankCount(id) > 0);
+      if (pick && await safeWithdrawById(pick, 1))
+        taken++;
+    }
+    return taken;
+  },
+
+  // Phase 4: Drink stat-boost potions when effective level is near base (at most +2 above base).
+  async maybeDrinkCombatPotions(job = null) {
+    if (this.settings?.bool && !this.settings.bool("useCombatPotions", true))
+      return false;
+    const style = job?.style ?? "melee";
+    const eff = (sk) => typeof Skills.effective === "function" ? Skills.effective(sk) : Skills.level(sk);
+    const checks = style === "ranged"
+      ? [{ key: "ranged", skill: "ranged" }]
+      : style === "magic"
+        ? []
+        : [{ key: "attack", skill: "attack" }, { key: "strength", skill: "strength" }, { key: "defence", skill: "defence" }];
+    for (const { key, skill } of checks) {
+      const base = Skills.level(skill);
+      if (eff(skill) > base + 2)
+        continue;
+      const ids = COMBAT_POTIONS[key] ?? [];
+      const pot = Inventory.items().find((i) => i && ids.includes(i.id));
+      if (!pot)
+        continue;
+      if (await interactAny(pot, ["Drink"])) {
+        this.status = `drinking ${pot.name}`;
+        await Execution.delayTicks(2);
+        return true;
+      }
+    }
+    return false;
+  },
+
   meleeXp() {
     return MELEE_SKILLS.reduce((sum, s) => sum + Skills.xp(s), 0);
   },
@@ -65989,8 +67149,10 @@ var combatCannonMethods = {
       if (this.startSkillShopJob(shopUpgrade.id, 1, "combat", `combat ${shopUpgrade.slot} upgrade (${shopUpgrade.name})`))
         return;
     }
-    if (tier.food)
+    if (tier.food) {
+      await this.withdrawCombatPotions(job.style ?? "melee", { poisonous: !!tier.poisonous, minFreeSlots: 12 });
       await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)));
+    }
     if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(DRAMEN_STAFF_ID) < 1) {
       job.staffBanked = false;
       if (bankCount(DRAMEN_STAFF_ID) < 1) {
@@ -66270,6 +67432,7 @@ var combatCannonMethods = {
     if (Game.inCombat()) {
       if (melee)
         await this.tryArmCombatSpecial(tier.name);
+      await this.maybeDrinkCombatPotions(job);
       this.status = `fighting ${tier.target} (${tier.name})`;
       job.idle = 0;
       await Execution.delayTicks(2);
@@ -67261,9 +68424,10 @@ var gatheringEconomyMethods = {
       const haveTin = this.bankStock.get(438) ?? 0;
       // Below lvl 15, balance Copper (436) and Tin (438) 1:1 to feed Bronze bar smelting; at 15+ honor miningPreference.
       const starterOres = haveCopper <= haveTin ? [436, 438] : [438, 436];
-      const mineOrder = pref === "gold" ? [444, 440, 453, ...starterOres]
-        : pref === "coal" ? [453, 440, 444, ...starterOres]
-        : [440, 453, 444, ...starterOres];
+      const mineOrder = pref === "high" ? [451, 449, 447, 453, 444, 440, ...starterOres]
+        : pref === "gold" ? [444, 447, 449, 440, 453, ...starterOres]
+        : pref === "coal" ? [453, 447, 449, 440, 444, ...starterOres]
+        : [440, 453, 444, 447, 449, 451, ...starterOres];
       const mineLvl = Skills.level("mining");
       for (const id of mineOrder) {
         const src = this.resolveGatherSource(id);
@@ -67845,6 +69009,15 @@ var gatheringEconomyMethods = {
     const coalBankedPlusHeld = (this.cachedBankOnly.get(453) ?? 0) + invCountById(453);
     const coalDoneToBank = !!(job.coalResupply && invCountById(453) > 0 && coalBankedPlusHeld >= (job.coalTarget ?? 28));
     if (invFull() || coalDoneToBank) {
+      const powermineIron = (job.powermine || this.settings?.bool?.("powermineIron", false)) && job.id === 440 && job.training && !job.isQuest && !job.coalResupply;
+      if (powermineIron) {
+        this.status = "powermining: dropping iron ore";
+        for (const it of Inventory.items().filter((i) => i && i.id === 440)) {
+          await it.interact("Drop");
+          await Execution.delayTicks(1);
+        }
+        return;
+      }
       this.status = `banking ore (trip ${this.jobTripsDone + 1})`;
       const mineBankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(mineBankDest) && await this.openBankReady()) {
@@ -73622,6 +74795,8 @@ var pvmCampMethods = {
       return;
     }
 
+    // Withdraw optional combat potions when pack space leaves room for the full food load
+    await this.withdrawCombatPotions?.(job.style ?? "melee", { poisonous: !!PVM_CAMPS[job.campKey]?.poisonous, minFreeSlots: (job.foodWithdraw ?? 14) + 3 });
     // Withdraw food (leave 1 spare slot so equipping never fails on swap)
     await this.withdrawFood(Math.min(Math.max(0, (job.foodWithdraw ?? 14) - this.foodInPack()), Math.max(0, invFree() - 1)));
 
@@ -73889,8 +75064,10 @@ var pvmCampMethods = {
     }
 
     // Arm weapon special attack when ready (e.g. Dragon longsword / dagger / Magic shortbow)
-    if (Game.inCombat())
+    if (Game.inCombat()) {
       await this.tryArmCombatSpecial(PVM_CAMPS[job.campKey].label);
+      await this.maybeDrinkCombatPotions?.(job);
+    }
 
     const radius = job.campKey === "chaosdruid"
       ? PVM_CAMPS.chaosdruid.spots[job.subSpot].radius

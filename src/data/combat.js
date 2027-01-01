@@ -188,4 +188,24 @@ export var MARKET_BASELINE = {"2": 440, "6": 650000, "42": 55, "52": 25, "66": 3
 
 export var MELEE_SKILLS = ["attack", "strength", "defence", "hitpoints"];
 
+// Verified 2004scape r289 potion dose ladders (best-to-worst: 4-dose -> 1-dose, super -> regular).
+// Note: regular Strength(4) is id 113 (`strength4`) in r289 obj.pack.
+export var COMBAT_POTIONS = {
+  attack: [2436, 145, 147, 149, 2428, 121, 123, 125],
+  strength: [2440, 157, 159, 161, 113, 115, 117, 119],
+  defence: [2442, 163, 165, 167, 2432, 133, 135, 137],
+  ranged: [2444, 169, 171, 173],
+  prayer: [2434, 139, 141, 143],
+  antipoison: [2448, 181, 183, 185, 2446, 175, 177, 179],
+  agility: [3032, 3034, 3036, 3038]
+};
+
+// Ranged / Magic standoff camp profiles built on top of verified PVM_CAMPS keys.
+export var RANGED_MAGIC_CAMP_PROFILES = {
+  hillgiant: { campKey: "hillgiant", styles: ["ranged", "magic"], minRanged: 20, minMagic: 13, rangedRange: 7, magicRange: 10, food: 8 },
+  firegiant: { campKey: "firegiant", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12, reqQuest: "waterfall quest" },
+  brimfire: { campKey: "brimfire", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12 },
+  brimdemon: { campKey: "brimdemon", styles: ["ranged", "magic"], minRanged: 50, minMagic: 41, rangedRange: 7, magicRange: 10, food: 12 }
+};
+
 export var DEFAULT_RATES = { attack: 30000, strength: 30000, defence: 30000, hitpoints: 12000, ranged: 60000, woodcutting: 30000, fishing: 25000, cooking: 120000, mining: 20000, smithing: 35000, magic: 60000, prayer: 50000, herblore: 40000, fletching: 60000, crafting: 45000, runecraft: 22000, agility: 35000, firemaking: 110000, thieving: 70000 };
