@@ -12,6 +12,20 @@
 ## Division of responsibilities
 Claude is the primary implementation partner. ChatGPT is the independent reviewer, quality assurance partner and secondary developer. Either may take over implementation when requested. Where practical, the AI that did not implement a change performs its independent review. Neither AI should assume the other is correct. The owner may change assignments at any time.
 
+## One approved task at a time
+
+Doughnut sets the task and scope. Claude and GPT must keep implementation, tests and review recommendations tied to that task. An unrelated observation does not authorize investigation, fixes, acceptance criteria or another iteration. Flag a genuine blocker to Doughnut and wait for direction before expanding scope. Keep unrelated work out of the active handoff.
+
+Combat, random events and Ent handling are outside 3-tick woodcutting. Preserve existing safeguards. Only if Doughnut separately requests that work, first establish what MaxPlanner, the client and the server already handle before proposing changes.
+
+## LiveTest iteration numbering
+
+Claude and GPT (Codex) increment the LiveTest number once per local script update on `local/live-test`, including fixes, features, diagnostics and upstream integrations. Count a change and its rebuilt bundles together. Reviews, notes, tests alone and rebuilding identical inputs do not advance the number.
+
+1. Check the latest LiveTest branch and current label before editing. Use the next unused integer. If another update lands first, recheck before finalizing. Never reset the sequence when the upstream version changes.
+2. Preserve the owner's release version. Set `MAXPLANNER_VERSION` in `src/MaxPlanner.js` to `X.Y.Z (LiveTest N)` for the log header and startup message. Match it in the `src/index.ts` description as `MaxPlanner vX.Y.Z for rev289 (LiveTest N)`. Keep package versioning upstream-compatible.
+3. Run `bun run build:all` in LiveTest. Verify the iteration in both files under `dist/`, run the type check, log and bundle checks and relevant targeted tests. Include labels and rebuilt bundles with the same update. Record the number and revision in the private handoff. Keep LiveTest labels out of sanitized and upstream changes.
+
 ## Future audits · Claude and Codex
 
 For every future audit or audit re-review, both assistants must read and follow [Static Code Audit Prompt v2.1.1](docs/audits/static_code_audit_prompt_v2.1.1.md) from the private development repository. It governs audit methods, evidence, reporting and approvals across checkouts. Earlier audit recipes are historical. Keep the prompt, reports and review notes out of sanitized contributions.

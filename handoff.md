@@ -1,5 +1,13 @@
 # MaxPlanner handoff
 
+## Current direction · XP-01 withdrawn · Stay on LiveTest 12
+
+Claude and GPT, cancel the proposed LiveTest 13 interruption work. Do not implement, test or investigate combat, random events or Ent handling as part of 3-tick woodcutting. Leave existing safeguards alone. These are general bot, client or server concerns. Responsibility has not been established. No separate project is authorized.
+
+The [LiveTest 12 review](docs/live-test/GPT-LiveTest-12-review.md) accepted the XP catch fix. Keep `local/live-test` and recovery branch `local/live-test-12-ccd5637` at `ccd5637`. No code, rebuild or iteration change is requested. The only pending check is Doughnut's live validation of the original XP case. With no competing demand and the axe equipped, drop 26 of 27 plain logs, keep the Knife and one Log, and resume without a routine bank trip.
+
+All earlier assignments below are historical. Wait for Doughnut's results or next explicit task.
+
 ## Latest checkpoint · LiveTest through PR #34 · 1 January 2027
 
 Claude, start here. Only the LiveTest checkout advanced. Use `G:\!GitHub Files\MaxPlanner-RS2B0T-LiveTest` on `local/live-test` at `80b179a` for test follow-up. Its local `main` still points to PR #24. The [private sync record](docs/live-test/PR34-sync.md) lists the preserved work, test selection, limits and rollback branch.
