@@ -1,7 +1,7 @@
 // src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
 import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Reachability, Skills, Special, Tile, Trade } from "@rs2b0t/api";
 import { bankCount, driveChatDialog, interactAny, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, noteAlive, planarDist, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
-import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE, MELEE_SKILLS } from "../../data/combat.js";
+import { COMBAT_MELEE_SLOTS, COMBAT_POTIONS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE, MELEE_SKILLS } from "../../data/combat.js";
 import { COINS_ID, TOOL_NAME_RE, itemName, lcName, n } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
 import { BANKS_2004_LIST, CANNON, CANNON_SPOTS, TRADING_HUB_TILE } from "../../data/world.js";
@@ -69,6 +69,55 @@ export const combatCannonMethods = {
     await food.interact("Eat");
     await Execution.delayTicks(3);
     return true;
+  },
+
+  // Phase 4: Withdraw 1 best dose of each useful combat potion when spare bank/pack slots allow.
+  async withdrawCombatPotions(style = "melee", { poisonous = false, minFreeSlots = 3 } = {}) {
+    if (this.settings?.bool && !this.settings.bool("useCombatPotions", true))
+      return 0;
+    const keys = style === "ranged" ? ["ranged"] : (style === "magic" ? [] : ["attack", "strength", "defence"]);
+    if (poisonous)
+      keys.push("antipoison");
+    let taken = 0;
+    for (const key of keys) {
+      if (invFree() < minFreeSlots)
+        break;
+      const list = COMBAT_POTIONS[key] ?? [];
+      if (list.some((id) => invCountById(id) > 0))
+        continue;
+      const pick = list.find((id) => bankCount(id) > 0);
+      if (pick && await safeWithdrawById(pick, 1))
+        taken++;
+    }
+    return taken;
+  },
+
+  // Phase 4: Drink stat-boost potions when effective level is near base (at most +2 above base).
+  async maybeDrinkCombatPotions(job = null) {
+    if (this.settings?.bool && !this.settings.bool("useCombatPotions", true))
+      return false;
+    const style = job?.style ?? "melee";
+    const eff = (sk) => typeof Skills.effective === "function" ? Skills.effective(sk) : Skills.level(sk);
+    const checks = style === "ranged"
+      ? [{ key: "ranged", skill: "ranged" }]
+      : style === "magic"
+        ? []
+        : [{ key: "attack", skill: "attack" }, { key: "strength", skill: "strength" }, { key: "defence", skill: "defence" }];
+    for (const { key, skill } of checks) {
+      const base = Skills.level(skill);
+      if (eff(skill) > base + 2)
+        continue;
+      const ids = COMBAT_POTIONS[key] ?? [];
+      const pot = Inventory.items().find((i) => i && ids.includes(i.id));
+      if (!pot)
+        continue;
+      if (await interactAny(pot, ["Drink"])) {
+        this.status = `drinking ${pot.name}`;
+        await Execution.delayTicks(2);
+        return true;
+      }
+    }
+    return false;
   },
 
   meleeXp() {
@@ -431,8 +480,10 @@ export const combatCannonMethods = {
       if (this.startSkillShopJob(shopUpgrade.id, 1, "combat", `combat ${shopUpgrade.slot} upgrade (${shopUpgrade.name})`))
         return;
     }
-    if (tier.food)
+    if (tier.food) {
+      await this.withdrawCombatPotions(job.style ?? "melee", { poisonous: !!tier.poisonous, minFreeSlots: 12 });
       await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)));
+    }
     if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(DRAMEN_STAFF_ID) < 1) {
       job.staffBanked = false;
       if (bankCount(DRAMEN_STAFF_ID) < 1) {
@@ -712,6 +763,7 @@ export const combatCannonMethods = {
     if (Game.inCombat()) {
       if (melee)
         await this.tryArmCombatSpecial(tier.name);
+      await this.maybeDrinkCombatPotions(job);
       this.status = `fighting ${tier.target} (${tier.name})`;
       job.idle = 0;
       await Execution.delayTicks(2);

@@ -129,6 +129,7 @@ export var RECIPES = [
   r("smithing", "Smith steel bars", 30, 37.5, [[2353, 1]], { rate: 75000 }),
   r("smithing", "Smith iron bars", 15, 25, [[2351, 1]], { rate: 50000 }),
   r("smithing", "Smith bronze bars", 1, 12.5, [[2349, 1]], { rate: 25000 }),
+  r("smithing", "Smelt cannonballs", 35, 25.6, [[2353, 1]], { outputs: [{ id: 2, qty: 4 }], rate: 16500, toolId: 4, reqQuest: "dwarf cannon" }),
 
   // Magic — Enchant Jewelry (Lvl-5 down to Lvl-1, consumes Cosmic runes 564) + High Alchemy
   r("magic", "Lvl-5 Enchant (Dragonstone amulet)", 68, 78, [[1702, 1], [564, 1]], { outputs: [{ id: 1704, qty: 1 }], rate: 105000, enchantTier: 5 }),
@@ -143,6 +144,11 @@ export var RECIPES = [
   r("magic", "Lvl-1 Enchant (Sapphire necklace)", 7, 17.5, [[1656, 1], [564, 1]], { outputs: [{ id: 3853, qty: 1 }], rate: 24000, enchantTier: 1 }),
   r("magic", "Lvl-1 Enchant (Sapphire ring)", 7, 17.5, [[1637, 1], [564, 1]], { outputs: [{ id: 2550, qty: 1 }], rate: 24000, enchantTier: 1 }),
   r("magic", "High alchemy", 55, 65, [[NATURE, 1]], { rate: 78000 }),
+  r("magic", "Low alchemy", 21, 31, [[NATURE, 1]], { rate: 37200 }),
+  r("magic", "Charge air orb", 66, 76, [[567, 1], [564, 3], [556, 30]], { outputs: [{ id: 573, qty: 1 }], rate: 45000 }),
+  r("magic", "Charge fire orb", 63, 73, [[567, 1], [564, 3], [554, 30]], { outputs: [{ id: 569, qty: 1 }], rate: 43000 }),
+  r("magic", "Charge earth orb", 60, 70, [[567, 1], [564, 3], [557, 30]], { outputs: [{ id: 575, qty: 1 }], rate: 41000 }),
+  r("magic", "Charge water orb", 56, 66, [[567, 1], [564, 3], [555, 30]], { outputs: [{ id: 571, qty: 1 }], rate: 39000 }),
 
   // Crafting — Gems (fastest; outputs cut gems for Jewelry), Jewelry (all gems + gold), Amulet stringing, D'hide, Leather, Flax
   r("crafting", "Cut dragonstone", 55, 137.5, [[1631, 1]], { outputs: [{ id: 1615, qty: 1 }], rate: 370000 }),

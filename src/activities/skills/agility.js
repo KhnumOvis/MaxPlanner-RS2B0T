@@ -1,8 +1,9 @@
 // src/activities/skills/agility.js: Gnome and Brimhaven agility
-import { ChatDialog, Execution, Game, Locs, Npcs, Players, Skills, Tile, reader } from "@rs2b0t/api";
+import { ChatDialog, Execution, Game, Inventory, Locs, Npcs, Players, Skills, Tile, reader } from "@rs2b0t/api";
 import { bankCoins, bankCount, chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCoins, invCountById, invUsed, isBrimhavenArenaTile, isGnomeCourseTile, isKaramjaTile, isWithinTile, localTile, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, walkNear, rethrowStop } from "../../core/abiHelpers.js";
+import { COMBAT_POTIONS } from "../../data/combat.js";
 import { MAX_XP, lcName, n } from "../../data/items.js";
-import { BRIMHAVEN_AGILITY, BRIMHAVEN_OBSTACLE_RULES, GNOME_AGILITY } from "../../data/world.js";
+import { BARBARIAN_AGILITY, BRIMHAVEN_AGILITY, BRIMHAVEN_OBSTACLE_RULES, GNOME_AGILITY, WILDERNESS_AGILITY } from "../../data/world.js";
 
 // The two gnome pipes. The server locks each for everybody for 13 ticks after someone has gone in, keeps no line, and a refused
 // try costs nothing. Skipping one costs the pipe's XP and the lap bonus: 63 XP a minute instead of 109, measured on the bench.
@@ -69,6 +70,9 @@ export const agilityMethods = {
     if (this.isSkillDisabled("agility") || Skills.xp("agility") >= MAX_XP)
       return null;
     const agilLvl = Skills.level("agility");
+    const allowWildy = this.settings.bool("allowWilderness", false);
+    if (agilLvl >= WILDERNESS_AGILITY.level && allowWildy && this.foodCount() >= 8 && this.canTravelTo(WILDERNESS_AGILITY.gateTile))
+      return "wilderness";
     const brimLvl = 40;
     const canGnome = this.canTravelTo(GNOME_AGILITY.gateTile);
     const canBrim = agilLvl >= brimLvl
@@ -77,6 +81,8 @@ export const agilityMethods = {
       && (this.canTravelTo(BRIMHAVEN_AGILITY.izzyTile) || this.canTravelTo(BRIMHAVEN_AGILITY.ardyDockTile));
     if (canBrim)
       return "brimhaven";
+    if (agilLvl >= BARBARIAN_AGILITY.level && this.barcrawlDone && this.foodCount() >= 6 && this.canTravelTo(BARBARIAN_AGILITY.pipeTile))
+      return "barbarian";
     if (canGnome)
       return "gnome";
     return null;
@@ -112,10 +118,144 @@ export const agilityMethods = {
       }
     }
 
-    if (job.course === "brimhaven")
+    if (job.course === "wilderness")
+      await this.runWildernessAgility(job, sessionOver);
+    else if (job.course === "barbarian")
+      await this.runBarbarianAgility(job, sessionOver);
+    else if (job.course === "brimhaven")
       await this.runBrimhavenAgility(job, sessionOver);
     else
       await this.runGnomeAgility(job, sessionOver);
+  },
+
+  detectBarbarianStage(tile) {
+    const c = getTileCoords(tile);
+    if (!c)
+      return 0;
+    if (c.level === 1)
+      return 3; // Balancing ledge
+    if (c.x <= 2539 && c.z <= 3547)
+      return 2; // Obstacle net
+    if (c.x <= 2545 && c.z >= 3550)
+      return 4; // Crumbling wall
+    if (c.z <= 3548)
+      return 1; // Log balance
+    return 0; // Ropeswing
+  },
+
+  detectWildernessStage(tile) {
+    const c = getTileCoords(tile);
+    if (!c)
+      return 0;
+    if (c.z <= 3938 && c.x <= 2997)
+      return 4; // Rocks
+    if (c.x <= 3003 && c.z <= 3948 && c.z >= 3941)
+      return 3; // Log balance
+    if (c.z >= 3958)
+      return 2; // Stepping stone
+    if (c.z >= 3949)
+      return 1; // Ropeswing
+    return 0; // Obstacle pipe
+  },
+
+  // Phase 4: Drink an Agility potion when carrying one and effective Agility is below target.
+  async maybeDrinkAgilityPotion(targetLevel) {
+    const eff = typeof Skills.effective === "function" ? Skills.effective("agility") : Skills.level("agility");
+    if (!targetLevel || eff >= targetLevel || eff + 3 < targetLevel)
+      return false;
+    const pot = Inventory.items().find((i) => i && COMBAT_POTIONS.agility.includes(i.id));
+    if (!pot)
+      return false;
+    if (await interactAny(pot, ["Drink"])) {
+      this.status = `drinking ${pot.name}`;
+      await Execution.delayTicks(2);
+      return true;
+    }
+    return false;
+  },
+
+  async runObstacleCourseLoop(job, cfg, stageIdx, sessionOver) {
+    const here = localTile();
+    if (sessionOver || Skills.xp("agility") >= MAX_XP) {
+      if (job.goalHit)
+        this.completeSkillGoal(job.goalHit, `${job.course} agility`);
+      this.activeJob = null;
+      this.focus = null;
+      this.needsReaudit = true;
+      return;
+    }
+    if ((job.fails ?? 0) >= 8) {
+      this.log(`${job.course} agility: repeated obstacle failures - resetting job`);
+      this.activeJob = null;
+      this.focus = null;
+      this.needsReaudit = true;
+      return;
+    }
+    if (Skills.hpFraction() < 0.55) {
+      const food = this.heldFood?.();
+      if (food) {
+        await interactAny(food, ["Eat"]);
+        await Execution.delayTicks(2);
+        return;
+      }
+      if (await this.walkToNearestBank() && await this.openBankReady()) {
+        await this.withdrawFood(10, { perItemCap: 8 });
+        await this.closeBankAndSync();
+      }
+      return;
+    }
+    const b = cfg.bounds;
+    const inCourse = !!here && here.x >= b.minX && here.x <= b.maxX && here.z >= b.minZ && here.z <= b.maxZ;
+    if (!inCourse) {
+      const entry = cfg.pipeTile ?? cfg.gateTile ?? cfg.startTile;
+      if (!isWithinTile(entry, 4)) {
+        this.status = `walking to ${cfg.label}`;
+        if (!await this.safeWalkNear(entry, 2, cfg.label))
+          job.fails = (job.fails ?? 0) + 1;
+        return;
+      }
+      const gateIds = cfg.gateIds ?? (cfg.pipeId ? [cfg.pipeId] : []);
+      const gate = Locs.query().where((l) => l && gateIds.includes(l.id)).withinOf(entry, 6).nearest();
+      if (gate && await interactAny(gate, ["Squeeze-through", "Open"])) {
+        await Execution.delayUntil(() => {
+          const t = localTile();
+          return !!t && t.x >= b.minX && t.x <= b.maxX && t.z >= b.minZ && t.z <= b.maxZ;
+        }, 6500);
+        return;
+      }
+      job.fails = (job.fails ?? 0) + 1;
+      return;
+    }
+    const stage = cfg.stages[stageIdx] ?? cfg.stages[0];
+    if (cfg.level)
+      await this.maybeDrinkAgilityPotion(cfg.level);
+    this.status = `${cfg.label}: ${stage.name}`;
+    const loc = Locs.query().where((l) => l && stage.ids.includes(l.id)).withinOf(stage.stand, 8).nearest();
+    if (!loc) {
+      if (!await walkNear(stage.stand, 1, false))
+        job.fails = (job.fails ?? 0) + 1;
+      return;
+    }
+    const xp0 = Skills.xp("agility");
+    const before = getTileCoords(here);
+    if (await interactAny(loc, [stage.action])) {
+      await Execution.delayUntil(() => this.hasGnomeStageProgressed(xp0, before), 8500);
+      if (this.hasGnomeStageProgressed(xp0, before)) {
+        job.fails = 0;
+        if (stageIdx === cfg.stages.length - 1)
+          this.agility.laps++;
+        return;
+      }
+    }
+    job.fails = (job.fails ?? 0) + 1;
+  },
+
+  async runBarbarianAgility(job, sessionOver) {
+    await this.runObstacleCourseLoop(job, BARBARIAN_AGILITY, this.detectBarbarianStage(localTile()), sessionOver);
+  },
+
+  async runWildernessAgility(job, sessionOver) {
+    await this.runObstacleCourseLoop(job, WILDERNESS_AGILITY, this.detectWildernessStage(localTile()), sessionOver);
   },
 
   // ---- Gnome Stronghold Agility Course (Lvl 1 -> 39, 7-stage stateless recovery) ----------------

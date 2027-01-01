@@ -6,6 +6,14 @@ import { COINS_ID, MAX_XP } from "../data/items.js";
 import { isQuestComplete, normQuest } from "../data/quests.js";
 import { RECIPES, TAN_RECIPES } from "../data/recipes.js";
 import { SKILLS, evaluateQuests, levelForXp, xpForLevel } from "./engine.js";
+import {
+  evaluateCrossSkillPipelines,
+  evaluateJewelryReserve,
+  evaluateRuneDemand,
+  findSupersededAlchCandidates,
+  pickRangedMagicCampSpot,
+  shouldPreferRingOfForging
+} from "./synergyPipelines.js";
 
 var PLAN_BANK_SKILL_ORDER = [
   "prayer",
@@ -125,7 +133,7 @@ export function buildAccountCache(input = {}) {
   }
 
   const usableStock = mergeStockMaps([stock], questReserved);
-  const disabled = new Set((input.disabledSkills ?? []).map((s) => String(s).trim().toLowerCase()));
+  const disabled = new Set([...(input.disabledSkills ?? [])].map((s) => String(s).trim().toLowerCase()));
   if (disabled.has("defense"))
     disabled.add("defence");
   if (disabled.has("rc"))
@@ -405,6 +413,21 @@ export function buildAccountPlan(inputCache, settings = {}) {
 
   const bankPlans = computeBankPlansPure(cache, settings);
   const questSkillTargets = settings.questMode === "off" ? [] : collectQuestSkillTargets(cache, settings);
+  const cookedFoodIds = [385, 373, 365, 379, 361, 329, 333, 315];
+  const cookedFoodCount = typeof settings.cookedFoodCount === "number"
+    ? settings.cookedFoodCount
+    : cookedFoodIds.reduce((sum, id) => sum + (cache.usableStock.get(id) ?? 0), 0);
+  const pipelines = evaluateCrossSkillPipelines(cache.usableStock, cache.levels, cache.questMap, {
+    cookedFoodCount,
+    coins: cache.coins,
+    wantCannonballs: !!settings.wantCannonballs
+  });
+  const runeDemand = evaluateRuneDemand(cache.usableStock, cache.levels, cache.questMap, settings.runeDemandOpts);
+  const jewelryReserve = evaluateJewelryReserve(cache.usableStock, cache.questMap, settings.jewelryReserveOpts);
+  const ringOfForging = shouldPreferRingOfForging(cache.usableStock, cache.levels, {
+    superheating: (cache.levels.magic ?? 1) >= 43 && (cache.usableStock.get(561) ?? 0) >= 1
+  });
+  const alchCandidates = findSupersededAlchCandidates(cache.usableStock, cache.levels, cache.questMap, settings.alchOpts);
 
   const candidates = [];
 
@@ -502,6 +525,89 @@ export function buildAccountPlan(inputCache, settings = {}) {
     });
   }
 
+  // 5. Phase 5 synergy signals: cross-skill pipelines, dynamic RC demand, superseded drop High Alch sink.
+  for (const pipe of pipelines) {
+    const primarySkill = (pipe.skills ?? []).find((sk) => (cache.xp[sk] ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, sk)) ?? null;
+    if (pipe.skills?.length && !primarySkill)
+      continue;
+    const rechargeBoost = pipe.step === "recharge_glory" && jewelryReserve.needGloryRecharge ? 35 : 0;
+    candidates.push({
+      kind: "synergy",
+      key: `synergy:${pipe.key}:${pipe.step}`,
+      skill: primarySkill,
+      score: Math.round(460 + Math.min(120, pipe.priority) + rechargeBoost),
+      reason: pipe.reason,
+      stopCondition: { kind: "supplies", target: pipe.count, reason: `complete ${pipe.step} batch (${pipe.count})` }
+    });
+  }
+
+  const essenceHave = cache.usableStock.get(1436) ?? 0;
+  if (essenceHave >= 1 && (cache.xp.runecraft ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, "runecraft")) {
+    const topDemand = runeDemand[0];
+    if (topDemand) {
+      candidates.push({
+        kind: "runecraft_demand",
+        key: `rc_demand:${topDemand.key}`,
+        skill: "runecraft",
+        score: Math.round(480 + topDemand.priority),
+        reason: topDemand.reason,
+        stopCondition: { kind: "supplies", target: topDemand.target, reason: `craft ${topDemand.key} runes up to ${topDemand.target}` }
+      });
+    }
+  }
+
+  if (alchCandidates.length > 0 && (cache.xp.magic ?? 0) < MAX_XP && !isCacheSkillDisabled(cache, "magic")) {
+    const totalDrops = alchCandidates.reduce((s, c) => s + c.count, 0);
+    candidates.push({
+      kind: "alch_sink",
+      key: "alch:superseded_drops",
+      skill: "magic",
+      score: 495,
+      reason: `High Alch ${totalDrops} superseded drop(s) (top: ${alchCandidates[0].name})`,
+      stopCondition: { kind: "supplies", target: totalDrops, reason: `alch ${totalDrops} superseded item(s)` }
+    });
+  }
+
+  // 6. Utility & ranged/magic camp coverage so all 19 skills are visible to the holistic planner.
+  for (const utilSk of ["agility", "thieving"]) {
+    if ((cache.xp[utilSk] ?? 0) >= MAX_XP || isCacheSkillDisabled(cache, utilSk))
+      continue;
+    const lvl = cache.levels[utilSk];
+    const bp = nextBreakpointFor(utilSk, lvl, milestones);
+    const target = bp ?? Math.min(99, lvl + 1);
+    const catchup = Math.max(0, (lowestGather + 8) - lvl) * 5;
+    candidates.push({
+      kind: utilSk,
+      key: `skill:${utilSk}`,
+      skill: utilSk,
+      score: Math.round(330 + catchup + (bp ? 15 : 0)),
+      reason: `${utilSk} ${lvl}->${target}${bp ? " (unlock breakpoint)" : ""}`,
+      stopCondition: { kind: "batch", target: batchMinutes, reason: `${batchMinutes}m ${utilSk} segment before re-scoring` }
+    });
+  }
+
+  for (const campStyle of ["ranged", "magic"]) {
+    if ((cache.xp[campStyle] ?? 0) >= MAX_XP || isCacheSkillDisabled(cache, campStyle))
+      continue;
+    const camp = pickRangedMagicCampSpot(null, campStyle, cache.levels, cache.questMap);
+    if (!camp)
+      continue;
+    const hasSupply = campStyle === "ranged"
+      ? ((cache.usableStock.get(882) ?? 0) + (cache.usableStock.get(884) ?? 0) + (cache.usableStock.get(886) ?? 0) + (cache.usableStock.get(888) ?? 0) + (cache.usableStock.get(890) ?? 0) + (cache.usableStock.get(892) ?? 0)) >= 20
+      : (cache.usableStock.get(558) ?? 0) >= 20;
+    if (!hasSupply)
+      continue;
+    const lvl = cache.levels[campStyle];
+    candidates.push({
+      kind: "camp",
+      key: `camp:${campStyle}:${camp.campKey}`,
+      skill: campStyle,
+      score: 345,
+      reason: `${campStyle} standoff camp at ${camp.campKey} (lvl ${lvl})`,
+      stopCondition: { kind: "batch", target: batchMinutes, reason: `${batchMinutes}m ${campStyle} camp segment` }
+    });
+  }
+
   candidates.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
   const recommended = candidates[0] ?? null;
 
@@ -511,9 +617,33 @@ export function buildAccountPlan(inputCache, settings = {}) {
     readyQuests,
     questSkillTargets,
     bankPlans,
+    pipelines,
+    runeDemand,
+    jewelryReserve,
+    ringOfForging,
+    alchCandidates,
     candidates,
     recommended,
     stopCondition: recommended?.stopCondition ?? null
+  };
+}
+
+// Shadow-mode comparison helper used to measure agreement before promoting accountPlan.js to primary.
+export function evaluatePromotionReadiness(shadowPlan, liveFocus) {
+  const rec = shadowPlan?.recommended ?? null;
+  if (!rec && !liveFocus)
+    return { agree: true, shadowKey: null, liveKey: null, deltaKind: "both_idle" };
+  if (!rec)
+    return { agree: false, shadowKey: null, liveKey: liveFocus?.skill ?? liveFocus?.key ?? "unknown", deltaKind: "shadow_idle" };
+  if (!liveFocus)
+    return { agree: false, shadowKey: rec.key, liveKey: null, deltaKind: "live_idle" };
+  const liveSkill = liveFocus.skill ?? null;
+  const agree = rec.key === liveFocus.key || (!!rec.skill && rec.skill === liveSkill);
+  return {
+    agree,
+    shadowKey: rec.key,
+    liveKey: liveFocus.key ?? liveSkill ?? "unknown",
+    deltaKind: agree ? "match" : "diverged"
   };
 }
 

@@ -88,9 +88,10 @@ export const gatheringEconomyMethods = {
       const haveTin = this.bankStock.get(438) ?? 0;
       // Below lvl 15, balance Copper (436) and Tin (438) 1:1 to feed Bronze bar smelting; at 15+ honor miningPreference.
       const starterOres = haveCopper <= haveTin ? [436, 438] : [438, 436];
-      const mineOrder = pref === "gold" ? [444, 440, 453, ...starterOres]
-        : pref === "coal" ? [453, 440, 444, ...starterOres]
-        : [440, 453, 444, ...starterOres];
+      const mineOrder = pref === "high" ? [451, 449, 447, 453, 444, 440, ...starterOres]
+        : pref === "gold" ? [444, 447, 449, 440, 453, ...starterOres]
+        : pref === "coal" ? [453, 447, 449, 440, 444, ...starterOres]
+        : [440, 453, 444, 447, 449, 451, ...starterOres];
       const mineLvl = Skills.level("mining");
       for (const id of mineOrder) {
         const src = this.resolveGatherSource(id);
@@ -672,6 +673,15 @@ export const gatheringEconomyMethods = {
     const coalBankedPlusHeld = (this.cachedBankOnly.get(453) ?? 0) + invCountById(453);
     const coalDoneToBank = !!(job.coalResupply && invCountById(453) > 0 && coalBankedPlusHeld >= (job.coalTarget ?? 28));
     if (invFull() || coalDoneToBank) {
+      const powermineIron = (job.powermine || this.settings?.bool?.("powermineIron", false)) && job.id === 440 && job.training && !job.isQuest && !job.coalResupply;
+      if (powermineIron) {
+        this.status = "powermining: dropping iron ore";
+        for (const it of Inventory.items().filter((i) => i && i.id === 440)) {
+          await it.interact("Drop");
+          await Execution.delayTicks(1);
+        }
+        return;
+      }
       this.status = `banking ore (trip ${this.jobTripsDone + 1})`;
       const mineBankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(mineBankDest) && await this.openBankReady()) {

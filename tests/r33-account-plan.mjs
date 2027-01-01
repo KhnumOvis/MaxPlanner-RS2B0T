@@ -5,7 +5,7 @@ import test from "node:test";
 class Tile { constructor(x, z, level = 0) { Object.assign(this, { x, z, level }); } }
 globalThis.__rs2b0t = { apiVersion: 1, Tile, reader: {}, events: { on: () => () => {} } };
 
-const { buildAccountCache, buildAccountPlan, shouldSwitchTask } = await import("../src/planner/accountPlan.js");
+const { buildAccountCache, buildAccountPlan, evaluatePromotionReadiness, shouldSwitchTask } = await import("../src/planner/accountPlan.js");
 const { SKILLS, xpForLevel } = await import("../src/planner/engine.js");
 const { QUEST_CATALOG, normQuest } = await import("../src/data/quests.js");
 const { RECIPES } = await import("../src/data/recipes.js");
@@ -211,5 +211,67 @@ test("seeded 250-account random simulation preserves all planner invariants", ()
       for (const st of bp.steps)
         assert.equal(st.executable, true);
     }
+    assert.ok(Array.isArray(p1.pipelines));
+    assert.ok(Array.isArray(p1.runeDemand));
+    assert.ok(Array.isArray(p1.alchCandidates));
+    assert.equal(typeof p1.jewelryReserve?.needGloryRecharge, "boolean");
+    assert.equal(typeof p1.ringOfForging?.action, "string");
+    for (const c of p1.alchCandidates) {
+      assert.ok(c.tier < 7);
+      assert.ok(c.count >= 1);
+    }
+    if (p1.candidates.some((c) => c.kind === "runecraft_demand"))
+      assert.ok((cache.usableStock.get(1436) ?? 0) >= 1);
   }
+});
+
+test("Phase 5: accountPlan surfaces synergy pipelines, RC demand (essence-gated), alch sink, and 19-skill utility/camp candidates", () => {
+  const questMap = new Map([["rune mysteries", "complete"], ["heroes' quest", "complete"], ["lost city", "complete"]]);
+  const cache = buildAccountCache({
+    xp: {
+      runecraft: xpForLevel(54),
+      magic: xpForLevel(60),
+      ranged: xpForLevel(55),
+      agility: xpForLevel(40),
+      thieving: xpForLevel(40),
+      crafting: xpForLevel(60),
+      attack: xpForLevel(60),
+      strength: xpForLevel(60),
+      defence: xpForLevel(60)
+    },
+    questMap,
+    questMode: "off",
+    bank: [
+      [1436, 100], // Rune essence
+      [563, 5],    // Low Law runes -> demand
+      [1704, 2],   // Uncharged Glory -> Heroes' recharge
+      [561, 20],   // Nature runes
+      [1333, 1],   // Rune scimitar (kept)
+      [1331, 2],   // Adamant scimitar (alch sink)
+      [882, 50],   // Bronze arrows for ranged camp
+      [558, 50]    // Mind runes for magic camp
+    ]
+  });
+  const plan = buildAccountPlan(cache, { cookedFoodCount: 50 });
+  assert.ok(plan.candidates.some((c) => c.kind === "synergy" && c.key === "synergy:crystal_chest_to_glory:recharge_glory"));
+  assert.ok(plan.candidates.some((c) => c.kind === "runecraft_demand" && c.key === "rc_demand:law"));
+  assert.ok(plan.candidates.some((c) => c.kind === "alch_sink" && c.key === "alch:superseded_drops"));
+  assert.ok(plan.candidates.some((c) => c.kind === "agility"));
+  assert.ok(plan.candidates.some((c) => c.kind === "thieving"));
+  assert.ok(plan.candidates.some((c) => c.kind === "camp" && c.skill === "ranged"));
+  assert.ok(plan.candidates.some((c) => c.kind === "camp" && c.skill === "magic"));
+  assert.equal(plan.jewelryReserve.needGloryRecharge, true);
+
+  // Without Rune essence, runecraft_demand is never emitted
+  const noEss = buildAccountCache({ ...cache, stock: new Map([...cache.stock].filter(([id]) => id !== 1436)), questMap, questMode: "off" });
+  const pNoEss = buildAccountPlan(noEss, { cookedFoodCount: 50 });
+  assert.equal(pNoEss.candidates.some((c) => c.kind === "runecraft_demand"), false);
+
+  // Promotion readiness comparison
+  const match = evaluatePromotionReadiness({ recommended: { key: "rc_demand:law", skill: "runecraft" } }, { skill: "runecraft" });
+  assert.equal(match.agree, true);
+  assert.equal(match.deltaKind, "match");
+  const div = evaluatePromotionReadiness({ recommended: { key: "rc_demand:law", skill: "runecraft" } }, { skill: "mining" });
+  assert.equal(div.agree, false);
+  assert.equal(div.deltaKind, "diverged");
 });
