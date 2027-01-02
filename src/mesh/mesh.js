@@ -176,6 +176,11 @@ export const meshMethods = {
     return this.mesh.world || 0;
   },
 
+  // The same world, but nothing is noted.
+  peekMeshWorld() {
+    return detectMeshWorld() || this.mesh.world || 0;
+  },
+
   currentMeshSpotKey() {
     const job = this.activeJob;
     const shared = this.sharedSiteKey();
@@ -667,13 +672,13 @@ export const meshMethods = {
     return storeWrite(meshBankCacheStorageKey(this.mesh.channelName, this.mesh.peerId), payload);
   },
 
-  readPeerBankCache(peerId, now = Date.now()) {
+  readPeerBankCache(peerId, now = Date.now(), world = null) {
     if (!this.mesh.channelName || !peerId || peerId === this.mesh.peerId)
       return null;
     const entry = storeRead(meshBankCacheStorageKey(this.mesh.channelName, peerId));
     if (!entry || typeof entry.at !== "number" || now - entry.at > MESH_BANK_CACHE_TTL_MS)
       return null;
-    if (!isSameMeshWorld(entry.world, this.getMeshWorld()))
+    if (!isSameMeshWorld(entry.world, world ?? this.getMeshWorld()))
       return null;
     return entry;
   },
@@ -940,10 +945,10 @@ export const meshMethods = {
     }
   },
 
-  meshActivePeers(now = Date.now(), sameWorldOnly = false) {
+  meshActivePeers(now = Date.now(), sameWorldOnly = false, world = null) {
     const out = [];
     const myNorm = normalizeName(this.getMyName());
-    const myWorld = sameWorldOnly ? this.getMeshWorld() : 0;
+    const myWorld = sameWorldOnly ? world ?? this.getMeshWorld() : 0;
     for (const peer of this.mesh.peers.values()) {
       if (!peer || peer.peerId === this.mesh.peerId)
         continue;
@@ -958,8 +963,8 @@ export const meshMethods = {
     return out;
   },
 
-  meshSameWorldPeers(now = Date.now()) {
-    return this.meshActivePeers(now, true);
+  meshSameWorldPeers(now = Date.now(), world = null) {
+    return this.meshActivePeers(now, true, world);
   },
 
   // Eagerly claim a spot/shop/camp immediately on selection so peers see it before the next heartbeat!

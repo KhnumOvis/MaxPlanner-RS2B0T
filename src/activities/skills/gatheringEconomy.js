@@ -181,7 +181,7 @@ export const gatheringEconomyMethods = {
           // Can catch this quest fish, but Cooking level is too low to cook it yet — skip so we don't fish 10 uncookable trips.
           continue;
         }
-        return { id, qty, source: src };
+        return { id, qty, source: src, tickBulk: true };
       }
 
       // Level too low. If hub trading is ON and the market sells it at a fair price, let the hub buy it; otherwise train up to it.
@@ -286,9 +286,11 @@ export const gatheringEconomyMethods = {
       return;
     }
 
-    if (source.kind === "woodcutting")
+    if (source.kind === "woodcutting") {
+      this.startCatchTurn(job);
       await this.doWoodcutting(job);
-    else if (source.kind === "flax_spin")
+      this.endCatchTurn(job);
+    } else if (source.kind === "flax_spin")
       await this.doFlaxSpin(job, false);
     else if (source.kind === "fishing")
       await this.doFishing(job);
@@ -350,12 +352,17 @@ export const gatheringEconomyMethods = {
     }
     job.toolFails = 0;
 
+    if (await this.dropCatch(job))
+      return;
     if (invFull()) {
       this.meshClaimNode?.(null);
       this.status = `banking logs (trip ${this.jobTripsDone + 1})`;
       const bankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(bankDest) && await this.openBankReady()) {
-        await safeDepositAllExcept([axe]);
+        const timed = this.wantsTimedChopping(job); // asked before the deposit, which the stock count does not know of yet
+        await safeDepositAllExcept(timed ? [axe, ...this.tickKitNames()] : [axe]);
+        if (timed)
+          await this.packTickKit();
         await this.closeBankAndSync();
         this.jobTripsDone++;
       }
@@ -408,6 +415,8 @@ export const gatheringEconomyMethods = {
       return;
     }
     this.meshClaimNode?.(nodeKeyForTile(tree.tile?.(), job.id));
+    if (await this.timedChop(job, tree))
+      return;
 
     const beforeXp = Skills.xp("woodcutting");
     const beforeUsed = invUsed();

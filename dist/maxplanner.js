@@ -1,5 +1,5 @@
 // MaxPlanner v10.41.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 8b8f09664bf4e26d
+// source 002f7913685b4df6
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -6256,6 +6256,15 @@ var SETTINGS = {
     type: "boolean", default: false, group: "Bot Mesh & Quartermaster",
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
     label: "Quartermaster: trade items one at a time (debug QM & Peer trades)"
+  },
+  useTickMethods: {
+    type: "boolean", default: false, group: "Training Methods",
+    label: "Use 3-tick methods (woodcutting so far). Everything is banked unless dropping is on. Needs a Knife and one plain Logs in the pack or the bank"
+  },
+  dropItemsForXp: {
+    type: "boolean", default: false, group: "Training Methods",
+    showIf: { key: "useTickMethods", anyOf: ["true"] },
+    label: "Drop items for XP (only with 3-tick methods). What the plan, a quest or the Quartermaster wants is still banked"
   }
 };
 
@@ -8256,6 +8265,11 @@ var meshMethods = {
     return this.mesh.world || 0;
   },
 
+  // The same world, but nothing is noted.
+  peekMeshWorld() {
+    return detectMeshWorld() || this.mesh.world || 0;
+  },
+
   currentMeshSpotKey() {
     const job = this.activeJob;
     const shared = this.sharedSiteKey();
@@ -8747,13 +8761,13 @@ var meshMethods = {
     return storeWrite(meshBankCacheStorageKey(this.mesh.channelName, this.mesh.peerId), payload);
   },
 
-  readPeerBankCache(peerId, now = Date.now()) {
+  readPeerBankCache(peerId, now = Date.now(), world = null) {
     if (!this.mesh.channelName || !peerId || peerId === this.mesh.peerId)
       return null;
     const entry = storeRead(meshBankCacheStorageKey(this.mesh.channelName, peerId));
     if (!entry || typeof entry.at !== "number" || now - entry.at > MESH_BANK_CACHE_TTL_MS)
       return null;
-    if (!isSameMeshWorld(entry.world, this.getMeshWorld()))
+    if (!isSameMeshWorld(entry.world, world ?? this.getMeshWorld()))
       return null;
     return entry;
   },
@@ -9020,10 +9034,10 @@ var meshMethods = {
     }
   },
 
-  meshActivePeers(now = Date.now(), sameWorldOnly = false) {
+  meshActivePeers(now = Date.now(), sameWorldOnly = false, world = null) {
     const out = [];
     const myNorm = normalizeName(this.getMyName());
-    const myWorld = sameWorldOnly ? this.getMeshWorld() : 0;
+    const myWorld = sameWorldOnly ? world ?? this.getMeshWorld() : 0;
     for (const peer of this.mesh.peers.values()) {
       if (!peer || peer.peerId === this.mesh.peerId)
         continue;
@@ -9038,8 +9052,8 @@ var meshMethods = {
     return out;
   },
 
-  meshSameWorldPeers(now = Date.now()) {
-    return this.meshActivePeers(now, true);
+  meshSameWorldPeers(now = Date.now(), world = null) {
+    return this.meshActivePeers(now, true, world);
   },
 
   // Eagerly claim a spot/shop/camp immediately on selection so peers see it before the next heartbeat!
@@ -16123,6 +16137,492 @@ var schedulerMethods = {
 };
 
 // ============================================================================
+// Module: src/core/tickManipulation/clock.js
+// ============================================================================
+// src/core/tickManipulation/clock.js: When to send the next batch of a 3-tick cycle
+// The server takes a batch in some tick P and rolls for a log in P+2, so the next batch has to get there in P+3. The answer to
+// a batch comes back in the tick it was taken in. From the tick a batch was sent in to the tick of its answer is 1 + lag.
+var CYCLE = 3;
+var SAMPLES = 6;
+var MAX_LAG = 2;
+var NO_ANSWER_MS = 1800;
+var MAX_MISSES = 3; // batches in a row without an answer
+var MAX_REFUSALS = 3; // batches in a row the client did not take
+var MAX_UNCLEAR = 5; // batches in a row where the chat box can't tell whether there was one
+
+function gatherClock() {
+  const lags = [];
+  let sent = null, due = null, last = null, misses = 0, unclear = 0, refusals = 0;
+  let strayReply = false; // a batch for an earlier tree was given up on, its answer may still come
+
+  // The lag seen most often. Of two seen equally often, the one seen last.
+  const usualLag = () => {
+    let best = 0, votes = 0;
+    for (const lag of lags) {
+      const count = lags.filter((l) => l === lag).length;
+      if (count >= votes) {
+        best = lag;
+        votes = count;
+      }
+    }
+    return best;
+  };
+
+  return {
+    usualLag,
+    // Enough attempts went wrong in a row: chop the ordinary way for a while.
+    failed: () => misses >= MAX_MISSES || unclear >= MAX_UNCLEAR || refusals >= MAX_REFUSALS,
+    refusedTooOften: () => refusals >= MAX_REFUSALS,
+    // What the client did with the batch of this tick. One it refused was never sent, so no answer is due.
+    submitted(accepted) {
+      if (accepted) {
+        refusals = 0;
+        return;
+      }
+      refusals++;
+      strayReply = !!sent?.doubtful;
+      sent = null;
+    },
+    reset() {
+      sent = due = last = null;
+      misses = unclear = refusals = 0;
+      strayReply = false;
+    },
+    // A batch for the tree before is still out there. It is settled first, and says nothing about the new tree.
+    newTarget() {
+      if (sent)
+        sent.forOther = true;
+    },
+    // One look per server tick. f.answered: true, false, or null where the chat box can't tell.
+    step(f) {
+      if (last !== null && f.tick <= last)
+        return null;
+      const missedTicks = last !== null && f.tick > last + 1;
+      last = f.tick;
+      if (sent) {
+        const lag = f.tick - sent.tick - 1;
+        if (sent.forOther) {
+          if (lag <= MAX_LAG && !f.answered)
+            return null;
+          strayReply = !f.answered;
+          due = lag <= MAX_LAG ? sent.tick + CYCLE : null;
+        } else if (f.answered && sent.doubtful)
+          due = sent.tick + CYCLE; // whose answer it is can't be told: it proves nothing
+        else if (f.answered) {
+          misses = unclear = 0;
+          due = sent.tick + CYCLE; // answered, but there is no telling in which tick
+          if (!missedTicks && lag <= MAX_LAG) {
+            lags.push(lag);
+            if (lags.length > SAMPLES)
+              lags.shift();
+            due = Math.max(sent.tick + CYCLE - 1, f.tick + CYCLE - 1 - usualLag());
+          }
+        } else if (f.answered === null) {
+          due = sent.tick + CYCLE;
+          if (++unclear >= MAX_UNCLEAR) {
+            sent = due = null;
+            return { stop: "unclear answers" };
+          }
+        } else if (lag > MAX_LAG && f.ms - sent.ms >= NO_ANSWER_MS) {
+          sent = due = null;
+          misses++;
+          return { stop: "no answer" };
+        } else
+          return null;
+        sent = null;
+      }
+      if (due !== null && f.tick < due)
+        return null;
+      due = null;
+      sent = { tick: f.tick, ms: f.ms, doubtful: strayReply };
+      strayReply = false;
+      return { send: true };
+    }
+  };
+}
+
+// ============================================================================
+// Module: src/core/tickManipulation/clientPort.js
+// ============================================================================
+// src/core/tickManipulation/clientPort.js: The part of the client that 3-tick woodcutting needs
+// None of this is in the script API. It is there in the hosted client 259a05d and in the public source edf6543, both for
+// revision 289. The batch has the packet numbers of that revision built in, so any other one gets ordinary woodcutting.
+
+var REVISION = 289;
+var TICK_KNIFE_ID = 946;
+var TICK_LOG_ID = 1511;
+var MAKE_ARROW_SHAFTS = 8889; // "make 1" in the menu of plain logs, other logs have another menu
+var FLETCH_ANIM = 1248;
+var SWING = "You swing your axe at the tree."; // the server says it once for every click on a tree it takes
+var CHAT_LINES = 100;
+
+// How many of the lines in `now` (newest first) are not in `before`. null: every line is the same, so it can't be told.
+function countNewLines(before, now) {
+  if (now.length < CHAT_LINES)
+    return now.length >= before.length ? now.length - before.length : now.length;
+  if (now.every((line) => line === now[0]) && before.every((line) => line === now[0]))
+    return before.length < now.length ? now.length - before.length : null;
+  for (let n = 0; n < now.length; n++)
+    if (before.every((line, i) => i + n >= now.length || line === now[i + n]))
+      return n;
+  return now.length;
+}
+
+function createTickPort() {
+  const client = globalThis.rs2b0t;
+  const { actions, reader, host, runner } = client ?? {};
+  const needed = [actions?.woodcutBatchRaw, actions?.flushOut, host?.addTickListener,
+    reader?.selfAnim, reader?.chat, reader?.inventory, reader?.locs, reader?.locReachable, reader?.modals];
+  if (client?.protocol?.version !== REVISION || !runner || needed.some((f) => typeof f !== "function"))
+    return null;
+
+  const readChat = () => reader.chat(CHAT_LINES).map((line) => `${line.type}|${line.text}`);
+  let chat = [];
+
+  const readAnswer = () => {
+    const now = readChat();
+    const fresh = countNewLines(chat, now);
+    chat = now;
+    if (fresh === null)
+      return null;
+    return now.slice(0, fresh).includes(`0|${SWING}`) && reader.selfAnim() === FLETCH_ANIM;
+  };
+
+  // The same tree, still standing, and the bot right beside it.
+  const findTree = (tree) => {
+    const at = tree.tile();
+    const here = Game.tile();
+    const loc = reader.locs().find((l) => l.id === tree.id && l.tile.x === at.x && l.tile.z === at.z && l.ops.some((op) => op?.toLowerCase() === "chop down"));
+    if (!loc?.width || !here || here.level !== loc.tile.level)
+      return null;
+    const gap = (from, me) => Math.max(from - me, 0, me - (from + loc.width - 1));
+    const beside = gap(at.x, here.x) + gap(at.z, here.z) === 1 && reader.locReachable(at.x, at.z, loc.width);
+    return beside ? loc : null;
+  };
+
+  const look = (tree) => {
+    const items = reader.inventory();
+    const loc = findTree(tree);
+    const knife = items.find((i) => i.id === TICK_KNIFE_ID);
+    const log = items.find((i) => i.id === TICK_LOG_ID);
+    const free = runner.state === "running" && !runner.ctx?.watchdogHold // the client is not busy with a random event
+      && Game.ingame() && Game.sceneReady() && !Game.inCombat()
+      && !Bank.isOpen() && !Shop.isOpen() && !Trade.active() && !ChatDialog.isOpen() && reader.modals().main === -1;
+    return {
+      tick: Game.tick(), ms: performance.now(), answered: readAnswer(),
+      ready: !!(free && loc && knife && log && items.length < 28), loc, knife, log
+    };
+  };
+
+  return {
+    // Calls decide() once per server tick, until it says stop or the time is up. Nothing is sent after that, also when the
+    // script was paused or stopped meanwhile or no tick came at all.
+    async drive(tree, ms, decide) {
+      const until = performance.now() + ms;
+      let open = true, failure = null;
+      const unlisten = host.addTickListener(() => {
+        if (!open)
+          return;
+        try {
+          const seen = performance.now() < until ? look(tree) : null;
+          const order = seen && decide(seen);
+          if (!seen || order?.stop)
+            open = false;
+          if (seen && order?.send) {
+            actions.flushOut();
+            const accepted = !!actions.woodcutBatchRaw(seen.knife, seen.log, { id: seen.loc.id, x: seen.loc.tile.x, z: seen.loc.tile.z, ops: seen.loc.ops }, "Chop down", MAKE_ARROW_SHAFTS);
+            order.submitted(accepted); // not when it threw: then nobody knows
+            if (!accepted)
+              open = false;
+          }
+        } catch (err) {
+          failure = err;
+          open = false;
+        }
+      });
+      try {
+        await Execution.delayUntil(() => !open, ms);
+      } finally {
+        open = false;
+        unlisten();
+      }
+      if (failure)
+        throw failure;
+    }
+  };
+}
+
+// ============================================================================
+// Module: src/core/tickManipulation/timedChopping.js
+// ============================================================================
+// src/core/tickManipulation/timedChopping.js: 3-tick woodcutting for jobs that still need a lot of logs (off by default)
+
+var TURN_MS = 6000; // the main loop is never kept waiting longer than this
+var TURN_TICKS = 6; // after this many, the next batch is the last one of the turn
+var REST_MS = 600000;
+var MIN_DEFICIT = 50; // for fewer it isn't worth the two places in the pack
+
+var timedChoppingMethods = {
+  // The one switch for every 3-tick method. Anything but a clear yes is a no.
+  areTickMethodsAllowed() {
+    return this.settings.bool("useTickMethods", false) === true;
+  },
+
+  // Before the first plan is made: captureTickPlan needs to know whether there is anything to capture it for.
+  installTickPort() {
+    this.tickPort = null;
+    if (!this.areTickMethodsAllowed())
+      return;
+    this.tickPort = createTickPort();
+    this.log(this.tickPort ? "3-tick woodcutting is on" : "3-tick woodcutting: this client can't do it - chopping as usual");
+  },
+
+  // What the skills are short of, together with the stock that was counted for it. The shortage has that stock taken off
+  // already, so later only what came in since is taken off.
+  captureTickPlan(reports, stock) {
+    this.tickPlan = null;
+    if (!this.tickPort)
+      return;
+    const needs = new Map();
+    for (const row of reports)
+      for (const { id, qty } of row.need)
+        needs.set(id, (needs.get(id) ?? 0) + qty);
+    this.tickPlan = { reports, needs, stock: new Map(stock) };
+  },
+
+  // How many are still missing, or 0 when a quest, another bot or an old plan has a part in it.
+  tickDeficit(id) {
+    const plan = this.tickPlan;
+    const need = plan?.needs.get(id) ?? 0;
+    if (!plan || plan.reports !== this.reports || this.needsReaudit || !(need > 0) || need !== this.wantedMap.get(id)
+        || this.fleetStock?.get(id) || this.readyQuestNeeds?.get(id) || this.questWantedIds?.has(id))
+      return 0;
+    const gained = (this.cachedBankOnly.get(id) ?? 0) + invCountById(id) - (plan.stock.get(id) ?? 0);
+    return gained < 0 ? 0 : Math.max(0, need - gained);
+  },
+
+  // For the XP always, for the plan while it is short of enough.
+  wantsTimedChopping(job) {
+    if (!this.tickPort || !this.areTickMethodsAllowed() || job?.source?.kind !== "woodcutting" || job.isQuest || job.qmJob || this.pendingOrder)
+      return false;
+    return job.training === true || job.tickBulk === true && !job.levelUpFor && this.tickDeficit(job.id) >= MIN_DEFICIT;
+  },
+
+  // What stays in the pack at the bank. One plain log is enough, so a pile of them goes in and one comes back.
+  tickKitNames() {
+    return invCountById(TICK_LOG_ID) === 1 ? ["Knife", "Logs"] : ["Knife"];
+  },
+
+  // At the open bank. Only what nobody else has a claim on, and only if both are there.
+  async packTickKit() {
+    const missing = [TICK_KNIFE_ID, TICK_LOG_ID].filter((id) => invCountById(id) === 0);
+    if (!Bank.isOpen() || missing.some((id) => this.unreservedBankCount(id) < 1))
+      return;
+    for (const id of missing)
+      await safeWithdrawById(id, 1);
+  },
+
+  // 3-tick and dropping pause meanwhile. Everything else the bot does goes on as it does without them.
+  isTickPaused(tile = null) {
+    return Game.inCombat() || !!globalThis.rs2b0t?.runner?.ctx?.watchdogHold // the client is busy with a random event
+      || (!!tile && nearbyEntTiles(tile, 4).some((t) => chebyshevDist(t, tile) <= 1));
+  },
+
+  // After too many unclear answers the bot chops as usual for a while.
+  isTickResting() {
+    return Date.now() < (this.timedRun?.restUntil ?? 0);
+  },
+
+  // One turn at a tree. False: nothing was done, so the ordinary click is due. If something came up during the turn, the
+  // tree was chosen before it, so the next pass looks afresh. The same if sending failed: the batch may have gone out.
+  async timedChop(job, tree) {
+    if (!this.wantsTimedChopping(job))
+      return false;
+    const at = tree.tile();
+    const target = `${tree.id}:${at.x}:${at.z}`;
+    const run = this.timedRun ??= { clock: gatherClock(), target: "", restUntil: 0 };
+    run.at = at; // dropCatch asks for the tree of the last turn
+    if (this.isTickResting() || this.isTickPaused(at))
+      return false;
+    if (run.target !== target) {
+      run.target = target;
+      run.clock.newTarget();
+    }
+    const calledOff = () => this.activeJob !== job || !!this.skipRequest || this.isPausedByPlayer() || this.hasUrgentQmInterrupt() || this.isTickPaused(at);
+    let sent = 0, firstTick = null, handsOff = false, failed = false, unsure = false;
+    try {
+      await this.tickPort.drive(tree, TURN_MS, (seen) => {
+        handsOff = calledOff();
+        if (handsOff || !seen.ready || !this.wantsTimedChopping(job))
+          return { stop: true };
+        firstTick ??= seen.tick;
+        const order = run.clock.step(seen);
+        if (!order?.send)
+          return order;
+        unsure = true;
+        return {
+          send: true, stop: seen.tick - firstTick >= TURN_TICKS,
+          submitted: (accepted) => {
+            unsure = false;
+            run.clock.submitted(accepted);
+            if (accepted)
+              sent++;
+          }
+        };
+      });
+    } catch (err) {
+      rethrowStop(err);
+      this.recordError("timedChop", err);
+      failed = true;
+    }
+    if (failed || run.clock.failed()) {
+      const why = failed ? "it ran into an error" : run.clock.refusedTooOften() ? "the client refused it several times" : "no clear answers from the server";
+      run.restUntil = Date.now() + REST_MS;
+      run.clock.reset();
+      this.log(`3-tick woodcutting: ${why} - chopping as usual for 10 min`);
+    }
+    if (sent > 0)
+      this.noteGatherNode(job, tree, true); // it stood at the tree, so it stays with this one
+    return sent > 0 || unsure || handsOff || calledOff();
+  }
+};
+
+// ============================================================================
+// Module: src/activities/skills/dropCatch.js
+// ============================================================================
+// src/activities/skills/dropCatch.js: "Drop items for XP" - 3-tick training drops its catch instead of banking it (off by default)
+
+var MIN_DROPS = 10; // with fewer to drop, the pack holds too much else and belongs at the bank
+var DROPS_PER_TURN = 5; // then the main loop has its turn: it reads what the other bots and the Quartermaster sent
+var MAX_REFUSED = 3; // turns in a row in which none could be dropped
+var LOG_XP = { 1511: 25, 1521: 37.5, 1519: 67.5, 1517: 100, 1515: 175, 1513: 250 };
+
+var looseLogs = (id) => Inventory.items().filter((held) => held.id === id && !held.noted && (held.count ?? 1) === 1);
+
+var dropCatchMethods = {
+  // Only together with a 3-tick method, and only for the XP. Anything gathered for somebody goes to the bank.
+  dropsCatch(job) {
+    return this.settings.bool("dropItemsForXp", false) === true && job?.training === true && !this.isTickResting() && this.wantsTimedChopping(job);
+  },
+
+  // The plan, a quest, the Quartermaster or another bot wants it, or something that is made of it.
+  isCatchWanted(id) {
+    const uses = (item, depth = 0) => item === id || (depth < 6 && (SUPPLY_RECIPES[item]?.inputs ?? []).some(([part]) => uses(part, depth + 1)));
+    const m = this.mesh;
+    const asked = [...this.questWantedIds, m?.myOrder?.id, ...(m?.qmJobItems?.keys() ?? []), ...(this.meshTransfer?.bundle ?? []).map((b) => b.id)];
+    for (const stock of [this.wantedMap, this.readyQuestNeeds, this.questReserved, this.fleetStock])
+      asked.push(...[...stock].filter(([, qty]) => qty > 0).map(([item]) => item));
+    for (const qs of this.questStatuses)
+      if (qs.state !== "COMPLETE")
+        asked.push(...(qs.quest?.items ?? []).flatMap((item) => [item.id, ...(item.anyOf ?? [])]));
+    if (this.isMeshEnabled()) {
+      const world = this.peekMeshWorld();
+      const peers = this.meshSameWorldPeers(Date.now(), world);
+      for (const orders of [m.qmJobs, ...peers.map((p) => p.qmJobs), ...(m.inboundQueue ?? []).map((pkt) => pkt?.peer?.qmJobs)]) // his orders, read or not, whoever has them
+        asked.push(...Object.values(orders ?? {}).map((order) => order?.id));
+      for (const peer of peers) { // and what he makes orders of
+        const list = this.readPeerBankCache(peer.peerId, Date.now(), world);
+        asked.push(...[...(list?.readyQuestNeeds ?? []), ...(list?.next ?? [])].map(([item]) => item));
+      }
+    }
+    return asked.some((item) => uses(Number(item)));
+  },
+
+  // Before and after each turn of the job. All logs are its catch, however they were chopped, but for those it can't know
+  // to be: "kept" says how many. They were there when it began, or came in between two turns without XP for them.
+  startCatchTurn(job) {
+    if (!this.dropsCatch(job)) {
+      this.ownCatch = null;
+      return;
+    }
+    const held = invCountById(job.id);
+    let c = this.ownCatch;
+    // A new plan makes a new job of the same work, which changes nothing. With the bank read meanwhile, something else was done.
+    if (c?.job.id !== job.id || (c.job !== job && c.bank !== this.cachedBankOnly))
+      c = this.ownCatch = { kept: held, held, xp: Skills.xp("woodcutting"), chopped: 0, drops: 0, refused: 0, dropping: false };
+    c.job = job;
+    const more = held - c.held; // such as the log of the last click, or those chopped while the player had it paused
+    if (more > 0) {
+      const paid = Math.round((Skills.xp("woodcutting") - c.xp) / (LOG_XP[job.id] ?? Infinity));
+      const late = Math.min(more, Math.max(0, paid - c.chopped));
+      c.chopped += late;
+      c.kept += more - late;
+    }
+    c.drops = 0;
+    this.noteCatch(c, held);
+  },
+
+  endCatchTurn(job) {
+    const c = this.ownCatch;
+    if (c?.job !== job)
+      return;
+    const held = invCountById(job.id);
+    c.chopped += Math.max(0, held - c.held + c.drops);
+    this.noteCatch(c, held);
+  },
+
+  noteCatch(c, held) {
+    c.kept = Math.min(c.kept, held);
+    c.held = held;
+    c.bank = this.cachedBankOnly; // a new one each time the bank is read
+  },
+
+  // How many may be dropped, and how many are not its catch. One plain log always stays for the next batch.
+  catchInPack(job) {
+    const c = this.ownCatch, loose = looseLogs(job.id).length;
+    const kept = c?.job.id === job.id ? c.kept : loose;
+    return { kept, own: Math.max(0, loose - Math.max(kept, job.id === TICK_LOG_ID ? 1 : 0)) };
+  },
+
+  // From a full pack on, a few in each turn until only what has to stay is left. True: this turn was for dropping. False: to
+  // the bank if the pack is full, else on with the job.
+  async dropCatch(job) {
+    const c = this.ownCatch;
+    if (c?.job !== job)
+      return false;
+    if (!invFull() && !c.dropping) {
+      c.refused = 0;
+      return false;
+    }
+    const { own } = this.catchInPack(job);
+    // Without the knife and the log there is no 3-tick chopping. At the bank it packs them.
+    if (!this.dropsCatch(job) || [TICK_KNIFE_ID, TICK_LOG_ID].some((id) => invCountById(id) === 0) || own < 1 || (invFull() && own < MIN_DROPS) || c.refused >= MAX_REFUSED) {
+      c.dropping = false;
+      return false;
+    }
+    if (this.hasUrgentQmInterrupt())
+      return true; // the next turn sees to it
+    if (this.isTickPaused(this.timedRun?.at))
+      return false; // what it has begun it ends afterwards
+    this.meshClaimNode?.(null); // the tree is free for the others meanwhile
+    this.status = `dropping ${own} x ${itemName(job.id)} for XP`;
+    let dropped = 0;
+    for (let i = 0; i < DROPS_PER_TURN && this.catchInPack(job).own > 0; i++) {
+      if (this.activeJob !== job || this.skipRequest || this.isPausedByPlayer() || !this.dropsCatch(job) || this.hasUrgentQmInterrupt() || this.isTickPaused(this.timedRun?.at))
+        return dropped > 0;
+      if (this.isCatchWanted(job.id)) {
+        c.dropping = false;
+        return dropped > 0;
+      }
+      const before = looseLogs(job.id);
+      await before[0].interact("Drop");
+      if (!await Execution.delayUntil(() => looseLogs(job.id).length < before.length, 2400)) {
+        if (dropped === 0 && ++c.refused === MAX_REFUSED)
+          this.log(`Drop items for XP: ${itemName(job.id)} could not be dropped in ${MAX_REFUSED} tries - ${invFull() ? "banking them" : "chopping on until the pack is full"}`);
+        return true; // the next turn tries again
+      }
+      c.refused = 0;
+      c.drops++;
+      dropped++;
+      c.dropping = this.catchInPack(job).own > 0;
+      this.wd.at = Date.now();
+      noteAlive();
+    }
+    return true;
+  }
+};
+
+// ============================================================================
 // Module: src/ui/overlay.js
 // ============================================================================
 // src/ui/overlay.js: Pure HUD overlay renderers reading a plain view model
@@ -16953,6 +17453,7 @@ var auditMethods = {
       questMap: this.questMap
     });
     this.reports = reports;
+    this.captureTickPlan?.(reports, rawStock);
 
     this.wantedMap.clear();
     this.readyQuestNeeds = new Map;
@@ -68741,7 +69242,7 @@ var gatheringEconomyMethods = {
           // Can catch this quest fish, but Cooking level is too low to cook it yet — skip so we don't fish 10 uncookable trips.
           continue;
         }
-        return { id, qty, source: src };
+        return { id, qty, source: src, tickBulk: true };
       }
 
       // Level too low. If hub trading is ON and the market sells it at a fair price, let the hub buy it; otherwise train up to it.
@@ -68846,9 +69347,11 @@ var gatheringEconomyMethods = {
       return;
     }
 
-    if (source.kind === "woodcutting")
+    if (source.kind === "woodcutting") {
+      this.startCatchTurn(job);
       await this.doWoodcutting(job);
-    else if (source.kind === "flax_spin")
+      this.endCatchTurn(job);
+    } else if (source.kind === "flax_spin")
       await this.doFlaxSpin(job, false);
     else if (source.kind === "fishing")
       await this.doFishing(job);
@@ -68910,12 +69413,17 @@ var gatheringEconomyMethods = {
     }
     job.toolFails = 0;
 
+    if (await this.dropCatch(job))
+      return;
     if (invFull()) {
       this.meshClaimNode?.(null);
       this.status = `banking logs (trip ${this.jobTripsDone + 1})`;
       const bankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(bankDest) && await this.openBankReady()) {
-        await safeDepositAllExcept([axe]);
+        const timed = this.wantsTimedChopping(job); // asked before the deposit, which the stock count does not know of yet
+        await safeDepositAllExcept(timed ? [axe, ...this.tickKitNames()] : [axe]);
+        if (timed)
+          await this.packTickKit();
         await this.closeBankAndSync();
         this.jobTripsDone++;
       }
@@ -68968,6 +69476,8 @@ var gatheringEconomyMethods = {
       return;
     }
     this.meshClaimNode?.(nodeKeyForTile(tree.tile?.(), job.id));
+    if (await this.timedChop(job, tree))
+      return;
 
     const beforeXp = Skills.xp("woodcutting");
     const beforeUsed = invUsed();
@@ -82875,6 +83385,7 @@ class MaxPlanner extends LoopingBot {
     await Execution.delayUntil(() => Game.ingame(), 0);
     this.initActivityRegistry();
     this.installLogControls();
+    this.installTickPort();
     if (this.isHubTradeEnabled())
       this.seedConfiguredVendors();
     this.on("chat.message", (e) => this.hear(e.type, e.username, e.text));
@@ -83054,6 +83565,8 @@ Object.assign(
   combatCannonMethods,
   fightKitMethods,
   gatheringEconomyMethods,
+  timedChoppingMethods,
+  dropCatchMethods,
   questSupplyMethods,
   questTrainingMethods,
   sharedSiteMethods,

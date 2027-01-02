@@ -155,6 +155,7 @@ export const auditMethods = {
       questMap: this.questMap
     });
     this.reports = reports;
+    this.captureTickPlan?.(reports, rawStock);
 
     this.wantedMap.clear();
     this.readyQuestNeeds = new Map;
