@@ -1,5 +1,5 @@
 // MaxPlanner v10.41.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 5e21b12bf200b51c
+// source 1e7e65c83883b200
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -17312,7 +17312,9 @@ function paintEtaPanel(ctx, view, taken = []) {
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "rgba(24, 24, 26, 0.78)";
     ctx.fillRect(box.x, box.y, box.w, box.h);
-    line(bold, "#ffd24a", "QUARTERMASTER", 17);
+    const title = line(bold, "#ffd24a", "QUARTERMASTER", 17);
+    if (view.distance)
+      line(plain, "#6fd6e8", view.distance, 17, "right", right - left - title - 8);
     const name = line(bold, "#ffffff", view.peerName, 36, "left", 112);
     line(plain, ETA_GREY, view.place, 36, "right", right - left - name - 8);
     const eta = view.eta ? line("bold 18px Verdana, sans-serif", "#7dff7a", view.eta, 59, "right") : 0;
@@ -83147,6 +83149,7 @@ var ETA_RUN_SPEED = 10 / 3; // two tiles a tick, nobody is faster
 var ETA_RECENT_MS = 9000;
 var ETA_STILL_MS = 12000;
 var ETA_MAX_SECONDS = 3600;
+var ETA_MAX_TILES = 10000;
 var ETA_FRESH_MS = 25000;
 var ETA_CLOCK_SLACK_MS = 2000;
 var ETA_FARE_MS = 120000;
@@ -83180,8 +83183,9 @@ function trackEta(track, obs) {
     still: last && !jumped && planarDist({ ...track.still, level: here.level }, here) < 2 ? track.still : here,
     samples: last && !jumped && walking ? [...track.samples.filter((s) => now - s.at <= ETA_WINDOW_MS), here] : [here]
   };
+  const tiles = Math.round(here.left);
   const say = (state, seconds = null) => {
-    next.out = { state, seconds, sampledAt: now, rev, target: [target.x, target.z, target.level ?? 0] };
+    next.out = { state, seconds, tiles: state === "arrived" ? 0 : tiles, sampledAt: now, rev, target: [target.x, target.z, target.level ?? 0] };
     return next;
   };
   const startOver = (state) => {
@@ -83227,7 +83231,10 @@ function readEta(peer, ep, world, now) {
     return null;
   if (eta.seconds !== null && !(Number.isFinite(eta.seconds) && eta.seconds >= 0 && eta.seconds <= ETA_MAX_SECONDS))
     return null;
-  return { state: eta.state, seconds: eta.state === "travelling" ? eta.seconds : null, sampledAt: eta.sampledAt };
+  const tiles = eta.tiles == null ? null : (Number.isInteger(eta.tiles) && eta.tiles >= 0 && eta.tiles <= ETA_MAX_TILES ? eta.tiles : undefined);
+  if (tiles === undefined)
+    return null;
+  return { state: eta.state, seconds: eta.state === "travelling" ? eta.seconds : null, tiles, sampledAt: eta.sampledAt };
 }
 
 // What a packet that still waits in the queue says about this delivery: "heartbeat", "ready", "over", or "" when it is for another
@@ -83269,15 +83276,19 @@ function etaView(ep, seen, heardAt, ready, now) {
   else if (now - (seen?.sampledAt ?? Math.max(heardAt, ep.acceptedAt)) > ETA_FRESH_MS)
     state = "awaiting";
   const left = state === "travelling" && seen.seconds !== null ? Math.max(0, seen.seconds * 1000 - Math.max(0, now - seen.sampledAt)) : null;
+  const tiles = (state === "ready" || state === "arrived") ? 0 : (state === "awaiting" || !seen ? null : (seen.tiles ?? null));
+  const distance = tiles !== null && tiles > 0 ? `${tiles} ${tiles === 1 ? "tile" : "tiles"}` : "";
   return {
     peerName: ep.peerName, place: ep.meet.name, state, label: ETA_LABELS[state],
+    tiles, distance,
     eta: left !== null ? `ETA ~${etaClock(left)}` : state === "travelling" ? "ETA --:--" : "",
     timeout: etaClock(ep.timeoutAt - now)
   };
 }
 
 function etaLogLine(view, room = 72) {
-  const tail = ` | ${view.eta || view.label} | Timeout ${view.timeout}`;
+  const distTag = view.tiles > 0 ? `${view.tiles}t · ` : "";
+  const tail = ` | ${distTag}${view.eta || view.label} | Timeout ${view.timeout}`;
   const head = `QM · ${view.peerName} → `;
   const space = Math.max(4, room - head.length - tail.length);
   return `${head}${view.place.length > space ? `${view.place.slice(0, space - 1)}…` : view.place}${tail}`;

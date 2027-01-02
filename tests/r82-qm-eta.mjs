@@ -85,7 +85,7 @@ test("a peer without any setting reports its way, and both displays show the sam
 test("the log gets one line, in place of the one that says the same, and nothing is written down", async () => {
   const p = pair({ qmEtaDisplay: "log" }); await walk(p, 30, north(3)); const lines = p.qm.lines.length;
   const c = frame(p.qm); for (let i = 0; i < 50; i++) { clock += 1000; frame(p.qm); }
-  assert.equal(texts(c).filter((s) => s.startsWith("QM · Peerfighter → Seers' Village bank | ETA ~00:3")).length, 1); assert.ok(!texts(c).some((s) => s.startsWith("Then: Standby")));
+  assert.equal(texts(c).filter((s) => /^QM · Peerfighter → Seers' Village.* \| \d+t · ETA ~00:3/.test(s)).length, 1); assert.ok(!texts(c).some((s) => s.startsWith("Then: Standby")));
   assert.equal(p.qm.lines.length, lines); p.qm.logMinimized = true; p.qm.logControls = { ready: true, publish() {} };
   assert.ok(!texts(frame(p.qm)).some((s) => s.startsWith("QM ·"))); p.qm.logMinimized = false; talking = true; assert.ok(!texts(frame(p.qm)).some((s) => s.startsWith("QM ·")));
 });
@@ -333,4 +333,41 @@ test("long names and long times stay inside", () => {
   for (const v of [VIEW, long]) assert.ok(etaLogLine(v).length <= 72, etaLogLine(v)); assert.match(etaLogLine(long), /\| Timeout 15:00$/);
   assert.equal(etaLogLine(VIEW), "QM · Peerfighter → Seers' Village bank | ETA ~01:24 | Timeout 03:44");
   assert.deepEqual([0, -5, 84000, 3599000, 3600000, NaN].map(etaClock), ["00:00", "00:00", "01:24", "59:59", "1:00:00", "00:00"]);
+});
+
+test("live tile distance decreases as peer approaches, stays optional for older peers, and fits both displays", async () => {
+  const p = pair({ qmEtaDisplay: "panel" });
+  await walk(p, 10, north(3));
+  const first = look(p.qm);
+  assert.ok(Number.isInteger(first.tiles) && first.tiles > 0, `expected positive tiles, got ${first.tiles}`);
+  assert.equal(first.distance, `${first.tiles} ${first.tiles === 1 ? "tile" : "tiles"}`);
+  await walk(p, 20, north(3));
+  const closer = look(p.qm);
+  assert.ok(closer.tiles < first.tiles, `expected tiles to shrink: ${first.tiles} -> ${closer.tiles}`);
+
+  // Older peer without tiles field stays valid (null tiles, no distance tag)
+  const peer = structuredClone(p.qm.mesh.peers.get("Peerfighter-1"));
+  delete peer.qmEta.tiles;
+  const legacy = readEta(peer, p.qm.qmSession.enRoutePeer, peer.world, clock);
+  assert.equal(legacy.tiles, null);
+  assert.equal(etaView(p.qm.qmSession.enRoutePeer, legacy, clock, false, clock).distance, "");
+
+  // Invalid tiles are rejected
+  assert.equal(readEta({ ...peer, qmEta: { ...peer.qmEta, tiles: -3 } }, p.qm.qmSession.enRoutePeer, peer.world, clock), null);
+  assert.equal(readEta({ ...peer, qmEta: { ...peer.qmEta, tiles: 1.5 } }, p.qm.qmSession.enRoutePeer, peer.world, clock), null);
+
+  // Panel renders distance on title row with no overlap, and log line stays <= 72 chars
+  const c = paper();
+  const at = [];
+  const draw = c.fillText;
+  c.fillText = function (s, x, y) { at.push([x, x + this.measureText(s).width, y]); draw(s, x, y); };
+  const box = paintEtaPanel(c, closer);
+  assert.ok(texts(c).includes(closer.distance));
+  for (const [l, r] of at) assert.ok(l >= box.x && r <= box.x + box.w);
+  for (const y of new Set(at.map((a) => a[2]))) {
+    const row = at.filter((a) => a[2] === y).sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < row.length; i++) assert.ok(row[i][0] >= row[i - 1][1]);
+  }
+  const line = etaLogLine({ ...VIEW, tiles: 142, distance: "142 tiles", place: "Tree Gnome Stronghold bank" });
+  assert.ok(line.length <= 72 && line.includes("142t · "), line);
 });
