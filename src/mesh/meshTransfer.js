@@ -371,8 +371,13 @@ export const meshTransferMethods = {
     const acceptRet = accept.done ? accept.value : "__timeout__";
     qmTrace(this, "accept", () => ({screen:stageTag, result:accept.error ? "exception" : acceptRet, attempt:tx.acceptAttempts}), tx);
 
-    tx.acceptSucceededFor = stageKey;
-    tx.acceptFails = 0;
+    if (accept.done && !accept.error) {
+      tx.acceptSucceededFor = stageKey;
+      tx.acceptFails = 0;
+    } else {
+      // Timed out or threw: allow a quicker retry (2s) instead of latching for the full 9s re-click cooldown.
+      tx.lastAcceptClickAt = now - Math.max(0, MESH_TX_ACCEPT_RECLICK_MS - 2000);
+    }
 
     if (stageTag === "offer") {
       await Execution.delayUntil(() => !Trade.active() || Trade.onConfirmScreen(), 2500);
@@ -820,10 +825,31 @@ export const meshTransferMethods = {
         return;
       }
 
+      if (tx.collect && tx.role === "donor" && now - (tx.lastReadySentAt ?? tx.arrivedAt ?? 0) >= MESH_READY_RETRY_MS) {
+        tx.lastReadySentAt = now;
+        this.sendMeshPacket("TX_READY", {
+          to: tx.peerId,
+          txId: tx.txId,
+          items: (tx.bundle ?? []).map((b) => [b.id, b.actualQty ?? b.qty, b.name]),
+          freeSlots: invFree()
+        });
+      }
+
       const peerEntity = findNearbyPlayer(tx.peerName, 14);
       if (!peerEntity) {
         this.status = `mesh tx (${tx.role}): scanning for ${tx.peerName} at ${tx.bankName}`;
         await Execution.delayTicks(2);
+        return;
+      }
+
+      if (Bank.isOpen()) {
+        await Bank.close();
+        await Execution.delayTicks(1);
+        return;
+      }
+      if (Shop.isOpen()) {
+        await Shop.close();
+        await Execution.delayTicks(1);
         return;
       }
 
@@ -1087,7 +1113,8 @@ export const meshTransferMethods = {
     let consecutive = 0;
     let changed = false;
     try {
-      for (let tick = 1; tick <= MESH_TX_SETTLE_TICKS; tick++) {
+      let maxTicks = MESH_TX_SETTLE_TICKS;
+      for (let tick = 1; tick <= maxTicks; tick++) {
         await Execution.delayTicks(1);
         if (this.meshTransfer !== tx)
           return;
@@ -1103,6 +1130,9 @@ export const meshTransferMethods = {
           tx.settled = true;
           break;
         }
+        // Grant up to +4 grace ticks for donors if the exact inventory update landed right on the final tick.
+        if (tx.role === "donor" && tick === maxTicks && maxTicks < MESH_TX_SETTLE_TICKS + 4 && state === "exact")
+          maxTicks++;
       }
       if (!tx.settled) {
         if (!changed && !Trade.active()) {

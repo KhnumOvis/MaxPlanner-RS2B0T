@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source a4c4e88d927b5b1c
+// source fd86e7f74f1b6e97
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -8579,12 +8579,14 @@ var meshMethods = {
       this.enqueueMeshPacket({
         v: MESH_PROTOCOL_VERSION,
         world: dir.world,
+        seq: dir.seq,
         type: "QM_PING",
         to: dir.to,
         from: dir.from,
         name: dir.name,
         at: dir.at ?? now,
         txId: dir.txId,
+        rev: dir.rev,
         items: dir.items,
         bankName: dir.bankName,
         bankTile: dir.bankTile,
@@ -8737,8 +8739,10 @@ var meshMethods = {
         this.mesh.digests.delete(pid);
         // Never immediately drop active QM enRoutePeer or pending bank-sync peers on a single heartbeat TTL miss;
         // runQuartermasterJob() & runQuartermasterStandbyTick() manage explicit MultiBox grace windows cleanly!
-        if (this.qmSession?.pingPending?.peerId === pid && now >= this.qmSession.pingPending.expiresAt)
+        if (this.qmSession?.pingPending?.peerId === pid && now >= this.qmSession.pingPending.expiresAt) {
           this.qmSession.pingPending = null;
+          this.clearQmDirective?.();
+        }
       }
     }
     for (const [pid, dg] of this.mesh.digests) {
@@ -8849,9 +8853,14 @@ var meshMethods = {
   enqueueMeshPacket(pkt) {
     if (!pkt || typeof pkt !== "object" || !this.isMeshEnabled())
       return;
-    // Drop already-processed duplicate packets BEFORE queueing or setting urgent flags (prevents stale outbox re-reads from looping!)
-    if (typeof pkt.seq === "number" && pkt.from && this.mesh.recentPacketIds.has(`${pkt.from}:${pkt.seq}`))
-      return;
+    // Drop already-processed or already-queued duplicate packets BEFORE queueing (stops 8s outbox polls from flooding inboundQueue!)
+    if (typeof pkt.seq === "number" && pkt.from) {
+      const pidKey = `${pkt.from}:${pkt.seq}`;
+      if (this.mesh.recentPacketIds.has(pidKey))
+        return;
+      if (Array.isArray(this.mesh.inboundQueue) && this.mesh.inboundQueue.some((q) => q?.from === pkt.from && q?.seq === pkt.seq))
+        return;
+    }
     if (!Array.isArray(this.mesh.inboundQueue))
       this.mesh.inboundQueue = [];
     // Answered at once, even in the middle of a long step: the Quartermaster only waits a few seconds.
@@ -8883,7 +8892,7 @@ var meshMethods = {
         && this.canAcceptQmPreempt(pkt.txId) && this.isAuthorizedQuartermasterSender(pkt, now)) {
         this.mesh.qmPingUrgent = true;
       }
-    } else if (pkt.type === "QM_READY" && isLeader) {
+    } else if ((pkt.type === "QM_READY" || pkt.type === "TX_READY") && isLeader) {
       if (this.qmSession || (this.meshTransfer?.isQmBundle && this.meshTransfer.role === "donor"))
         this.mesh.qmReadyUrgent = true;
     } else if (pkt.type === "QM_SYNC_BANKS" && !isLeader && pkt.syncId) {
@@ -8979,6 +8988,13 @@ var meshMethods = {
         if (this.mesh.inboundQueue.length > 0)
           await this.drainMeshInboundQueue();
       }
+    }
+
+    if (this.mesh.transport === "localStorage-bus" && now - (this.mesh.lastBusPollAt ?? 0) >= 1000) {
+      this.mesh.lastBusPollAt = now;
+      this.syncPeersFromMeshStorage(now);
+      if (this.mesh.inboundQueue.length > 0)
+        await this.drainMeshInboundQueue();
     }
 
     if (now - this.mesh.lastPruneAt >= 5000) {
@@ -9107,8 +9123,10 @@ var meshMethods = {
         this.mesh.peers.delete(pkt.from);
         this.mesh.pendingSnapshots.delete(pkt.from);
         this.mesh.digests.delete(pkt.from);
-        if (this.qmSession?.pingPending?.peerId === pkt.from)
+        if (this.qmSession?.pingPending?.peerId === pkt.from) {
           this.qmSession.pingPending = null;
+          this.clearQmDirective?.();
+        }
         if (this.qmSession?.syncState?.pendingPeers?.has(pkt.from)) {
           this.qmSession.syncState.pendingPeers.delete(pkt.from);
           this.qmSession.syncState.donePeers.add(pkt.from);
@@ -66919,6 +66937,8 @@ var combatCannonMethods = {
     }
     if (this.meshTransfer) {
       const tx = this.meshTransfer;
+      if (tx.confirmed)
+        this.markLedgerUncertain?.(tx);
       if (tx.peerId)
         this.sendMeshPacket("TX_CANCEL", { to: tx.peerId, txId: tx.txId, reason: "player_died" });
       this.meshTransfer = null;
@@ -73154,7 +73174,7 @@ var tradeLedgerMethods = {
       return false;
     const rows = tx.agreement.filter((b) => b.actualQty > 0);
     const rec = {
-      txId: tx.txId, role: tx.role, peer: normalizeName(tx.peerName), world: this.mesh.world ?? 0, rev: tx.rev ?? 0, collect: !!tx.collect, at: Date.now(), state: "confirming",
+      txId: tx.txId, role: tx.role, peer: normalizeName(tx.peerName), world: this.getMeshWorld?.() ?? this.mesh.world ?? 0, rev: tx.rev ?? 0, collect: !!tx.collect, at: Date.now(), state: "confirming",
       items: rows.map((b) => [b.id, b.actualQty]),
       before: rows.map((b) => [b.id, (this.cachedBankOnly.get(b.id) ?? 0) + b.preHeld]) // what is on the trade screen is out of the pack
     };
@@ -75160,8 +75180,13 @@ var meshTransferMethods = {
     const acceptRet = accept.done ? accept.value : "__timeout__";
     qmTrace(this, "accept", () => ({screen:stageTag, result:accept.error ? "exception" : acceptRet, attempt:tx.acceptAttempts}), tx);
 
-    tx.acceptSucceededFor = stageKey;
-    tx.acceptFails = 0;
+    if (accept.done && !accept.error) {
+      tx.acceptSucceededFor = stageKey;
+      tx.acceptFails = 0;
+    } else {
+      // Timed out or threw: allow a quicker retry (2s) instead of latching for the full 9s re-click cooldown.
+      tx.lastAcceptClickAt = now - Math.max(0, MESH_TX_ACCEPT_RECLICK_MS - 2000);
+    }
 
     if (stageTag === "offer") {
       await Execution.delayUntil(() => !Trade.active() || Trade.onConfirmScreen(), 2500);
@@ -75609,10 +75634,31 @@ var meshTransferMethods = {
         return;
       }
 
+      if (tx.collect && tx.role === "donor" && now - (tx.lastReadySentAt ?? tx.arrivedAt ?? 0) >= MESH_READY_RETRY_MS) {
+        tx.lastReadySentAt = now;
+        this.sendMeshPacket("TX_READY", {
+          to: tx.peerId,
+          txId: tx.txId,
+          items: (tx.bundle ?? []).map((b) => [b.id, b.actualQty ?? b.qty, b.name]),
+          freeSlots: invFree()
+        });
+      }
+
       const peerEntity = findNearbyPlayer(tx.peerName, 14);
       if (!peerEntity) {
         this.status = `mesh tx (${tx.role}): scanning for ${tx.peerName} at ${tx.bankName}`;
         await Execution.delayTicks(2);
+        return;
+      }
+
+      if (Bank.isOpen()) {
+        await Bank.close();
+        await Execution.delayTicks(1);
+        return;
+      }
+      if (Shop.isOpen()) {
+        await Shop.close();
+        await Execution.delayTicks(1);
         return;
       }
 
@@ -75876,7 +75922,8 @@ var meshTransferMethods = {
     let consecutive = 0;
     let changed = false;
     try {
-      for (let tick = 1; tick <= MESH_TX_SETTLE_TICKS; tick++) {
+      let maxTicks = MESH_TX_SETTLE_TICKS;
+      for (let tick = 1; tick <= maxTicks; tick++) {
         await Execution.delayTicks(1);
         if (this.meshTransfer !== tx)
           return;
@@ -75892,6 +75939,9 @@ var meshTransferMethods = {
           tx.settled = true;
           break;
         }
+        // Grant up to +4 grace ticks for donors if the exact inventory update landed right on the final tick.
+        if (tx.role === "donor" && tick === maxTicks && maxTicks < MESH_TX_SETTLE_TICKS + 4 && state === "exact")
+          maxTicks++;
       }
       if (!tx.settled) {
         if (!changed && !Trade.active()) {
@@ -77255,7 +77305,7 @@ var QM_DETOUR_PAUSE_MS = 120000;
 var QM_ASK_AGAIN_MS = 1500;
 var QM_SILENT_MS = 45000; // no answer and no sign of life for so long: not called now
 var QM_BUSY_SHOP_EVERY_MS = 300000;
-var QM_ASK_FREE_WAIT_MS = 4000;
+var QM_ASK_FREE_WAIT_MS = 6000;
 var QM_NO_CROSS_MS = 1800000; // could not get over: for half an hour the bots over there that can come to him
 var QM_ASK_FREE_VALID_MS = 30000;
 var QM_BANK_SYNC_GIVE_UP_MS = 600000;
@@ -79263,9 +79313,18 @@ var meshQuartermasterMethods = {
 
     if (!ep.meet.inPlace && !isWithinTile(ep.meet.tile, 6)) {
       this.status = `QM [standby]: going to ${ep.meet.name} to meet ${ep.peerName}`;
-      await this.stepTravelToMeet(ep.meet.tile, ep.meet.name);
+      const leg = await this.stepTravelToMeet(ep.meet.tile, ep.meet.name);
+      if (leg === "failed" && (ep.walkFails = (ep.walkFails ?? 0) + 1) >= 4) {
+        this.log(`mesh qm [standby]: could not reach ${ep.meet.name} for ${ep.peerName} — canceling handoff`);
+        this.noteMeetingFailed?.(ep.peerName, ep.meet.tile, true);
+        this.sendMeshPacket("TX_CANCEL", { to: ep.peerId, txId: ep.txId, reason: "qm_unreachable_bank" });
+        qm.enRoutePeer = null;
+        qm.standbyJob = null;
+        qm.phase = "distribute";
+      }
       return;
     }
+    ep.walkFails = 0;
 
     // If QM_READY arrived while running a previous tick, yield immediately so meshTick dispatches the handoff!
     if (this.mesh.qmReadyUrgent)
@@ -79621,7 +79680,10 @@ var meshQuartermasterMethods = {
           preHeld: 0
         }));
     if (preVerified.length === 0) {
-      decline("already_owned");
+      if (!pkt.collect && !inPlace && this.hasAuditedBankOnce && (!this.questMap || this.questMap.size === 0))
+        decline("busy"); // quest log unreadable — don't impose a 10m false already_owned pause
+      else
+        decline("already_owned");
       return;
     }
 
@@ -80750,19 +80812,33 @@ var qmProductionMethods = {
   // The bot has its things in hand: take our side of the trade.
   startQmCollect(pkt, sameWorld) {
     const qm = this.qmSession;
-    const ep = qm?.enRoutePeer;
-    if (!sameWorld || !ep?.collect || ep.txId !== pkt.txId || ep.peerId !== pkt.from || !Array.isArray(pkt.items) || pkt.items.length === 0)
+    if (!sameWorld || !qm || !Array.isArray(pkt.items) || pkt.items.length === 0)
       return false;
-    qm.enRoutePeer = null;
-    qm.standbyJob = null;
+    // Fast-path promotion if TX_READY overtakes QM_ACCEPT (matches handleQmReady!).
+    const fromPing = !qm.enRoutePeer && qm.pingPending?.collect && qm.pingPending.txId === pkt.txId && qm.pingPending.peerId === pkt.from;
+    const ep = fromPing ? qm.pingPending : qm.enRoutePeer;
+    if (!ep?.collect || ep.txId !== pkt.txId || ep.peerId !== pkt.from)
+      return false;
     const asked = new Map(ep.items.map(([id, qty]) => [id, qty]));
     const bundle = pkt.items
-      .filter(([id]) => asked.has(id))
-      .map(([id, qty, nm]) => ({ id, qty, actualQty: qty, name: nm || itemName(id), itemIds: idsForItem(id), noted: false, preHeld: 0 }));
+      .filter((row) => Array.isArray(row) && asked.has(row[0]) && Number.isSafeInteger(row[1]) && row[1] > 0)
+      .map(([id, qty, nm]) => {
+        const clamped = Math.min(qty, asked.get(id));
+        return { id, qty: clamped, actualQty: clamped, name: nm || itemName(id), itemIds: idsForItem(id), noted: false, preHeld: 0 };
+      });
+    if (bundle.length === 0)
+      return false;
+    if (fromPing) {
+      qm.pingPending = null;
+      this.clearQmDirective?.();
+    } else {
+      qm.enRoutePeer = null;
+    }
+    qm.standbyJob = null;
     this.activeJob = { type: "mesh_transfer", txId: ep.txId };
     this.mode = "mesh_transfer";
     this.meshTransfer = {
-      txId: ep.txId, isQmBundle: true, collect: true, oneByOne: false, oneByOneMore: 0, role: "receiver", phase: "prep_bank", peerId: ep.peerId, peerName: ep.peerName,
+      txId: ep.txId, rev: ep.rev ?? pkt.rev ?? 0, isQmBundle: true, collect: true, oneByOne: false, oneByOneMore: 0, role: "receiver", phase: "prep_bank", peerId: ep.peerId, peerName: ep.peerName,
       itemId: bundle[0]?.id, itemName: `${bundle.length} item(s) handed in`, itemIds: bundle[0]?.itemIds ?? [], category: "tool",
       qty: bundle.reduce((s, b) => s + b.qty, 0), actualQty: bundle.reduce((s, b) => s + b.qty, 0), bundle, noted: false,
       bankName: ep.meet.name, bankTile: ep.meet.tile, peerReady: true, peerFreeSlots: 28, startedAt: Date.now(), arrivedAt: 0, lastRequestAt: 0, confirmed: false, preHeld: 0
