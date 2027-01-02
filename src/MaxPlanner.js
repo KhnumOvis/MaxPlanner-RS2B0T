@@ -3,6 +3,7 @@ import { Bank, ChatDialog, Execution, Game, LoopingBot, Shop } from "@rs2b0t/api
 import { getTileCoords, haltWalk, invCoins, invUsed, localTile } from "./core/abiHelpers.js";
 import { schedulerMethods } from "./core/scheduler.js";
 import { paintButtonStrip, paintChatOverlay, paintFullOverlay, paintMinimized } from "./ui/overlay.js";
+import { forcedTaskMethods } from "./core/forcedTasks.js";
 import { playerControlMethods } from "./core/playerControls.js";
 import { meshMethods } from "./mesh/mesh.js";
 import { cleanUsername } from "./core/chatParsers.js";
@@ -93,6 +94,9 @@ export class MaxPlanner extends LoopingBot {
   skippedAt = 0;
   skipChoosing = 0; // since when the bot looks for a new task after a skip
   otherTask = null; // worked on since the last skip
+  forcedTaskReleased = false; // Force Task (core/forcedTasks.js) ends with Skip, until the next start
+  forcedTaskRest = null;
+  forcedTaskSaid = "";
   sealedQuest = null; // skipped where only the quest leads out
   cannonLeft = null; // the bot can't get its cannon back: { why, tile } for the player
 
@@ -458,6 +462,7 @@ export class MaxPlanner extends LoopingBot {
 Object.assign(
   MaxPlanner.prototype,
   schedulerMethods,
+  forcedTaskMethods,
   playerControlMethods,
   delegateMethods,
   pvmDelegateMethods,

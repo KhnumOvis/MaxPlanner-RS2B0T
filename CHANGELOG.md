@@ -25,6 +25,7 @@
 ### Training
 
 - Runecrafting at the Chaos altar, and more reliable thieving in Ardougne.
+- New setting Force Task: the bot only gathers and banks one thing (oaks, willows, yews, essence, iron, or fly, cage or harpoon fishing). Skip goes back to normal planning.
 
 ## 10.40.0 · Test build
 

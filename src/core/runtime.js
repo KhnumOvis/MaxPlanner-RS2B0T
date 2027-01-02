@@ -678,6 +678,8 @@ export const runtimeMethods = {
       return [`Open nearest usable bank (${this.activeBankInfo?.name ?? "auto"})`, "Read bank, stats and quest log"];
     if (this.needsReaudit || !this.reported)
       return ["Scan live inventory + cached bank", "Pick the next action immediately"];
+    if (j?.forcedTask)
+      return [j.why ? `Force Task waits: ${j.why}` : `Force Task at ${(j.source ?? j.teleporter).label}, trip ${(j.trips ?? this.jobTripsDone) + 1}`, "Skip goes back to normal planning"];
     const goalStr = this.formatJobGoalTag(j);
     if (this.mode === "tan" && j?.tan) {
       return [`Tan ${itemName(j.tan.rawId)} -> ${j.tan.label} at ${j.tanner.label}`, `Trip ${j.trips + 1} (until hides finished)`];

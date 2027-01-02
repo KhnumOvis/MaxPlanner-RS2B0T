@@ -39,6 +39,7 @@ const ORDER = [
   "core/giveUp.js",
   "core/activityRegistry.js",
   "ui/logControls.js",
+  "core/forcedTasks.js",
   "core/playerControls.js",
   "core/scheduler.js",
   "ui/overlay.js",
