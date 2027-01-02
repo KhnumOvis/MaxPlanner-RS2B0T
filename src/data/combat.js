@@ -180,12 +180,12 @@ export var COMBAT_RANGED_SLOTS = {
   weapon: [
     cg(861, "Magic shortbow", 7, { ranged: 50 }, 1600, { twoHanded: true }),
     cg(857, "Yew shortbow", 6, { ranged: 40 }, 800, { twoHanded: true }),
+    cg(868, "Rune knife", 6, { ranged: 40 }, 250),
     cg(853, "Maple shortbow", 5, { ranged: 30 }, 400, { twoHanded: true }),
+    cg(867, "Adamant knife", 5, { ranged: 30 }, 100),
     cg(849, "Willow shortbow", 4, { ranged: 20 }, 200, { twoHanded: true }),
     cg(843, "Oak shortbow", 2, { ranged: 5 }, 100, { twoHanded: true }),
     cg(841, "Shortbow", 1, {}, 50, { twoHanded: true }),
-    cg(868, "Rune knife", 6, { ranged: 40 }, 250),
-    cg(867, "Adamant knife", 5, { ranged: 30 }, 100),
     cg(837, "Crossbow", 1, {}, 70)
   ],
   ammo: [
@@ -263,12 +263,12 @@ export var COMBAT_MAGIC_SLOTS = {
     cg(3391, "Splitbark gauntlets", 6, { magic: 40, defence: 40 }, 5000)
   ],
   amulet: [
-    cg(1727, "Amulet of magic", 3, {}, 900),
     cg(1712, "Amulet of glory(4)", 5, {}, 50000),
     cg(1710, "Amulet of glory(3)", 5, {}, 50000),
     cg(1708, "Amulet of glory(2)", 5, {}, 50000),
     cg(1706, "Amulet of glory(1)", 5, {}, 50000),
-    cg(1704, "Amulet of glory", 5, {}, 50000)
+    cg(1704, "Amulet of glory", 5, {}, 50000),
+    cg(1727, "Amulet of magic", 3, {}, 900)
   ]
 };
 

@@ -1,7 +1,7 @@
 // src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
 import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Prayer, Skills, Special, Tile, Trade } from "@rs2b0t/api";
 import { bankCount, driveChatDialog, inReach, interactAny, interactReachable, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, noteAlive, openBlockingDoor, pickFightTarget, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
-import { COMBAT_MAGIC_SLOTS, COMBAT_MELEE_SLOTS, COMBAT_POTIONS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE, MELEE_SKILLS } from "../../data/combat.js";
+import { COMBAT_MAGIC_SLOTS, COMBAT_MELEE_SLOTS, COMBAT_POTIONS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE, MELEE_SKILLS, STRIKE_SPELLS } from "../../data/combat.js";
 import { COINS_ID, TOOL_NAME_RE, isStackableItemId, itemName, lcName, lootEntityKey, n, pickBestLoot } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
 import { BANKS_2004, BANKS_2004_LIST, CANNON, CANNON_SPOTS, PRAYER_ALTARS, TRADING_HUB_TILE } from "../../data/world.js";
@@ -603,7 +603,10 @@ export const combatCannonMethods = {
     if (magic) {
       await Bank.close();
       await shedMetalArmour({ armour: [] });
-      await this.openBankReady();
+      if (!await this.openBankReady()) {
+        job.tries++;
+        return;
+      }
       await safeDepositAllExcept([]);
     }
     const { toWear, shopUpgrade } = magic
@@ -664,8 +667,15 @@ export const combatCannonMethods = {
   },
 
   trainingKitHeld(job) {
-    if (job.style === "magic")
+    if (job.style === "magic") {
+      if (job.spell) {
+        const free = typeof this.freeRunesHeld === "function" ? this.freeRunesHeld() : new Set();
+        const spell = STRIKE_SPELLS.find((s) => s.name === job.spell);
+        if (spell)
+          return spell.runes.every(([id, per]) => free.has(id) || invCountById(id) >= per);
+      }
       return this.trainingKit("magic").items.every(({ id }) => invCountById(id) > 0);
+    }
     return invCountById(job.arrowId) > 0 || Equipment.items().some((i) => i?.id === job.arrowId);
   },
 
@@ -1141,7 +1151,7 @@ export const combatCannonMethods = {
     const have = (id) => this.bankStock.get(id) ?? 0;
     const missingParts = CANNON.parts.filter((p) => have(p.id) < 1);
     const needBalls = have(CANNON.ball.id) < 100;
-    if ((missingParts.length > 0 || needBalls) && this.mustAskQm?.(null)) {
+    if (!this.isCannonOut() && !(this.cannon?.placedAt > 0) && (missingParts.length > 0 || needBalls) && this.mustAskQm?.(null)) {
       for (const p of missingParts) {
         if (!this.isAskPending?.(p.id))
           this.askQm?.(p.id, 1, "cannon set");
@@ -1423,12 +1433,14 @@ export const combatCannonMethods = {
   },
 
   // From the saved state: a cannon left standing when the script ended. stepCannonReturn goes back for it.
-  recallCannon({ placedAt, tile, world }, now = Date.now()) {
+  recallCannon({ placedAt, tile, world, trip }, now = Date.now()) {
     if (this.cannon.placedAt > 0 || !(placedAt > 0) || placedAt > now || now - placedAt >= CANNON_GONE_MS)
       return;
     this.cannon.placedAt = placedAt;
     if (world != null)
       this.cannon.world = world;
+    if (trip && typeof trip === "object")
+      this.cannon.trip = { ...trip };
     this.cannon.tile = Number.isFinite(tile?.x) && Number.isFinite(tile?.z) ? new Tile(tile.x, tile.z, tile.level ?? 0) : null;
     this.log(`a cannon was still out when the script ended${this.cannon.tile ? `, at ${tile.x}, ${tile.z}` : ""}${world != null ? ` (world ${world})` : ""}`);
   },
@@ -1673,6 +1685,7 @@ export const combatCannonMethods = {
   },
 
   endCannonJob(job) {
+    try { Game.setAutoRetaliate?.(true); } catch (err) { this.recordError("combatCannon:endCannonJob:autoRetaliate", err); }
     if (!this.settleCannon() || this.cannon.spill) { // never without it, or its balls
       job.phase = "return";
       return;
@@ -1776,12 +1789,13 @@ export const combatCannonMethods = {
 
       case "reclaim": {
         this.status = "reclaiming cannon parts from Nulodion";
-        if (this.cannonPartsHeld().every((k) => k > 0)) {
+        const hasAllParts = () => CANNON.parts.every((p) => invCountById(p.id) > 0 || (this.bankStock?.get(p.id) ?? 0) > 0);
+        if (hasAllParts()) {
           job.phase = "bank";
           return;
         }
         if (!isWithinTile(CANNON_NULODION_TILE, 8)) {
-          if (++job.tries > 12 || !await this.safeWalkNear(CANNON_NULODION_TILE, 3, "Nulodion")) {
+          if ((job.walkTries = (job.walkTries ?? 0) + 1) > 12 || !await this.safeWalkNear(CANNON_NULODION_TILE, 3, "Nulodion")) {
             this.log("cannon reclaim: could not reach Nulodion - ending cannon job");
             this.endCannonJob(job);
           }
@@ -1790,18 +1804,18 @@ export const combatCannonMethods = {
         const npc = Npcs.query().name("Nulodion").within(10).nearest();
         if (!npc) {
           await openBlockingDoor(new Tile(3015, 3453, 0), { bot: this });
-          job.tries++;
+          job.reclaimTries = (job.reclaimTries ?? 0) + 1;
           await Execution.delayTicks(2);
           return;
         }
         if (await interactReachable(npc, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 })) {
           await Execution.delayUntil(() => ChatDialog.isOpen(), 3500);
-          await driveChatDialog(/replace|cannon|lost|decayed|free|yes/i, { maxSteps: 8, requireOpen: true });
+          await driveChatDialog(/^i've lost my cannon/i, { maxSteps: 8, requireOpen: true });
         }
-        if (this.cannonPartsHeld().every((k) => k > 0)) {
+        if (hasAllParts()) {
           this.log("cannon reclaim: replacement parts received from Nulodion");
           job.phase = "bank";
-        } else if (++job.tries > 6) {
+        } else if ((job.reclaimTries = (job.reclaimTries ?? 0) + 1) > 6) {
           this.log("cannon reclaim: Nulodion did not replace missing parts - ending cannon job");
           this.endCannonJob(job);
         }
@@ -1810,8 +1824,16 @@ export const combatCannonMethods = {
 
       case "run": {
         if (c.msg.gone && c.msg.gone > c.placedAt) {
-          const canReclaim = isQuestComplete(this.questMap?.get("dwarf cannon")) && this.cannonPartsHeld().some((k) => k === 0);
-          job.phase = canReclaim ? "reclaim" : "finish";
+          const hasAllParts = CANNON.parts.every((p) => invCountById(p.id) > 0 || (this.bankStock?.get(p.id) ?? 0) > 0);
+          const canReclaim = isQuestComplete(this.questMap?.get("dwarf cannon")) && !hasAllParts;
+          this.settleCannon();
+          if (canReclaim) {
+            job.walkTries = 0;
+            job.reclaimTries = 0;
+            job.phase = "reclaim";
+          } else {
+            job.phase = "finish";
+          }
           return;
         }
         if (!c.warned20 && c.placedAt > 0 && Date.now() - c.placedAt >= (CANNON.warnMs ?? CANNON_WARN_MS)) {
@@ -1833,9 +1855,19 @@ export const combatCannonMethods = {
               skip: (g) => !!this.isLootCoolingDown?.(g)
             });
             if (picked && picked.score >= 55) {
-              this.status = `safe-looting ${picked.item.name}`;
-              await picked.item.interact("Take");
-              await Execution.delayTicks(2);
+              const targetItem = picked.item;
+              const before = typeof targetItem.id === "number" ? invCountById(targetItem.id) : 0;
+              const lt = typeof targetItem.tile === "function" ? targetItem.tile() : targetItem.tile;
+              const dist = here && lt ? Math.max(Math.abs(here.x - lt.x), Math.abs(here.z - lt.z)) : 2;
+              this.status = `safe-looting ${targetItem.name}`;
+              const ok = await targetItem.interact("Take");
+              await Execution.delayTicks(Math.max(2, Math.min(8, Math.ceil(dist))));
+              const got = typeof targetItem.id === "number" ? invCountById(targetItem.id) > before : !!ok;
+              if (got)
+                this.clearLootCooldown?.(targetItem);
+              else
+                this.noteLootUnreachable?.(targetItem);
+              job.phase = "retreat";
               return;
             }
           }

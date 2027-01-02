@@ -132,6 +132,7 @@ globalThis.__rs2b0t = {
   },
   withdrawOp: (ops, q) => (ops?.find?.((o) => String(o).includes(String(q))) ?? String(q)),
   ChatDialog: { isOpen: () => W.dialogOpened, canContinue: () => false, options: () => [] },
+  Reachability: { canReach: () => true, canStep: () => true },
   GroundItems: {
     query: () => {
       let list = W.ground.slice();
@@ -337,14 +338,21 @@ test("Phase 4: cannon state machine fire -> retreat -> safe-idle -> refill -> re
   assert.equal(W.prayCleared >= 1, true, "dropped Protect from Melee when unthreatened");
   assert.ok(bot.logs.some((l) => /20\+ minutes/.test(l)), "logged 20-minute decay warning");
   assert.deepEqual(W.taken, [1249], "safe-looted Dragon spear");
+  assert.equal(bot.activeJob.phase, "retreat", "returns to safe-spot after safe-looting");
 
-  // Low ammo on safeSpot -> transitions to refill -> retreats back to safeSpot
+  // Retreat returns to safeSpot -> run before low-ammo check
+  await bot.runCannonJob();
+  assert.equal(bot.activeJob.phase, "run");
+
+  // Low ammo on safeSpot -> transitions to refill -> walks to cannon -> loads & retreats back to safeSpot
   bot.cannon.ammo = 2;
   bot.cannon.ammoAt = Date.now();
   W.ground = [];
   await bot.runCannonJob();
   assert.equal(bot.activeJob.phase, "refill");
-  await bot.runCannonJob();
+  await bot.runCannonJob(); // walks from safeSpot (2521,3375) to cannon (2525,3375)
+  assert.equal(bot.activeJob.phase, "refill");
+  await bot.runCannonJob(); // loads & retreats
   assert.equal(bot.activeJob.phase, "retreat");
 
   // Decay message triggers reclaim phase when parts are missing & quest complete
@@ -352,6 +360,7 @@ test("Phase 4: cannon state machine fire -> retreat -> safe-idle -> refill -> re
   bot.activeJob.phase = "run";
   await bot.runCannonJob();
   assert.equal(bot.activeJob.phase, "reclaim");
+  assert.equal(bot.cannon.placedAt, 0, "decay settles stale placedAt before reclaim");
 
   // onCannonStop logs warning while cannon is out
   bot.cannon.placedAt = Date.now();
@@ -360,8 +369,72 @@ test("Phase 4: cannon state machine fire -> retreat -> safe-idle -> refill -> re
   bot.onCannonStop();
   assert.ok(bot.logs.some((l) => /stopping while cannon is placed/i.test(l)));
 
-  // recallCannon preserves world ID
+  // recallCannon preserves world ID and trip.needsFood
   const botRecall = makeBot();
-  botRecall.recallCannon({ placedAt: Date.now() - 60000, tile: { x: 2525, z: 3409, level: 0 }, world: 77 });
+  botRecall.recallCannon({ placedAt: Date.now() - 60000, tile: { x: 2525, z: 3375, level: 0 }, world: 77, trip: { needsFood: true } });
   assert.equal(botRecall.cannon.world, 77);
+  assert.equal(botRecall.cannon.trip?.needsFood, true);
+});
+
+test("Audit fixes: Nulodion dialog, dagannoth reqQuest, mesh snapshot, magic kit, combatBank closed", async () => {
+  // 1. dagannoth_lighthouse reqQuest matches normQuest name
+  assert.equal(CANNON_SPOTS.dagannoth_lighthouse.reqQuest, "horror from the deep");
+
+  // 2. reclaim checks bank+inv parts, splits walk/reclaim tries, and matches "^i've lost my cannon" (NOT sell option)
+  const optsPicked = [];
+  const origDrive = globalThis.__rs2b0t.ChatDialog.isOpen;
+  const origGetOpts = globalThis.__rs2b0t.ChatDialog.options;
+  const origPick = globalThis.__rs2b0t.ChatDialog.chooseOption;
+  reset({
+    tile: new Tile(3011, 3453, 0),
+    inv: [{ id: 6 }, { id: 8 }],
+    npcs: [{ name: "Nulodion", tile: new Tile(3011, 3453, 0), actions: () => ["Talk-to"] }]
+  });
+  const reclaimBot = makeBot({
+    bankStock: new Map([[10, 1]]), // furnace (12) still missing
+    questMap: new Map([["dwarf cannon", "complete"]])
+  });
+  let opened = 0;
+  globalThis.__rs2b0t.ChatDialog.isOpen = () => opened++ < 3;
+  globalThis.__rs2b0t.ChatDialog.options = () => [
+    "I was hoping you might sell me a cannon?",
+    "Well, take care of yourself then.",
+    "I want to know more about the cannon.",
+    "I've lost my cannon."
+  ];
+  globalThis.__rs2b0t.ChatDialog.chooseOption = async (opt) => { optsPicked.push(opt); return true; };
+  try {
+    reclaimBot.activeJob = { type: "cannon", phase: "reclaim", spot: CANNON_SPOTS.ogres_camp, tries: 10, walkTries: 10, reclaimTries: 0 };
+    await reclaimBot.runCannonJob();
+  } finally {
+    globalThis.__rs2b0t.ChatDialog.isOpen = origDrive;
+    globalThis.__rs2b0t.ChatDialog.options = origGetOpts;
+    globalThis.__rs2b0t.ChatDialog.chooseOption = origPick;
+  }
+  assert.ok(optsPicked.includes("I've lost my cannon.") && !optsPicked.includes("I was hoping you might sell me a cannon?"), `expected "I've lost my cannon.", got ${JSON.stringify(optsPicked)}`);
+  assert.equal(reclaimBot.activeJob?.phase, "reclaim", "walkTries=10 must not prematurely abort reclaim talk");
+
+  // 3. trainingKitHeld(magic) checks job.spell runes, not bankStock
+  reset({ inv: [{ id: 556, count: 50 }, { id: 558, count: 50 }] }); // no fire runes
+  const mageBot = makeBot({ bankStock: new Map([[556, 100], [558, 100], [554, 100]]) });
+  mageBot.freeRunesHeld = () => new Set();
+  assert.equal(mageBot.trainingKitHeld({ style: "magic", spell: "Fire Strike" }), false);
+  assert.equal(mageBot.trainingKitHeld({ style: "magic", spell: "Wind Strike" }), true);
+
+  // 4. gearDemand skips cannon parts when cannonOut is true
+  const { qmGearDemandMethods } = await import("../src/mesh/quartermaster/gearDemand.js");
+  const gdBot = {
+    ...qmGearDemandMethods,
+    ownsExactItem: () => false,
+    qmCanWearEntry: () => false,
+    referencePrice: () => 1000,
+    questMap: new Map([["dwarf cannon", "complete"]]),
+    isSkillDisabled: () => true
+  };
+  const emptyIdx = { byId: new Map(), byName: new Map() };
+  const needsOut = gdBot.computeGearNeedsForAccount(emptyIdx, { combat: 50, ranged: 50, attack: 40, strength: 40, defence: 40 }, { "dwarf cannon": true }, { useCannon: true, cannonOut: true });
+  assert.equal(needsOut.some(([id]) => id === 6), false, "must not demand cannon base while cannon is placed");
+  assert.equal(needsOut.some(([id]) => id === 2), true, "may still request cannonballs while cannon is placed");
+  const needsIn = gdBot.computeGearNeedsForAccount(emptyIdx, { combat: 50, ranged: 50, attack: 40, strength: 40, defence: 40 }, { "dwarf cannon": true }, { useCannon: true, cannonOut: false });
+  assert.equal(needsIn.some(([id]) => id === 6), true, "demands cannon base when dwarf cannon complete and cannon not placed");
 });

@@ -1,5 +1,5 @@
 // MaxPlanner v10.41.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 67f5e164bee301d0
+// source 0258da6afe04e8ed
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -335,7 +335,7 @@ var ITEM_NAMES = {
   2357: "Gold bar",
   2359: "Mithril bar",
   2361: "Adamantite bar",
-  2363: "Rune bar",
+  2363: "Runite bar",
   2859: "Wolf bones",
   // Added in v6: elemental/cosmic runes, staves, amulet mould, cut gems, jewelry & enchanted outputs
   555: "Water rune",
@@ -833,8 +833,8 @@ var HERBLORE_DELEGATE_PAIRS = [
   { level: 45, herbId: 259, unfId: 101, herbName: "Irit leaf", secId: 221, secName: "Eye of newt", gatherable: true },
   { level: 38, herbId: 257, unfId: 99, herbName: "Ranarr weed", secId: 231, secName: "Snape grass", gatherable: true, needsFood: true },
   { level: 34, herbId: 2998, unfId: 3002, herbName: "Toadflax", secId: 2152, secName: "Toad's legs", gatherable: true },
-  { level: 22, herbId: 255, unfId: 97, herbName: "Harralander", secId: 223, secName: "Red spiders' eggs", gatherable: true, needsFood: true },
   { level: 26, herbId: 255, unfId: 97, herbName: "Harralander", secId: 1975, secName: "Chocolate dust", gatherable: true },
+  { level: 22, herbId: 255, unfId: 97, herbName: "Harralander", secId: 223, secName: "Red spiders' eggs", gatherable: true, needsFood: true },
   { level: 12, herbId: 253, unfId: 95, herbName: "Tarromin", secId: 225, secName: "Limpwurt root", gatherable: false },
   { level: 5, herbId: 251, unfId: 93, herbName: "Marrentill", secId: 235, secName: "Unicorn horn dust", gatherable: true, requiresBankItem: 237 },
   { level: 3, herbId: 249, unfId: 91, herbName: "Guam leaf", secId: 221, secName: "Eye of newt", gatherable: true }
@@ -1253,18 +1253,18 @@ function lootPriorityScore(item, opts = {}) {
     return 100;
   if (RARE_LOOT_NAMES.has(nm) || RARE_LOOT_RE.test(nm) || (opts.isClue && opts.isClue(id, item.name)))
     return 90;
-  if (/talisman$/i.test(nm))
-    return opts.skipOtherTalismans ? 0 : 80;
   if (HERBLORE_SECONDARY_NAMES.has(nm))
     return opts.skipHerbs ? 0 : 65;
-  if (HIGH_VALUE_LOOT_RE.test(nm))
-    return 55;
   if (opts.ammoId != null && id === opts.ammoId)
     return 40;
   if (opts.questGoal)
     return 0;
+  if (/talisman$/i.test(nm))
+    return opts.skipOtherTalismans ? 0 : 80;
+  if (HIGH_VALUE_LOOT_RE.test(nm))
+    return 55;
   if (GEM_LOOT_RE.test(nm))
-    return 45;
+    return opts.skipGems ? 0 : 45;
   if (RUNE_LOOT_RE.test(nm) && (!opts.allowSet || opts.allowSet.has(nm)))
     return 40;
   if (opts.allowSet && opts.allowSet.has(nm)) {
@@ -2989,65 +2989,60 @@ var CANNON = {
   guessBurnPerSec: 0.5
 };
 
-// Verified r289 cannon spot metadata. Candidate coords marked needsCiVerify should be confirmed against map_multiway & collision in CI.
+// Verified r289 cannon spot metadata (multiway.csv + 3x3 collision + spawn checks enforced by scripts/check-cannon-spots.mjs).
 var CANNON_SPOTS = {
   ogres_camp: {
     label: "Caged ogres (King Lathas' Training Camp)",
-    tile: new Tile(2525, 3409, 0),
-    safeSpot: new Tile(2525, 3408, 0),
+    tile: new Tile(2525, 3375, 0),
+    safeSpot: new Tile(2521, 3375, 0),
     multiway: false,
     caged: true,
     reqQuest: "biohazard",
     bank: BANKS_2004.ardougneNorth.tile,
     dangerType: "none",
-    prayMelee: false,
-    needsCiVerify: true
+    prayMelee: false
   },
   dagannoth_lighthouse: {
     label: "Dagannoths (Lighthouse Basement)",
-    tile: new Tile(2515, 10007, 0),
-    safeSpot: new Tile(2512, 10004, 0),
+    tile: new Tile(2520, 10022, 0),
+    safeSpot: new Tile(2515, 10008, 0),
     multiway: true,
     caged: false,
-    reqQuest: "horror",
+    reqQuest: "horror from the deep",
     bank: BANKS_2004.seers.tile,
     dangerType: "aggressive_ranged_melee",
-    prayMelee: true,
-    needsCiVerify: true
+    prayMelee: true
   },
   mossgiants_varrock: {
     label: "Moss giants (Varrock Sewers)",
-    tile: new Tile(3165, 9879, 0),
-    safeSpot: new Tile(3161, 9877, 0),
+    tile: new Tile(3164, 9879, 0),
+    safeSpot: new Tile(3167, 9884, 0),
     multiway: true,
     caged: false,
     bank: BANKS_2004.varrockEast.tile,
     dangerType: "aggressive_melee",
-    prayMelee: true,
-    needsCiVerify: true
+    prayMelee: true
   },
   icegiants_wwm: {
-    label: "Ice giants (Ice Queen's Lair)",
-    tile: new Tile(2862, 9956, 0),
-    safeSpot: new Tile(2858, 9954, 0),
+    label: "Ice Queen's Lair (Ice Warriors)",
+    tile: new Tile(2866, 9955, 0),
+    safeSpot: new Tile(2860, 9956, 0),
     multiway: true,
     caged: false,
     reqQuest: "heroes' quest",
     bank: BANKS_2004.catherby.tile,
     dangerType: "aggressive_melee",
-    prayMelee: true,
-    needsCiVerify: true
+    prayMelee: true
   },
   kalphite_lair: {
     label: "Kalphite Lair outer tunnels",
-    tile: new Tile(3484, 9510, 2),
-    safeSpot: new Tile(3480, 9512, 2),
+    tile: new Tile(3476, 9502, 2),
+    safeSpot: new Tile(3472, 9502, 2),
     multiway: true,
     caged: false,
     bank: BANKS_2004.alKharid.tile,
     dangerType: "aggressive_melee",
-    prayMelee: true,
-    needsCiVerify: true
+    prayMelee: true
   },
   // Legacy aliases retained for existing configs; single-way unless verified multiway in CI.
   hillgiants: {
@@ -3134,7 +3129,7 @@ var CRYSTAL_CHEST = {
   junk: ["Raw swordfish", "Body rune", "Spinach roll", "Adamant sq shield"],
   rewardOrder: [
     "uncut dragonstone", "half of a key", "tooth half of a key", "loop half of a key",
-    "rune bar", "diamond", "ruby", "rune platelegs", "rune plateskirt",
+    "runite bar", "diamond", "ruby", "rune platelegs", "rune plateskirt",
     "coins", "iron ore", "coal", "air rune", "water rune", "earth rune", "fire rune",
     "mind rune", "chaos rune", "death rune", "cosmic rune", "nature rune", "law rune"
   ]
@@ -3142,8 +3137,8 @@ var CRYSTAL_CHEST = {
 
 // Verified prayer altars (reused from repo quests/data) for out-of-combat Prayer recharge.
 var PRAYER_ALTARS = [
-  { label: "Edgeville Monastery altar", tile: new Tile(3052, 3490, 0), names: ["Altar"] },
-  { label: "Burthorpe Chaos Temple altar", tile: new Tile(2925, 3482, 0), altarId: 410, names: ["Altar"] },
+  { label: "Edgeville Monastery altar", tile: new Tile(3051, 3498, 1), names: ["Altar"] },
+  { label: "Guthix Chaos Temple altar (Taverley)", tile: new Tile(2925, 3483, 0), altarId: 410, names: ["Altar"] },
   { label: "Seers' Village church altar", tile: new Tile(2694, 3463, 0), names: ["Altar"] }
 ];
 
@@ -4655,30 +4650,37 @@ var DANGER_ZONES = [
   { name: "Moss giant", upTo: 84, minX: 2551, maxX: 2557, minZ: 3406, maxZ: 3412, level: 0, home: [2539, 2569, 3394, 3424] },
   { name: "Poison Scorpion", upTo: 40, minX: 2723, maxX: 2743, minZ: 3215, maxZ: 3235, level: 0, home: [2711, 2755, 3203, 3247], cut: [2722, 2750, 3213, 3247] },
   { name: "Bear", upTo: 42, minX: 2689, maxX: 2699, minZ: 3339, maxZ: 3349, level: 0, home: [2677, 2711, 3327, 3361] },
+  { name: "Ogre", upTo: 126, minX: 2516, maxX: 2530, minZ: 3366, maxZ: 3380, level: 0, home: [2504, 2542, 3354, 3392], cut: [2531, 2533, 3366, 3382] },
   { name: "Jungle spider", upTo: 88, minX: 2792, maxX: 2800, minZ: 3112, maxZ: 3120, level: 0, home: [2780, 2812, 3100, 3132] },
   { name: "Jungle spider", upTo: 88, minX: 2795, maxX: 2803, minZ: 3111, maxZ: 3119, level: 0, home: [2783, 2815, 3099, 3131] },
   { name: "Poison Scorpion", upTo: 40, minX: 2710, maxX: 2730, minZ: 3202, maxZ: 3222, level: 0, home: [2698, 2742, 3190, 3234], cut: [2708, 2722, 3209, 3228] },
   { name: "Poison Scorpion", upTo: 40, minX: 2714, maxX: 2734, minZ: 3205, maxZ: 3225, level: 0, home: [2700, 2750, 3193, 3247], cut: [2708, 2750, 3209, 3247] },
   { name: "Giant bat", upTo: 54, minX: 2743, maxX: 2763, minZ: 3386, maxZ: 3406, level: 0, home: [2719, 2779, 3362, 3418], cut: [2762, 2779, 3395, 3412] },
   { name: "The Shaikahan", upTo: 166, minX: 2897, maxX: 2915, minZ: 3086, maxZ: 3104, level: 0, home: [2885, 2927, 3074, 3116], cut: [2889, 2896, 3087, 3099] },
+  { name: "Ogre", upTo: 126, minX: 2519, maxX: 2533, minZ: 3366, maxZ: 3380, level: 0, home: [2507, 2545, 3354, 3392], cut: [2531, 2532, 3381, 3382] },
   { name: "Black unicorn", upTo: 54, minX: 2700, maxX: 2716, minZ: 3664, maxZ: 3680, level: 0, home: [2688, 2728, 3652, 3692] },
   { name: "Giant bat", upTo: 54, minX: 2569, maxX: 2587, minZ: 3467, maxZ: 3485, level: 0, home: [2557, 2601, 3455, 3497] },
   { name: "Hobgoblin", upTo: 56, minX: 2905, maxX: 2925, minZ: 3263, maxZ: 3283, level: 0, home: [2893, 2940, 3238, 3299], cut: [2904, 2911, 3284, 3299] },
   { name: "Ogre", upTo: 106, minX: 2609, maxX: 2619, minZ: 2993, maxZ: 3003, level: 0, home: [2597, 2631, 2981, 3015] },
+  { name: "Ogre", upTo: 126, minX: 2516, maxX: 2530, minZ: 3369, maxZ: 3383, level: 0, home: [2504, 2542, 3357, 3395], cut: [2521, 2532, 3381, 3385] },
   { name: "Bear", upTo: 42, minX: 2693, maxX: 2703, minZ: 3326, maxZ: 3336, level: 0, home: [2681, 2715, 3314, 3348] },
   { name: "Hobgoblin", upTo: 56, minX: 2899, maxX: 2919, minZ: 3272, maxZ: 3292, level: 0, home: [2887, 2931, 3260, 3304], cut: [2904, 2910, 3293, 3299] },
   { name: "Hobgoblin", upTo: 56, minX: 2899, maxX: 2919, minZ: 3275, maxZ: 3295, level: 0, home: [2887, 2931, 3263, 3307], cut: [2904, 2908, 3296, 3299] },
   { name: "Hobgoblin", upTo: 56, minX: 2902, maxX: 2922, minZ: 3269, maxZ: 3289, level: 0, home: [2890, 2940, 3238, 3301], cut: [2904, 2908, 3296, 3299] },
+  { name: "Ugthanki", upTo: 84, minX: 3262, maxX: 3276, minZ: 3103, maxZ: 3117, level: 0, home: [3249, 3288, 3091, 3129] },
   { name: "Hobgoblin", upTo: 56, minX: 2443, maxX: 2451, minZ: 3357, maxZ: 3365, level: 0, home: [2431, 2463, 3345, 3379] },
   { name: "Jogre", upTo: 106, minX: 2912, maxX: 2920, minZ: 3051, maxZ: 3059, level: 0, home: [2900, 2932, 3039, 3071] },
   { name: "Jogre", upTo: 106, minX: 2913, maxX: 2919, minZ: 3059, maxZ: 3065, level: 0, home: [2901, 2931, 3047, 3077] },
   { name: "Bear", upTo: 42, minX: 2479, maxX: 2489, minZ: 3150, maxZ: 3160, level: 0, home: [2467, 2501, 3138, 3172], cut: [2490, 2490, 3159, 3162] },
+  { name: "Ogre", upTo: 126, minX: 2519, maxX: 2533, minZ: 3369, maxZ: 3383, level: 0, home: [2507, 2545, 3357, 3395], cut: [2521, 2527, 3384, 3385] },
+  { name: "Desert Wolf", upTo: 54, minX: 3280, maxX: 3286, minZ: 3105, maxZ: 3111, level: 0, home: [3268, 3298, 3093, 3123] },
   { name: "Jungle spider", upTo: 88, minX: 2793, maxX: 2801, minZ: 3108, maxZ: 3116, level: 0, home: [2781, 2813, 3096, 3128] },
   { name: "Hobgoblin", upTo: 56, minX: 2439, maxX: 2451, minZ: 3356, maxZ: 3368, level: 0, home: [2427, 2463, 3344, 3380] },
   { name: "Hobgoblin", upTo: 56, minX: 2896, maxX: 2916, minZ: 3278, maxZ: 3298, level: 0, home: [2884, 2928, 3266, 3310], cut: [2905, 2906, 3299, 3299] },
   { name: "Hobgoblin", upTo: 56, minX: 2908, maxX: 2926, minZ: 3260, maxZ: 3278, level: 0, home: [2896, 2940, 3238, 3290], cut: [2927, 2938, 3267, 3278] },
   { name: "Hobgoblin", upTo: 56, minX: 2914, maxX: 2926, minZ: 3260, maxZ: 3272, level: 0, home: [2902, 2940, 3238, 3284], cut: [2927, 2938, 3267, 3278] },
-  { name: "Ogre", upTo: 126, minX: 2527, maxX: 2537, minZ: 3368, maxZ: 3378, level: 0, home: [2512, 2549, 3356, 3390], cut: [2521, 2526, 3369, 3377] },
+  { name: "Ogre", upTo: 126, minX: 2522, maxX: 2536, minZ: 3366, maxZ: 3380, level: 0, home: [2510, 2548, 3354, 3392], cut: [2521, 2527, 3384, 3385] },
+  { name: "Ogre", upTo: 126, minX: 2527, maxX: 2537, minZ: 3368, maxZ: 3378, level: 0, home: [2512, 2549, 3356, 3390], cut: [2521, 2527, 3384, 3385] },
   { name: "Ogre", upTo: 106, minX: 2502, maxX: 2512, minZ: 3103, maxZ: 3113, level: 0, home: [2490, 2524, 3079, 3125] },
   { name: "Poison Scorpion", upTo: 40, minX: 2719, maxX: 2739, minZ: 3214, maxZ: 3234, level: 0, home: [2707, 2751, 3202, 3247], cut: [2708, 2750, 3209, 3247] },
   { name: "Bear", upTo: 42, minX: 3171, maxX: 3181, minZ: 3218, maxZ: 3228, level: 0, home: [3159, 3193, 3206, 3240] },
@@ -6276,12 +6278,12 @@ var COMBAT_RANGED_SLOTS = {
   weapon: [
     cg(861, "Magic shortbow", 7, { ranged: 50 }, 1600, { twoHanded: true }),
     cg(857, "Yew shortbow", 6, { ranged: 40 }, 800, { twoHanded: true }),
+    cg(868, "Rune knife", 6, { ranged: 40 }, 250),
     cg(853, "Maple shortbow", 5, { ranged: 30 }, 400, { twoHanded: true }),
+    cg(867, "Adamant knife", 5, { ranged: 30 }, 100),
     cg(849, "Willow shortbow", 4, { ranged: 20 }, 200, { twoHanded: true }),
     cg(843, "Oak shortbow", 2, { ranged: 5 }, 100, { twoHanded: true }),
     cg(841, "Shortbow", 1, {}, 50, { twoHanded: true }),
-    cg(868, "Rune knife", 6, { ranged: 40 }, 250),
-    cg(867, "Adamant knife", 5, { ranged: 30 }, 100),
     cg(837, "Crossbow", 1, {}, 70)
   ],
   ammo: [
@@ -6359,12 +6361,12 @@ var COMBAT_MAGIC_SLOTS = {
     cg(3391, "Splitbark gauntlets", 6, { magic: 40, defence: 40 }, 5000)
   ],
   amulet: [
-    cg(1727, "Amulet of magic", 3, {}, 900),
     cg(1712, "Amulet of glory(4)", 5, {}, 50000),
     cg(1710, "Amulet of glory(3)", 5, {}, 50000),
     cg(1708, "Amulet of glory(2)", 5, {}, 50000),
     cg(1706, "Amulet of glory(1)", 5, {}, 50000),
-    cg(1704, "Amulet of glory", 5, {}, 50000)
+    cg(1704, "Amulet of glory", 5, {}, 50000),
+    cg(1727, "Amulet of magic", 3, {}, 900)
   ]
 };
 
@@ -8775,6 +8777,7 @@ var meshMethods = {
       heroesQuest: isQuestComplete(this.questMap.get("heroes' quest")),
       legendsQuest: isQuestComplete(this.questMap.get("legends' quest")),
       waterfall: isQuestComplete(this.questMap.get("waterfall quest")),
+      "dwarf cannon": isQuestComplete(this.questMap.get("dwarf cannon")),
       qp,
       doneCount
     };
@@ -14176,7 +14179,7 @@ var upkeepMethods = {
         ? minHeal
         : monsterMaxHit > 0
           ? Math.max(3, Math.min(Math.ceil(maxHp * 0.25), Math.ceil(monsterMaxHit * 1.5)))
-          : combatLevel >= 75 ? 14 : combatLevel >= 45 ? 12 : combatLevel >= 25 ? 7 : 3;
+          : combatLevel >= 75 ? 14 : combatLevel >= 45 ? 12 : combatLevel >= 25 ? 7 : combatLevel > 0 ? 3 : 0;
       const inRange = (nm) => {
         const h = foodHealOf(nm)?.heal ?? 0;
         return h >= targetHeal && h <= maxHeal;
@@ -14575,8 +14578,6 @@ var runtimeMethods = {
       this.suspendedTask = sanitizeTask({ ...s.suspendedTask });
     if (s.cannon) {
       this.cannon.burn = s.cannon.burn ?? this.cannon.burn;
-      if (s.cannon.world != null)
-        this.cannon.world = s.cannon.world;
       this.recallCannon(s.cannon, now);
     }
     if (s.agility) {
@@ -14643,7 +14644,7 @@ var runtimeMethods = {
       gearAsked: [...this.gearAsked],
       toolUpgradeAsked: [...this.toolUpgradeAsked],
       priceHistory: [...this.priceHistory].filter(([, p]) => now - p.at < 14 * 86400000),
-      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, world: this.cannon.world ?? null, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
+      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, world: this.cannon.world ?? null, trip: this.cannon.trip ?? null, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
       agility: { brimhavenPaid: !!this.agility.brimhavenPaid, laps: this.agility.laps, ticketsEarned: this.agility.ticketsEarned },
       thieving: { pickpockets: this.thieving.pickpockets, stallSteals: this.thieving.stallSteals },
       firemaking: { burned: this.firemaking.burned },
@@ -65344,6 +65345,7 @@ var runecraftMethods = {
         allowSet: new Set(),
         skipOtherTalismans: freeSlots < 2,
         skipHerbs: freeSlots < 2,
+        skipGems: true,
         isClue: (id, name) => !!this.isClueLikeItem?.(id, name),
         origin: localTile(),
         skip: (g) => !!this.isLootCoolingDown?.(g)
@@ -68484,7 +68486,10 @@ var combatCannonMethods = {
     if (magic) {
       await Bank.close();
       await shedMetalArmour({ armour: [] });
-      await this.openBankReady();
+      if (!await this.openBankReady()) {
+        job.tries++;
+        return;
+      }
       await safeDepositAllExcept([]);
     }
     const { toWear, shopUpgrade } = magic
@@ -68545,8 +68550,15 @@ var combatCannonMethods = {
   },
 
   trainingKitHeld(job) {
-    if (job.style === "magic")
+    if (job.style === "magic") {
+      if (job.spell) {
+        const free = typeof this.freeRunesHeld === "function" ? this.freeRunesHeld() : new Set();
+        const spell = STRIKE_SPELLS.find((s) => s.name === job.spell);
+        if (spell)
+          return spell.runes.every(([id, per]) => free.has(id) || invCountById(id) >= per);
+      }
       return this.trainingKit("magic").items.every(({ id }) => invCountById(id) > 0);
+    }
     return invCountById(job.arrowId) > 0 || Equipment.items().some((i) => i?.id === job.arrowId);
   },
 
@@ -69022,7 +69034,7 @@ var combatCannonMethods = {
     const have = (id) => this.bankStock.get(id) ?? 0;
     const missingParts = CANNON.parts.filter((p) => have(p.id) < 1);
     const needBalls = have(CANNON.ball.id) < 100;
-    if ((missingParts.length > 0 || needBalls) && this.mustAskQm?.(null)) {
+    if (!this.isCannonOut() && !(this.cannon?.placedAt > 0) && (missingParts.length > 0 || needBalls) && this.mustAskQm?.(null)) {
       for (const p of missingParts) {
         if (!this.isAskPending?.(p.id))
           this.askQm?.(p.id, 1, "cannon set");
@@ -69304,12 +69316,14 @@ var combatCannonMethods = {
   },
 
   // From the saved state: a cannon left standing when the script ended. stepCannonReturn goes back for it.
-  recallCannon({ placedAt, tile, world }, now = Date.now()) {
+  recallCannon({ placedAt, tile, world, trip }, now = Date.now()) {
     if (this.cannon.placedAt > 0 || !(placedAt > 0) || placedAt > now || now - placedAt >= CANNON_GONE_MS)
       return;
     this.cannon.placedAt = placedAt;
     if (world != null)
       this.cannon.world = world;
+    if (trip && typeof trip === "object")
+      this.cannon.trip = { ...trip };
     this.cannon.tile = Number.isFinite(tile?.x) && Number.isFinite(tile?.z) ? new Tile(tile.x, tile.z, tile.level ?? 0) : null;
     this.log(`a cannon was still out when the script ended${this.cannon.tile ? `, at ${tile.x}, ${tile.z}` : ""}${world != null ? ` (world ${world})` : ""}`);
   },
@@ -69554,6 +69568,7 @@ var combatCannonMethods = {
   },
 
   endCannonJob(job) {
+    try { Game.setAutoRetaliate?.(true); } catch (err) { this.recordError("combatCannon:endCannonJob:autoRetaliate", err); }
     if (!this.settleCannon() || this.cannon.spill) { // never without it, or its balls
       job.phase = "return";
       return;
@@ -69657,12 +69672,13 @@ var combatCannonMethods = {
 
       case "reclaim": {
         this.status = "reclaiming cannon parts from Nulodion";
-        if (this.cannonPartsHeld().every((k) => k > 0)) {
+        const hasAllParts = () => CANNON.parts.every((p) => invCountById(p.id) > 0 || (this.bankStock?.get(p.id) ?? 0) > 0);
+        if (hasAllParts()) {
           job.phase = "bank";
           return;
         }
         if (!isWithinTile(CANNON_NULODION_TILE, 8)) {
-          if (++job.tries > 12 || !await this.safeWalkNear(CANNON_NULODION_TILE, 3, "Nulodion")) {
+          if ((job.walkTries = (job.walkTries ?? 0) + 1) > 12 || !await this.safeWalkNear(CANNON_NULODION_TILE, 3, "Nulodion")) {
             this.log("cannon reclaim: could not reach Nulodion - ending cannon job");
             this.endCannonJob(job);
           }
@@ -69671,18 +69687,18 @@ var combatCannonMethods = {
         const npc = Npcs.query().name("Nulodion").within(10).nearest();
         if (!npc) {
           await openBlockingDoor(new Tile(3015, 3453, 0), { bot: this });
-          job.tries++;
+          job.reclaimTries = (job.reclaimTries ?? 0) + 1;
           await Execution.delayTicks(2);
           return;
         }
         if (await interactReachable(npc, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 })) {
           await Execution.delayUntil(() => ChatDialog.isOpen(), 3500);
-          await driveChatDialog(/replace|cannon|lost|decayed|free|yes/i, { maxSteps: 8, requireOpen: true });
+          await driveChatDialog(/^i've lost my cannon/i, { maxSteps: 8, requireOpen: true });
         }
-        if (this.cannonPartsHeld().every((k) => k > 0)) {
+        if (hasAllParts()) {
           this.log("cannon reclaim: replacement parts received from Nulodion");
           job.phase = "bank";
-        } else if (++job.tries > 6) {
+        } else if ((job.reclaimTries = (job.reclaimTries ?? 0) + 1) > 6) {
           this.log("cannon reclaim: Nulodion did not replace missing parts - ending cannon job");
           this.endCannonJob(job);
         }
@@ -69691,8 +69707,16 @@ var combatCannonMethods = {
 
       case "run": {
         if (c.msg.gone && c.msg.gone > c.placedAt) {
-          const canReclaim = isQuestComplete(this.questMap?.get("dwarf cannon")) && this.cannonPartsHeld().some((k) => k === 0);
-          job.phase = canReclaim ? "reclaim" : "finish";
+          const hasAllParts = CANNON.parts.every((p) => invCountById(p.id) > 0 || (this.bankStock?.get(p.id) ?? 0) > 0);
+          const canReclaim = isQuestComplete(this.questMap?.get("dwarf cannon")) && !hasAllParts;
+          this.settleCannon();
+          if (canReclaim) {
+            job.walkTries = 0;
+            job.reclaimTries = 0;
+            job.phase = "reclaim";
+          } else {
+            job.phase = "finish";
+          }
           return;
         }
         if (!c.warned20 && c.placedAt > 0 && Date.now() - c.placedAt >= (CANNON.warnMs ?? CANNON_WARN_MS)) {
@@ -69714,9 +69738,19 @@ var combatCannonMethods = {
               skip: (g) => !!this.isLootCoolingDown?.(g)
             });
             if (picked && picked.score >= 55) {
-              this.status = `safe-looting ${picked.item.name}`;
-              await picked.item.interact("Take");
-              await Execution.delayTicks(2);
+              const targetItem = picked.item;
+              const before = typeof targetItem.id === "number" ? invCountById(targetItem.id) : 0;
+              const lt = typeof targetItem.tile === "function" ? targetItem.tile() : targetItem.tile;
+              const dist = here && lt ? Math.max(Math.abs(here.x - lt.x), Math.abs(here.z - lt.z)) : 2;
+              this.status = `safe-looting ${targetItem.name}`;
+              const ok = await targetItem.interact("Take");
+              await Execution.delayTicks(Math.max(2, Math.min(8, Math.ceil(dist))));
+              const got = typeof targetItem.id === "number" ? invCountById(targetItem.id) > before : !!ok;
+              if (got)
+                this.clearLootCooldown?.(targetItem);
+              else
+                this.noteLootUnreachable?.(targetItem);
+              job.phase = "retreat";
               return;
             }
           }
@@ -71460,7 +71494,9 @@ var questTrainingMethods = {
     }
     const bowId = this.bestShortbow() ?? 841;
     const bestOwned = [60, 30].map((least) => this.bestArrowFor(bowId, least)).find((id) => id != null);
-    const arrow = bestOwned ?? ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
+    const arrow = (bestOwned && (this.shopFirst(bestOwned) || (this.bankStock.get(bestOwned) ?? 0) >= 150))
+      ? bestOwned
+      : ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
     return { style, spell: null, items: [{ id: bowId, qty: 1 }, { id: arrow, qty: 150 }] };
   },
 
@@ -73888,7 +73924,13 @@ var lootAndSkillingMethods = {
     if (emptyVials < 14)
       return null;
     const waterVials = s.usableStock.get(227) ?? 0;
-    const cleanHerbs = HERBLORE_DELEGATE_PAIRS.reduce((acc, p) => acc + ((s.levels.herblore ?? 1) >= p.level ? (s.usableStock.get(p.herbId) ?? 0) : 0), 0);
+    const seenHerbs = new Set();
+    const cleanHerbs = HERBLORE_DELEGATE_PAIRS.reduce((acc, p) => {
+      if ((s.levels.herblore ?? 1) < p.level || seenHerbs.has(p.herbId))
+        return acc;
+      seenHerbs.add(p.herbId);
+      return acc + (s.usableStock.get(p.herbId) ?? 0);
+    }, 0);
     if (cleanHerbs < 14 || waterVials >= cleanHerbs)
       return null;
     return {
@@ -74309,8 +74351,9 @@ var herblorePipelineMethods = {
     const waterHave = s.usableStock.get(227) ?? 0;
 
     let totalCleanFinishable = 0;
+    const countedHerbs = new Set();
     for (const pair of HERBLORE_DELEGATE_PAIRS) {
-      if (herbLvl < pair.level)
+      if (herbLvl < pair.level || countedHerbs.has(pair.herbId))
         continue;
       const cleanHave = s.usableStock.get(pair.herbId) ?? 0;
       if (cleanHave < 14)
@@ -74331,8 +74374,10 @@ var herblorePipelineMethods = {
           canFinish = true;
         }
       }
-      if (canFinish)
+      if (canFinish) {
+        countedHerbs.add(pair.herbId);
         totalCleanFinishable += cleanHave;
+      }
     }
 
     if (totalCleanFinishable >= 14 && waterHave < totalCleanFinishable) {
@@ -78841,10 +78886,13 @@ var qmGearDemandMethods = {
     }
 
     // 5. Dwarf Multicannon set & cannonballs (only when peer opts into useCannon & completed Dwarf Cannon).
+    // Skip demanding cannon parts while the peer's cannon is currently placed (still allow cannonball restock!).
     if (opts.useCannon === true && isQuestComplete(quests?.["dwarf cannon"])) {
-      for (const partId of CANNON_PART_IDS) {
-        if (!this.ownsExactItem(idx, partId, itemName(partId)))
-          pushNeed(partId, "combat", this.referencePrice(partId) ?? 187500, 70);
+      if (!opts.cannonOut) {
+        for (const partId of CANNON_PART_IDS) {
+          if (!this.ownsExactItem(idx, partId, itemName(partId)))
+            pushNeed(partId, "combat", this.referencePrice(partId) ?? 187500, 70);
+        }
       }
       const ballCount = idx?.byId?.get?.(CANNONBALL_ID) ?? 0;
       if (ballCount < 100 && !seen.has(CANNONBALL_ID)) {
@@ -78867,7 +78915,8 @@ var qmGearDemandMethods = {
     return this.computeGearNeedsForAccount(idx, levels, quests, {
       useCombat: !this.isSkillDisabled("combat"),
       useRanged: !this.isSkillDisabled("ranged"),
-      useCannon: !!this.settings?.bool?.("useCannon", false)
+      useCannon: !!this.settings?.bool?.("useCannon", false),
+      cannonOut: !!this.isCannonOut?.() || (this.cannon?.placedAt ?? 0) > 0
     });
   }
 };
@@ -79734,9 +79783,13 @@ var qmStockMethods = {
         let matchedGear = false;
         for (const slotMap of [COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS]) {
           for (const slot of Object.keys(slotMap)) {
+            if (slot === "ammo")
+              continue;
             const list = slotMap[slot] ?? [];
             const hit = list.find((e) => e.id === id);
             if (hit) {
+              if (isStackableItemId(id))
+                continue;
               matchedGear = true;
               const hasBetter = list.some((e) => e.tier > hit.tier && this.ownsExactItem(idx, e.id, e.name));
               personalKeep = hasBetter ? 0 : 1;
@@ -84688,6 +84741,7 @@ class MaxPlanner extends LoopingBot {
     if (total > 0)
       this.log(`errors: ${Object.entries(byTag).map(([tag, count]) => `${tag} x${count}`).join(", ")}`);
     this.logControls?.remove();
+    this.onCannonStop?.();
     this.stopBotMesh(true);
     this.stopBuiltin("MaxPlanner stopped");
     if (this.stateUnread === "")

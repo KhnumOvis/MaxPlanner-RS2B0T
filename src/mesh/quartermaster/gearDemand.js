@@ -129,10 +129,13 @@ export const qmGearDemandMethods = {
     }
 
     // 5. Dwarf Multicannon set & cannonballs (only when peer opts into useCannon & completed Dwarf Cannon).
+    // Skip demanding cannon parts while the peer's cannon is currently placed (still allow cannonball restock!).
     if (opts.useCannon === true && isQuestComplete(quests?.["dwarf cannon"])) {
-      for (const partId of CANNON_PART_IDS) {
-        if (!this.ownsExactItem(idx, partId, itemName(partId)))
-          pushNeed(partId, "combat", this.referencePrice(partId) ?? 187500, 70);
+      if (!opts.cannonOut) {
+        for (const partId of CANNON_PART_IDS) {
+          if (!this.ownsExactItem(idx, partId, itemName(partId)))
+            pushNeed(partId, "combat", this.referencePrice(partId) ?? 187500, 70);
+        }
       }
       const ballCount = idx?.byId?.get?.(CANNONBALL_ID) ?? 0;
       if (ballCount < 100 && !seen.has(CANNONBALL_ID)) {
@@ -155,7 +158,8 @@ export const qmGearDemandMethods = {
     return this.computeGearNeedsForAccount(idx, levels, quests, {
       useCombat: !this.isSkillDisabled("combat"),
       useRanged: !this.isSkillDisabled("ranged"),
-      useCannon: !!this.settings?.bool?.("useCannon", false)
+      useCannon: !!this.settings?.bool?.("useCannon", false),
+      cannonOut: !!this.isCannonOut?.() || (this.cannon?.placedAt ?? 0) > 0
     });
   }
 };

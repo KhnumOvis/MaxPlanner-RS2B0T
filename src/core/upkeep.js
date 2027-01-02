@@ -477,7 +477,7 @@ export const upkeepMethods = {
         ? minHeal
         : monsterMaxHit > 0
           ? Math.max(3, Math.min(Math.ceil(maxHp * 0.25), Math.ceil(monsterMaxHit * 1.5)))
-          : combatLevel >= 75 ? 14 : combatLevel >= 45 ? 12 : combatLevel >= 25 ? 7 : 3;
+          : combatLevel >= 75 ? 14 : combatLevel >= 45 ? 12 : combatLevel >= 25 ? 7 : combatLevel > 0 ? 3 : 0;
       const inRange = (nm) => {
         const h = foodHealOf(nm)?.heal ?? 0;
         return h >= targetHeal && h <= maxHeal;

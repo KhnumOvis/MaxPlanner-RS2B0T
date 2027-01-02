@@ -276,7 +276,7 @@ export var ITEM_NAMES = {
   2357: "Gold bar",
   2359: "Mithril bar",
   2361: "Adamantite bar",
-  2363: "Rune bar",
+  2363: "Runite bar",
   2859: "Wolf bones",
   // Added in v6: elemental/cosmic runes, staves, amulet mould, cut gems, jewelry & enchanted outputs
   555: "Water rune",
@@ -774,8 +774,8 @@ export var HERBLORE_DELEGATE_PAIRS = [
   { level: 45, herbId: 259, unfId: 101, herbName: "Irit leaf", secId: 221, secName: "Eye of newt", gatherable: true },
   { level: 38, herbId: 257, unfId: 99, herbName: "Ranarr weed", secId: 231, secName: "Snape grass", gatherable: true, needsFood: true },
   { level: 34, herbId: 2998, unfId: 3002, herbName: "Toadflax", secId: 2152, secName: "Toad's legs", gatherable: true },
-  { level: 22, herbId: 255, unfId: 97, herbName: "Harralander", secId: 223, secName: "Red spiders' eggs", gatherable: true, needsFood: true },
   { level: 26, herbId: 255, unfId: 97, herbName: "Harralander", secId: 1975, secName: "Chocolate dust", gatherable: true },
+  { level: 22, herbId: 255, unfId: 97, herbName: "Harralander", secId: 223, secName: "Red spiders' eggs", gatherable: true, needsFood: true },
   { level: 12, herbId: 253, unfId: 95, herbName: "Tarromin", secId: 225, secName: "Limpwurt root", gatherable: false },
   { level: 5, herbId: 251, unfId: 93, herbName: "Marrentill", secId: 235, secName: "Unicorn horn dust", gatherable: true, requiresBankItem: 237 },
   { level: 3, herbId: 249, unfId: 91, herbName: "Guam leaf", secId: 221, secName: "Eye of newt", gatherable: true }
@@ -1194,18 +1194,18 @@ export function lootPriorityScore(item, opts = {}) {
     return 100;
   if (RARE_LOOT_NAMES.has(nm) || RARE_LOOT_RE.test(nm) || (opts.isClue && opts.isClue(id, item.name)))
     return 90;
-  if (/talisman$/i.test(nm))
-    return opts.skipOtherTalismans ? 0 : 80;
   if (HERBLORE_SECONDARY_NAMES.has(nm))
     return opts.skipHerbs ? 0 : 65;
-  if (HIGH_VALUE_LOOT_RE.test(nm))
-    return 55;
   if (opts.ammoId != null && id === opts.ammoId)
     return 40;
   if (opts.questGoal)
     return 0;
+  if (/talisman$/i.test(nm))
+    return opts.skipOtherTalismans ? 0 : 80;
+  if (HIGH_VALUE_LOOT_RE.test(nm))
+    return 55;
   if (GEM_LOOT_RE.test(nm))
-    return 45;
+    return opts.skipGems ? 0 : 45;
   if (RUNE_LOOT_RE.test(nm) && (!opts.allowSet || opts.allowSet.has(nm)))
     return 40;
   if (opts.allowSet && opts.allowSet.has(nm)) {

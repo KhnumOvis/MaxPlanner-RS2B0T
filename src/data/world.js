@@ -1050,65 +1050,60 @@ export var CANNON = {
   guessBurnPerSec: 0.5
 };
 
-// Verified r289 cannon spot metadata. Candidate coords marked needsCiVerify should be confirmed against map_multiway & collision in CI.
+// Verified r289 cannon spot metadata (multiway.csv + 3x3 collision + spawn checks enforced by scripts/check-cannon-spots.mjs).
 export var CANNON_SPOTS = {
   ogres_camp: {
     label: "Caged ogres (King Lathas' Training Camp)",
-    tile: new Tile(2525, 3409, 0),
-    safeSpot: new Tile(2525, 3408, 0),
+    tile: new Tile(2525, 3375, 0),
+    safeSpot: new Tile(2521, 3375, 0),
     multiway: false,
     caged: true,
     reqQuest: "biohazard",
     bank: BANKS_2004.ardougneNorth.tile,
     dangerType: "none",
-    prayMelee: false,
-    needsCiVerify: true
+    prayMelee: false
   },
   dagannoth_lighthouse: {
     label: "Dagannoths (Lighthouse Basement)",
-    tile: new Tile(2515, 10007, 0),
-    safeSpot: new Tile(2512, 10004, 0),
+    tile: new Tile(2520, 10022, 0),
+    safeSpot: new Tile(2515, 10008, 0),
     multiway: true,
     caged: false,
-    reqQuest: "horror",
+    reqQuest: "horror from the deep",
     bank: BANKS_2004.seers.tile,
     dangerType: "aggressive_ranged_melee",
-    prayMelee: true,
-    needsCiVerify: true
+    prayMelee: true
   },
   mossgiants_varrock: {
     label: "Moss giants (Varrock Sewers)",
-    tile: new Tile(3165, 9879, 0),
-    safeSpot: new Tile(3161, 9877, 0),
+    tile: new Tile(3164, 9879, 0),
+    safeSpot: new Tile(3167, 9884, 0),
     multiway: true,
     caged: false,
     bank: BANKS_2004.varrockEast.tile,
     dangerType: "aggressive_melee",
-    prayMelee: true,
-    needsCiVerify: true
+    prayMelee: true
   },
   icegiants_wwm: {
-    label: "Ice giants (Ice Queen's Lair)",
-    tile: new Tile(2862, 9956, 0),
-    safeSpot: new Tile(2858, 9954, 0),
+    label: "Ice Queen's Lair (Ice Warriors)",
+    tile: new Tile(2866, 9955, 0),
+    safeSpot: new Tile(2860, 9956, 0),
     multiway: true,
     caged: false,
     reqQuest: "heroes' quest",
     bank: BANKS_2004.catherby.tile,
     dangerType: "aggressive_melee",
-    prayMelee: true,
-    needsCiVerify: true
+    prayMelee: true
   },
   kalphite_lair: {
     label: "Kalphite Lair outer tunnels",
-    tile: new Tile(3484, 9510, 2),
-    safeSpot: new Tile(3480, 9512, 2),
+    tile: new Tile(3476, 9502, 2),
+    safeSpot: new Tile(3472, 9502, 2),
     multiway: true,
     caged: false,
     bank: BANKS_2004.alKharid.tile,
     dangerType: "aggressive_melee",
-    prayMelee: true,
-    needsCiVerify: true
+    prayMelee: true
   },
   // Legacy aliases retained for existing configs; single-way unless verified multiway in CI.
   hillgiants: {
@@ -1195,7 +1190,7 @@ export var CRYSTAL_CHEST = {
   junk: ["Raw swordfish", "Body rune", "Spinach roll", "Adamant sq shield"],
   rewardOrder: [
     "uncut dragonstone", "half of a key", "tooth half of a key", "loop half of a key",
-    "rune bar", "diamond", "ruby", "rune platelegs", "rune plateskirt",
+    "runite bar", "diamond", "ruby", "rune platelegs", "rune plateskirt",
     "coins", "iron ore", "coal", "air rune", "water rune", "earth rune", "fire rune",
     "mind rune", "chaos rune", "death rune", "cosmic rune", "nature rune", "law rune"
   ]
@@ -1203,8 +1198,8 @@ export var CRYSTAL_CHEST = {
 
 // Verified prayer altars (reused from repo quests/data) for out-of-combat Prayer recharge.
 export var PRAYER_ALTARS = [
-  { label: "Edgeville Monastery altar", tile: new Tile(3052, 3490, 0), names: ["Altar"] },
-  { label: "Burthorpe Chaos Temple altar", tile: new Tile(2925, 3482, 0), altarId: 410, names: ["Altar"] },
+  { label: "Edgeville Monastery altar", tile: new Tile(3051, 3498, 1), names: ["Altar"] },
+  { label: "Guthix Chaos Temple altar (Taverley)", tile: new Tile(2925, 3483, 0), altarId: 410, names: ["Altar"] },
   { label: "Seers' Village church altar", tile: new Tile(2694, 3463, 0), names: ["Altar"] }
 ];
 

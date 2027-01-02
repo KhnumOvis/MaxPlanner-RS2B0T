@@ -148,7 +148,9 @@ export const questTrainingMethods = {
     }
     const bowId = this.bestShortbow() ?? 841;
     const bestOwned = [60, 30].map((least) => this.bestArrowFor(bowId, least)).find((id) => id != null);
-    const arrow = bestOwned ?? ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
+    const arrow = (bestOwned && (this.shopFirst(bestOwned) || (this.bankStock.get(bestOwned) ?? 0) >= 150))
+      ? bestOwned
+      : ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
     return { style, spell: null, items: [{ id: bowId, qty: 1 }, { id: arrow, qty: 150 }] };
   },
 

@@ -329,8 +329,6 @@ export const runtimeMethods = {
       this.suspendedTask = sanitizeTask({ ...s.suspendedTask });
     if (s.cannon) {
       this.cannon.burn = s.cannon.burn ?? this.cannon.burn;
-      if (s.cannon.world != null)
-        this.cannon.world = s.cannon.world;
       this.recallCannon(s.cannon, now);
     }
     if (s.agility) {
@@ -397,7 +395,7 @@ export const runtimeMethods = {
       gearAsked: [...this.gearAsked],
       toolUpgradeAsked: [...this.toolUpgradeAsked],
       priceHistory: [...this.priceHistory].filter(([, p]) => now - p.at < 14 * 86400000),
-      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, world: this.cannon.world ?? null, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
+      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, world: this.cannon.world ?? null, trip: this.cannon.trip ?? null, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
       agility: { brimhavenPaid: !!this.agility.brimhavenPaid, laps: this.agility.laps, ticketsEarned: this.agility.ticketsEarned },
       thieving: { pickpockets: this.thieving.pickpockets, stallSteals: this.thieving.stallSteals },
       firemaking: { burned: this.firemaking.burned },

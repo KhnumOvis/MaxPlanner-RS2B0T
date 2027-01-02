@@ -650,7 +650,13 @@ export const lootAndSkillingMethods = {
     if (emptyVials < 14)
       return null;
     const waterVials = s.usableStock.get(227) ?? 0;
-    const cleanHerbs = HERBLORE_DELEGATE_PAIRS.reduce((acc, p) => acc + ((s.levels.herblore ?? 1) >= p.level ? (s.usableStock.get(p.herbId) ?? 0) : 0), 0);
+    const seenHerbs = new Set();
+    const cleanHerbs = HERBLORE_DELEGATE_PAIRS.reduce((acc, p) => {
+      if ((s.levels.herblore ?? 1) < p.level || seenHerbs.has(p.herbId))
+        return acc;
+      seenHerbs.add(p.herbId);
+      return acc + (s.usableStock.get(p.herbId) ?? 0);
+    }, 0);
     if (cleanHerbs < 14 || waterVials >= cleanHerbs)
       return null;
     return {

@@ -343,6 +343,7 @@ export class MaxPlanner extends LoopingBot {
     if (total > 0)
       this.log(`errors: ${Object.entries(byTag).map(([tag, count]) => `${tag} x${count}`).join(", ")}`);
     this.logControls?.remove();
+    this.onCannonStop?.();
     this.stopBotMesh(true);
     this.stopBuiltin("MaxPlanner stopped");
     if (this.stateUnread === "")

@@ -65,8 +65,9 @@ export const herblorePipelineMethods = {
     const waterHave = s.usableStock.get(227) ?? 0;
 
     let totalCleanFinishable = 0;
+    const countedHerbs = new Set();
     for (const pair of HERBLORE_DELEGATE_PAIRS) {
-      if (herbLvl < pair.level)
+      if (herbLvl < pair.level || countedHerbs.has(pair.herbId))
         continue;
       const cleanHave = s.usableStock.get(pair.herbId) ?? 0;
       if (cleanHave < 14)
@@ -87,8 +88,10 @@ export const herblorePipelineMethods = {
           canFinish = true;
         }
       }
-      if (canFinish)
+      if (canFinish) {
+        countedHerbs.add(pair.herbId);
         totalCleanFinishable += cleanHave;
+      }
     }
 
     if (totalCleanFinishable >= 14 && waterHave < totalCleanFinishable) {

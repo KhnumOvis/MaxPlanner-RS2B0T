@@ -124,6 +124,7 @@ export const runecraftMethods = {
         allowSet: new Set(),
         skipOtherTalismans: freeSlots < 2,
         skipHerbs: freeSlots < 2,
+        skipGems: true,
         isClue: (id, name) => !!this.isClueLikeItem?.(id, name),
         origin: localTile(),
         skip: (g) => !!this.isLootCoolingDown?.(g)

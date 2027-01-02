@@ -176,8 +176,8 @@ test("Phase 1 data foundations: ITEM_NAMES, r289 quirks, Crystal Chest, white_be
   assert.equal(isStackableItemId(1333), false, "Rune scimitar is NOT stackable");
   assert.equal(isStackableItemId(563), true, "Law rune IS stackable");
   assert.equal(isStackableItemId(892), true, "Rune arrow IS stackable");
-  assert.ok(CRYSTAL_CHEST.rewardOrder.includes("rune bar"));
-  assert.equal(CRYSTAL_CHEST.rewardOrder.includes("runite bar"), false);
+  assert.ok(CRYSTAL_CHEST.rewardOrder.includes("runite bar"));
+  assert.equal(CRYSTAL_CHEST.rewardOrder.includes("rune bar"), false);
   const wb = HERBLORE_SECONDARY_SOURCES.find((s) => s.id === "white_berries");
   assert.equal(wb.bankName, "Edgeville bank");
   assert.ok(PRAYER_ALTARS.length >= 3);
