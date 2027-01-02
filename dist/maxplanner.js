@@ -1,5 +1,5 @@
-// MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source fca82722732fecf5
+// MaxPlanner v10.41.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
+// source 8b8f09664bf4e26d
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -9493,7 +9493,6 @@ var meshMethods = {
               tx.actualQty = tx.qty;
               tx.donorBundleSynced = true;
               tx.donorBundleSig = incomingSig;
-              tx.agreedBundleSig = "";
               tx.agreement = null;
               tx.acceptSucceededFor = "";
             }
@@ -75573,6 +75572,8 @@ function qmTrace(bot, event, data = () => ({}), tx = bot.meshTransfer) {
         progress.accepts++;
         progress[record.screen + "Result"] = record.result;
       }
+      if (event === "server")
+        progress.server = record.result;
       if (event === "sample") {
         if (progress.sample === record.state && record.tick !== 12) return;
         progress.sample = record.state;
@@ -75629,7 +75630,7 @@ var MESH_QM_OWN_FARE = 90;
 var MESH_QM_STUCK_TRIES = 12;
 var MESH_QM_STUCK_MS = 180000; // a walk that fails by running out of time takes minutes, so twelve of them would be too many
 var MESH_QM_STUCK_PAUSE_MS = 120000; // as long as he leaves the bot alone after it (QM_PEER_PAUSE_MS)
-var MESH_TX_MAX_TRADE_RETRIES = 5;
+var MESH_TX_KEEP_TRYING_MS = 600000; // from the first trade window on: he keeps the things and trades again until they are handed over
 var MESH_TX_MAX_PANEL_RESETS = 4;
 var MESH_READY_RETRY_MS = 8000;
 var MESH_TX_SETTLE_TICKS = 12;
@@ -75647,6 +75648,8 @@ var MESH_TX_OPEN_TRADE_EXTRA_MS = 120000; // a trade that is under way may end a
 var MESH_TX_OFFER_STABLE_MS = 0;
 var MESH_TX_PARTIAL_FALLBACK_MS = 12000;
 var MESH_TX_STAGE_STALL_MS = 90000;
+var MESH_TX_CONFIRM_STALL_MS = 300000; // the other bot has frozen
+var MESH_TX_CONFIRM_RECLICK_MS = 3000;
 var MESH_TX_ACCEPT_TIMEOUT_MS = 6000;
 var MESH_TX_ACCEPT_RECLICK_MS = 9000;
 
@@ -75686,6 +75689,20 @@ function buildBundleCheckSig(counts) {
   return [...counts.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => `${k}:${v}`).join(",");
 }
 
+// The list of what really lies in the other one's half of the window.
+function bundleFromPanel(panelItems, bundle) {
+  const rows = new Map();
+  for (const item of filterRealTradeItems(panelItems)) {
+    const known = bundle.find((b) => b.itemIds.includes(item.id));
+    const itemIds = known?.itemIds ?? idsForItem(item.id);
+    const id = known?.id ?? Math.min(...itemIds);
+    const row = rows.get(id) ?? { ...known, id, itemIds, name: known?.name ?? item.name ?? itemName(id), noted: false, preHeld: known?.preHeld ?? countHeld(itemIds), qty: 0, actualQty: 0 };
+    row.qty = row.actualQty += Math.max(1, item.count ?? 1);
+    rows.set(id, row);
+  }
+  return [...rows.values()];
+}
+
 // Inspect a trade panel against a multi-item bundle manifest (matches by ID first, with exact-name fallback for text confirm screens).
 function inspectBundlePanel(panelItems, bundle) {
   const counts = new Map();
@@ -75717,6 +75734,12 @@ function inspectBundlePanel(panelItems, bundle) {
       allMatched = false;
   }
   return { counts, totalQty, foreign, overQty, allMatched };
+}
+
+function stopTradeResult(tx) {
+  tx?.stopResult?.();
+  if (tx)
+    tx.stopResult = tx.result = null;
 }
 
 var meshTransferMethods = {
@@ -75885,15 +75908,15 @@ var meshTransferMethods = {
     tx.acceptAttempts = 0;
     tx.acceptSucceededFor = "";
     tx.lastAcceptClickAt = 0;
-    tx.offerVerifiedSig = "";
-    tx.agreedBundleSig = "";
     tx.lastBundleSig = "";
-    tx.confirmEmptyFallbackLogged = false;
     tx.confirmed = false;
     tx.windowSeen = false;
     tx.panelResets = 0;
     tx.offerFails = 0;
-    if (tx.tradeRetries > MESH_TX_MAX_TRADE_RETRIES) {
+    tx.firstTradeAt ||= Date.now();
+    tx.acceptedAgreement = null;
+    stopTradeResult(tx);
+    if (Date.now() - tx.firstTradeAt > MESH_TX_KEEP_TRYING_MS) {
       await this.abortMeshTransfer(reason, true);
       return;
     }
@@ -75902,7 +75925,7 @@ var meshTransferMethods = {
     tx.wrongWhat = "";
     if (tx.role === "donor") // in case the two lists differ
       this.sendMeshPacket("TX_READY", { to: tx.peerId, txId: tx.txId, items: (tx.bundle ?? []).map((b) => [b.id, b.actualQty ?? b.qty, b.name]), freeSlots: invFree() });
-    this.log(`mesh tx [${tx.role}]: trade with ${tx.peerName} ended without items (${reason}) - trying again (${tx.tradeRetries}/${MESH_TX_MAX_TRADE_RETRIES})`);
+    this.log(`mesh tx [${tx.role}]: trade with ${tx.peerName} ended without items (${reason}) - trying again (try ${tx.tradeRetries + 1})`);
   },
 
   logQm1x1(tx, msg, dedupeKey = null) {
@@ -75931,6 +75954,7 @@ var meshTransferMethods = {
   async abortMeshTransfer(reason = "aborted", notifyPeer = true) {
     qmTrace(this, "abort", () => ({reason}));
     const tx = this.meshTransfer;
+    stopTradeResult(tx);
     if (tx && notifyPeer && tx.peerId) {
       this.sendMeshPacket("TX_CANCEL", {
         to: tx.peerId,
@@ -76102,13 +76126,13 @@ var meshTransferMethods = {
     const now = Date.now();
     const stageKey = offerSig ? `${stageTag}:${offerSig}` : stageTag;
     const stageElapsed = this.trackMeshTradeStage(tx, stageKey, now);
-    if (stageElapsed > MESH_TX_STAGE_STALL_MS) {
+    if (stageElapsed > (stageTag === "confirm" ? MESH_TX_CONFIRM_STALL_MS : MESH_TX_STAGE_STALL_MS)) {
       await this.recoverStalledMeshTrade(tx, `${stageTag}_stage_timeout`);
       return false;
     }
 
     // Already clicked Accept for this exact screen/offer -> wait calmly for peer instead of hammering Accept or declining!
-    if (tx.acceptSucceededFor === stageKey && now - (tx.lastAcceptClickAt ?? 0) < MESH_TX_ACCEPT_RECLICK_MS) {
+    if (tx.acceptSucceededFor === stageKey && now - (tx.lastAcceptClickAt ?? 0) < (stageTag === "confirm" ? MESH_TX_CONFIRM_RECLICK_MS : MESH_TX_ACCEPT_RECLICK_MS)) {
       this.status = `QM [${tx.role}]: waiting for ${tx.peerName} on ${stageTag} screen`;
       await Execution.delayTicks(2);
       return !Trade.active() || (stageTag === "offer" && Trade.onConfirmScreen());
@@ -76116,6 +76140,8 @@ var meshTransferMethods = {
 
     tx.acceptAttempts = (tx.acceptAttempts ?? 0) + 1;
     tx.lastAcceptClickAt = now;
+    if (stageTag === "offer")
+      tx.acceptedAgreement = tx.agreement; // the server lets nobody change the offer after both have accepted it
     const accept = await settleWithin(Trade.accept(), MESH_TX_ACCEPT_TIMEOUT_MS);
     if (accept.error) {
       rethrowStop(accept.error);
@@ -76170,14 +76196,14 @@ var meshTransferMethods = {
       }
     }
     if (!tx.confirmed) {
-      const extraMs = Trade.active() || (tx.windowSeen && tx.agreement) ? MESH_TX_OPEN_TRADE_EXTRA_MS : 0;
+      const extraMs = (Trade.active() || tx.windowSeen ? MESH_TX_OPEN_TRADE_EXTRA_MS : 0) + (tx.firstTradeAt ? MESH_TX_KEEP_TRYING_MS : 0);
       if (now - tx.startedAt > MESH_QM_TOTAL_TIMEOUT_MS + extraMs) {
         await this.abortMeshTransfer("total_timeout", true);
         return;
       }
       if (tx.arrivedAt > 0 && now - tx.arrivedAt > (isKaramjaTile(tx.bankTile) ? MESH_QM_KARAMJA_MAX_MS : MESH_QM_HANDOFF_MAX_MS) + extraMs) {
         if (isMandatoryQmPeer)
-          this.log(`mesh qm [receiver]: no delivery from ${tx.peerName} in 5 minutes - getting the items myself`);
+          this.log(`mesh qm [receiver]: no delivery from ${tx.peerName} in ${Math.round((now - tx.arrivedAt) / 60000)} minutes - getting the items myself`);
         await this.abortMeshTransfer("handoff_timeout", true);
         return;
       }
@@ -76227,7 +76253,7 @@ var meshTransferMethods = {
     const missingGraceMs = isMandatoryQmPeer ? 90000 : 60000;
     if (!this.mesh.peers.has(tx.peerId)) {
       tx.peerMissingSince ||= now;
-      if (now - tx.peerMissingSince > missingGraceMs) {
+      if (now - tx.peerMissingSince > missingGraceMs && !Trade.active()) { // with the window open it is standing right here
         await this.abortMeshTransfer("peer_offline", false);
         return;
       }
@@ -76492,8 +76518,8 @@ var meshTransferMethods = {
     if (tx.phase === "rendezvous" || tx.phase === "trade") {
       if (Trade.active()) {
         // The server names the partner on the offer screen only. The confirm screen after an offer we checked and accepted belongs
-        // to that same partner, and what is on it is checked again.
-        const partnerLabel = Trade.partner() || (tx.windowSeen && tx.agreement && Trade.onConfirmScreen() ? tx.peerName : null);
+        // to that same partner, whatever the client reads there.
+        const partnerLabel = tx.windowSeen && Trade.onConfirmScreen() ? tx.peerName : Trade.partner();
         if (!partnerLabel) {
           tx.partnerWaitSince ??= now;
           if (now - tx.partnerWaitSince > 12000) {
@@ -76534,7 +76560,7 @@ var meshTransferMethods = {
       if (tx.windowSeen) {
         // Once both have accepted, the offer screen is gone for a moment before the confirm screen opens. That is no canceled
         // trade: taking it for one forgot the agreement, and the confirm screen was then refused as a mismatch.
-        if (tx.agreement && !tx.confirmed && await Execution.delayUntil(() => Trade.active(), TRADE_SCREEN_GAP_MS))
+        if (tx.acceptedAgreement && !tx.confirmed && await Execution.delayUntil(() => Trade.active(), TRADE_SCREEN_GAP_MS))
           return;
         // Closed on the offer screen: canceled, logged out, walked away, or the server found a full pack
         await Execution.delayTicks(2); // canceled offers return to the pack asynchronously
@@ -76647,19 +76673,10 @@ var meshTransferMethods = {
     if (observedOffer) {
       tx.confirmed = false;
       tx.agreement = null;
-      tx.offerVerifiedSig = "";
-      tx.agreedBundleSig = "";
     }
     if (tx.role === "donor") {
       if (Trade.onOfferScreen()) {
-        const theirItems = filterRealTradeItems(Trade.theirOffer());
-        if (theirItems.length > 0) {
-          if (!await this.isStillWrong(tx, "counter"))
-            return;
-          this.log(`mesh qm [donor]: unexpected counter-offer from ${tx.peerName}: [${fmtTradePanelDebug(theirItems)}]`);
-          await this.recoverStalledMeshTrade(tx, "unexpected_counter_offer");
-          return;
-        }
+        // Whatever the other one has put in by mistake is no reason to stop: it takes it out again, and he only gives.
         const check = inspectBundlePanel(Trade.myOffer(), bundle);
         if (check.foreign || check.overQty) {
           if (!await this.isStillWrong(tx, "mine"))
@@ -76671,7 +76688,6 @@ var meshTransferMethods = {
             return;
           }
           await Trade.removeAll();
-          tx.offerVerifiedSig = "";
           tx.acceptSucceededFor = "";
           await Execution.delayTicks(2);
           return;
@@ -76706,59 +76722,14 @@ var meshTransferMethods = {
         tx.agreement = this.meshAgreement(bundle, check.counts);
         if (!tx.agreement)
           return await this.abortMeshTransfer("ambiguous_offer", true);
-        tx.offerVerifiedSig = offerSig;
-        this.logQm1x1(tx, `offer screen ready: mine=[${fmtTradePanelDebug(Trade.myOffer())}] theirs=[${fmtTradePanelDebug(theirItems)}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] sig=${offerSig}`, `donor_offer:${offerSig}`);
+        this.logQm1x1(tx, `offer screen ready: mine=[${fmtTradePanelDebug(Trade.myOffer())}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] sig=${offerSig}`, `donor_offer:${offerSig}`);
         this.status = `QM [donor]: accepting bundle (${bundle.length} items)`;
         await this.safeMeshTradeAccept(tx, "offer", offerSig);
         return;
       }
 
-      if (Trade.onConfirmScreen()) {
-        if (typeof reader?.tradeConfirmReady === "function" && !reader.tradeConfirmReady()) {
-          if (this.trackMeshTradeStage(tx, "confirm_wait", now) > MESH_TX_STAGE_STALL_MS) {
-            await this.recoverStalledMeshTrade(tx, "bundle_confirm_not_ready");
-            return;
-          }
-          await Execution.delayTicks(1);
-          return;
-        }
-        const screen = typeof reader?.tradeConfirmOffers === "function"
-          ? reader.tradeConfirmOffers()
-          : { mine: Trade.myOffer(), theirs: Trade.theirOffer() };
-        const screenMine = filterRealTradeItems(screen?.mine);
-        const screenTheirs = filterRealTradeItems(screen?.theirs);
-        const confirmEmptyFallback = screenMine.length === 0 && screenTheirs.length === 0 && !!tx.offerVerifiedSig;
-
-        if (confirmEmptyFallback) {
-          if (!tx.confirmEmptyFallbackLogged) {
-            tx.confirmEmptyFallbackLogged = true;
-            this.log(`mesh qm [donor]: confirm screen panel empty on interface 3443 — using verified offer snapshot (${tx.offerVerifiedSig})`);
-          }
-        } else {
-          const check = inspectBundlePanel(screenMine, bundle);
-          if (screenTheirs.length > 0 || check.foreign || check.overQty || !check.allMatched) {
-            if (!await this.isStillWrong(tx, "confirm"))
-              return;
-            this.log(
-              `mesh qm [donor] confirm mismatch w/ ${tx.peerName}: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] (foreign=${check.foreign}, over=${check.overQty}, allMatched=${check.allMatched})`
-            );
-            await this.recoverStalledMeshTrade(tx, "bundle_confirm_mismatch");
-            return;
-          }
-        }
-        if (!tx.agreement || !tx.offerVerifiedSig)
-          return await this.recoverStalledMeshTrade(tx, "missing_verified_offer");
-        if (this.openLedger?.(tx) === false)
-          return await this.abortMeshTransfer("storage_refused", true);
-        tx.confirmed = true;
-        this.logQm1x1(tx, `confirm screen match: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] emptyFallback=${confirmEmptyFallback}`, `donor_confirm:${tx.offerVerifiedSig}`);
-        this.status = `QM [donor]: confirming ${bundle.length} items`;
-        if (await this.safeMeshTradeAccept(tx, "confirm", tx.offerVerifiedSig) && !Trade.active()) {
-          tx.phase = "finish";
-          await this.finishMeshTransfer(tx);
-        }
-        return;
-      }
+      if (Trade.onConfirmScreen())
+        await this.confirmMeshTrade(tx);
       return;
     }
 
@@ -76774,8 +76745,9 @@ var meshTransferMethods = {
       if (check.foreign || check.overQty) {
         if (!await this.isStillWrong(tx, "theirs"))
           return;
-        this.log(`mesh qm [receiver] ALERT: unexpected item/qty in trade from ${tx.peerName} (theirs=[${fmtTradePanelDebug(theirItems)}], expected=[${bundle.map(fmtBundleItemLabel).join(", ")}]); declining`);
-        await this.recoverStalledMeshTrade(tx, "bundle_wrong_item");
+        // A gift from our own Quartermaster: taken as it is, whatever the list said
+        this.log(`mesh qm [receiver]: ${tx.peerName} offers [${fmtTradePanelDebug(theirItems)}] instead of [${bundle.map(fmtBundleItemLabel).join(", ")}] - taking it`);
+        tx.bundle = bundleFromPanel(theirItems, bundle);
         return;
       }
       tx.wrongWhat = "";
@@ -76805,7 +76777,6 @@ var meshTransferMethods = {
       if (sig !== tx.lastBundleSig) {
         tx.lastBundleSig = sig;
         tx.offerStableSince = now;
-        tx.agreedBundleSig = "";
         tx.acceptSucceededFor = "";
       }
       // Only accept a partial offer if the donor leaves it unchanged for 12 seconds.
@@ -76820,7 +76791,6 @@ var meshTransferMethods = {
       tx.agreement = this.meshAgreement(bundle, check.counts);
       if (!tx.agreement)
         return await this.abortMeshTransfer("ambiguous_offer", true);
-      tx.agreedBundleSig = sig;
       tx.agreedQty = check.totalQty;
       this.logQm1x1(tx, `offer screen matched: theirs=[${fmtTradePanelDebug(theirItems)}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] allMatched=${check.allMatched} sig=${sig}`, `recv_offer:${sig}`);
       this.status = `QM [receiver]: accepting ${check.totalQty} item(s)`;
@@ -76828,54 +76798,47 @@ var meshTransferMethods = {
       return;
     }
 
-    if (Trade.onConfirmScreen()) {
-      if (typeof reader?.tradeConfirmReady === "function" && !reader.tradeConfirmReady()) {
-        if (this.trackMeshTradeStage(tx, "confirm_wait", now) > MESH_TX_STAGE_STALL_MS) {
-          await this.recoverStalledMeshTrade(tx, "bundle_receiver_confirm_not_ready");
-          return;
-        }
-        await Execution.delayTicks(1);
-        return;
-      }
-      const screen = typeof reader?.tradeConfirmOffers === "function"
-        ? reader.tradeConfirmOffers()
-        : { mine: Trade.myOffer(), theirs: Trade.theirOffer() };
-      const screenMine = filterRealTradeItems(screen?.mine);
-      const screenTheirs = filterRealTradeItems(screen?.theirs);
-      const confirmEmptyFallback = screenMine.length === 0 && screenTheirs.length === 0 && !!tx.agreedBundleSig;
+    if (Trade.onConfirmScreen())
+      await this.confirmMeshTrade(tx);
+  },
 
-      if (confirmEmptyFallback) {
-        if (!tx.confirmEmptyFallbackLogged) {
-          tx.confirmEmptyFallbackLogged = true;
-          this.log(`mesh qm [receiver]: confirm screen panel empty on interface 3443 — using verified offer snapshot (${tx.agreedBundleSig})`);
-        }
-      } else {
-        const check = inspectBundlePanel(screenTheirs, bundle);
-        const sig = buildBundleCheckSig(check.counts);
-        if (screenMine.length > 0 || check.foreign || check.overQty || !tx.agreedBundleSig || sig !== tx.agreedBundleSig) {
-          if (!await this.isStillWrong(tx, "confirm"))
-            return;
-          this.log(
-            `mesh qm [receiver] confirm mismatch w/ ${tx.peerName}: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] agreed=${tx.agreedBundleSig || "none"} got=${sig} (foreign=${check.foreign}, over=${check.overQty})`
-          );
-          await this.recoverStalledMeshTrade(tx, "bundle_receiver_confirm_mismatch");
-          return;
-        }
-      }
-      if (!tx.agreement || !tx.agreedBundleSig)
-        return await this.recoverStalledMeshTrade(tx, "missing_verified_offer");
-      if (this.openLedger?.(tx) === false)
-        return await this.abortMeshTransfer("storage_refused", true);
+  // The second screen: nothing is read, compared or declined here, only accepted until the window is gone. The server shows it
+  // after both have accepted the first one and lets nobody change the offer any more. Neither can lose anything by it: each bot
+  // has only put in what it meant to give. That the client could not read this screen, or read it wrong, used to cancel trades.
+  async confirmMeshTrade(tx) {
+    if (!tx.confirmed) {
+      tx.agreement = tx.acceptedAgreement ?? tx.agreement ?? (tx.bundle ?? []).map((b) => ({ ...b, actualQty: b.actualQty ?? b.qty }));
       tx.confirmed = true;
-      this.logQm1x1(tx, `confirm screen match: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] agreed=${tx.agreedBundleSig || "none"} emptyFallback=${confirmEmptyFallback}`, `recv_confirm:${tx.agreedBundleSig}`);
-      this.status = `QM [receiver]: confirming ${tx.agreedQty} item(s)`;
-      if (await this.safeMeshTradeAccept(tx, "confirm", tx.agreedBundleSig) && !Trade.active()) {
-        tx.phase = "finish";
-        await this.finishMeshTransfer(tx);
-      }
+      this.listenForTradeResult(tx);
+      if (this.openLedger?.(tx) === false)
+        this.log(`mesh tx [${tx.role}]: the trade with ${tx.peerName} could not be written down - going on with it`, "warn");
+    }
+    this.status = `QM [${tx.role}]: confirming ${tx.agreement.length} item(s)`;
+    if (await this.safeMeshTradeAccept(tx, "confirm") && !Trade.active()) {
+      tx.phase = "finish";
+      await this.finishMeshTransfer(tx);
     }
   },
 
+  // The server tells both bots "Accepted trade." when the things have changed hands, and "Other player declined trade." when the
+  // other one's window has closed. Game messages have no sender, so a player can't fake them.
+  listenForTradeResult(tx) {
+    stopTradeResult(tx);
+    tx.stopResult = events?.on?.("chat.message", (line) => {
+      if (this.meshTransfer !== tx)
+        return stopTradeResult(tx);
+      if (line?.username)
+        return;
+      const text = String(line?.text ?? "").toLowerCase();
+      if (/^accepted trade/.test(text))
+        tx.result = "traded";
+      else if (/declined trade/.test(text) && tx.result !== "traded")
+        tx.result = "canceled";
+      else
+        return;
+      qmTrace(this, "server", () => ({ result: tx.result === "traded" ? "accepted" : "declined" }), tx);
+    });
+  },
 
   async finishMeshTransfer(tx) {
     if (this.meshTransfer !== tx || tx.settling || tx.settled || Trade.active())
@@ -76897,17 +76860,37 @@ var meshTransferMethods = {
         await Execution.delayTicks(1);
         if (this.meshTransfer !== tx)
           return;
-        if (Trade.active())
+        if (Trade.active()) {
+          if (Trade.onConfirmScreen?.()) { // it was only gone for a moment: go on accepting
+            tx.phase = "trade";
+            return;
+          }
+          // The other bot has opened a new trade. Unless this one is known to have gone through, it is the next try.
+          const done = tx.result === "traded" || this.peerTradeVerdict(tx) === "traded" || (tx.role === "receiver" && this.meshSettlementState(tx) === "exact");
+          tx.settled = done;
+          canceled = !done;
           break;
+        }
         const state = this.meshSettlementState(tx);
         qmTrace(this, "sample", () => ({tick,state}), tx);
         calm = state === "unchanged" ? calm + 1 : 0;
         consecutive = state === "exact" ? consecutive + 1 : 0;
+        // The server has said how it ended. Only the pack may still be a moment behind.
+        if (tx.result === "traded" && (consecutive >= 2 || tick >= MESH_TX_SETTLE_TICKS)) {
+          tx.settled = true;
+          break;
+        }
+        if (tx.result === "canceled" && (calm >= 2 || tick === maxTicks)) {
+          canceled = true;
+          break;
+        }
         // Offered items temporarily disappear from the donor pack even on cancel.
         // Give the full observation window for returns before crediting the donor.
         if (tick < (tx.role === "donor" ? MESH_TX_SETTLE_TICKS : 4))
           continue;
         const last = tick === maxTicks;
+        if (tx.result)
+          continue;
         const theirs = this.peerTradeVerdict(tx);
         if (consecutive >= 2 && (tx.role === "receiver" || theirs === "traded" || theirs === "" || (theirs === "unknown" && (tx.collect || last)))) {
           tx.settled = true;
@@ -76919,7 +76902,7 @@ var meshTransferMethods = {
         }
       }
       if (!tx.settled) {
-        if (canceled && !Trade.active()) {
+        if (canceled) {
           this.closeLedger?.(tx.txId, "canceled");
           return await this.retryMeshTrade(tx, "declined_on_confirm");
         }
@@ -76935,8 +76918,10 @@ var meshTransferMethods = {
     } finally {
       tx.settling = false;
     }
+    const reason = tx.result === "traded" ? "server_message" : "inventory_verified";
+    stopTradeResult(tx);
     try {
-      qmTrace(this, "verified", () => ({reason:"inventory_verified"}), tx);
+      qmTrace(this, "verified", () => ({reason}), tx);
       await this.creditMeshTransfer(tx);
     } catch (err) {
       qmTrace(this, "credit_error", undefined, tx);
@@ -82636,7 +82621,7 @@ var nativeQuestMethods = {
 // src/MaxPlanner.js: Core bot class and main loop
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
-var MAXPLANNER_VERSION = "10.40.0";
+var MAXPLANNER_VERSION = "10.41.0";
 var CHAT_CLEAR_MS = 1200; // two game ticks: between two pages of a dialogue the chat box is empty for a moment
 
 class MaxPlanner extends LoopingBot {
@@ -83097,7 +83082,7 @@ Object.assign(
 var MaxPlanner_default = defineBot({
   name: "MaxPlanner",
   description:
-    "MaxPlanner v10.40.0 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
+    "MaxPlanner v10.41.0 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
   category: "General",
   settingsSchema: SETTINGS,
   create: () => new MaxPlanner()

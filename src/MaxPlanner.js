@@ -58,7 +58,7 @@ import { nativeQuestMethods } from "./activities/quests/nativeQuests.js";
 import { listNativeQuestIds } from "./quests/registry.js";
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
-const MAXPLANNER_VERSION = "10.40.0";
+const MAXPLANNER_VERSION = "10.41.0";
 const CHAT_CLEAR_MS = 1200; // two game ticks: between two pages of a dialogue the chat box is empty for a moment
 
 export class MaxPlanner extends LoopingBot {

@@ -50,6 +50,8 @@ export function qmTrace(bot, event, data = () => ({}), tx = bot.meshTransfer) {
         progress.accepts++;
         progress[record.screen + "Result"] = record.result;
       }
+      if (event === "server")
+        progress.server = record.result;
       if (event === "sample") {
         if (progress.sample === record.state && record.tick !== 12) return;
         progress.sample = record.state;
