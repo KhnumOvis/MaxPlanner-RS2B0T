@@ -13,6 +13,7 @@ globalThis.__rs2b0t = {
   Equipment: { items: empty, contains: no }, Bank: { isOpen: no, items: empty }, Execution: { delayTicks: async () => {}, noteProgress() {} },
   Quests: { points: () => qp, all: () => { reads++; return Object.entries(quests).map(([name, status]) => ({ name, status })); } }
 };
+const { MaxPlanner } = await import("../src/MaxPlanner.js");
 const { shopUnlockMethods } = await import("../src/services/shopUnlocks.js");
 const { navigationMethods } = await import("../src/services/navigation/navigation.js");
 const { schedulerMethods } = await import("../src/core/scheduler.js");
@@ -22,7 +23,7 @@ const CHAIN = 1113, PLATE = 1127, MIN = 60000;
 
 const bot = (o = {}) => ({
   ...qm, ...navigationMethods, ...shopUnlockMethods, logs: [], log(m) { this.logs.push(m); }, recordError(_, e) { throw e; },
-  shopWatch: { at: 0, qp: null, open: new Set(), locked: new Set() }, hasAuditedBankOnce: true,
+  shopWatch: new MaxPlanner().shopWatch, hasAuditedBankOnce: true,
   questMap: new Map(Object.entries(quests).map(([k, v]) => [normQuest(k), v])), isSourceBlocked: no,
   mesh: { peers: new Map(), digests: new Map(), peerId: "boss", qmBuyCooldown: new Map(), qmInitialSyncDone: true, qmBusyShopAt: clock, lastMatchCheckAt: clock }, ...o
 });

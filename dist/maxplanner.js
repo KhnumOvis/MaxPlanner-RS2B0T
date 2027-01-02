@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 51a8456b836a8b8e
+// source 5c6d21299c155a8e
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -81239,7 +81239,7 @@ class MaxPlanner extends LoopingBot {
   auditBankRetryAt = 0;
   auditFails = 0;
   lastQuestReadAt = 0;
-  shopWatch = { at: 0, qp: null }; // services/shopUnlocks.js
+  shopWatch = { at: 0, qp: null, open: new Set(), locked: new Set() }; // services/shopUnlocks.js
   activeBankInfo = { name: TRADING_HUB_NAME, tile: TRADING_HUB_TILE };
   lastMainlandSide = null;
   deadline = 0;
