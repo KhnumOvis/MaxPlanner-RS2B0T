@@ -162,7 +162,7 @@ export interface MeshPeerState {
   coins?: number;
   meshRole?: "peer" | "quartermaster";
   qmEnabled?: boolean;
-  qmEta?: { state: string; seconds: number | null; sampledAt: number; rev: number; target: [number, number, number] };
+  qmEta?: { state: string; seconds: number | null; tiles?: number | null; sampledAt: number; rev: number; target: [number, number, number] };
   at: number;
 }
 

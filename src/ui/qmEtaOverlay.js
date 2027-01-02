@@ -49,7 +49,9 @@ export function paintEtaPanel(ctx, view, taken = []) {
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "rgba(24, 24, 26, 0.78)";
     ctx.fillRect(box.x, box.y, box.w, box.h);
-    line(bold, "#ffd24a", "QUARTERMASTER", 17);
+    const title = line(bold, "#ffd24a", "QUARTERMASTER", 17);
+    if (view.distance)
+      line(plain, "#6fd6e8", view.distance, 17, "right", right - left - title - 8);
     const name = line(bold, "#ffffff", view.peerName, 36, "left", 112);
     line(plain, ETA_GREY, view.place, 36, "right", right - left - name - 8);
     const eta = view.eta ? line("bold 18px Verdana, sans-serif", "#7dff7a", view.eta, 59, "right") : 0;

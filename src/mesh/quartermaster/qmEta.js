@@ -17,6 +17,7 @@ const ETA_RUN_SPEED = 10 / 3; // two tiles a tick, nobody is faster
 const ETA_RECENT_MS = 9000;
 const ETA_STILL_MS = 12000;
 const ETA_MAX_SECONDS = 3600;
+const ETA_MAX_TILES = 10000;
 const ETA_FRESH_MS = 25000;
 const ETA_CLOCK_SLACK_MS = 2000;
 const ETA_FARE_MS = 120000;
@@ -50,8 +51,9 @@ export function trackEta(track, obs) {
     still: last && !jumped && planarDist({ ...track.still, level: here.level }, here) < 2 ? track.still : here,
     samples: last && !jumped && walking ? [...track.samples.filter((s) => now - s.at <= ETA_WINDOW_MS), here] : [here]
   };
+  const tiles = Math.round(here.left);
   const say = (state, seconds = null) => {
-    next.out = { state, seconds, sampledAt: now, rev, target: [target.x, target.z, target.level ?? 0] };
+    next.out = { state, seconds, tiles: state === "arrived" ? 0 : tiles, sampledAt: now, rev, target: [target.x, target.z, target.level ?? 0] };
     return next;
   };
   const startOver = (state) => {
@@ -97,7 +99,10 @@ export function readEta(peer, ep, world, now) {
     return null;
   if (eta.seconds !== null && !(Number.isFinite(eta.seconds) && eta.seconds >= 0 && eta.seconds <= ETA_MAX_SECONDS))
     return null;
-  return { state: eta.state, seconds: eta.state === "travelling" ? eta.seconds : null, sampledAt: eta.sampledAt };
+  const tiles = eta.tiles == null ? null : (Number.isInteger(eta.tiles) && eta.tiles >= 0 && eta.tiles <= ETA_MAX_TILES ? eta.tiles : undefined);
+  if (tiles === undefined)
+    return null;
+  return { state: eta.state, seconds: eta.state === "travelling" ? eta.seconds : null, tiles, sampledAt: eta.sampledAt };
 }
 
 // What a packet that still waits in the queue says about this delivery: "heartbeat", "ready", "over", or "" when it is for another
@@ -139,15 +144,19 @@ export function etaView(ep, seen, heardAt, ready, now) {
   else if (now - (seen?.sampledAt ?? Math.max(heardAt, ep.acceptedAt)) > ETA_FRESH_MS)
     state = "awaiting";
   const left = state === "travelling" && seen.seconds !== null ? Math.max(0, seen.seconds * 1000 - Math.max(0, now - seen.sampledAt)) : null;
+  const tiles = (state === "ready" || state === "arrived") ? 0 : (state === "awaiting" || !seen ? null : (seen.tiles ?? null));
+  const distance = tiles !== null && tiles > 0 ? `${tiles} ${tiles === 1 ? "tile" : "tiles"}` : "";
   return {
     peerName: ep.peerName, place: ep.meet.name, state, label: ETA_LABELS[state],
+    tiles, distance,
     eta: left !== null ? `ETA ~${etaClock(left)}` : state === "travelling" ? "ETA --:--" : "",
     timeout: etaClock(ep.timeoutAt - now)
   };
 }
 
 export function etaLogLine(view, room = 72) {
-  const tail = ` | ${view.eta || view.label} | Timeout ${view.timeout}`;
+  const distTag = view.tiles > 0 ? `${view.tiles}t · ` : "";
+  const tail = ` | ${distTag}${view.eta || view.label} | Timeout ${view.timeout}`;
   const head = `QM · ${view.peerName} → `;
   const space = Math.max(4, room - head.length - tail.length);
   return `${head}${view.place.length > space ? `${view.place.slice(0, space - 1)}…` : view.place}${tail}`;
