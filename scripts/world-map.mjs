@@ -28,6 +28,7 @@ function readObjects(root) {
     const at = line.indexOf("="), c = byName.get(line.slice(at + 1));
     if (at > 0 && c)
       out[+line.slice(0, at)] = {
+        name: c.name ?? "", kind: line.slice(at + 1), category: c.category ?? "", ops: [1, 2, 3, 4, 5].map((i) => c[`op${i}`]).filter(Boolean),
         w: +(c.width ?? 1), l: +(c.length ?? 1), solid: c.blockwalk !== "no",
         active: c.active ? c.active === "yes" : Object.keys(c).some((k) => /^op\d/.test(k))
       };
@@ -35,7 +36,8 @@ function readObjects(root) {
   return out;
 }
 
-export function loadWorld(root) {
+// `leaveOut(object)`: objects that are not put on the map but listed in `left`, for a check that moves them (doors)
+export function loadWorld(root, leaveOut = () => false) {
   const objects = readObjects(root), squares = new Map(), origin = [];
   for (const file of readdirSync(`${root}/maps`)) {
     const m = file.match(/^m(\d+)_(\d+)\.jm2$/);
@@ -63,7 +65,7 @@ export function loadWorld(root) {
     mark(x + dx, z + dz, level, other);
   };
 
-  const placed = [];
+  const placed = [], left = [];
   origin.forEach(([ox, oz, file], s) => {
     const land = new Uint8Array(SQUARE), base = s * SQUARE;
     let part = "";
@@ -92,6 +94,10 @@ export function loadWorld(root) {
   });
   for (const [x, z, floor, land, at, id, shape = 10, turn = 0] of placed) {
     const level = land[4096 + at] & 2 ? floor - 1 : floor, o = objects[id];
+    if (level >= 0 && o && leaveOut(o)) {
+      left.push({ x, z, level, id, shape, turn, ...o });
+      continue;
+    }
     if (level < 0 || !o?.solid)
       continue;
     if (shape === 0 || shape === 2)
@@ -232,5 +238,5 @@ export function loadWorld(root) {
         out.push([link.to, link.cost]);
     return out;
   };
-  return { squares: origin, node, tile, free, standsAt, walkTo, wayFrom, nextTo, size: flags.length };
+  return { squares: origin, node, tile, free, standsAt, walkTo, wayFrom, nextTo, left, flagsAt: (n) => flags[n], size: flags.length };
 }

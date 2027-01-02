@@ -4,7 +4,7 @@ import { COMBAT_MELEE_SLOTS } from "../data/combat.js";
 import { ALL_TELE_JEWELRY_IDS } from "../data/world.js";
 import { FOOD_PREF, itemName, lcName } from "../data/items.js";
 import { QUEST_CATALOG, normQuest } from "../data/quests.js";
-import { chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, openBlockingDoor, safeDepositAllExcept, safeWithdrawById, walkNear, rethrowStop, settleWithin } from "../core/abiHelpers.js";
+import { chebyshevDist, driveChatDialog, getTileCoords, inReach, interactAny, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, openBlockingDoor, safeDepositAllExcept, safeWithdrawById, walkNear, rethrowStop, settleWithin } from "../core/abiHelpers.js";
 import { safespotSupplies } from "./safespotData.js";
 
 // "sword" but not "swordfish": food counted as a weapon is banked and taken out again without end
@@ -274,7 +274,7 @@ export async function climbTransition(bot, { locNames = ["Staircase", "Ladder", 
 
   try {
     const lt = loc.tile();
-    if (lt && !Reachability.canReach(lt, { adjacentOk: true })) {
+    if (lt && !inReach(lt)) {
       await openNearbyDoor(bot, lt, 6);
     }
   } catch (err) { rethrowStop(err); }
@@ -325,7 +325,7 @@ export async function talkThrough(bot, npcNames, tile, optionMatchers = [], opts
   if (!opts.noDoorOpen) {
     try {
       const nt = npc.tile();
-      if (nt && !Reachability.canReach(nt, { adjacentOk: true })) {
+      if (nt && !inReach(nt)) {
         await openNearbyDoor(bot, nt, 6);
         await openNearbyDoor(bot, localTile(), 5);
       }

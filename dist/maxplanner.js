@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 5c6d21299c155a8e
+// source 9af13868ff5ae3a5
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -6356,11 +6356,23 @@ function isAtReachableTile(dest, radius = 2) {
 }
 
 // Shared door/gate opening & reachability-aware interaction helpers.
-var DEFAULT_DOOR_NAMES = ["Door", "Large door", "Double door", "Gate", "Prison door", "Cell door", "Curtain", "Fence"];
+var DEFAULT_DOOR_NAMES = ["Door", "Large door", "Double door", "Gate", "Prison door", "Cell door", "Curtain", "Fence", "Tree door"];
 var DOOR_OPEN_OPS = ["Open", "Push", "Squeeze-through", "Go-through", "Enter"];
 var DOOR_FAIL_COOLDOWN_MS = 60000;
 var DOOR_LOCKED_COOLDOWN_MS = 180000;
+var DOOR_FAIL_MEMORY_MS = 180000; // two failures further apart than this have nothing to do with each other
+var DOOR_RECLOSE_MS = 20000;
+var DOOR_SIDE_PAUSE_MS = 15000;
+var DOOR_SEARCH_RADIUS = 48; // about what the client has loaded around the bot
+var DOOR_ROUTE_TILES = 8000;
+// The client's own search stops after 400 tiles: in open country that is a dozen steps, and everything beyond looks shut off.
+var IN_REACH = Object.freeze({ adjacentOk: true, maxSteps: 4000 });
 var doorCooldowns = new Map();
+
+// Is there a way to the tile, or to the one beside it, without opening a door?
+function inReach(tile) {
+  return !!tile && Boolean(Reachability.canReach(tile, IN_REACH));
+}
 
 function doorTileKey(tile) {
   const c = getTileCoords(tile);
@@ -6415,13 +6427,21 @@ function matchingDoorOps(loc, ops) {
   return out;
 }
 
-function doorHasOpenOp(door, ops) {
-  return matchingDoorOps(door, ops).length > 0;
+// A Loc keeps the actions it had when it was looked up, so an opened door has to be looked up again.
+function isDoorStillShut(door, ops) {
+  const key = doorTileKey(door.tile?.());
+  const q = Locs.query().where((l) => l && l.name === door.name && doorTileKey(l.tile?.()) === key && matchingDoorOps(l, ops).length > 0);
+  return !!q.withinOf(door.tile(), 0).nearest();
+}
+
+// A door belongs to the tile on one side of it. From the other side only the tile next to it can be reached.
+function canStandAtDoor(doorTile) {
+  const c = getTileCoords(doorTile);
+  return !!c && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => Reachability.canReach(new Tile(c.x + dx, c.z + dz, c.level), { maxSteps: IN_REACH.maxSteps }));
 }
 
 function doorScore(locTile, here, targetTile, aroundTile) {
-  const reachable = Reachability.canReach(locTile, { adjacentOk: true });
-  const reachPenalty = reachable ? 0 : 100;
+  const reachPenalty = canStandAtDoor(locTile) ? 0 : 100;
   let midDist = planarDist(locTile, aroundTile ?? targetTile ?? here);
   if (here && targetTile) {
     const hc = getTileCoords(here);
@@ -6437,11 +6457,75 @@ function doorScore(locTile, here, targetTile, aroundTile) {
   return reachPenalty + midDist + nearPenalty;
 }
 
-async function openBlockingDoor(targetTile, opts = {}) {
+// The ways from here that lead through doors. Returns `first(tile)`: the first door on the shortest way there, as { door, close },
+// or null when there is none or none is needed. `close`: an open door whose leaf blocks the way, as in West Ardougne's terraces.
+function doorRoutes(opts = {}) {
+  const here = getTileCoords(localTile());
+  if (!here || typeof Reachability.canStep !== "function" || typeof Reachability.walkable !== "function")
+    return null;
+  const nameSet = new Set((opts.names ?? DEFAULT_DOOR_NAMES).map((nm) => normalizeName(nm)));
+  const ops = opts.ops ?? DOOR_OPEN_OPS;
+  const now = opts.now ?? Date.now();
+  const doors = new Map();
+  for (const door of Locs.query().where((l) => l && nameSet.has(normalizeName(l.name))).withinOf(here, DOOR_SEARCH_RADIUS).results() ?? []) {
+    const c = getTileCoords(door.tile());
+    const shut = matchingDoorOps(door, ops).length > 0;
+    if (!c || c.level !== here.level || isDoorOnCooldown(c, now) || (!shut && (opts.ops || !door.actions().some((a) => /^close$/i.test(String(a ?? ""))))))
+      continue;
+    doors.set(`${c.x},${c.z}`, { door, close: !shut });
+  }
+  // The client does not say on which side of its tile a door is, so each side that is walled off may be it, until a try has failed
+  const doorOn = (tileKey, dx, dz) => {
+    const found = doors.get(tileKey);
+    if (!found)
+      return null;
+    const side = `${tileKey},${here.level}:${dx},${dz}`;
+    return now < (doorCooldowns.get(side)?.until ?? 0) ? null : { ...found, side };
+  };
+  const seen = new Map([[`${here.x},${here.z}`, { cost: 0, first: null }]]);
+  const queue = [[here]];
+  let looked = 0;
+  for (let cost = 0; cost < queue.length && looked < DOOR_ROUTE_TILES; cost++) {
+    for (const at of queue[cost] ?? []) {
+      const key = `${at.x},${at.z}`, mine = seen.get(key);
+      if (mine.cost !== cost)
+        continue;
+      looked++;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const to = new Tile(at.x + dx, at.z + dz, here.level), toKey = `${to.x},${to.z}`;
+          if ((!dx && !dz) || Math.max(Math.abs(to.x - here.x), Math.abs(to.z - here.z)) > DOOR_SEARCH_RADIUS)
+            continue;
+          let through = null;
+          if (!Reachability.canStep(at, to)) {
+            through = dx && dz ? null : doorOn(toKey, -dx, -dz) ?? (Reachability.walkable(to) ? doorOn(key, dx, dz) : null);
+            if (!through)
+              continue;
+          }
+          const next = cost + (!through ? 1 : through.close ? 30 : 6);
+          if (next < (seen.get(toKey)?.cost ?? Infinity)) {
+            seen.set(toKey, { cost: next, first: mine.first ?? through });
+            (queue[next] ??= []).push(to);
+          }
+        }
+      }
+    }
+  }
+  return (tile) => {
+    const c = getTileCoords(tile);
+    if (!c || c.level !== here.level)
+      return null;
+    const beside = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([dx, dz]) => seen.get(`${c.x + dx},${c.z + dz}`)).filter(Boolean).sort((a, b) => a.cost - b.cost)[0];
+    return (seen.get(`${c.x},${c.z}`) ?? beside)?.first ?? null;
+  };
+}
+
+// The shut doors around a target that are worth a try, the likeliest first.
+function shutDoors(targetTile, opts = {}) {
   const here = localTile();
   const around = opts.aroundTile ?? targetTile ?? here;
   if (!around)
-    return false;
+    return [];
   const names = opts.names ?? DEFAULT_DOOR_NAMES;
   const ops = opts.ops ?? DOOR_OPEN_OPS;
   const radius = opts.radius ?? 8;
@@ -6449,7 +6533,7 @@ async function openBlockingDoor(targetTile, opts = {}) {
   const now = opts.now ?? Date.now();
   const baseQuery = Locs?.query?.();
   if (!baseQuery || typeof baseQuery.where !== "function")
-    return false;
+    return [];
   const q = baseQuery
     .where((l) => {
       if (!l || !nameSet.has(normalizeName(l.name)))
@@ -6463,41 +6547,76 @@ async function openBlockingDoor(targetTile, opts = {}) {
   const candidates = typeof q.results === "function"
     ? (q.results() ?? []).filter(Boolean)
     : [q.nearest()].filter(Boolean);
-  if (!candidates.length)
+  return candidates.map((door) => ({ door, score: doorScore(door.tile?.(), here, targetTile, around) }))
+    .sort((a, b) => a.score - b.score).map((d) => d.door);
+}
+
+// True once the door is open, or has let the player through: many doors here do that and shut again behind them.
+async function openBlockingDoor(targetTile, opts = {}) {
+  const here = localTile();
+  const now = opts.now ?? Date.now();
+  const routes = targetTile && here && doorTileKey(targetTile) !== doorTileKey(here) ? doorRoutes(opts) : null;
+  const way = routes?.(targetTile) ?? null;
+  // No way through any door: another one would be opened for nothing, unless the caller only wants a door near a place opened
+  const door = way?.door ?? (routes && opts.verifyTargetReach !== false ? null : shutDoors(targetTile, opts)[0]);
+  if (!door)
     return false;
-  candidates.sort((a, b) => doorScore(a.tile?.(), here, targetTile, around) - doorScore(b.tile?.(), here, targetTile, around));
-  const door = candidates[0];
+  const ops = way?.close ? ["Close"] : opts.ops ?? DOOR_OPEN_OPS;
   const dt = door.tile?.();
-  const matchOps = matchingDoorOps(door, ops);
+  const matchOps = way?.close ? ops : matchingDoorOps(door, ops);
   if (opts.bot)
-    opts.bot.status = `opening ${door.name || "door"}`;
-  const clicked = await interactAny(door, matchOps);
-  if (clicked) {
-    await Execution.delayUntil(() => {
-      if (targetTile && opts.verifyTargetReach !== false && Reachability.canReach(targetTile, { adjacentOk: true }))
-        return true;
-      return !doorHasOpenOp(door, ops);
-    }, opts.waitMs ?? 3500);
-  }
-  const opened = clicked && (
-    (targetTile && opts.verifyTargetReach !== false && Reachability.canReach(targetTile, { adjacentOk: true }))
-    || !doorHasOpenOp(door, ops)
-  );
-  const key = doorTileKey(dt);
+    opts.bot.status = `${way?.close ? "closing" : "opening"} ${door.name || "door"}`;
+  const wentThrough = () => {
+    const at = localTile();
+    return !!here && !!at && doorTileKey(at) !== doorTileKey(here) && !Reachability.canReach(here, { maxSteps: IN_REACH.maxSteps });
+  };
+  const isOpen = () => (targetTile && opts.verifyTargetReach !== false && inReach(targetTile))
+    || !isDoorStillShut(door, ops) || wentThrough();
+  const clickedAt = Date.now();
+  const walkMs = here && dt ? planarDist(here, dt) * 600 : 0; // the walk to the door comes first
+  const opened = await interactAny(door, matchOps) && (await Execution.delayUntil(isOpen, opts.waitMs ?? 3500 + walkMs) || isOpen());
+  const key = doorTileKey(dt), after = now + Date.now() - clickedAt; // the walk to the door can take longer than a short pause
   if (opened) {
-    if (key)
+    if (key && way?.close)
+      doorCooldowns.set(key, { fails: 0, until: after + DOOR_RECLOSE_MS, at: after }); // no opening and closing in turns
+    else if (key)
       doorCooldowns.delete(key);
+    await Execution.delayTicks(1); // a door that lets the player through is still moving them
     return true;
   }
+  if (way)
+    doorCooldowns.set(way.side, { fails: 1, until: after + DOOR_SIDE_PAUSE_MS });
   if (key) {
     const prev = doorCooldowns.get(key);
-    const fails = (prev?.fails ?? 0) + 1;
+    const fails = (prev && now - (prev.at ?? now) < DOOR_FAIL_MEMORY_MS ? prev.fails : 0) + 1;
     const until = fails >= 2 ? now + (opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) : 0;
-    doorCooldowns.set(key, { fails, until });
+    doorCooldowns.set(key, { fails, until, at: now });
     if (until > 0)
       opts.bot?.log?.(`door blocked: ${door.name || "door"} at (${key}) — cooling down ${Math.round((opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) / 1000)}s`);
   }
   return false;
+}
+
+// Whom to fight, from `query()`: an attacker first, then a free one in reach. One that is out of reach only when it attacks the
+// bot or a door may lead to it; otherwise null, as waiting for the next one is better than running against a wall.
+function pickFightTarget(query, alive) {
+  const near = new Map(); // each look for a way is a search over the map, and every query makes new objects
+  const reach = (npc) => {
+    const key = doorTileKey(npc.tile());
+    if (!near.has(key))
+      near.set(key, inReach(npc.tile()));
+    return near.get(key);
+  };
+  let routes;
+  const behindDoor = (npc) => {
+    routes ??= doorRoutes() ?? ((tile) => shutDoors(tile).some((door) => canStandAtDoor(door.tile())));
+    return !!routes(npc.tile());
+  };
+  const free = (npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer();
+  return query().where((npc) => alive(npc) && npc.targetsMe() && reach(npc)).nearest()
+    ?? query().where((npc) => free(npc) && reach(npc)).nearest()
+    ?? query().where((npc) => alive(npc) && npc.targetsMe()).nearest()
+    ?? query().where((npc) => free(npc) && behindDoor(npc)).nearest();
 }
 
 async function interactReachable(entity, ops, opts = {}) {
@@ -6505,7 +6624,7 @@ async function interactReachable(entity, ops, opts = {}) {
     return false;
   const opList = Array.isArray(ops) ? ops : [ops];
   const targetTile = entity.tile?.() ?? null;
-  const isReachable = () => !targetTile || Boolean(Reachability.canReach(targetTile, { adjacentOk: true }));
+  const isReachable = () => !targetTile || inReach(targetTile);
   if (opts.checkReach !== false && targetTile && !isReachable()) {
     if (opts.allowOpenDoor !== false) {
       await openBlockingDoor(targetTile, {
@@ -18842,7 +18961,7 @@ async function climbTransition(bot, { locNames = ["Staircase", "Ladder", "Stairs
 
   try {
     const lt = loc.tile();
-    if (lt && !Reachability.canReach(lt, { adjacentOk: true })) {
+    if (lt && !inReach(lt)) {
       await openNearbyDoor(bot, lt, 6);
     }
   } catch (err) { rethrowStop(err); }
@@ -18893,7 +19012,7 @@ async function talkThrough(bot, npcNames, tile, optionMatchers = [], opts = {}) 
   if (!opts.noDoorOpen) {
     try {
       const nt = npc.tile();
-      if (nt && !Reachability.canReach(nt, { adjacentOk: true })) {
+      if (nt && !inReach(nt)) {
         await openNearbyDoor(bot, nt, 6);
         await openNearbyDoor(bot, localTile(), 5);
       }
@@ -63472,9 +63591,7 @@ var runecraftMethods = {
     }
 
     const alive = (npc) => npc.valid() && !(npc.health === 0 && npc.snap?.totalHealth > 0);
-    const q = () => Npcs.query().name(spot.npc).withinOf(spot.tile, spot.radius);
-    const target = q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
+    const target = pickFightTarget(() => Npcs.query().name(spot.npc).withinOf(spot.tile, spot.radius), alive);
     if (!target) {
       this.status = `waiting for ${spot.npc} (${talName})`;
       if (++job.idle > 25) {
@@ -66180,12 +66297,7 @@ var combatCannonMethods = {
   combatTarget(job) {
     const t = job.tier;
     const alive = (npc) => npc.valid() && !(npc.health === 0 && npc.snap?.totalHealth > 0);
-    const reachable = (npc) => Boolean(Reachability.canReach(npc.tile(), { adjacentOk: true }));
-    const q = () => Npcs.query().name(t.target).withinOf(t.anchor, t.radius);
-    return q().where((npc) => alive(npc) && npc.targetsMe() && reachable(npc)).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && reachable(npc)).nearest()
-      ?? q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
+    return pickFightTarget(() => Npcs.query().name(t.target).withinOf(t.anchor, t.radius), alive);
   },
 
   async runCombatJob() {
@@ -66395,6 +66507,10 @@ var combatCannonMethods = {
       if (prey) {
         if (!await this.readyToStrike(job))
           return;
+        if (!prey.targetsMe() && !inReach(prey.tile())) {
+          await openBlockingDoor(prey.tile(), { bot: this }); // the next look decides, with the door open or held back
+          return;
+        }
         this.status = `casting ${job.spell} on ${tier.target}`;
         const xpBefore = Skills.xp("magic");
         await Game.castOnNpc(job.spell, prey);
@@ -66427,7 +66543,7 @@ var combatCannonMethods = {
       return;
     this.status = `attacking ${tier.target}`;
     job.idle = 0;
-    if (await interactReachable(target, ["Attack"], { bot: this, allowWalk: melee, walkTimeoutMs: 8000 })) {
+    if (await interactReachable(target, ["Attack"], { bot: this, allowWalk: melee, forceInteract: !melee && target.targetsMe(), walkTimeoutMs: 8000 })) {
       job.doorFails = 0;
       await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
     } else {
@@ -74244,12 +74360,7 @@ var pvmCampMethods = {
       ? PVM_CAMPS.chaosdruid.spots[job.subSpot].npc
       : PVM_CAMPS[job.campKey].npc;
     const alive = (npc) => npc.valid() && roomOk(npc) && !(npc.health === 0 && npc.snap?.totalHealth > 0);
-    const reachable = (npc) => Boolean(Reachability.canReach(npc.tile(), { adjacentOk: true }));
-    const q = () => Npcs.query().name(npcName).withinOf(job.spotTile, radius);
-    const target = q().where((npc) => alive(npc) && npc.targetsMe() && reachable(npc)).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && reachable(npc)).nearest()
-      ?? q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
+    const target = pickFightTarget(() => Npcs.query().name(npcName).withinOf(job.spotTile, radius), alive);
 
     if (target) {
       if (!await this.readyToStrike(job))
@@ -74257,7 +74368,7 @@ var pvmCampMethods = {
       this.status = `attacking ${npcName}`;
       job.idle = 0;
       const allowWalk = job.style !== "magic" && job.style !== "ranged";
-      if (await interactReachable(target, ["Attack"], { bot: this, allowWalk, walkTimeoutMs: 8000 })) {
+      if (await interactReachable(target, ["Attack"], { bot: this, allowWalk, forceInteract: !allowWalk && target.targetsMe(), walkTimeoutMs: 8000 })) {
         job.doorFails = 0;
         await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
         job.failedWakes = 0;
