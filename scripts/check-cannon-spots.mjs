@@ -9,9 +9,18 @@ if (!contentRoot || !fs.existsSync(contentRoot)) {
   process.exit(0);
 }
 
+class Tile {
+  constructor(x, z, level = 0) {
+    this.x = x;
+    this.z = z;
+    this.level = level;
+  }
+}
+globalThis.__rs2b0t ??= { apiVersion: 1, Tile, reader: {}, events: { on: () => () => {} } };
+
 const { CANNON_SPOTS } = await import("../src/data/world.js");
 
-const multiPath = path.join(contentRoot, "data", "src", "maps", "m" );
+const multiPath = path.join(contentRoot, "maps");
 const hasMaps = fs.existsSync(multiPath);
 console.log(`check-cannon-spots: ${Object.keys(CANNON_SPOTS).length} spots defined (maps dir present: ${hasMaps})`);
 for (const [key, spot] of Object.entries(CANNON_SPOTS)) {
