@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 51a8456b836a8b8e
+// source 3b0f61fb385c769d
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -7980,6 +7980,8 @@ var meshMethods = {
       side: meshRegionForTile(tile),
       spotKey,
       spotClaimedAt: this.mesh.spotClaimedAt,
+      nodeKey: this.mesh.lastNodeKey ?? null,
+      nodeAt: this.mesh.nodeClaimedAt ?? 0,
       bankCoins: this.hasAuditedBankOnce ? (this.cachedBankOnly.get(COINS_ID) ?? 0) : 0,
       coins: this.hasAuditedBankOnce ? this.coins : 0,
       combatLevel: this.combatLevel(),
@@ -63938,6 +63940,240 @@ var runecraftMethods = {
 };
 
 // ============================================================================
+// Module: src/mesh/sharedSites.js
+// ============================================================================
+// src/mesh/sharedSites.js: Spreads our own bots over shared sites, gathering nodes & agility pipe queues.
+// A place is { tile, capacity }. Without other bots around every place has room, so a lone bot simply takes the nearest.
+
+var NODE_CLAIM_TTL_MS = 15000;
+var PIPE_ANTI_STARVE_MS = 15000;
+var PIPE_SKIP_THRESHOLD_MS = 300000;
+
+function tileOfNode(node) {
+  return typeof node?.tile === "function" ? node.tile() : node?.tile ?? node;
+}
+
+function nodeKeyForTile(tile, id = "") {
+  const c = getTileCoords(tile);
+  if (!c)
+    return null;
+  return id !== "" && id !== null && id !== undefined
+    ? `node:${id}:${c.x},${c.z},${c.level}`
+    : `node:${c.x},${c.z},${c.level}`;
+}
+
+function compareNodeCoords(a, b) {
+  const ca = getTileCoords(tileOfNode(a)) ?? { x: 0, z: 0, level: 0 };
+  const cb = getTileCoords(tileOfNode(b)) ?? { x: 0, z: 0, level: 0 };
+  return ca.level - cb.level || ca.x - cb.x || ca.z - cb.z;
+}
+
+// Deterministically partitions nearby nodes (trees/rocks) across same-world peers at the same spot.
+function assignNodesForPeers(nodes, peersAtSpot, myPeerId) {
+  if (!Array.isArray(nodes) || nodes.length <= 1 || !Array.isArray(peersAtSpot) || peersAtSpot.length === 0)
+    return Array.isArray(nodes) ? nodes : [];
+  const peerIds = [...new Set([String(myPeerId ?? ""), ...peersAtSpot.map((p) => String(p?.peerId ?? "")).filter(Boolean)])].sort();
+  const myIdx = peerIds.indexOf(String(myPeerId ?? ""));
+  if (peerIds.length <= 1 || myIdx < 0)
+    return nodes;
+  const sorted = [...nodes].sort(compareNodeCoords);
+  return sorted.filter((_, idx) => idx % peerIds.length === myIdx);
+}
+
+// Picks the best delegated node for this bot, falling back to any unclaimed/available node so it never sits idle.
+function pickDelegatedNode(nodes, peersAtSpot, myPeerId, hereTile, {
+  now = Date.now(),
+  nodeClaimTtlMs = NODE_CLAIM_TTL_MS,
+  nodeId = ""
+} = {}) {
+  if (!Array.isArray(nodes) || nodes.length === 0)
+    return { node: null, delegated: false };
+  const peers = Array.isArray(peersAtSpot) ? peersAtSpot.filter((p) => p && p.peerId !== myPeerId) : [];
+  const nearest = (list) => {
+    if (!hereTile)
+      return list[0] ?? null;
+    let best = list[0] ?? null;
+    let bestDist = best ? planarDist(hereTile, tileOfNode(best)) : Infinity;
+    for (let i = 1; i < list.length; i++) {
+      const d = planarDist(hereTile, tileOfNode(list[i]));
+      if (d < bestDist) {
+        best = list[i];
+        bestDist = d;
+      }
+    }
+    return best;
+  };
+  if (peers.length === 0)
+    return { node: nearest(nodes), delegated: false };
+
+  const claimed = new Set();
+  for (const p of peers) {
+    if (!p.nodeKey)
+      continue;
+    const at = Number(p.nodeAt ?? p.at ?? 0) || 0;
+    if (at > 0 && now - at <= nodeClaimTtlMs)
+      claimed.add(p.nodeKey);
+  }
+  const unclaimed = nodes.filter((n) => {
+    const k = nodeKeyForTile(tileOfNode(n), nodeId);
+    return !k || !claimed.has(k);
+  });
+  const pool = unclaimed.length > 0 ? unclaimed : nodes;
+  const slice = assignNodesForPeers(pool, peers, myPeerId);
+  if (slice.length > 0)
+    return { node: nearest(slice), delegated: true };
+  return { node: nearest(pool), delegated: false };
+}
+
+// Hybrid Gnome pipe queue:
+// Tier 0: bots that skipped last lap (pipeMissed or claimedAt offset by PIPE_SKIP_BONUS_MS)
+// Tier 1: anti-starvation FIFO once a bot has waited >= antiStarveMs
+// Tier 2: highest Agility level first, tie-broken by earlier claimedAt then peerId
+function rankGnomePipeQueue(me, peers, {
+  antiStarveMs = PIPE_ANTI_STARVE_MS,
+  skipThresholdMs = PIPE_SKIP_THRESHOLD_MS,
+  now = Date.now()
+} = {}) {
+  const toEntry = (p, isMe) => {
+    const claimedAt = Number(p?.claimedAt ?? p?.spotClaimedAt ?? p?.at ?? now) || now;
+    const waitedMs = typeof p?.waitedMs === "number" ? p.waitedMs : Math.max(0, now - claimedAt);
+    const skipped = Boolean(p?.pipeMissed) || (now - claimedAt >= skipThresholdMs);
+    const tier = skipped ? 0 : (waitedMs >= antiStarveMs ? 1 : 2);
+    return {
+      isMe,
+      peerId: String(p?.peerId ?? ""),
+      agilityLevel: Math.max(1, Number(p?.agilityLevel ?? p?.levels?.agility ?? 1) || 1),
+      claimedAt,
+      waitedMs,
+      skipped,
+      tier
+    };
+  };
+  const myEntry = toEntry(me, true);
+  const all = [myEntry, ...(Array.isArray(peers) ? peers : []).filter((p) => p && String(p.peerId) !== myEntry.peerId).map((p) => toEntry(p, false))];
+  all.sort((a, b) =>
+    a.tier - b.tier
+    || (a.tier === 2 ? b.agilityLevel - a.agilityLevel : 0)
+    || a.claimedAt - b.claimedAt
+    || a.peerId.localeCompare(b.peerId)
+  );
+  const rank = all.findIndex((e) => e.isMe);
+  if (rank <= 0)
+    return { rank: 0, ahead: 0, reason: myEntry.skipped ? "skipped_first" : "clear" };
+  const first = all[0];
+  let reason = "fifo";
+  if (first.skipped)
+    reason = "skipped_first";
+  else if (first.tier === 1 && myEntry.tier === 2)
+    reason = "anti_starve";
+  else if (myEntry.tier === 2 && first.agilityLevel > myEntry.agilityLevel)
+    reason = "higher_level";
+  return { rank, ahead: rank, reason };
+}
+
+var SITE_SETTLE_MS = 20000; // claims of bots that started together need a heartbeat or two to arrive
+var SITE_IDLE_MS = 90000;
+var SITE_IDLE_HOLD_MS = 5 * 60000;
+var SITE_CLAIM_MS = 5 * 60000; // a claim nobody renews, for example because the quest went on to its next stage
+
+var sharedSiteMethods = {
+  // Picks a place for `job`, or keeps the one it has. `busy` keeps it whatever happens (mid-fight, loot on the ground).
+  // Returns { site } or, with nowhere to go, { site: null, crowded }.
+  pickSharedSite(job, kind, sites, { busy = false } = {}) {
+    const now = Date.now();
+    const keyOf = (s) => `${kind}:${s.tile.x},${s.tile.z},${s.tile.level ?? 0}`;
+    const room = (s) => s.capacity ?? 1;
+    const reachable = sites.filter((s) => this.canTravelTo(s.tile));
+    const current = reachable.find((s) => keyOf(s) === job.site?.key);
+    if (current && (busy || now - job.site.since < SITE_SETTLE_MS || this.sharedSiteRank(job.site.key) < room(current))) {
+      job.site.seen = now;
+      return { site: current };
+    }
+
+    const awake = reachable.filter((s) => now >= (this.siteHolds.get(keyOf(s)) ?? 0));
+    const free = (awake.length ? awake : reachable).filter((s) => s !== current && this.meshPeerCountAtSpot(keyOf(s)) < room(s));
+    if (!free.length) {
+      this.releaseSharedSite(job);
+      return { site: null, crowded: reachable.length > 0 };
+    }
+    const here = localTile();
+    const steps = (s) => Math.floor(planarDist(here, s.tile) / 25); // near-equal distances are split between the bots
+    const load = (s) => this.meshPeerCountAtSpot(keyOf(s)) / room(s);
+    const site = free.sort((a, b) => steps(a) - steps(b) || load(a) - load(b) || this.meshSpotTieBreak(keyOf(a)) - this.meshSpotTieBreak(keyOf(b)))[0];
+    if (current)
+      this.log(`${kind}: too many of our bots at ${current.tile.x}, ${current.tile.z} - moving to ${site.tile.x}, ${site.tile.z}`);
+    job.site = { key: keyOf(site), since: now, seen: now, idleAt: 0 };
+    this.meshClaimSpot(job.site.key);
+    return { site };
+  },
+
+  // How many of our bots claimed this place before us. The last ones to come are the ones to leave.
+  sharedSiteRank(key) {
+    const mine = this.mesh.lastSpotKey === key ? this.mesh.spotClaimedAt : Date.now();
+    return this.meshPeersAtSpot(key).filter((p) => {
+      const theirs = p.spotClaimedAt || p.at || 0;
+      return theirs !== mine ? theirs < mine : String(p.peerId) < String(this.mesh.peerId);
+    }).length;
+  },
+
+  // Call after each try. A place where nothing turns up for a while is left alone for five minutes.
+  noteSharedSite(job, found) {
+    if (!job.site)
+      return;
+    if (found) {
+      job.site.idleAt = 0;
+      return;
+    }
+    job.site.idleAt ||= Date.now();
+    if (Date.now() - job.site.idleAt < SITE_IDLE_MS)
+      return;
+    this.siteHolds.set(job.site.key, Date.now() + SITE_IDLE_HOLD_MS);
+    this.releaseSharedSite(job);
+  },
+
+  releaseSharedSite(job) {
+    job.site = null;
+  },
+
+  // Lightweight per-node claim riding on the next heartbeat (no extra packet spam).
+  meshClaimNode(nodeKey, now = Date.now()) {
+    if (!this.mesh)
+      return;
+    const next = nodeKey || null;
+    if (this.mesh.lastNodeKey === next) {
+      if (next)
+        this.mesh.nodeClaimedAt = now;
+      return;
+    }
+    this.mesh.lastNodeKey = next;
+    this.mesh.nodeClaimedAt = next ? now : 0;
+  },
+
+  // Hybrid Gnome Agility pipe rank (skipped-first -> anti-starvation -> highest Agility -> FIFO -> peerId).
+  gnomePipeRank(key, job, now = Date.now()) {
+    if (!this.isMeshEnabled())
+      return { rank: 0, ahead: 0, reason: "clear" };
+    const peers = this.meshPeersAtSpot(key);
+    if (peers.length === 0)
+      return { rank: 0, ahead: 0, reason: "clear" };
+    const mine = {
+      peerId: this.mesh.peerId,
+      agilityLevel: Skills.level("agility"),
+      claimedAt: this.mesh.lastSpotKey === key ? this.mesh.spotClaimedAt : now,
+      pipeMissed: Boolean(job?.pipeMissed),
+      waitedMs: job?.pipeSince ? Math.max(0, now - job.pipeSince) : 0
+    };
+    return rankGnomePipeQueue(mine, peers, { now });
+  },
+
+  // What the heartbeat announces for the job at hand, or null.
+  sharedSiteKey() {
+    const site = this.activeJob?.site;
+    return site && Date.now() - site.seen < SITE_CLAIM_MS ? site.key : null;
+  }
+};
+
+// ============================================================================
 // Module: src/activities/skills/agility.js
 // ============================================================================
 // src/activities/skills/agility.js: Gnome and Brimhaven agility
@@ -64330,7 +64566,13 @@ var agilityMethods = {
   // where they are. Too many ahead, or half a minute without luck: round the pipe, and first in line on the next lap.
   async takeGnomePipe(job, now = Date.now()) {
     const key = (lane) => `gnome_pipe:${lane}`;
-    const ahead = (lane) => (this.isMeshEnabled() ? this.sharedSiteRank(key(lane)) : 0);
+    const pipeRankInfo = (lane) => {
+      if (!this.isMeshEnabled())
+        return { rank: 0, reason: "clear" };
+      if (typeof this.gnomePipeRank === "function")
+        return this.gnomePipeRank(key(lane), job, now);
+      return { rank: this.sharedSiteRank(key(lane)), reason: "fifo" };
+    };
     // While somebody is inside, the client does not show the entrance at all
     const entrance = (lane) => Locs.query().where((l) => GNOME_AGILITY.stages[6].ids.includes(l.id) && l.tile().x === GNOME_PIPES[lane].x && l.tile().z === GNOME_PIPES[lane].z).nearest();
     const taken = (lane) => !entrance(lane) || Players.query().where((p) => {
@@ -64359,7 +64601,8 @@ var agilityMethods = {
       await Execution.delayTicks(1); // claims made at the same moment
       return;
     }
-    const rank = job.pipeLane == null ? 0 : ahead(job.pipeLane);
+    const rankInfo = job.pipeLane == null ? { rank: 0, reason: "clear" } : pipeRankInfo(job.pipeLane);
+    const rank = rankInfo.rank;
     if (waited + rank * PIPE_LOCK_MS > PIPE_WAIT_MS) {
       this.log(`gnome agility: the pipe is too crowded (${Math.round(waited / 1000)}s, ${rank} of ours ahead) - skipping it this lap`);
       job.pipeMissed = true;
@@ -64375,7 +64618,13 @@ var agilityMethods = {
       return;
     }
     if (rank > 0) {
-      this.status = `Gnome Agility: waiting for the pipe, ${rank} ahead`;
+      if (rankInfo.reason === "higher_level" && this.mesh)
+        this.mesh.pipeYields = (this.mesh.pipeYields ?? 0) + 1;
+      const why = rankInfo.reason === "higher_level" ? "higher lvl ahead"
+        : rankInfo.reason === "skipped_first" ? "skipped bot ahead"
+          : rankInfo.reason === "anti_starve" ? "waiting bot ahead"
+            : "in line";
+      this.status = `Gnome Agility: waiting for the pipe, ${rank} ahead (${why})`;
       await Execution.delayTicks(1);
       return;
     }
@@ -67660,6 +67909,7 @@ var gatheringEconomyMethods = {
     job.toolFails = 0;
 
     if (invFull()) {
+      this.meshClaimNode?.(null);
       this.status = `banking logs (trip ${this.jobTripsDone + 1})`;
       const bankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(bankDest) && await this.openBankReady()) {
@@ -67691,7 +67941,7 @@ var gatheringEconomyMethods = {
 
     const findSafeTree = () => {
       const entTiles = nearbyEntTiles(source.tile, 18);
-      return Locs.query()
+      const q = Locs.query()
         .name(...source.treeNames)
         .action("Chop down")
         .withinOf(source.tile, 14)
@@ -67700,8 +67950,16 @@ var gatheringEconomyMethods = {
             return true;
           const lt = loc.tile();
           return !entTiles.some((et) => chebyshevDist(et, lt) <= 1);
-        })
-        .nearest();
+        });
+      const list = typeof q.results === "function" ? (q.results() ?? []).filter(Boolean) : [q.nearest()].filter(Boolean);
+      if (!list.length)
+        return null;
+      const spotKey = source.spotKey ?? this.gatherSpotKey(job.id, source.tile);
+      const peers = this.isMeshEnabled() ? (this.meshPeersAtSpot?.(spotKey) ?? []) : [];
+      const pick = pickDelegatedNode(list, peers, this.mesh?.peerId, localTile(), { nodeId: job.id });
+      if (pick.delegated && this.mesh)
+        this.mesh.nodeAvoids = (this.mesh.nodeAvoids ?? 0) + 1;
+      return pick.node;
     };
 
     if (this.maybeYieldGatherSpotToPeer(job))
@@ -67711,9 +67969,11 @@ var gatheringEconomyMethods = {
     const tree = findSafeTree();
 
     if (!tree) {
+      this.meshClaimNode?.(null);
       await Execution.delayTicks(3);
       return;
     }
+    this.meshClaimNode?.(nodeKeyForTile(tree.tile?.(), job.id));
 
     const beforeXp = Skills.xp("woodcutting");
     const beforeUsed = invUsed();
@@ -68039,6 +68299,7 @@ var gatheringEconomyMethods = {
         }
         return;
       }
+      this.meshClaimNode?.(null);
       this.status = `banking ore (trip ${this.jobTripsDone + 1})`;
       const mineBankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(mineBankDest) && await this.openBankReady()) {
@@ -68091,11 +68352,21 @@ var gatheringEconomyMethods = {
     }
     const gasSet = toIdSet(GAS_ROCK_IDS);
 
-    const findSafeRock = () => Locs.query()
-      .action("Mine")
-      .withinOf(source.tile, 12)
-      .where((loc) => !gasSet.has(loc.id) && (!rockSet || rockSet.size === 0 || rockSet.has(loc.id)))
-      .nearest();
+    const findSafeRock = () => {
+      const q = Locs.query()
+        .action("Mine")
+        .withinOf(source.tile, 12)
+        .where((loc) => !gasSet.has(loc.id) && (!rockSet || rockSet.size === 0 || rockSet.has(loc.id)));
+      const list = typeof q.results === "function" ? (q.results() ?? []).filter(Boolean) : [q.nearest()].filter(Boolean);
+      if (!list.length)
+        return null;
+      const spotKey = source.spotKey ?? this.gatherSpotKey(job.id, source.tile);
+      const peers = this.isMeshEnabled() ? (this.meshPeersAtSpot?.(spotKey) ?? []) : [];
+      const pick = pickDelegatedNode(list, peers, this.mesh?.peerId, localTile(), { nodeId: job.id });
+      if (pick.delegated && this.mesh)
+        this.mesh.nodeAvoids = (this.mesh.nodeAvoids ?? 0) + 1;
+      return pick.node;
+    };
 
     if (this.maybeYieldGatherSpotToPeer(job))
       return;
@@ -68103,6 +68374,7 @@ var gatheringEconomyMethods = {
     const rock = findSafeRock();
 
     if (!rock) {
+      this.meshClaimNode?.(null);
       job.noRockSince ||= Date.now();
       if (Date.now() - job.noRockSince > 180000) {
         this.cooldownGatherSpot(job.id, source.tile, source.label, "no rocks for 3 minutes");
@@ -68113,6 +68385,7 @@ var gatheringEconomyMethods = {
       await Execution.delayTicks(3);
       return;
     }
+    this.meshClaimNode?.(nodeKeyForTile(rock.tile?.(), job.id));
     job.noRockSince = 0;
 
     const beforeXp = Skills.xp("mining");
@@ -68858,83 +69131,6 @@ var questTrainingMethods = {
 
   describeMissing(needs) {
     return needs.map((need) => `${need.qty} x ${itemName(need.id)}`).join(", ");
-  }
-};
-
-// ============================================================================
-// Module: src/mesh/sharedSites.js
-// ============================================================================
-// src/mesh/sharedSites.js: Spreads our own bots over the places where the same monsters or items spawn.
-// A place is { tile, capacity }. Without other bots around every place has room, so a lone bot simply takes the nearest.
-
-var SITE_SETTLE_MS = 20000; // claims of bots that started together need a heartbeat or two to arrive
-var SITE_IDLE_MS = 90000;
-var SITE_IDLE_HOLD_MS = 5 * 60000;
-var SITE_CLAIM_MS = 5 * 60000; // a claim nobody renews, for example because the quest went on to its next stage
-
-var sharedSiteMethods = {
-  // Picks a place for `job`, or keeps the one it has. `busy` keeps it whatever happens (mid-fight, loot on the ground).
-  // Returns { site } or, with nowhere to go, { site: null, crowded }.
-  pickSharedSite(job, kind, sites, { busy = false } = {}) {
-    const now = Date.now();
-    const keyOf = (s) => `${kind}:${s.tile.x},${s.tile.z},${s.tile.level ?? 0}`;
-    const room = (s) => s.capacity ?? 1;
-    const reachable = sites.filter((s) => this.canTravelTo(s.tile));
-    const current = reachable.find((s) => keyOf(s) === job.site?.key);
-    if (current && (busy || now - job.site.since < SITE_SETTLE_MS || this.sharedSiteRank(job.site.key) < room(current))) {
-      job.site.seen = now;
-      return { site: current };
-    }
-
-    const awake = reachable.filter((s) => now >= (this.siteHolds.get(keyOf(s)) ?? 0));
-    const free = (awake.length ? awake : reachable).filter((s) => s !== current && this.meshPeerCountAtSpot(keyOf(s)) < room(s));
-    if (!free.length) {
-      this.releaseSharedSite(job);
-      return { site: null, crowded: reachable.length > 0 };
-    }
-    const here = localTile();
-    const steps = (s) => Math.floor(planarDist(here, s.tile) / 25); // near-equal distances are split between the bots
-    const load = (s) => this.meshPeerCountAtSpot(keyOf(s)) / room(s);
-    const site = free.sort((a, b) => steps(a) - steps(b) || load(a) - load(b) || this.meshSpotTieBreak(keyOf(a)) - this.meshSpotTieBreak(keyOf(b)))[0];
-    if (current)
-      this.log(`${kind}: too many of our bots at ${current.tile.x}, ${current.tile.z} - moving to ${site.tile.x}, ${site.tile.z}`);
-    job.site = { key: keyOf(site), since: now, seen: now, idleAt: 0 };
-    this.meshClaimSpot(job.site.key);
-    return { site };
-  },
-
-  // How many of our bots claimed this place before us. The last ones to come are the ones to leave.
-  sharedSiteRank(key) {
-    const mine = this.mesh.lastSpotKey === key ? this.mesh.spotClaimedAt : Date.now();
-    return this.meshPeersAtSpot(key).filter((p) => {
-      const theirs = p.spotClaimedAt || p.at || 0;
-      return theirs !== mine ? theirs < mine : String(p.peerId) < String(this.mesh.peerId);
-    }).length;
-  },
-
-  // Call after each try. A place where nothing turns up for a while is left alone for five minutes.
-  noteSharedSite(job, found) {
-    if (!job.site)
-      return;
-    if (found) {
-      job.site.idleAt = 0;
-      return;
-    }
-    job.site.idleAt ||= Date.now();
-    if (Date.now() - job.site.idleAt < SITE_IDLE_MS)
-      return;
-    this.siteHolds.set(job.site.key, Date.now() + SITE_IDLE_HOLD_MS);
-    this.releaseSharedSite(job);
-  },
-
-  releaseSharedSite(job) {
-    job.site = null;
-  },
-
-  // What the heartbeat announces for the job at hand, or null.
-  sharedSiteKey() {
-    const site = this.activeJob?.site;
-    return site && Date.now() - site.seen < SITE_CLAIM_MS ? site.key : null;
   }
 };
 
