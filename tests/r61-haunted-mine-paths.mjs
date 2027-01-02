@@ -25,7 +25,7 @@ globalThis.__rs2b0t = new Proxy({
   Inventory: { items: () => pack, countById: (id) => pack.filter((i) => i.id === id).length, free: () => 9 }, Equipment: { items: () => [] },
   Locs: { query: () => query(locs) }, Npcs: { query: () => query([]) },
   ChatDialog: { isOpen: () => false }, Execution: { delayTicks: async () => {}, delayUntil: async (f) => Boolean(f()) },
-  Reachability: { canReach: (t) => reach(t), canStep: () => true, lineOfSight: () => false },
+  Reachability: { canReach: (t) => reach(t), canStep: () => true, walkable: () => true, probeable: () => true, lineOfSight: () => false },
   Traversal: { walkResilient: walk, walkTo: walk }, DirectNavigator: { walkTo: walk, walk }
 }, { get: (o, k) => k in o ? o[k] : new Proxy(() => undefined, { get: () => () => null }) });
 const Q = await import("../src/quests/hauntedmine.js");
