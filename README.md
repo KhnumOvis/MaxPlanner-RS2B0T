@@ -1,77 +1,16 @@
-# MaxPlanner
+MaxPlanner turns RS2B0T into a complete, self-directed progression engine for 2004-era RuneScape—guiding solo accounts or coordinated bot fleets all the way through skilling, combat, questing, and logistics from a single compiled script.
 
-[![Checks](https://github.com/KhnumOvis/MaxPlanner-RS2B0T/actions/workflows/checks.yml/badge.svg)](https://github.com/KhnumOvis/MaxPlanner-RS2B0T/actions/workflows/checks.yml)
+Patch Highlights & Core Features
+Autonomous Road to Max: A built-in progression planner snapshots your stats, bank, and quest progress, audits what's needed next, queues skill milestones, and manages routine upkeep. If a task ever stalls or hits a wall, built-in fallback and give-up logic keeps the account moving instead of getting stuck.
 
-A script for the rs2b0t client (rev 289) that takes an account towards 99 in every skill by itself. It looks through the bank, stats and quest log, decides what to do next, and gets what it needs on the way. Several bots can work together, with a Quartermaster who shops and delivers for the others.
+Bot Mesh & Fleet Quartermaster: Link multiple accounts over a shared mesh to coordinate training spots, supply policies, and trade ledgers. An elected Quartermaster oversees fleet-wide inventory and gear demand—handling shop trips, crafting/amulet production, and live item deliveries to peers with ETA tracking.
 
-What changed in each version is in the [changelog](CHANGELOG.md).
+Full Skilling & Tick Tech: Dedicated pipelines cover Agility, Runecrafting, Smithing, Herblore, Jewelry/Magic, Thieving/Firemaking, bankstanding, gathering, and drop-catching—plus a dedicated tick-clock module supporting timed woodcutting.
 
-## What it does
+Combat, Cannoning & Drop Hunting: Automates PvM camps, Dwarf Multicannon setups, targeted item-drop hunts, and pre-fight kit preparation so accounts gear up properly before heading out.
 
-- **Skills:** trains all 19 skills, from gathering to processing what is in the bank.
-- **Combat:** picks camps by level, brings food, gear and potions, and can use the Dwarf Cannon.
-- **Quests:** runs quests itself, and gets the items and levels they ask for first.
-- **Getting around:** uses teleports, jewelry, agility shortcuts, ships and the tunnel under White Wolf Mountain, and keeps low levels away from dangerous monsters.
-- **Bot fleets:** bots on the same computer share what they know, spread over the training spots, and are supplied by a Quartermaster.
+68-Quest Progression Library: Automates F2P and P2P questlines up through flagship milestones, including Dragon Slayer, Heroes' Quest, Legends' Quest, Monkey Madness, Regicide, Underground Pass, Watchtower, Haunted Mine, Fremennik Trials, and Throne of Miscellania. Includes prerequisite training, supply gathering, safespot logic, and two-player partner handling for Shield of Arrav and Heroes' Quest.
 
-## Using it
+Hazard-Aware World Navigation: Routes across the map using precomputed bank distances, boats, bridges, mountain tunnels, Agility shortcuts, Zanaris access, and town/dungeon doors—while steering clear of danger zones, cut-off areas, and locked shops or guilds.
 
-1. Load [`dist/maxplanner.js`](dist/maxplanner.js) into the rs2b0t client. [`dist/maxplanner.min.js`](dist/maxplanner.min.js) does the same in a smaller file.
-2. Look through the settings. These matter most at the start:
-
-| Setting | What to know |
-| :--- | :--- |
-| Who gets the supplies | The default is "Quartermaster only": bots then buy and gather no supplies themselves. Choose **Independent** if you run a bot without a Quartermaster. |
-| Quartermaster character name | For a fleet: enter the same name on every bot. |
-| Quest automation mode | The default runs only quests that unlock something useful. |
-| Work on both sides of White Wolf Mountain | Off by default: a bot stays on its side. |
-| Disabled skills | Skills to leave out, separated by commas. |
-
-Run every bot of a fleet on the same version.
-
-## Working on it
-
-You need Node.js 24 and Bun 1.4.5.
-
-```bash
-bun install
-bun run build:all
-```
-
-| Command | What it does |
-| :--- | :--- |
-| `bun run build:all` | Builds both files in `dist/`. Commit them together with the source. |
-| `bun run watch` | Builds `dist/maxplanner.js` again after every change (Windows and macOS). |
-| `node scripts/check-all.mjs quick` | Builds both files and runs the checks that need nothing else. |
-| `node scripts/check-all.mjs` | Every check, with the trade simulations and the checks against the server's map. |
-| `node scripts/whole-map.mjs` | Writes down anew which doors, climbs and places need code of their own, and says what is new. Only when `tests/whole-map.mjs` fails on something that is meant. |
-
-The full run needs the server's files: download [LostCityRS/Content](https://github.com/LostCityRS/Content) at revision `a922d4220611f13384058fed2843c512cd06cca1` and set `CONTENT_ROOT` to that folder. GitHub does the full run for every pull request.
-
-### Where things are
-
-| Folder | What is in it |
-| :--- | :--- |
-| `src/core` | running, upkeep, saving, client helpers |
-| `src/planner` | what the bot sees, and what it does next |
-| `src/quests` | the quests, with shared helpers and safe spots |
-| `src/activities/skills` | training and processing |
-| `src/activities/combat` | training camps, cannon, gear and potions |
-| `src/activities/quests` | starting quests, their supplies and training |
-| `src/activities/utilities` | shopping, tools, caskets, chests and other side jobs |
-| `src/services` | banks, routes, teleports, shops and what unlocks them |
-| `src/mesh` | the link between the bots, and trades between them |
-| `src/mesh/quartermaster` | the Quartermaster: stock, orders, shopping, deliveries |
-| `src/trading` | trades with other players |
-| `src/delegates` | client scripts that jobs are handed to |
-| `src/data` | items, places, recipes, quest order, tables made from the server's map |
-| `scripts` | builds, checks, and the scripts that make the map tables |
-| `tests` | regression tests and simulations |
-
-### Rules for changes
-
-- Wait only with `Execution`. For a client call that needs a time limit, use `settleWithin()` in `src/core/abiHelpers.js`.
-- Start every `catch` around an `await` with `rethrowStop(err)`, so that pressing Stop works at once.
-- Report progress with `noteObservedProgress()`. Call `noteAlive()` only after checking that the bot is waiting on purpose: it keeps the client from noticing a stuck bot.
-- A new file in `src/` also goes into the list in `scripts/build-bundle.mjs`.
-- The version is in `package.json`, `src/MaxPlanner.js`, `src/index.ts` and at the top of `CHANGELOG.md`. A test checks that they agree.
+2004-Accurate Build Pipeline: Ships as ready-to-run standalone bundles (maxplanner.js / maxplanner.min.js) verified by 2004-era data audits, quest-order/cannon-spot checks, and over 100 automated regression tests.
