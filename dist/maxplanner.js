@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 5c6d21299c155a8e
+// source 0a60bfaacca6126d
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -6356,11 +6356,23 @@ function isAtReachableTile(dest, radius = 2) {
 }
 
 // Shared door/gate opening & reachability-aware interaction helpers.
-var DEFAULT_DOOR_NAMES = ["Door", "Large door", "Double door", "Gate", "Prison door", "Cell door", "Curtain", "Fence"];
+var DEFAULT_DOOR_NAMES = ["Door", "Large door", "Double door", "Gate", "Prison door", "Cell door", "Curtain", "Fence", "Tree door"];
 var DOOR_OPEN_OPS = ["Open", "Push", "Squeeze-through", "Go-through", "Enter"];
 var DOOR_FAIL_COOLDOWN_MS = 60000;
 var DOOR_LOCKED_COOLDOWN_MS = 180000;
+var DOOR_FAIL_MEMORY_MS = 180000; // two failures further apart than this have nothing to do with each other
+var DOOR_RECLOSE_MS = 20000;
+var DOOR_SIDE_PAUSE_MS = 15000;
+var DOOR_SEARCH_RADIUS = 48; // about what the client has loaded around the bot
+var DOOR_ROUTE_TILES = 8000;
+// The client's own search stops after 400 tiles: in open country that is a dozen steps, and everything beyond looks shut off.
+var IN_REACH = Object.freeze({ adjacentOk: true, maxSteps: 4000 });
 var doorCooldowns = new Map();
+
+// Is there a way to the tile, or to the one beside it, without opening a door?
+function inReach(tile) {
+  return !!tile && Boolean(Reachability.canReach(tile, IN_REACH));
+}
 
 function doorTileKey(tile) {
   const c = getTileCoords(tile);
@@ -6415,13 +6427,21 @@ function matchingDoorOps(loc, ops) {
   return out;
 }
 
-function doorHasOpenOp(door, ops) {
-  return matchingDoorOps(door, ops).length > 0;
+// A Loc keeps the actions it had when it was looked up, so an opened door has to be looked up again.
+function isDoorStillShut(door, ops) {
+  const key = doorTileKey(door.tile?.());
+  const q = Locs.query().where((l) => l && l.name === door.name && doorTileKey(l.tile?.()) === key && matchingDoorOps(l, ops).length > 0);
+  return !!q.withinOf(door.tile(), 0).nearest();
+}
+
+// A door belongs to the tile on one side of it. From the other side only the tile next to it can be reached.
+function canStandAtDoor(doorTile) {
+  const c = getTileCoords(doorTile);
+  return !!c && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => Reachability.canReach(new Tile(c.x + dx, c.z + dz, c.level), { maxSteps: IN_REACH.maxSteps }));
 }
 
 function doorScore(locTile, here, targetTile, aroundTile) {
-  const reachable = Reachability.canReach(locTile, { adjacentOk: true });
-  const reachPenalty = reachable ? 0 : 100;
+  const reachPenalty = canStandAtDoor(locTile) ? 0 : 100;
   let midDist = planarDist(locTile, aroundTile ?? targetTile ?? here);
   if (here && targetTile) {
     const hc = getTileCoords(here);
@@ -6437,11 +6457,75 @@ function doorScore(locTile, here, targetTile, aroundTile) {
   return reachPenalty + midDist + nearPenalty;
 }
 
-async function openBlockingDoor(targetTile, opts = {}) {
+// The ways from here that lead through doors. Returns `first(tile)`: the first door on the shortest way there, as { door, close },
+// or null when there is none or none is needed. `close`: an open door whose leaf blocks the way, as in West Ardougne's terraces.
+function doorRoutes(opts = {}) {
+  const here = getTileCoords(localTile());
+  if (!here || typeof Reachability.canStep !== "function" || typeof Reachability.walkable !== "function")
+    return null;
+  const nameSet = new Set((opts.names ?? DEFAULT_DOOR_NAMES).map((nm) => normalizeName(nm)));
+  const ops = opts.ops ?? DOOR_OPEN_OPS;
+  const now = opts.now ?? Date.now();
+  const doors = new Map();
+  for (const door of Locs.query().where((l) => l && nameSet.has(normalizeName(l.name))).withinOf(here, DOOR_SEARCH_RADIUS).results() ?? []) {
+    const c = getTileCoords(door.tile());
+    const shut = matchingDoorOps(door, ops).length > 0;
+    if (!c || c.level !== here.level || isDoorOnCooldown(c, now) || (!shut && (opts.ops || !door.actions().some((a) => /^close$/i.test(String(a ?? ""))))))
+      continue;
+    doors.set(`${c.x},${c.z}`, { door, close: !shut });
+  }
+  // The client does not say on which side of its tile a door is, so each side that is walled off may be it, until a try has failed
+  const doorOn = (tileKey, dx, dz) => {
+    const found = doors.get(tileKey);
+    if (!found)
+      return null;
+    const side = `${tileKey},${here.level}:${dx},${dz}`;
+    return now < (doorCooldowns.get(side)?.until ?? 0) ? null : { ...found, side };
+  };
+  const seen = new Map([[`${here.x},${here.z}`, { cost: 0, first: null }]]);
+  const queue = [[here]];
+  let looked = 0;
+  for (let cost = 0; cost < queue.length && looked < DOOR_ROUTE_TILES; cost++) {
+    for (const at of queue[cost] ?? []) {
+      const key = `${at.x},${at.z}`, mine = seen.get(key);
+      if (mine.cost !== cost)
+        continue;
+      looked++;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const to = new Tile(at.x + dx, at.z + dz, here.level), toKey = `${to.x},${to.z}`;
+          if ((!dx && !dz) || Math.max(Math.abs(to.x - here.x), Math.abs(to.z - here.z)) > DOOR_SEARCH_RADIUS)
+            continue;
+          let through = null;
+          if (!Reachability.canStep(at, to)) {
+            through = dx && dz ? null : doorOn(toKey, -dx, -dz) ?? (Reachability.walkable(to) ? doorOn(key, dx, dz) : null);
+            if (!through)
+              continue;
+          }
+          const next = cost + (!through ? 1 : through.close ? 30 : 6);
+          if (next < (seen.get(toKey)?.cost ?? Infinity)) {
+            seen.set(toKey, { cost: next, first: mine.first ?? through });
+            (queue[next] ??= []).push(to);
+          }
+        }
+      }
+    }
+  }
+  return (tile) => {
+    const c = getTileCoords(tile);
+    if (!c || c.level !== here.level)
+      return null;
+    const beside = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([dx, dz]) => seen.get(`${c.x + dx},${c.z + dz}`)).filter(Boolean).sort((a, b) => a.cost - b.cost)[0];
+    return (seen.get(`${c.x},${c.z}`) ?? beside)?.first ?? null;
+  };
+}
+
+// The shut doors around a target that are worth a try, the likeliest first.
+function shutDoors(targetTile, opts = {}) {
   const here = localTile();
   const around = opts.aroundTile ?? targetTile ?? here;
   if (!around)
-    return false;
+    return [];
   const names = opts.names ?? DEFAULT_DOOR_NAMES;
   const ops = opts.ops ?? DOOR_OPEN_OPS;
   const radius = opts.radius ?? 8;
@@ -6449,7 +6533,7 @@ async function openBlockingDoor(targetTile, opts = {}) {
   const now = opts.now ?? Date.now();
   const baseQuery = Locs?.query?.();
   if (!baseQuery || typeof baseQuery.where !== "function")
-    return false;
+    return [];
   const q = baseQuery
     .where((l) => {
       if (!l || !nameSet.has(normalizeName(l.name)))
@@ -6463,41 +6547,76 @@ async function openBlockingDoor(targetTile, opts = {}) {
   const candidates = typeof q.results === "function"
     ? (q.results() ?? []).filter(Boolean)
     : [q.nearest()].filter(Boolean);
-  if (!candidates.length)
+  return candidates.map((door) => ({ door, score: doorScore(door.tile?.(), here, targetTile, around) }))
+    .sort((a, b) => a.score - b.score).map((d) => d.door);
+}
+
+// True once the door is open, or has let the player through: many doors here do that and shut again behind them.
+async function openBlockingDoor(targetTile, opts = {}) {
+  const here = localTile();
+  const now = opts.now ?? Date.now();
+  const routes = targetTile && here && doorTileKey(targetTile) !== doorTileKey(here) ? doorRoutes(opts) : null;
+  const way = routes?.(targetTile) ?? null;
+  // No way through any door: another one would be opened for nothing, unless the caller only wants a door near a place opened
+  const door = way?.door ?? (routes && opts.verifyTargetReach !== false ? null : shutDoors(targetTile, opts)[0]);
+  if (!door)
     return false;
-  candidates.sort((a, b) => doorScore(a.tile?.(), here, targetTile, around) - doorScore(b.tile?.(), here, targetTile, around));
-  const door = candidates[0];
+  const ops = way?.close ? ["Close"] : opts.ops ?? DOOR_OPEN_OPS;
   const dt = door.tile?.();
-  const matchOps = matchingDoorOps(door, ops);
+  const matchOps = way?.close ? ops : matchingDoorOps(door, ops);
   if (opts.bot)
-    opts.bot.status = `opening ${door.name || "door"}`;
-  const clicked = await interactAny(door, matchOps);
-  if (clicked) {
-    await Execution.delayUntil(() => {
-      if (targetTile && opts.verifyTargetReach !== false && Reachability.canReach(targetTile, { adjacentOk: true }))
-        return true;
-      return !doorHasOpenOp(door, ops);
-    }, opts.waitMs ?? 3500);
-  }
-  const opened = clicked && (
-    (targetTile && opts.verifyTargetReach !== false && Reachability.canReach(targetTile, { adjacentOk: true }))
-    || !doorHasOpenOp(door, ops)
-  );
-  const key = doorTileKey(dt);
+    opts.bot.status = `${way?.close ? "closing" : "opening"} ${door.name || "door"}`;
+  const wentThrough = () => {
+    const at = localTile();
+    return !!here && !!at && doorTileKey(at) !== doorTileKey(here) && !Reachability.canReach(here, { maxSteps: IN_REACH.maxSteps });
+  };
+  const isOpen = () => (targetTile && opts.verifyTargetReach !== false && inReach(targetTile))
+    || !isDoorStillShut(door, ops) || wentThrough();
+  const clickedAt = Date.now();
+  const walkMs = here && dt ? planarDist(here, dt) * 600 : 0; // the walk to the door comes first
+  const opened = await interactAny(door, matchOps) && (await Execution.delayUntil(isOpen, opts.waitMs ?? 3500 + walkMs) || isOpen());
+  const key = doorTileKey(dt), after = now + Date.now() - clickedAt; // the walk to the door can take longer than a short pause
   if (opened) {
-    if (key)
+    if (key && way?.close)
+      doorCooldowns.set(key, { fails: 0, until: after + DOOR_RECLOSE_MS, at: after }); // no opening and closing in turns
+    else if (key)
       doorCooldowns.delete(key);
+    await Execution.delayTicks(1); // a door that lets the player through is still moving them
     return true;
   }
+  if (way)
+    doorCooldowns.set(way.side, { fails: 1, until: after + DOOR_SIDE_PAUSE_MS });
   if (key) {
     const prev = doorCooldowns.get(key);
-    const fails = (prev?.fails ?? 0) + 1;
+    const fails = (prev && now - (prev.at ?? now) < DOOR_FAIL_MEMORY_MS ? prev.fails : 0) + 1;
     const until = fails >= 2 ? now + (opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) : 0;
-    doorCooldowns.set(key, { fails, until });
+    doorCooldowns.set(key, { fails, until, at: now });
     if (until > 0)
       opts.bot?.log?.(`door blocked: ${door.name || "door"} at (${key}) — cooling down ${Math.round((opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) / 1000)}s`);
   }
   return false;
+}
+
+// Whom to fight, from `query()`: an attacker first, then a free one in reach. One that is out of reach only when it attacks the
+// bot or a door may lead to it; otherwise null, as waiting for the next one is better than running against a wall.
+function pickFightTarget(query, alive) {
+  const near = new Map(); // each look for a way is a search over the map, and every query makes new objects
+  const reach = (npc) => {
+    const key = doorTileKey(npc.tile());
+    if (!near.has(key))
+      near.set(key, inReach(npc.tile()));
+    return near.get(key);
+  };
+  let routes;
+  const behindDoor = (npc) => {
+    routes ??= doorRoutes() ?? ((tile) => shutDoors(tile).some((door) => canStandAtDoor(door.tile())));
+    return !!routes(npc.tile());
+  };
+  const free = (npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer();
+  return query().where((npc) => alive(npc) && npc.targetsMe() && reach(npc)).nearest()
+    ?? query().where((npc) => free(npc) && reach(npc)).nearest()
+    ?? query().where((npc) => alive(npc) && npc.targetsMe()).nearest()
+    ?? query().where((npc) => free(npc) && behindDoor(npc)).nearest();
 }
 
 async function interactReachable(entity, ops, opts = {}) {
@@ -6505,7 +6624,7 @@ async function interactReachable(entity, ops, opts = {}) {
     return false;
   const opList = Array.isArray(ops) ? ops : [ops];
   const targetTile = entity.tile?.() ?? null;
-  const isReachable = () => !targetTile || Boolean(Reachability.canReach(targetTile, { adjacentOk: true }));
+  const isReachable = () => !targetTile || inReach(targetTile);
   if (opts.checkReach !== false && targetTile && !isReachable()) {
     if (opts.allowOpenDoor !== false) {
       await openBlockingDoor(targetTile, {
@@ -7980,6 +8099,8 @@ var meshMethods = {
       side: meshRegionForTile(tile),
       spotKey,
       spotClaimedAt: this.mesh.spotClaimedAt,
+      nodeKey: this.mesh.lastNodeKey ?? null,
+      nodeAt: this.mesh.nodeClaimedAt ?? 0,
       bankCoins: this.hasAuditedBankOnce ? (this.cachedBankOnly.get(COINS_ID) ?? 0) : 0,
       coins: this.hasAuditedBankOnce ? this.coins : 0,
       combatLevel: this.combatLevel(),
@@ -18842,7 +18963,7 @@ async function climbTransition(bot, { locNames = ["Staircase", "Ladder", "Stairs
 
   try {
     const lt = loc.tile();
-    if (lt && !Reachability.canReach(lt, { adjacentOk: true })) {
+    if (lt && !inReach(lt)) {
       await openNearbyDoor(bot, lt, 6);
     }
   } catch (err) { rethrowStop(err); }
@@ -18893,7 +19014,7 @@ async function talkThrough(bot, npcNames, tile, optionMatchers = [], opts = {}) 
   if (!opts.noDoorOpen) {
     try {
       const nt = npc.tile();
-      if (nt && !Reachability.canReach(nt, { adjacentOk: true })) {
+      if (nt && !inReach(nt)) {
         await openNearbyDoor(bot, nt, 6);
         await openNearbyDoor(bot, localTile(), 5);
       }
@@ -63472,9 +63593,7 @@ var runecraftMethods = {
     }
 
     const alive = (npc) => npc.valid() && !(npc.health === 0 && npc.snap?.totalHealth > 0);
-    const q = () => Npcs.query().name(spot.npc).withinOf(spot.tile, spot.radius);
-    const target = q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
+    const target = pickFightTarget(() => Npcs.query().name(spot.npc).withinOf(spot.tile, spot.radius), alive);
     if (!target) {
       this.status = `waiting for ${spot.npc} (${talName})`;
       if (++job.idle > 25) {
@@ -63938,6 +64057,240 @@ var runecraftMethods = {
 };
 
 // ============================================================================
+// Module: src/mesh/sharedSites.js
+// ============================================================================
+// src/mesh/sharedSites.js: Spreads our own bots over shared sites, gathering nodes & agility pipe queues.
+// A place is { tile, capacity }. Without other bots around every place has room, so a lone bot simply takes the nearest.
+
+var NODE_CLAIM_TTL_MS = 15000;
+var PIPE_ANTI_STARVE_MS = 15000;
+var PIPE_SKIP_THRESHOLD_MS = 300000;
+
+function tileOfNode(node) {
+  return typeof node?.tile === "function" ? node.tile() : node?.tile ?? node;
+}
+
+function nodeKeyForTile(tile, id = "") {
+  const c = getTileCoords(tile);
+  if (!c)
+    return null;
+  return id !== "" && id !== null && id !== undefined
+    ? `node:${id}:${c.x},${c.z},${c.level}`
+    : `node:${c.x},${c.z},${c.level}`;
+}
+
+function compareNodeCoords(a, b) {
+  const ca = getTileCoords(tileOfNode(a)) ?? { x: 0, z: 0, level: 0 };
+  const cb = getTileCoords(tileOfNode(b)) ?? { x: 0, z: 0, level: 0 };
+  return ca.level - cb.level || ca.x - cb.x || ca.z - cb.z;
+}
+
+// Deterministically partitions nearby nodes (trees/rocks) across same-world peers at the same spot.
+function assignNodesForPeers(nodes, peersAtSpot, myPeerId) {
+  if (!Array.isArray(nodes) || nodes.length <= 1 || !Array.isArray(peersAtSpot) || peersAtSpot.length === 0)
+    return Array.isArray(nodes) ? nodes : [];
+  const peerIds = [...new Set([String(myPeerId ?? ""), ...peersAtSpot.map((p) => String(p?.peerId ?? "")).filter(Boolean)])].sort();
+  const myIdx = peerIds.indexOf(String(myPeerId ?? ""));
+  if (peerIds.length <= 1 || myIdx < 0)
+    return nodes;
+  const sorted = [...nodes].sort(compareNodeCoords);
+  return sorted.filter((_, idx) => idx % peerIds.length === myIdx);
+}
+
+// Picks the best delegated node for this bot, falling back to any unclaimed/available node so it never sits idle.
+function pickDelegatedNode(nodes, peersAtSpot, myPeerId, hereTile, {
+  now = Date.now(),
+  nodeClaimTtlMs = NODE_CLAIM_TTL_MS,
+  nodeId = ""
+} = {}) {
+  if (!Array.isArray(nodes) || nodes.length === 0)
+    return { node: null, delegated: false };
+  const peers = Array.isArray(peersAtSpot) ? peersAtSpot.filter((p) => p && p.peerId !== myPeerId) : [];
+  const nearest = (list) => {
+    if (!hereTile)
+      return list[0] ?? null;
+    let best = list[0] ?? null;
+    let bestDist = best ? planarDist(hereTile, tileOfNode(best)) : Infinity;
+    for (let i = 1; i < list.length; i++) {
+      const d = planarDist(hereTile, tileOfNode(list[i]));
+      if (d < bestDist) {
+        best = list[i];
+        bestDist = d;
+      }
+    }
+    return best;
+  };
+  if (peers.length === 0)
+    return { node: nearest(nodes), delegated: false };
+
+  const claimed = new Set();
+  for (const p of peers) {
+    if (!p.nodeKey)
+      continue;
+    const at = Number(p.nodeAt ?? p.at ?? 0) || 0;
+    if (at > 0 && now - at <= nodeClaimTtlMs)
+      claimed.add(p.nodeKey);
+  }
+  const unclaimed = nodes.filter((n) => {
+    const k = nodeKeyForTile(tileOfNode(n), nodeId);
+    return !k || !claimed.has(k);
+  });
+  const pool = unclaimed.length > 0 ? unclaimed : nodes;
+  const slice = assignNodesForPeers(pool, peers, myPeerId);
+  if (slice.length > 0)
+    return { node: nearest(slice), delegated: true };
+  return { node: nearest(pool), delegated: false };
+}
+
+// Hybrid Gnome pipe queue:
+// Tier 0: bots that skipped last lap (pipeMissed or claimedAt offset by PIPE_SKIP_BONUS_MS)
+// Tier 1: anti-starvation FIFO once a bot has waited >= antiStarveMs
+// Tier 2: highest Agility level first, tie-broken by earlier claimedAt then peerId
+function rankGnomePipeQueue(me, peers, {
+  antiStarveMs = PIPE_ANTI_STARVE_MS,
+  skipThresholdMs = PIPE_SKIP_THRESHOLD_MS,
+  now = Date.now()
+} = {}) {
+  const toEntry = (p, isMe) => {
+    const claimedAt = Number(p?.claimedAt ?? p?.spotClaimedAt ?? p?.at ?? now) || now;
+    const waitedMs = typeof p?.waitedMs === "number" ? p.waitedMs : Math.max(0, now - claimedAt);
+    const skipped = Boolean(p?.pipeMissed) || (now - claimedAt >= skipThresholdMs);
+    const tier = skipped ? 0 : (waitedMs >= antiStarveMs ? 1 : 2);
+    return {
+      isMe,
+      peerId: String(p?.peerId ?? ""),
+      agilityLevel: Math.max(1, Number(p?.agilityLevel ?? p?.levels?.agility ?? 1) || 1),
+      claimedAt,
+      waitedMs,
+      skipped,
+      tier
+    };
+  };
+  const myEntry = toEntry(me, true);
+  const all = [myEntry, ...(Array.isArray(peers) ? peers : []).filter((p) => p && String(p.peerId) !== myEntry.peerId).map((p) => toEntry(p, false))];
+  all.sort((a, b) =>
+    a.tier - b.tier
+    || (a.tier === 2 ? b.agilityLevel - a.agilityLevel : 0)
+    || a.claimedAt - b.claimedAt
+    || a.peerId.localeCompare(b.peerId)
+  );
+  const rank = all.findIndex((e) => e.isMe);
+  if (rank <= 0)
+    return { rank: 0, ahead: 0, reason: myEntry.skipped ? "skipped_first" : "clear" };
+  const first = all[0];
+  let reason = "fifo";
+  if (first.skipped)
+    reason = "skipped_first";
+  else if (first.tier === 1 && myEntry.tier === 2)
+    reason = "anti_starve";
+  else if (myEntry.tier === 2 && first.agilityLevel > myEntry.agilityLevel)
+    reason = "higher_level";
+  return { rank, ahead: rank, reason };
+}
+
+var SITE_SETTLE_MS = 20000; // claims of bots that started together need a heartbeat or two to arrive
+var SITE_IDLE_MS = 90000;
+var SITE_IDLE_HOLD_MS = 5 * 60000;
+var SITE_CLAIM_MS = 5 * 60000; // a claim nobody renews, for example because the quest went on to its next stage
+
+var sharedSiteMethods = {
+  // Picks a place for `job`, or keeps the one it has. `busy` keeps it whatever happens (mid-fight, loot on the ground).
+  // Returns { site } or, with nowhere to go, { site: null, crowded }.
+  pickSharedSite(job, kind, sites, { busy = false } = {}) {
+    const now = Date.now();
+    const keyOf = (s) => `${kind}:${s.tile.x},${s.tile.z},${s.tile.level ?? 0}`;
+    const room = (s) => s.capacity ?? 1;
+    const reachable = sites.filter((s) => this.canTravelTo(s.tile));
+    const current = reachable.find((s) => keyOf(s) === job.site?.key);
+    if (current && (busy || now - job.site.since < SITE_SETTLE_MS || this.sharedSiteRank(job.site.key) < room(current))) {
+      job.site.seen = now;
+      return { site: current };
+    }
+
+    const awake = reachable.filter((s) => now >= (this.siteHolds.get(keyOf(s)) ?? 0));
+    const free = (awake.length ? awake : reachable).filter((s) => s !== current && this.meshPeerCountAtSpot(keyOf(s)) < room(s));
+    if (!free.length) {
+      this.releaseSharedSite(job);
+      return { site: null, crowded: reachable.length > 0 };
+    }
+    const here = localTile();
+    const steps = (s) => Math.floor(planarDist(here, s.tile) / 25); // near-equal distances are split between the bots
+    const load = (s) => this.meshPeerCountAtSpot(keyOf(s)) / room(s);
+    const site = free.sort((a, b) => steps(a) - steps(b) || load(a) - load(b) || this.meshSpotTieBreak(keyOf(a)) - this.meshSpotTieBreak(keyOf(b)))[0];
+    if (current)
+      this.log(`${kind}: too many of our bots at ${current.tile.x}, ${current.tile.z} - moving to ${site.tile.x}, ${site.tile.z}`);
+    job.site = { key: keyOf(site), since: now, seen: now, idleAt: 0 };
+    this.meshClaimSpot(job.site.key);
+    return { site };
+  },
+
+  // How many of our bots claimed this place before us. The last ones to come are the ones to leave.
+  sharedSiteRank(key) {
+    const mine = this.mesh.lastSpotKey === key ? this.mesh.spotClaimedAt : Date.now();
+    return this.meshPeersAtSpot(key).filter((p) => {
+      const theirs = p.spotClaimedAt || p.at || 0;
+      return theirs !== mine ? theirs < mine : String(p.peerId) < String(this.mesh.peerId);
+    }).length;
+  },
+
+  // Call after each try. A place where nothing turns up for a while is left alone for five minutes.
+  noteSharedSite(job, found) {
+    if (!job.site)
+      return;
+    if (found) {
+      job.site.idleAt = 0;
+      return;
+    }
+    job.site.idleAt ||= Date.now();
+    if (Date.now() - job.site.idleAt < SITE_IDLE_MS)
+      return;
+    this.siteHolds.set(job.site.key, Date.now() + SITE_IDLE_HOLD_MS);
+    this.releaseSharedSite(job);
+  },
+
+  releaseSharedSite(job) {
+    job.site = null;
+  },
+
+  // Lightweight per-node claim riding on the next heartbeat (no extra packet spam).
+  meshClaimNode(nodeKey, now = Date.now()) {
+    if (!this.mesh)
+      return;
+    const next = nodeKey || null;
+    if (this.mesh.lastNodeKey === next) {
+      if (next)
+        this.mesh.nodeClaimedAt = now;
+      return;
+    }
+    this.mesh.lastNodeKey = next;
+    this.mesh.nodeClaimedAt = next ? now : 0;
+  },
+
+  // Hybrid Gnome Agility pipe rank (skipped-first -> anti-starvation -> highest Agility -> FIFO -> peerId).
+  gnomePipeRank(key, job, now = Date.now()) {
+    if (!this.isMeshEnabled())
+      return { rank: 0, ahead: 0, reason: "clear" };
+    const peers = this.meshPeersAtSpot(key);
+    if (peers.length === 0)
+      return { rank: 0, ahead: 0, reason: "clear" };
+    const mine = {
+      peerId: this.mesh.peerId,
+      agilityLevel: Skills.level("agility"),
+      claimedAt: this.mesh.lastSpotKey === key ? this.mesh.spotClaimedAt : now,
+      pipeMissed: Boolean(job?.pipeMissed),
+      waitedMs: job?.pipeSince ? Math.max(0, now - job.pipeSince) : 0
+    };
+    return rankGnomePipeQueue(mine, peers, { now });
+  },
+
+  // What the heartbeat announces for the job at hand, or null.
+  sharedSiteKey() {
+    const site = this.activeJob?.site;
+    return site && Date.now() - site.seen < SITE_CLAIM_MS ? site.key : null;
+  }
+};
+
+// ============================================================================
 // Module: src/activities/skills/agility.js
 // ============================================================================
 // src/activities/skills/agility.js: Gnome and Brimhaven agility
@@ -64330,7 +64683,13 @@ var agilityMethods = {
   // where they are. Too many ahead, or half a minute without luck: round the pipe, and first in line on the next lap.
   async takeGnomePipe(job, now = Date.now()) {
     const key = (lane) => `gnome_pipe:${lane}`;
-    const ahead = (lane) => (this.isMeshEnabled() ? this.sharedSiteRank(key(lane)) : 0);
+    const pipeRankInfo = (lane) => {
+      if (!this.isMeshEnabled())
+        return { rank: 0, reason: "clear" };
+      if (typeof this.gnomePipeRank === "function")
+        return this.gnomePipeRank(key(lane), job, now);
+      return { rank: this.sharedSiteRank(key(lane)), reason: "fifo" };
+    };
     // While somebody is inside, the client does not show the entrance at all
     const entrance = (lane) => Locs.query().where((l) => GNOME_AGILITY.stages[6].ids.includes(l.id) && l.tile().x === GNOME_PIPES[lane].x && l.tile().z === GNOME_PIPES[lane].z).nearest();
     const taken = (lane) => !entrance(lane) || Players.query().where((p) => {
@@ -64359,7 +64718,8 @@ var agilityMethods = {
       await Execution.delayTicks(1); // claims made at the same moment
       return;
     }
-    const rank = job.pipeLane == null ? 0 : ahead(job.pipeLane);
+    const rankInfo = job.pipeLane == null ? { rank: 0, reason: "clear" } : pipeRankInfo(job.pipeLane);
+    const rank = rankInfo.rank;
     if (waited + rank * PIPE_LOCK_MS > PIPE_WAIT_MS) {
       this.log(`gnome agility: the pipe is too crowded (${Math.round(waited / 1000)}s, ${rank} of ours ahead) - skipping it this lap`);
       job.pipeMissed = true;
@@ -64375,7 +64735,13 @@ var agilityMethods = {
       return;
     }
     if (rank > 0) {
-      this.status = `Gnome Agility: waiting for the pipe, ${rank} ahead`;
+      if (rankInfo.reason === "higher_level" && this.mesh)
+        this.mesh.pipeYields = (this.mesh.pipeYields ?? 0) + 1;
+      const why = rankInfo.reason === "higher_level" ? "higher lvl ahead"
+        : rankInfo.reason === "skipped_first" ? "skipped bot ahead"
+          : rankInfo.reason === "anti_starve" ? "waiting bot ahead"
+            : "in line";
+      this.status = `Gnome Agility: waiting for the pipe, ${rank} ahead (${why})`;
       await Execution.delayTicks(1);
       return;
     }
@@ -66180,12 +66546,7 @@ var combatCannonMethods = {
   combatTarget(job) {
     const t = job.tier;
     const alive = (npc) => npc.valid() && !(npc.health === 0 && npc.snap?.totalHealth > 0);
-    const reachable = (npc) => Boolean(Reachability.canReach(npc.tile(), { adjacentOk: true }));
-    const q = () => Npcs.query().name(t.target).withinOf(t.anchor, t.radius);
-    return q().where((npc) => alive(npc) && npc.targetsMe() && reachable(npc)).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && reachable(npc)).nearest()
-      ?? q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
+    return pickFightTarget(() => Npcs.query().name(t.target).withinOf(t.anchor, t.radius), alive);
   },
 
   async runCombatJob() {
@@ -66395,6 +66756,10 @@ var combatCannonMethods = {
       if (prey) {
         if (!await this.readyToStrike(job))
           return;
+        if (!prey.targetsMe() && !inReach(prey.tile())) {
+          await openBlockingDoor(prey.tile(), { bot: this }); // the next look decides, with the door open or held back
+          return;
+        }
         this.status = `casting ${job.spell} on ${tier.target}`;
         const xpBefore = Skills.xp("magic");
         await Game.castOnNpc(job.spell, prey);
@@ -66427,7 +66792,7 @@ var combatCannonMethods = {
       return;
     this.status = `attacking ${tier.target}`;
     job.idle = 0;
-    if (await interactReachable(target, ["Attack"], { bot: this, allowWalk: melee, walkTimeoutMs: 8000 })) {
+    if (await interactReachable(target, ["Attack"], { bot: this, allowWalk: melee, forceInteract: !melee && target.targetsMe(), walkTimeoutMs: 8000 })) {
       job.doorFails = 0;
       await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
     } else {
@@ -67360,7 +67725,38 @@ var fightKitMethods = {
 // ============================================================================
 // src/activities/skills/gatheringEconomy.js: Woodcutting, Fishing, Mining & Flax Spinning; Crowd Avoidance Removed
 
+var NODE_TRIES = 3;
+var NODE_SKIP_MS = 60000;
+
 var gatheringEconomyMethods = {
+  // The tree or rock to work on: shared out between our bots at the spot, without those it lately failed to get to.
+  // `finish`: stays with the one it began, as a tree gives many logs.
+  pickGatherNode(job, nodes, finish = false, now = Date.now()) {
+    const keyOf = (node) => nodeKeyForTile(node.tile?.(), job.id);
+    const list = nodes.filter((node) => node && !((job.nodeSkips?.[keyOf(node)] ?? 0) > now));
+    const begun = finish && job.nodeBegun ? list.find((node) => keyOf(node) === job.nodeBegun) : null;
+    if (begun || !list.length)
+      return begun ?? null;
+    const peers = this.isMeshEnabled() ? (this.meshPeersAtSpot?.(job.source.spotKey ?? this.gatherSpotKey(job.id, job.source.tile)) ?? []) : [];
+    const pick = pickDelegatedNode(list, peers, this.mesh?.peerId, localTile(), { nodeId: job.id });
+    if (pick.delegated && this.mesh)
+      this.mesh.nodeAvoids = (this.mesh.nodeAvoids ?? 0) + 1;
+    return pick.node;
+  },
+
+  // Three tries in a row at the same one without getting to it: it is left alone for a minute, for another or for later.
+  noteGatherNode(job, node, worked, now = Date.now()) {
+    const key = nodeKeyForTile(node.tile?.(), job.id);
+    job.nodeBegun = worked ? key : null;
+    job.nodeFails = worked ? null : { key, n: (job.nodeFails?.key === key ? job.nodeFails.n : 0) + 1 };
+    if (!key || worked || job.nodeFails.n < NODE_TRIES)
+      return;
+    job.nodeSkips = { ...job.nodeSkips, [key]: now + NODE_SKIP_MS };
+    job.nodeFails = null;
+    this.meshClaimNode?.(null);
+    this.log(`gathering: cannot get to the ${node.name ?? "node"} at ${key.split(":").pop()} - leaving it for a minute`);
+  },
+
   gatherSpotKey(id, tile) {
     const c = getTileCoords(tile);
     return c ? `${id}:${c.x},${c.z},${c.level}` : `${id}:unknown`;
@@ -67559,16 +67955,27 @@ var gatheringEconomyMethods = {
     }
     const levelUpMet = !!(job?.levelUpFor && job?.levelUpSkill && job?.levelUpTarget && Skills.level(job.levelUpSkill) >= job.levelUpTarget);
     const stillNeeded = !job ? false : job.qmJob ? true : (job.coalResupply ? !coalTargetMet : (this.focus?.foodRun ? !foodRunMet : ((job.training || job.levelUpFor) ? !levelUpMet : (this.wantedMap.get(job.id) ?? 0) > 0)));
-    if (job?.isQuest) {
+    // The plan counts only when it is made, so the job itself has to see when it has what it was started for.
+    if (job?.isQuest || (job?.qty > 0 && !job.training)) {
       const held = invCountById(job.id);
       job.target ??= (this.cachedBankOnly.get(job.id) ?? 0) + held + job.qty;
       if ((this.cachedBankOnly.get(job.id) ?? 0) + held >= job.target) {
-        this.status = `banking ${itemName(job.id)} for a quest`;
+        this.meshClaimNode?.(null); // done here: the tree or rock is free for the others
+        this.status = `banking ${itemName(job.id)}${job.isQuest ? " for a quest" : ""}`;
         if (held > 0 && !await this.goToOpenBank())
           return;
         if (held > 0) {
           await safeDepositAllExcept([]);
           await this.closeBankAndSync();
+        }
+        // Still in the pack: the bank did not take it. Nothing more is gathered meanwhile, as the target is reached.
+        if (!job.isQuest && invCountById(job.id) > 0) {
+          job.bankFails = (job.bankFails ?? 0) + 1;
+          if (job.bankFails < 5) {
+            await Execution.delayTicks(4);
+            return;
+          }
+          this.log(`gathering: the bank did not take the ${itemName(job.id)} in ${job.bankFails} tries - going on with them in the pack`);
         }
         this.needsReaudit = true;
         this.activeJob = null;
@@ -67660,6 +68067,7 @@ var gatheringEconomyMethods = {
     job.toolFails = 0;
 
     if (invFull()) {
+      this.meshClaimNode?.(null);
       this.status = `banking logs (trip ${this.jobTripsDone + 1})`;
       const bankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(bankDest) && await this.openBankReady()) {
@@ -67691,7 +68099,7 @@ var gatheringEconomyMethods = {
 
     const findSafeTree = () => {
       const entTiles = nearbyEntTiles(source.tile, 18);
-      return Locs.query()
+      const q = Locs.query()
         .name(...source.treeNames)
         .action("Chop down")
         .withinOf(source.tile, 14)
@@ -67700,8 +68108,8 @@ var gatheringEconomyMethods = {
             return true;
           const lt = loc.tile();
           return !entTiles.some((et) => chebyshevDist(et, lt) <= 1);
-        })
-        .nearest();
+        });
+      return this.pickGatherNode(job, typeof q.results === "function" ? q.results() ?? [] : [q.nearest()], true);
     };
 
     if (this.maybeYieldGatherSpotToPeer(job))
@@ -67711,13 +68119,15 @@ var gatheringEconomyMethods = {
     const tree = findSafeTree();
 
     if (!tree) {
+      this.meshClaimNode?.(null);
       await Execution.delayTicks(3);
       return;
     }
+    this.meshClaimNode?.(nodeKeyForTile(tree.tile?.(), job.id));
 
     const beforeXp = Skills.xp("woodcutting");
     const beforeUsed = invUsed();
-    await interactReachable(tree, ["Chop down"], { bot: this, walkTimeoutMs: 6000 });
+    this.noteGatherNode(job, tree, await interactReachable(tree, ["Chop down"], { bot: this, walkTimeoutMs: 6000 }));
     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("woodcutting") > beforeXp || invFull(), 6500);
   },
 
@@ -68039,6 +68449,7 @@ var gatheringEconomyMethods = {
         }
         return;
       }
+      this.meshClaimNode?.(null);
       this.status = `banking ore (trip ${this.jobTripsDone + 1})`;
       const mineBankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(mineBankDest) && await this.openBankReady()) {
@@ -68091,11 +68502,13 @@ var gatheringEconomyMethods = {
     }
     const gasSet = toIdSet(GAS_ROCK_IDS);
 
-    const findSafeRock = () => Locs.query()
-      .action("Mine")
-      .withinOf(source.tile, 12)
-      .where((loc) => !gasSet.has(loc.id) && (!rockSet || rockSet.size === 0 || rockSet.has(loc.id)))
-      .nearest();
+    const findSafeRock = () => {
+      const q = Locs.query()
+        .action("Mine")
+        .withinOf(source.tile, 12)
+        .where((loc) => !gasSet.has(loc.id) && (!rockSet || rockSet.size === 0 || rockSet.has(loc.id)));
+      return this.pickGatherNode(job, typeof q.results === "function" ? q.results() ?? [] : [q.nearest()]);
+    };
 
     if (this.maybeYieldGatherSpotToPeer(job))
       return;
@@ -68103,6 +68516,7 @@ var gatheringEconomyMethods = {
     const rock = findSafeRock();
 
     if (!rock) {
+      this.meshClaimNode?.(null);
       job.noRockSince ||= Date.now();
       if (Date.now() - job.noRockSince > 180000) {
         this.cooldownGatherSpot(job.id, source.tile, source.label, "no rocks for 3 minutes");
@@ -68113,11 +68527,13 @@ var gatheringEconomyMethods = {
       await Execution.delayTicks(3);
       return;
     }
-    job.noRockSince = 0;
+    this.meshClaimNode?.(nodeKeyForTile(rock.tile?.(), job.id));
 
     const beforeXp = Skills.xp("mining");
     const beforeUsed = invUsed();
-    await interactReachable(rock, ["Mine"], { bot: this, walkTimeoutMs: 6000 });
+    const mining = await interactReachable(rock, ["Mine"], { bot: this, walkTimeoutMs: 6000 });
+    this.noteGatherNode(job, rock, mining);
+    job.noRockSince = mining ? 0 : job.noRockSince || Date.now(); // one it cannot get to is as good as none
     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("mining") > beforeXp || invFull(), 6500);
   }
 };
@@ -68858,83 +69274,6 @@ var questTrainingMethods = {
 
   describeMissing(needs) {
     return needs.map((need) => `${need.qty} x ${itemName(need.id)}`).join(", ");
-  }
-};
-
-// ============================================================================
-// Module: src/mesh/sharedSites.js
-// ============================================================================
-// src/mesh/sharedSites.js: Spreads our own bots over the places where the same monsters or items spawn.
-// A place is { tile, capacity }. Without other bots around every place has room, so a lone bot simply takes the nearest.
-
-var SITE_SETTLE_MS = 20000; // claims of bots that started together need a heartbeat or two to arrive
-var SITE_IDLE_MS = 90000;
-var SITE_IDLE_HOLD_MS = 5 * 60000;
-var SITE_CLAIM_MS = 5 * 60000; // a claim nobody renews, for example because the quest went on to its next stage
-
-var sharedSiteMethods = {
-  // Picks a place for `job`, or keeps the one it has. `busy` keeps it whatever happens (mid-fight, loot on the ground).
-  // Returns { site } or, with nowhere to go, { site: null, crowded }.
-  pickSharedSite(job, kind, sites, { busy = false } = {}) {
-    const now = Date.now();
-    const keyOf = (s) => `${kind}:${s.tile.x},${s.tile.z},${s.tile.level ?? 0}`;
-    const room = (s) => s.capacity ?? 1;
-    const reachable = sites.filter((s) => this.canTravelTo(s.tile));
-    const current = reachable.find((s) => keyOf(s) === job.site?.key);
-    if (current && (busy || now - job.site.since < SITE_SETTLE_MS || this.sharedSiteRank(job.site.key) < room(current))) {
-      job.site.seen = now;
-      return { site: current };
-    }
-
-    const awake = reachable.filter((s) => now >= (this.siteHolds.get(keyOf(s)) ?? 0));
-    const free = (awake.length ? awake : reachable).filter((s) => s !== current && this.meshPeerCountAtSpot(keyOf(s)) < room(s));
-    if (!free.length) {
-      this.releaseSharedSite(job);
-      return { site: null, crowded: reachable.length > 0 };
-    }
-    const here = localTile();
-    const steps = (s) => Math.floor(planarDist(here, s.tile) / 25); // near-equal distances are split between the bots
-    const load = (s) => this.meshPeerCountAtSpot(keyOf(s)) / room(s);
-    const site = free.sort((a, b) => steps(a) - steps(b) || load(a) - load(b) || this.meshSpotTieBreak(keyOf(a)) - this.meshSpotTieBreak(keyOf(b)))[0];
-    if (current)
-      this.log(`${kind}: too many of our bots at ${current.tile.x}, ${current.tile.z} - moving to ${site.tile.x}, ${site.tile.z}`);
-    job.site = { key: keyOf(site), since: now, seen: now, idleAt: 0 };
-    this.meshClaimSpot(job.site.key);
-    return { site };
-  },
-
-  // How many of our bots claimed this place before us. The last ones to come are the ones to leave.
-  sharedSiteRank(key) {
-    const mine = this.mesh.lastSpotKey === key ? this.mesh.spotClaimedAt : Date.now();
-    return this.meshPeersAtSpot(key).filter((p) => {
-      const theirs = p.spotClaimedAt || p.at || 0;
-      return theirs !== mine ? theirs < mine : String(p.peerId) < String(this.mesh.peerId);
-    }).length;
-  },
-
-  // Call after each try. A place where nothing turns up for a while is left alone for five minutes.
-  noteSharedSite(job, found) {
-    if (!job.site)
-      return;
-    if (found) {
-      job.site.idleAt = 0;
-      return;
-    }
-    job.site.idleAt ||= Date.now();
-    if (Date.now() - job.site.idleAt < SITE_IDLE_MS)
-      return;
-    this.siteHolds.set(job.site.key, Date.now() + SITE_IDLE_HOLD_MS);
-    this.releaseSharedSite(job);
-  },
-
-  releaseSharedSite(job) {
-    job.site = null;
-  },
-
-  // What the heartbeat announces for the job at hand, or null.
-  sharedSiteKey() {
-    const site = this.activeJob?.site;
-    return site && Date.now() - site.seen < SITE_CLAIM_MS ? site.key : null;
   }
 };
 
@@ -74244,12 +74583,7 @@ var pvmCampMethods = {
       ? PVM_CAMPS.chaosdruid.spots[job.subSpot].npc
       : PVM_CAMPS[job.campKey].npc;
     const alive = (npc) => npc.valid() && roomOk(npc) && !(npc.health === 0 && npc.snap?.totalHealth > 0);
-    const reachable = (npc) => Boolean(Reachability.canReach(npc.tile(), { adjacentOk: true }));
-    const q = () => Npcs.query().name(npcName).withinOf(job.spotTile, radius);
-    const target = q().where((npc) => alive(npc) && npc.targetsMe() && reachable(npc)).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && reachable(npc)).nearest()
-      ?? q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
+    const target = pickFightTarget(() => Npcs.query().name(npcName).withinOf(job.spotTile, radius), alive);
 
     if (target) {
       if (!await this.readyToStrike(job))
@@ -74257,7 +74591,7 @@ var pvmCampMethods = {
       this.status = `attacking ${npcName}`;
       job.idle = 0;
       const allowWalk = job.style !== "magic" && job.style !== "ranged";
-      if (await interactReachable(target, ["Attack"], { bot: this, allowWalk, walkTimeoutMs: 8000 })) {
+      if (await interactReachable(target, ["Attack"], { bot: this, allowWalk, forceInteract: !allowWalk && target.targetsMe(), walkTimeoutMs: 8000 })) {
         job.doorFails = 0;
         await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
         job.failedWakes = 0;

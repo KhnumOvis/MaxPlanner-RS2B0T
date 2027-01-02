@@ -1,6 +1,6 @@
 // src/activities/skills/runecraft.js: Law, Nature, Zanaris Cosmic & Elemental Runecrafting
 import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Skills, Tile } from "@rs2b0t/api";
-import { bankCoins, bankCount, chebyshevDist, driveChatDialog, interactAny, interactReachable, invCoins, invCountById, invFree, invFull, invUsed, isEntranaTile, isKaramjaTile, isWithinTile, isZanarisTile, localTile, planarDist, safeDepositAllExcept, safeWithdrawById, walkNear, safeWithdrawByName, rethrowStop } from "../../core/abiHelpers.js";
+import { bankCoins, bankCount, chebyshevDist, driveChatDialog, interactAny, interactReachable, invCoins, invCountById, invFree, invFull, invUsed, isEntranaTile, isKaramjaTile, isWithinTile, isZanarisTile, localTile, pickFightTarget, planarDist, safeDepositAllExcept, safeWithdrawById, walkNear, safeWithdrawByName, rethrowStop } from "../../core/abiHelpers.js";
 import { itemName, lcName } from "../../data/items.js";
 import { isQuestComplete } from "../../data/quests.js";
 import { BANKS_2004, ALL_TELE_JEWELRY_IDS, TELEPORT_JEWELRY } from "../../data/world.js";
@@ -145,9 +145,7 @@ export const runecraftMethods = {
     }
 
     const alive = (npc) => npc.valid() && !(npc.health === 0 && npc.snap?.totalHealth > 0);
-    const q = () => Npcs.query().name(spot.npc).withinOf(spot.tile, spot.radius);
-    const target = q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
+    const target = pickFightTarget(() => Npcs.query().name(spot.npc).withinOf(spot.tile, spot.radius), alive);
     if (!target) {
       this.status = `waiting for ${spot.npc} (${talName})`;
       if (++job.idle > 25) {

@@ -393,7 +393,13 @@ export const agilityMethods = {
   // where they are. Too many ahead, or half a minute without luck: round the pipe, and first in line on the next lap.
   async takeGnomePipe(job, now = Date.now()) {
     const key = (lane) => `gnome_pipe:${lane}`;
-    const ahead = (lane) => (this.isMeshEnabled() ? this.sharedSiteRank(key(lane)) : 0);
+    const pipeRankInfo = (lane) => {
+      if (!this.isMeshEnabled())
+        return { rank: 0, reason: "clear" };
+      if (typeof this.gnomePipeRank === "function")
+        return this.gnomePipeRank(key(lane), job, now);
+      return { rank: this.sharedSiteRank(key(lane)), reason: "fifo" };
+    };
     // While somebody is inside, the client does not show the entrance at all
     const entrance = (lane) => Locs.query().where((l) => GNOME_AGILITY.stages[6].ids.includes(l.id) && l.tile().x === GNOME_PIPES[lane].x && l.tile().z === GNOME_PIPES[lane].z).nearest();
     const taken = (lane) => !entrance(lane) || Players.query().where((p) => {
@@ -422,7 +428,8 @@ export const agilityMethods = {
       await Execution.delayTicks(1); // claims made at the same moment
       return;
     }
-    const rank = job.pipeLane == null ? 0 : ahead(job.pipeLane);
+    const rankInfo = job.pipeLane == null ? { rank: 0, reason: "clear" } : pipeRankInfo(job.pipeLane);
+    const rank = rankInfo.rank;
     if (waited + rank * PIPE_LOCK_MS > PIPE_WAIT_MS) {
       this.log(`gnome agility: the pipe is too crowded (${Math.round(waited / 1000)}s, ${rank} of ours ahead) - skipping it this lap`);
       job.pipeMissed = true;
@@ -438,7 +445,13 @@ export const agilityMethods = {
       return;
     }
     if (rank > 0) {
-      this.status = `Gnome Agility: waiting for the pipe, ${rank} ahead`;
+      if (rankInfo.reason === "higher_level" && this.mesh)
+        this.mesh.pipeYields = (this.mesh.pipeYields ?? 0) + 1;
+      const why = rankInfo.reason === "higher_level" ? "higher lvl ahead"
+        : rankInfo.reason === "skipped_first" ? "skipped bot ahead"
+          : rankInfo.reason === "anti_starve" ? "waiting bot ahead"
+            : "in line";
+      this.status = `Gnome Agility: waiting for the pipe, ${rank} ahead (${why})`;
       await Execution.delayTicks(1);
       return;
     }

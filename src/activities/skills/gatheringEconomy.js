@@ -5,8 +5,40 @@ import { WHITE_WOLF_DIVIDER_X, lcName, itemName, n } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
 import { FALLBACK_ROCK_IDS, FISHING_GEAR_IDS, GATHER_SKILL, GATHER_SOURCES } from "../../data/world.js";
 import { xpForLevel } from "../../planner/engine.js";
+import { nodeKeyForTile, pickDelegatedNode } from "../../mesh/sharedSites.js";
+
+const NODE_TRIES = 3;
+const NODE_SKIP_MS = 60000;
 
 export const gatheringEconomyMethods = {
+  // The tree or rock to work on: shared out between our bots at the spot, without those it lately failed to get to.
+  // `finish`: stays with the one it began, as a tree gives many logs.
+  pickGatherNode(job, nodes, finish = false, now = Date.now()) {
+    const keyOf = (node) => nodeKeyForTile(node.tile?.(), job.id);
+    const list = nodes.filter((node) => node && !((job.nodeSkips?.[keyOf(node)] ?? 0) > now));
+    const begun = finish && job.nodeBegun ? list.find((node) => keyOf(node) === job.nodeBegun) : null;
+    if (begun || !list.length)
+      return begun ?? null;
+    const peers = this.isMeshEnabled() ? (this.meshPeersAtSpot?.(job.source.spotKey ?? this.gatherSpotKey(job.id, job.source.tile)) ?? []) : [];
+    const pick = pickDelegatedNode(list, peers, this.mesh?.peerId, localTile(), { nodeId: job.id });
+    if (pick.delegated && this.mesh)
+      this.mesh.nodeAvoids = (this.mesh.nodeAvoids ?? 0) + 1;
+    return pick.node;
+  },
+
+  // Three tries in a row at the same one without getting to it: it is left alone for a minute, for another or for later.
+  noteGatherNode(job, node, worked, now = Date.now()) {
+    const key = nodeKeyForTile(node.tile?.(), job.id);
+    job.nodeBegun = worked ? key : null;
+    job.nodeFails = worked ? null : { key, n: (job.nodeFails?.key === key ? job.nodeFails.n : 0) + 1 };
+    if (!key || worked || job.nodeFails.n < NODE_TRIES)
+      return;
+    job.nodeSkips = { ...job.nodeSkips, [key]: now + NODE_SKIP_MS };
+    job.nodeFails = null;
+    this.meshClaimNode?.(null);
+    this.log(`gathering: cannot get to the ${node.name ?? "node"} at ${key.split(":").pop()} - leaving it for a minute`);
+  },
+
   gatherSpotKey(id, tile) {
     const c = getTileCoords(tile);
     return c ? `${id}:${c.x},${c.z},${c.level}` : `${id}:unknown`;
@@ -205,16 +237,27 @@ export const gatheringEconomyMethods = {
     }
     const levelUpMet = !!(job?.levelUpFor && job?.levelUpSkill && job?.levelUpTarget && Skills.level(job.levelUpSkill) >= job.levelUpTarget);
     const stillNeeded = !job ? false : job.qmJob ? true : (job.coalResupply ? !coalTargetMet : (this.focus?.foodRun ? !foodRunMet : ((job.training || job.levelUpFor) ? !levelUpMet : (this.wantedMap.get(job.id) ?? 0) > 0)));
-    if (job?.isQuest) {
+    // The plan counts only when it is made, so the job itself has to see when it has what it was started for.
+    if (job?.isQuest || (job?.qty > 0 && !job.training)) {
       const held = invCountById(job.id);
       job.target ??= (this.cachedBankOnly.get(job.id) ?? 0) + held + job.qty;
       if ((this.cachedBankOnly.get(job.id) ?? 0) + held >= job.target) {
-        this.status = `banking ${itemName(job.id)} for a quest`;
+        this.meshClaimNode?.(null); // done here: the tree or rock is free for the others
+        this.status = `banking ${itemName(job.id)}${job.isQuest ? " for a quest" : ""}`;
         if (held > 0 && !await this.goToOpenBank())
           return;
         if (held > 0) {
           await safeDepositAllExcept([]);
           await this.closeBankAndSync();
+        }
+        // Still in the pack: the bank did not take it. Nothing more is gathered meanwhile, as the target is reached.
+        if (!job.isQuest && invCountById(job.id) > 0) {
+          job.bankFails = (job.bankFails ?? 0) + 1;
+          if (job.bankFails < 5) {
+            await Execution.delayTicks(4);
+            return;
+          }
+          this.log(`gathering: the bank did not take the ${itemName(job.id)} in ${job.bankFails} tries - going on with them in the pack`);
         }
         this.needsReaudit = true;
         this.activeJob = null;
@@ -306,6 +349,7 @@ export const gatheringEconomyMethods = {
     job.toolFails = 0;
 
     if (invFull()) {
+      this.meshClaimNode?.(null);
       this.status = `banking logs (trip ${this.jobTripsDone + 1})`;
       const bankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(bankDest) && await this.openBankReady()) {
@@ -337,7 +381,7 @@ export const gatheringEconomyMethods = {
 
     const findSafeTree = () => {
       const entTiles = nearbyEntTiles(source.tile, 18);
-      return Locs.query()
+      const q = Locs.query()
         .name(...source.treeNames)
         .action("Chop down")
         .withinOf(source.tile, 14)
@@ -346,8 +390,8 @@ export const gatheringEconomyMethods = {
             return true;
           const lt = loc.tile();
           return !entTiles.some((et) => chebyshevDist(et, lt) <= 1);
-        })
-        .nearest();
+        });
+      return this.pickGatherNode(job, typeof q.results === "function" ? q.results() ?? [] : [q.nearest()], true);
     };
 
     if (this.maybeYieldGatherSpotToPeer(job))
@@ -357,13 +401,15 @@ export const gatheringEconomyMethods = {
     const tree = findSafeTree();
 
     if (!tree) {
+      this.meshClaimNode?.(null);
       await Execution.delayTicks(3);
       return;
     }
+    this.meshClaimNode?.(nodeKeyForTile(tree.tile?.(), job.id));
 
     const beforeXp = Skills.xp("woodcutting");
     const beforeUsed = invUsed();
-    await interactReachable(tree, ["Chop down"], { bot: this, walkTimeoutMs: 6000 });
+    this.noteGatherNode(job, tree, await interactReachable(tree, ["Chop down"], { bot: this, walkTimeoutMs: 6000 }));
     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("woodcutting") > beforeXp || invFull(), 6500);
   },
 
@@ -685,6 +731,7 @@ export const gatheringEconomyMethods = {
         }
         return;
       }
+      this.meshClaimNode?.(null);
       this.status = `banking ore (trip ${this.jobTripsDone + 1})`;
       const mineBankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(mineBankDest) && await this.openBankReady()) {
@@ -737,11 +784,13 @@ export const gatheringEconomyMethods = {
     }
     const gasSet = toIdSet(GAS_ROCK_IDS);
 
-    const findSafeRock = () => Locs.query()
-      .action("Mine")
-      .withinOf(source.tile, 12)
-      .where((loc) => !gasSet.has(loc.id) && (!rockSet || rockSet.size === 0 || rockSet.has(loc.id)))
-      .nearest();
+    const findSafeRock = () => {
+      const q = Locs.query()
+        .action("Mine")
+        .withinOf(source.tile, 12)
+        .where((loc) => !gasSet.has(loc.id) && (!rockSet || rockSet.size === 0 || rockSet.has(loc.id)));
+      return this.pickGatherNode(job, typeof q.results === "function" ? q.results() ?? [] : [q.nearest()]);
+    };
 
     if (this.maybeYieldGatherSpotToPeer(job))
       return;
@@ -749,6 +798,7 @@ export const gatheringEconomyMethods = {
     const rock = findSafeRock();
 
     if (!rock) {
+      this.meshClaimNode?.(null);
       job.noRockSince ||= Date.now();
       if (Date.now() - job.noRockSince > 180000) {
         this.cooldownGatherSpot(job.id, source.tile, source.label, "no rocks for 3 minutes");
@@ -759,11 +809,13 @@ export const gatheringEconomyMethods = {
       await Execution.delayTicks(3);
       return;
     }
-    job.noRockSince = 0;
+    this.meshClaimNode?.(nodeKeyForTile(rock.tile?.(), job.id));
 
     const beforeXp = Skills.xp("mining");
     const beforeUsed = invUsed();
-    await interactReachable(rock, ["Mine"], { bot: this, walkTimeoutMs: 6000 });
+    const mining = await interactReachable(rock, ["Mine"], { bot: this, walkTimeoutMs: 6000 });
+    this.noteGatherNode(job, rock, mining);
+    job.noRockSince = mining ? 0 : job.noRockSince || Date.now(); // one it cannot get to is as good as none
     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("mining") > beforeXp || invFull(), 6500);
   }
 };

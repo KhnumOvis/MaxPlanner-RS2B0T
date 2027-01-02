@@ -334,6 +334,8 @@ export const meshMethods = {
       side: meshRegionForTile(tile),
       spotKey,
       spotClaimedAt: this.mesh.spotClaimedAt,
+      nodeKey: this.mesh.lastNodeKey ?? null,
+      nodeAt: this.mesh.nodeClaimedAt ?? 0,
       bankCoins: this.hasAuditedBankOnce ? (this.cachedBankOnly.get(COINS_ID) ?? 0) : 0,
       coins: this.hasAuditedBankOnce ? this.coins : 0,
       combatLevel: this.combatLevel(),
