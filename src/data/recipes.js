@@ -234,6 +234,7 @@ export var RECIPES = [
   // Runecraft (2004 r289 requires Rune Mysteries; Cosmic also requires Lost City)
   r("runecraft", "Law runes", 54, 9.5, [[1436, 1]], { rate: 26000, altarKey: "law", reqQuest: "rune mysteries" }),
   r("runecraft", "Nature runes", 44, 9, [[1436, 1]], { rate: 25000, altarKey: "nature", reqQuest: "rune mysteries" }),
+  r("runecraft", "Chaos runes", 35, 8.5, [[1436, 1]], { rate: 20500, altarKey: "chaos", reqQuest: "rune mysteries" }),
   r("runecraft", "Cosmic runes", 27, 8, [[1436, 1]], { rate: 21500, altarKey: "cosmic", reqQuests: ["rune mysteries", "lost city"] }),
   r("runecraft", "Body runes", 20, 7.5, [[1436, 1]], { rate: 19500, altarKey: "body", reqQuest: "rune mysteries" }),
   r("runecraft", "Fire runes", 14, 7, [[1436, 1]], { rate: 23000, altarKey: "fire", reqQuest: "rune mysteries" }),

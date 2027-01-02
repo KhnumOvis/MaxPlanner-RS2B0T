@@ -347,7 +347,7 @@ export const qmDeliveryMethods = {
   isClearOfFight(job) {
     if (this.isNearAnyBank(8))
       return true;
-    if (this.mode === "thieving")
+    if (this.mode === "thieving" || this.mode === "earn_gold")
       return !Npcs.query().where((npc) => npc.valid() && npc.targetsMe()).within(QM_CLEAR_TILES).nearest(); // the victims don't come after us
     const kind = lcName(job?.campKey === "chaosdruid" ? "Chaos druid" : PVM_CAMPS[job?.campKey]?.npc ?? job?.tier?.target ?? "");
     return !!job?.qmLeave && !Npcs.query().where((npc) => npc.valid() && (npc.targetsMe() || lcName(npc.name) === kind)).within(QM_CLEAR_TILES).nearest();
@@ -355,7 +355,7 @@ export const qmDeliveryMethods = {
 
   // Out of the fight: the training is put aside for the delivery, or for the look into the bank that he asked for.
   breakForQuartermaster(now = Date.now()) {
-    if (!["combat", "pvm_camp", "thieving"].includes(this.mode) || this.momentReason() || Bank.isOpen() || !this.qmBreakWanted(now) || !this.isClearOfFight(this.activeJob))
+    if (!["combat", "pvm_camp", "thieving", "earn_gold"].includes(this.mode) || this.momentReason() || Bank.isOpen() || !this.qmBreakWanted(now) || !this.isClearOfFight(this.activeJob))
       return false;
     this.mesh.breakSince = 0;
     if (!this.mesh.auditOwed) {

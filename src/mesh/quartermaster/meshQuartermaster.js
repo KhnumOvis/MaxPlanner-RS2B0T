@@ -573,7 +573,11 @@ export const meshQuartermasterMethods = {
     const forFreeBot = demand.totals.some((item) => freeWants.has(item.id) && actionable(item, true));
     const hasSomethingActionable = forFreeBot || (canShopForBusy && demand.totals.some((item) => actionable(item, false)));
     const stockUp = !hasSomethingActionable && this.shouldQmStockUp(budget, now);
-    if (!hasSomethingActionable && !stockUp)
+    const treasuryTarget = this.settings?.num?.("qmTreasuryTargetGp", 0) ?? 0;
+    const treasuryShort = treasuryTarget > 0 ? Math.max(0, treasuryTarget - bankGp) : 0;
+    const coinCollect = !hasSomethingActionable && !stockUp && treasuryShort > 0
+      && this.qmGivers(now).some((g) => (g.spare.get(COINS_ID) ?? 0) >= 1000);
+    if (!hasSomethingActionable && !stockUp && !coinCollect)
       return false;
 
     if (this.delegate)
@@ -585,6 +589,7 @@ export const meshQuartermasterMethods = {
     this.mode = "mesh_quartermaster";
     this.qmSession = newQmSession(now, "audit_hub", null, this.fleetStock);
     this.qmSession.stockUp = stockUp;
+    this.qmSession.coinCollect = coinCollect;
     if (!forFreeBot)
       this.mesh.qmBusyShopAt = now;
     if (stockUp) {
@@ -683,7 +688,7 @@ export const meshQuartermasterMethods = {
 
       // Shared wealth: coins a quest costs, or a new account's first coins and food
       const gift = [];
-      const giftMax = Math.max(15000, this.mesh.qmJobs?.[peer.peerId]?.buy ? this.mesh.qmJobs[peer.peerId].gp : 0); // or coins to shop with
+      const giftMax = Math.max(15000, this.mesh.qmJobs?.[peer.peerId]?.buy ? this.mesh.qmJobs[peer.peerId].gp : 0, this.settings?.num?.("qmTreasuryTargetGp", 0) ?? 0); // or coins to shop with / explicit treasury target
       if (cache?.coinNeed?.gp > 0 && this.qmSpareCoins() - this.settings.num("meshQuartermasterReserveGp", 25000) >= cache.coinNeed.gp)
         gift.push([COINS_ID, Math.min(giftMax, cache.coinNeed.gp)]);
       const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, giftMax);
@@ -1121,7 +1126,9 @@ export const meshQuartermasterMethods = {
       }
       if (qm.stockUp)
         demand.totals = this.qmStockUpList(Math.max(0, this.coins - this.settings.num("meshQuartermasterReserveGp", 25000)), now);
-      if (demand.totals.length === 0) {
+      const treasuryTarget = this.settings?.num?.("qmTreasuryTargetGp", 0) ?? 0;
+      const treasuryShort = treasuryTarget > 0 ? Math.max(0, treasuryTarget - this.coins) : 0;
+      if (demand.totals.length === 0 && !(qm.coinCollect && treasuryShort > 0)) {
         await this.finishQuartermasterSession("no_peers_waiting");
         return;
       }
@@ -1150,11 +1157,17 @@ export const meshQuartermasterMethods = {
           }
           return sum;
         }, 0);
-        qm.collectQueue = this.planQmCollects(short, qm.stockUp ? 0 : Math.max(0, Math.ceil(cost * 1.2) - budget), now);
+        const pendingCoinNeed = demand.peers.reduce((s, p) => s + (this.readPeerBankCache?.(p.peerId, now)?.coinNeed?.gp ?? 0), 0);
+        const coinsShort = qm.stockUp ? 0 : Math.max(0, Math.ceil(cost * 1.2) - budget, pendingCoinNeed > budget ? pendingCoinNeed - budget : 0, treasuryShort);
+        qm.collectQueue = this.planQmCollects(short, coinsShort, now);
         if (qm.collectQueue.length > 0) {
           qmTrace(this, "inbound_plan", () => ({peers:qm.collectQueue.map(c=>[c.peerId,c.items.map(([id,qty])=>[id,qty])])}));
           qm.phase = "distribute";
           this.log(`mesh qm: ${qm.collectQueue.map((c) => `${c.name} hands in ${c.items.map(([, qty, nm]) => `${n(qty)} x ${nm}`).join(", ")}`).join("; ")}`);
+          return;
+        }
+        if (qm.coinCollect && demand.totals.length === 0) {
+          await this.finishQuartermasterSession("no_peers_waiting");
           return;
         }
       }

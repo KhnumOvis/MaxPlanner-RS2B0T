@@ -46,19 +46,23 @@ export const thievingFiremakingMethods = {
   freeFoodStall() {
     if (Skills.level("thieving") < 5)
       return null;
-    if (this.canTravelTo(CAKE_STALL.stand))
+    const here = localTile();
+    if (this.canTravelTo(CAKE_STALL.stand) && (!here || planarDist(here, CAKE_STALL.stand) <= 240))
       return { kind: "cake", stand: CAKE_STALL.stand, ticksPerHp: 1.5, load: 110 };
-    return this.canTravelTo(TEA_STALL.stand) ? { kind: "tea", stand: TEA_STALL.stand, ticksPerHp: 5.5, load: 60 } : null;
+    return this.canTravelTo(TEA_STALL.stand) && (!here || planarDist(here, TEA_STALL.stand) <= 240)
+      ? { kind: "tea", stand: TEA_STALL.stand, ticksPerHp: 5.5, load: 60 }
+      : null;
   },
 
   // The pickpocket target that earns `neededGp` soonest from `near`, or null. Counts the walk, the chance of success,
   // the stuns, and what it takes to win back the hitpoints: own food, a food stall, or 100 ticks each by resting.
-  pickCoinTarget({ near = localTile(), neededGp = 1000, avoid = [] } = {}) {
+  pickCoinTarget({ near = localTile(), neededGp = 1000, avoid = [], preferArdougne = false } = {}) {
     const level = Skills.level("thieving");
     const hp = Skills.level("hitpoints") * Skills.hpFraction();
     const stall = this.freeFoodStall();
     const ownFood = this.foodCount() >= 3;
     let best = null;
+    let bestArd = null;
     for (const target of COIN_TARGETS) {
       if (level < target.level)
         continue;
@@ -72,11 +76,14 @@ export const thievingFiremakingMethods = {
         const stallCost = stall ? stall.ticksPerHp + 2 * planarDist(spot.tile, stall.stand) / stall.load : 100;
         const perHp = Math.min(ownFood ? 2 : 100, stallCost);
         const ticks = planarDist(near, spot.tile) + tries * (chance * 4 + (1 - chance) * 13) + heal * perHp;
+        const cand = { npcs: target.npcs, tile: spot.tile, label: spot.label, gp: target.gp, level: target.level, hurt: target.hurt, ticks };
         if (!best || ticks < best.ticks)
-          best = { npcs: target.npcs, tile: spot.tile, label: spot.label, gp: target.gp, level: target.level, hurt: target.hurt, ticks };
+          best = cand;
+        if (preferArdougne && isArdougneTarget(spot) && (!bestArd || target.level > bestArd.level || (target.level === bestArd.level && ticks < bestArd.ticks)))
+          bestArd = cand;
       }
     }
-    return best;
+    return bestArd ?? best;
   },
 
   // Below this many hitpoints a failed try is no longer safe.
@@ -108,10 +115,12 @@ export const thievingFiremakingMethods = {
       job.stocking = false;
     if (hp > floor && !job.resting && !job.stocking) // hitpoints come back on the way to a stall; get the food all the same
       return false;
-    if (!job.resting && this.foodCount() >= 3 && !job.bankFoodGone) {
+    // Prefer the free adjacent Baker's stall over leaving Ardougne to withdraw banked fish!
+    const preferCakeStall = stall?.kind === "cake" && isWithinTile(CAKE_STALL.stand, 40);
+    if (!preferCakeStall && !job.resting && this.foodCount() >= 3 && !job.bankFoodGone) {
       this.status = "fetching food for thieving";
       if (await this.goToOpenBank()) {
-        await safeDepositAllExcept([]);
+        await safeDepositAllExcept(["Coins"]);
         const { total } = await this.withdrawFood(14);
         job.bankFoodGone = total === 0; // what is there belongs to a quest
         await this.closeBankAndSync();
@@ -178,14 +187,14 @@ export const thievingFiremakingMethods = {
   },
 
   // One try at the nearest target we can walk to. False when there is none.
-  async pickpocketOnce(npcs, tile) {
+  async pickpocketOnce(npcs, tile, opts = {}) {
     if (invFull()) {
       const cup = Inventory.items().find((i) => i.id === TEA_STALL.emptyCupId);
       if (cup) {
         await interactAny(cup, ["Drop"]);
         await Execution.delayTicks(1);
       } else if (await this.goToOpenBank()) {
-        await safeDepositAllExcept([]);
+        await safeDepositAllExcept(["Coins"]);
         await this.closeBankAndSync();
       }
       return true;
@@ -194,7 +203,12 @@ export const thievingFiremakingMethods = {
       .where((x) => Reachability.canReach(x.tile(), { adjacentOk: true })).nearest();
     if (!npc) {
       const shut = Npcs.query().name(...npcs).action("Pickpocket").withinOf(tile, 22).nearest(); // behind a door or gate
-      return !!shut && await this.safeWalkNear(shut.tile(), 1, shut.name);
+      if (!shut)
+        return false;
+      const walked = await this.safeWalkNear(shut.tile(), 1, shut.name);
+      if (!walked && opts.job)
+        opts.job.walkFails = (opts.job.walkFails ?? 0) + 1;
+      return walked;
     }
     const xp = Skills.xp("thieving");
     const hp = Skills.hpFraction();
@@ -264,8 +278,9 @@ export const thievingFiremakingMethods = {
       return;
     }
 
-    // 2. Eat, restock or rest
-    if (await this.recoverForThieving(job, 3))
+    // 2. Eat, restock or rest (using actual tier damage instead of hardcoded 3)
+    const hurt = target.hurt ?? (target.npc === "Hero" ? 4 : target.npc === "Knight of Ardougne" || target.npc === "Paladin" ? 3 : target.npc === "Warrior woman" || target.npc === "Guard" ? 2 : 1);
+    if (target.kind !== "cake_stall" && await this.recoverForThieving(job, hurt))
       return;
     if (this.qmBreakWanted()) { // every hit counts as a fight, so no new try until he has had his turn
       this.status = "no new try: the Quartermaster has something for me";
@@ -279,16 +294,28 @@ export const thievingFiremakingMethods = {
         this.status = "banking Baker's stall food at Ardougne South bank";
         const prefBank = { name: "Ardougne South bank", tile: target.bankTile };
         if (await this.walkToNearestBank(prefBank) && await this.openBankReady()) {
-          await safeDepositAllExcept([]);
+          await safeDepositAllExcept(["Coins"]);
           await this.closeBankAndSync();
         }
         return;
       }
       const res = await this.stockFromStall(26);
-      if (res === "aborted" || res === "ran out of time")
+      if (res === "full_junk") {
+        const prefBank = { name: "Ardougne South bank", tile: target.bankTile };
+        if (await this.walkToNearestBank(prefBank) && await this.openBankReady()) {
+          await safeDepositAllExcept(["Coins"]);
+          await this.closeBankAndSync();
+        }
+      } else if (res === "aborted" || res === "ran out of time") {
         job.fails++;
-      else
+      } else if (res === "caught by a guard") {
+        job.stallCatches = (job.stallCatches ?? 0) + 1;
+        if (job.stallCatches >= 3)
+          job.fails++;
+      } else {
         job.fails = 0;
+        job.stallCatches = 0;
+      }
       return;
     }
 
@@ -339,10 +366,26 @@ export const thievingFiremakingMethods = {
       return;
     }
 
-    // 5. Mode C: Pickpocketing (Men -> Warriors -> Guards -> Ardougne Knights 55-99)
-    if (isArdougneTarget(target) && Skills.level("thieving") >= 5 && this.heldFood() === null && this.stallFoodCount() < 3) {
+    // 5. Mode C: Pickpocketing (Men -> Warriors -> Guards -> Knights -> Paladins -> Heroes)
+    if (isArdougneTarget(target) && Skills.level("thieving") >= 5 && this.heldFood() === null && this.stallFoodCount() < 3 && Date.now() >= (job.stallShutUntil ?? 0)) {
       const res = await this.stockFromStall(14);
       this.log(`thieving Baker's stall stock-up: ${res} (${this.stallFoodCount()} food)`);
+      if (res === "full_junk") {
+        const prefBank = { name: "Ardougne South bank", tile: target.bankTile };
+        if (await this.walkToNearestBank(prefBank) && await this.openBankReady()) {
+          await safeDepositAllExcept(["Coins"]);
+          await this.closeBankAndSync();
+        }
+        return;
+      }
+      if (res === "caught by a guard" || res === "ran out of time" || res === "aborted") {
+        job.stallFails = (job.stallFails ?? 0) + 1;
+        job.stallShutUntil = Date.now() + (job.stallFails >= 3 ? 5 * 60000 : 15000);
+        if (job.stallFails >= 3)
+          job.fails++;
+      } else {
+        job.stallFails = 0;
+      }
       return;
     }
     if (target.food && !isArdougneTarget(target) && this.heldFood() === null) {
@@ -372,7 +415,7 @@ export const thievingFiremakingMethods = {
     }
 
     this.status = `pickpocketing ${target.label} (lvl ${Skills.level("thieving")})`;
-    if (await this.pickpocketOnce([target.npc], target.tile)) {
+    if (await this.pickpocketOnce([target.npc], target.tile, { job })) {
       job.fails = 0;
       return;
     }

@@ -251,6 +251,14 @@ export var RC_ALTARS = {
     teleOut: { family: "glory", dest: "draynor" },
     teleBack: []
   },
+  chaos: {
+    key: "chaos", label: "Chaos altar", runeId: 562, talismanId: 1452, level: 35, xp: 8.5, rate: 20500,
+    ruinsId: 2461, ruinsTile: new Tile(3060, 3591, 0), altarId: 2487, altarTile: new Tile(2271, 4842, 0),
+    wilderness: true,
+    bankTile: BANKS_2004.edgeville.tile, bankName: "Edgeville bank",
+    teleOut: { family: "glory", dest: "edgeville" },
+    teleBack: [{ family: "glory", dest: "edgeville" }]
+  },
   fire: {
     key: "fire", label: "Fire altar", runeId: 554, talismanId: 1442, level: 14, xp: 7.0, rate: 23000,
     ruinsId: 2456, ruinsTile: new Tile(3312, 3254, 0), altarId: 2482, altarTile: new Tile(2584, 4837, 0),
@@ -296,8 +304,13 @@ export var RC_ALTARS = {
 };
 
 // Server-verified talisman drop spots (r289 drops.json + monstermap.html).
-// Note: Law talisman (1458) has 0 monster drops in r289 and comes from Troll Stronghold quest / hub trading.
+// Note: Law talisman (1458) has 0 monster drops in r289 (Troll Stronghold / hub trade).
+// Note: Cosmic talisman (1454) drops from Otherworldly beings inside Zanaris / hub trade.
 export var TALISMAN_HUNT_SPOTS = {
+  1452: [
+    { npc: "Chaos druid", tile: new Tile(3110, 9936, 0), radius: 14, bankTile: BANKS_2004.edgeville.tile, minAvg: 18, food: true, label: "Chaos druids (Edgeville Dungeon)" },
+    { npc: "Chaos druid", tile: new Tile(2562, 3356, 0), radius: 5, bankTile: BANKS_2004.ardougneNorth.tile, minAvg: 18, food: true, label: "Chaos druids (Ardougne Tower)" }
+  ],
   1462: [
     { npc: "Hobgoblin", tile: new Tile(2908, 3287, 0), radius: 12, bankTile: BANKS_2004.faladorEast.tile, minAvg: 18, food: true, label: "Hobgoblins (Crafting Guild)" },
     { npc: "Hobgoblin", tile: new Tile(2446, 3362, 0), radius: 12, bankTile: BANKS_2004.castleWars.tile, minAvg: 22, food: true, label: "Hobgoblins (West Kandarin)" },
@@ -879,6 +892,12 @@ export var COIN_TARGETS = [
   ] },
   { level: 55, npcs: ["Knight of Ardougne"], gp: 50, hurt: 3, odds: [50, 240], spots: [
     { tile: new Tile(2654, 3303, 0), label: "Ardougne Knights" }
+  ] },
+  { level: 70, npcs: ["Paladin"], gp: 80, hurt: 3, odds: [30, 140], spots: [
+    { tile: new Tile(2578, 3293, 1), label: "Ardougne Castle Paladins" }
+  ] },
+  { level: 80, npcs: ["Hero"], gp: 200, hurt: 4, odds: [20, 110], spots: [
+    { tile: new Tile(2654, 3308, 0), label: "Ardougne Heroes" }
   ] }
 ];
 
@@ -886,18 +905,20 @@ export var COIN_TARGETS = [
 export var TEA_STALL = { stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3410, 0), teaId: 1978, emptyCupId: 1980 };
 
 // Side-aware Thieving training ladder (1 -> 99):
-//   West side: Men (1-4) -> Ardougne Baker's stall (5-24, banks free food) -> Warriors (25-39) -> Guards (40-54) -> Ardougne Knights (55-99)
+//   West side: Men (1-4) -> Ardougne Baker's stall (5-24, banks free food) -> Warriors (25-39) -> Guards (40-54) -> Knights (55-69) -> Paladins (70-79) -> Heroes (80-99)
 //   East side: Men (1-4) -> Varrock Tea stall (5-24) -> Al Kharid Warriors (25-39) -> Falador Guards (40-54)
 export var THIEVING_TRAINING_LADDER = [
-  { level: 55, nextLvl: 99, kind: "pickpocket", npc: "Knight of Ardougne", tile: new Tile(2654, 3308, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Knights" },
-  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2656, 3305, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Guards" },
-  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2962, 3387, 0), bankTile: BANKS_2004.faladorWest.tile, food: true, label: "Falador Guards" },
-  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Warrior woman", tile: new Tile(2631, 3297, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Warriors" },
-  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Al-Kharid warrior", tile: new Tile(3293, 3174, 0), bankTile: BANKS_2004.alKharid.tile, food: true, label: "Al Kharid Warriors" },
-  { level: 5, nextLvl: 25, kind: "cake_stall", tile: new Tile(2667, 3310, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: false, label: "Ardougne Baker's stall" },
-  { level: 5, nextLvl: 25, kind: "tea_stall", stallName: "Tea stall", ops: ["Steal-from", "Steal from"], stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3412, 0), bankTile: BANKS_2004.varrockEast.tile, food: false, label: "Varrock Tea stall" },
-  { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(2713, 3480, 0), bankTile: TRADING_HUB_TILE, food: false, label: "Seers Men" },
-  { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(3222, 3218, 0), bankTile: BANKS_2004.draynor.tile, food: false, label: "Lumbridge Men" }
+  { level: 80, nextLvl: 99, kind: "pickpocket", npc: "Hero", tile: new Tile(2654, 3308, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, hurt: 4, label: "Ardougne Heroes" },
+  { level: 70, nextLvl: 80, kind: "pickpocket", npc: "Paladin", tile: new Tile(2578, 3293, 1), bankTile: BANKS_2004.ardougneSouth.tile, food: true, hurt: 3, label: "Ardougne Castle Paladins" },
+  { level: 55, nextLvl: 70, kind: "pickpocket", npc: "Knight of Ardougne", tile: new Tile(2654, 3308, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, hurt: 3, label: "Ardougne Knights" },
+  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2656, 3305, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, hurt: 2, label: "Ardougne Guards" },
+  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2962, 3387, 0), bankTile: BANKS_2004.faladorWest.tile, food: true, hurt: 2, label: "Falador Guards" },
+  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Warrior woman", tile: new Tile(2631, 3297, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, hurt: 2, label: "Ardougne Warriors" },
+  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Al-Kharid warrior", tile: new Tile(3293, 3174, 0), bankTile: BANKS_2004.alKharid.tile, food: true, hurt: 2, label: "Al Kharid Warriors" },
+  { level: 5, nextLvl: 25, kind: "cake_stall", tile: new Tile(2667, 3310, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: false, hurt: 1, label: "Ardougne Baker's stall" },
+  { level: 5, nextLvl: 25, kind: "tea_stall", stallName: "Tea stall", ops: ["Steal-from", "Steal from"], stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3412, 0), bankTile: BANKS_2004.varrockEast.tile, food: false, hurt: 1, label: "Varrock Tea stall" },
+  { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(2713, 3480, 0), bankTile: TRADING_HUB_TILE, food: false, hurt: 1, label: "Seers Men" },
+  { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(3222, 3218, 0), bankTile: BANKS_2004.draynor.tile, food: false, hurt: 1, label: "Lumbridge Men" }
 ];
 
 // Open east-to-west Firemaking lanes right next to banks on both sides of White Wolf Mountain.
@@ -1031,7 +1052,7 @@ export var CAKE_STALL = {
   op: "Steal from"
 };
 
-export var isArdougneTarget = (target) => !!target?.tile && target.tile.x >= 2630 && target.tile.x <= 2680 && target.tile.z >= 3290 && target.tile.z <= 3330;
+export var isArdougneTarget = (target) => !!target?.tile && target.tile.x >= 2570 && target.tile.x <= 2680 && target.tile.z >= 3285 && target.tile.z <= 3370;
 
 // Verified Falador West bank, Fountain, Taverley Crystal Chest & Gnome Stronghold Magic Trees (r289)
 export var FALADOR_WEST_BANK = new Tile(2946, 3369, 0);

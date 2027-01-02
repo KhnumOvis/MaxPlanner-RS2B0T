@@ -99,7 +99,7 @@ let W; const { BANKS_2004_LIST: BANKS } = await import(SRC + "data/world.js"); c
 const mk = (name, o = {}) => ({ name, t: { x: o.x ?? 2745, z: 3480 }, home: { x: o.x ?? 2745, z: 3480 }, inv: (o.inv ?? []).map((i) => ({ ...i })), bank: new Map(Object.entries(o.bank ?? {}).map(([k, v]) => [+k, v])), wants: o.wants ?? {}, tr: { partner: null, st: "none", offer: [], screen: null, label: "" }, online: true, combat: false, hp: 1, mes: [], logs: [], bankOpen: false, work: 0, dialog: false, ...o.extra });
 function boot(p) {
   als.run(p, () => { const b = new factory(); p.bot = b; const set = { enableBotMesh: true, quartermasterName: "Boss", ...W.set, ...(p.set ?? {}) };
-    b.settings = { bool: (k, d) => (typeof set[k] === "boolean" ? set[k] : d), num: (k, d) => (k === "fleetSize" ? set.fleetSize ?? 0 : d), str: (k, d) => set[k] ?? d, list: (k, d) => d ?? [] };
+    b.settings = { bool: (k, d) => (typeof set[k] === "boolean" ? set[k] : d), num: (k, d) => (k === "fleetSize" ? set.fleetSize ?? 0 : typeof set[k] === "number" ? set[k] : d), str: (k, d) => set[k] ?? d, list: (k, d) => d ?? [] };
     b.log = (m) => { p.logs.push(`${Math.round((clock - W.t0) / 1000)}s ${m}`); if (V) console.log(`${String(Math.round((clock - W.t0) / 1000)).padStart(5)} ${p.name}: ${m}`); };
     b.recordError = (k, e) => { W.bad.push(`${p.name} ${k}: ${e.message}`); }; b.getMyName = () => p.name; b.isSkillDisabled = () => true; b.canRunBankSorterForQmSync = () => false; at(1, () => als.run(p, () => { for (const f of p.setup ?? []) f(b); }));
     b.readQuestLog = async () => new Map([["x", "done"]]); b.questMap = new Map([["x", "done"]]); b.buildMeshQuestsSnapshot = () => ({}); b.computeGearNeedsForAccount = () => []; b.pickQuartermasterStandbyJob = () => null; b.suspendTaskForQuartermaster = () => {}; b.currentMeshSpotKey = () => ""; if (!W.realState) b.saveState = () => b.closeAppliedLedger(); else if (W.restart) b.loadState(); else if (p.name === "Boss") { b.fleetStock.set(590, 1); b.fleetStock.set(960, 5); b.saveState(true); } b.disembarkShipIfNeeded = async () => {}; b.descendUpperFloorIfNeeded = async () => {}; b.resolveQmShopSource = () => null; b.isMidQuestStep = () => !!p.quest;
@@ -112,7 +112,7 @@ function boot(p) {
     b.liveQuestStatusByAioId = () => "in_progress"; b.questFightShortfall = () => (p.foodShort && !W.fed?.(p) ? { kind: "food", missing: p.foodShort } : null);
     b.refreshPlanFromLocalState = async () => { b.needsReaudit = false; b.questStatuses = [{ quest: { aioId: "q", name: "Q" }, missingItems: b.buildMeshReadyQuestNeeds().map(([id, qty]) => ({ id, qty })) }]; }; b.isAtTradingHub = () => cheb(p.t, HUB) <= 8; b.captureCurrentTaskState = () => null; }); }
 async function life(p) { const b = p.bot; while (p.run) { try { if (!p.online) { await step(5); continue; } await b.meshTick(); if (p.scriptGone) { await step(5); continue; }
-      if (b.meshTransfer) await b.runMeshTransferJob(); else if (b.mesh.pendingBankSync) await b.runMeshBankSyncJob(); else if (b.qmSession) await b.runQuartermasterJob(); else if (b.resupply && await b.runResupplyWait()) { p.waited = (p.waited ?? 0) + 1; } else { if (b.tryStartQmJob?.() || b.activeJob?.qmJob) { p.jobs = (p.jobs ?? 0) + 1; const j = b.activeJob; await step(40); if (j?.qmJob && b.activeJob === j) { if (!p.lazy) { p.bank.set(j.id, (p.bank.get(j.id) ?? 0) + j.qty); W.injected = 1; } await b.openBankReady(); await b.closeBankAndSync(); b.activeJob = null; } continue; } if (p.idle && await p.idle(b, p)) continue;  if (Trade.active()) await Trade.decline(); if (!b.hasAuditedBankOnce && nearBank(p)) { await b.openBankReady(); await b.closeBankAndSync(); } p.work++; await step(p.longWork ?? 2); } } catch (e) { W.bad.push(`${p.name} THROW ${e.stack.split("\n").slice(0, 3).join(" | ")}`); await step(5); } await sleep(50); } }
+      if (b.meshTransfer) await b.runMeshTransferJob(); else if (b.mesh.pendingBankSync) await b.runMeshBankSyncJob(); else if (b.qmSession) await b.runQuartermasterJob(); else if (b.resupply && await b.runResupplyWait()) { p.waited = (p.waited ?? 0) + 1; } else { if (b.tryStartQmJob?.() || b.activeJob?.qmJob) { p.jobs = (p.jobs ?? 0) + 1; const j = b.activeJob; await step(40); if (j?.qmJob && b.activeJob === j) { if (!p.lazy) { const earned = j.type === "pickpocket" ? Math.max(0, (j.targetGp ?? 0) - ((p.bank.get(995) ?? 0) + cnt(p.inv, 995))) : j.qty; if (earned > 0) { p.bank.set(j.type === "pickpocket" ? 995 : j.id, (p.bank.get(j.type === "pickpocket" ? 995 : j.id) ?? 0) + earned); W.injected = 1; } } await b.openBankReady(); await b.closeBankAndSync(); b.activeJob = null; } continue; } if (p.idle && await p.idle(b, p)) continue;  if (Trade.active()) await Trade.decline(); if (!b.hasAuditedBankOnce && nearBank(p)) { await b.openBankReady(); await b.closeBankAndSync(); } p.work++; await step(p.longWork ?? 2); } } catch (e) { W.bad.push(`${p.name} THROW ${e.stack.split("\n").slice(0, 3).join(" | ")}`); await step(5); } await sleep(50); } }
 async function sim(name, setup, ms, check) {
   if (only && !name.includes(only)) return; heap.length = 0; store.clear(); chans = []; loss = 0; P = []; W = { opened: 0, noSpace: 0, moves: [], bad: [], pk: {}, set: {}, t0: clock }; R = mulberry(+(process.env.SEED ?? 7));
   setup(); const start = new Map(); const tot = () => { const m = new Map(); for (const p of P) { for (const [id, n] of p.bank) m.set(id, (m.get(id) ?? 0) + n); for (const i of [...p.inv, ...p.tr.offer]) { const id = isNote(i.id) ? pack[base(i.id)] : i.id; m.set(id, (m.get(id) ?? 0) + i.count); } } for (const i of W.inFlight ?? []) { const id = isNote(i.id) ? pack[base(i.id)] : i.id; m.set(id, (m.get(id) ?? 0) + i.count); } return m; }; for (const [k, v] of tot()) start.set(k, v);
@@ -431,6 +431,47 @@ if (process.env.MP_PHASE_A) {
     const wOf = (nm) => (nm === "Boss" || nm === "Alice" ? 1 : 2);
     const cross = W.moves.find(([a, b]) => wOf(a) !== wOf(b));
     return (cross ? `cross-world trade ${cross.join("->")}` : "") || all(P[1], P[3]);
+  });
+  // Phase 5: end-to-end QM treasury < 100k -> Ardougne thieving fund jobs -> coin hand-in -> RC gold request fulfilled.
+  await sim("T/QM under 100k dispatches Ardougne earners and reaches 100k", () => {
+    W.set = { qmTreasuryTargetGp: 100000 };
+    const earner = (n, x, th) => mk(n, { x, wants: {}, bank: { 995: 1000 }, extra: { setup: [(b) => { b.pickCoinTarget = () => ({ npcs: ["Knight of Ardougne"], tile: { x: 2654, z: 3303 }, label: "Ardougne Knights", gp: 50, level: th, hurt: 3, ticks: 100 }); }] } });
+    P = [
+      boss({ bank: { 995: 20000 } }),
+      earner("Alice", 2654, 55),
+      earner("Bob", 2660, 70),
+      earner("Cora", 2650, 80),
+      mk("Eve", { x: 2654, wants: {}, bank: { 995: 1000 }, extra: { quest: true } })
+    ];
+  }, 30 * MIN, () => {
+    if (P[4].jobs) return "mid-quest Eve was dispatched a fund job";
+    if (has(P[0], 995) < 100000) return `Boss only has ${has(P[0], 995)}gp`;
+    if (!P.slice(1, 4).some((p) => p.logs.some((l) => /Ardougne/.test(l)))) return "no worker picked Ardougne";
+    if (P.slice(1, 4).some((p) => has(p, 995) < 1000)) return "earner dropped below own 1,000gp baseline";
+    return "";
+  });
+  await sim("T/RC bot requests 100k gp, QM funds treasury via Ardougne then delivers", () => {
+    W.set = { qmTreasuryTargetGp: 130000 };
+    const earner = (n, x) => mk(n, { x, wants: {}, bank: { 995: 500 }, extra: { setup: [(b) => { b.pickCoinTarget = () => ({ npcs: ["Hero"], tile: { x: 2654, z: 3308 }, label: "Ardougne Heroes", gp: 200, level: 80, hurt: 4, ticks: 100 }); }] } });
+    P = [
+      boss({ bank: { 995: 40000 } }),
+      mk("Alice", { x: 2654, wants: {}, bank: { 995: 500 }, extra: { setup: [(b) => { b.coinRequestGp = 100000; b.isFreeForQmJob = () => false; }] } }),
+      earner("Bob", 2660),
+      earner("Cora", 2650),
+      earner("Dora", 2645)
+    ];
+    W.every = () => {
+      if (!W.delivered && has(P[1], 995) >= 100000) {
+        W.delivered = 1;
+        W.set.qmTreasuryTargetGp = 0; // stop treasury refilling after the RC request is fulfilled
+        for (const p of P) p.run = false;
+      }
+    };
+  }, 30 * MIN, () => {
+    if (!P.slice(2).some((p) => p.jobs > 0)) return "no earners worked";
+    if (has(P[1], 995) < 100000) return `Alice only has ${has(P[1], 995)}gp (Boss has ${has(P[0], 995)}gp)`;
+    if (W.opened > 8) return `too many trades (${W.opened})`;
+    return "";
   });
 }
 if(process.env.MP_PHASE_A_FLEET){

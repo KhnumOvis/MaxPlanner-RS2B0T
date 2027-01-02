@@ -635,18 +635,22 @@ export const skillPlannerMethods = {
         return { kind: "talisman_hunt", talismanId: natAltar.talismanId, altar: natAltar, spot: natSpot };
     }
 
-    // 3. Leveling altars to reach 44/54 RC: Fire (14+, fast w/ Ring of dueling) -> Body (20+) -> Earth (9+) -> Water (5+) -> Mind (2+) -> Air (1+)
+    if (rcLvl >= cosmicAltar.level && !hasTal(cosmicAltar.talismanId) && this.hasLostCity() && this.settings.bool("enableHubTrading", false))
+      this.extraWanted.set(cosmicAltar.talismanId, 1);
+
+    // 3. Leveling altars to reach 44/54 RC: Fire (14+, fast w/ Ring of dueling) -> Chaos (35+) -> Body (20+) -> Earth (9+) -> Water (5+) -> Mind (2+) -> Air (1+)
     if (!chosenAltar) {
       const hasDueling = this.settings.bool("useTeleports", true) && this.hasJewelryFamily("dueling");
+      const needCos = this.needsCosmicRestock(stockMap);
       const levelingOrder = hasDueling
-        ? ["cosmic", "fire", "body", "earth", "water", "mind", "air"]
-        : ["cosmic", "body", "fire", "earth", "water", "mind", "air"];
+        ? (needCos ? ["cosmic", "fire", "chaos", "body", "earth", "water", "mind", "air"] : ["fire", "cosmic", "chaos", "body", "earth", "water", "mind", "air"])
+        : (needCos ? ["cosmic", "chaos", "body", "fire", "earth", "water", "mind", "air"] : ["cosmic", "chaos", "body", "fire", "earth", "water", "mind", "air"]);
       for (const key of levelingOrder) {
         const a = RC_ALTARS[key];
-        if (rcLvl >= a.level && hasTal(a.talismanId) && this.canReachAltar(a)) {
-          chosenAltar = a;
-          break;
-        }
+        if (!a || rcLvl < a.level || !hasTal(a.talismanId) || !this.canReachAltar(a))
+          continue;
+        chosenAltar = a;
+        break;
       }
     }
 
@@ -655,6 +659,8 @@ export const skillPlannerMethods = {
       const huntOrder = [];
       if (rcLvl >= 44 && this.canReachAltar(natAltar))
         huntOrder.push(natAltar);
+      if (rcLvl >= 35 && this.canReachAltar(RC_ALTARS.chaos))
+        huntOrder.push(RC_ALTARS.chaos);
       if (rcLvl >= 14 && this.canReachAltar(RC_ALTARS.fire))
         huntOrder.push(RC_ALTARS.fire);
       if (rcLvl >= 20 && this.canReachAltar(RC_ALTARS.body))
@@ -678,8 +684,13 @@ export const skillPlannerMethods = {
       return null;
     }
 
-    // 5. We have a ready altar! If bank has < 26 Rune essence, mine more Rune essence first.
-    if (essence < 26) {
+    // 5. We have a ready altar! Mine more essence when below a full trip (except exact small remainders for Law/Cosmic caps).
+    let minEss = 26;
+    if (chosenAltar.key === "law" && lawLeft > 0)
+      minEss = Math.min(26, lawLeft);
+    else if (chosenAltar.key === "cosmic" && this.needsCosmicRestock(stockMap))
+      minEss = Math.min(26, Math.max(1, this.cosmicEssenceNeededToFloor()));
+    if (essence < minEss) {
       const teleporter = this.resolveEssenceTeleporter();
       if (teleporter)
         return { kind: "mine_essence", teleporter, altar: chosenAltar };

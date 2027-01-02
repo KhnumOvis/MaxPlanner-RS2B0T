@@ -115,11 +115,17 @@ export const runecraftMethods = {
       try { Game.setCombatStyle(this.resolveEffectiveMeleeStyle()); } catch (err) { this.recordError("runecraft:runTalismanHuntJob", err); }
     }
 
-    // Always prioritize picking up ANY talisman on the ground immediately!
-    const talLoot = GroundItems.query()
+    // Always prioritize the target talisman first so inventory never fills with unrelated talismans!
+    const targetTalLoot = GroundItems.query()
       .withinOf(spot.tile, spot.radius + 4)
-      .where((g) => g.id === talismanId || /talisman$/i.test(lcName(g.name)))
+      .where((g) => g.id === talismanId)
       .nearest();
+    const talLoot = targetTalLoot ?? (invFree() >= 2
+      ? GroundItems.query()
+          .withinOf(spot.tile, spot.radius + 4)
+          .where((g) => /talisman$/i.test(lcName(g.name)))
+          .nearest()
+      : null);
     if (talLoot) {
       if (invFull()) {
         const food = this.heldFood();
@@ -277,7 +283,6 @@ export const runecraftMethods = {
     const unsafe = eq.filter((i) => i && !ALL_TELE_JEWELRY_IDS.has(i.id));
     if (!unsafe.length)
       return true;
-    await safeDepositAllExcept([]);
     await Bank.close();
     for (const item of unsafe) {
       try {
@@ -285,6 +290,9 @@ export const runecraftMethods = {
       } catch (err) { rethrowStop(err); this.recordError("runecraft:stripCombatGearForEntrana", err); }
       await Execution.delayTicks(1);
     }
+    const stillUnsafe = Equipment.items().filter((i) => i && !ALL_TELE_JEWELRY_IDS.has(i.id));
+    if (stillUnsafe.length > 0)
+      return false;
     if (await this.openBankReady()) {
       await safeDepositAllExcept([]);
       return true;
@@ -312,6 +320,15 @@ export const runecraftMethods = {
     const inAltar = !!(here && chebyshevDist(here, altar.altarTile) <= 35);
     const onEntrana = isEntranaTile(here);
     const inZanaris = isZanarisTile(here);
+    // Direct quest-gate guards (protects restored/stale runecraft jobs from bypassing quest prereqs).
+    if (!inAltar && !onEntrana && ((typeof this.hasRuneMysteries === "function" && !this.hasRuneMysteries()) || (altar.zanaris && typeof this.hasLostCity === "function" && !this.hasLostCity()))) {
+      this.log(`runecraft: missing quest prerequisite for ${altar.label} — resetting job`);
+      this.activeJob = null;
+      this.focus = null;
+      this.clearLockedTask?.();
+      this.needsReaudit = true;
+      return;
+    }
     const rcGoalHit = !inAltar && !onEntrana ? this.checkJobSkillGoal(job, "runecraft") : null;
     if (rcGoalHit) {
       this.completeSkillGoal(rcGoalHit, "runecraft");
@@ -362,9 +379,9 @@ export const runecraftMethods = {
           }
         }
       }
-      // Fallback: exit altar via Portal (Cosmic altar portals sit 20 tiles out on N/S/E/W arms)
+      // Fallback: exit altar via Portal (Cosmic altar portals sit 20 tiles out on N/S/E/W arms; Chaos sits in a maze)
       this.status = `exiting ${altar.label} portal`;
-      const portal = Locs.query().name("Portal").within(28).nearest();
+      const portal = Locs.query().name("Portal").within(altar.key === "chaos" ? 32 : 28).nearest();
       if (portal) {
         await interactReachable(portal, ["Use", "Enter"], { bot: this, walkTimeoutMs: 6000 });
         await Execution.delayUntil(() => chebyshevDist(localTile(), altar.altarTile) > 40, 5000);
@@ -387,6 +404,11 @@ export const runecraftMethods = {
           }
         }
         this.status = "taking Monk boat off Entrana";
+        if (typeof this.leaveEntranaIfNeeded === "function") {
+          if (!await this.leaveEntranaIfNeeded(altar.bankTile))
+            job.fails++;
+          return;
+        }
         if (!isWithinTile(altar.entranaDock, 8)) {
           await walkNear(altar.entranaDock, 3);
           return;
@@ -397,6 +419,7 @@ export const runecraftMethods = {
           await Execution.delayUntil(() => !isEntranaTile(localTile()) || ChatDialog.isOpen(), 5000);
           if (ChatDialog.isOpen())
             await driveChatDialog(/yes|port sarim|leave/i, { maxSteps: 5, stopWhen: () => !isEntranaTile(localTile()) });
+          await this.disembarkShipIfNeeded?.();
         }
         return;
       }
@@ -503,6 +526,14 @@ export const runecraftMethods = {
         if (!heldGlory || heldGlory.id === 1706) {
           if (invCoins() < 60 && bankCoins() >= 60)
             await safeWithdrawByName("Coins", 60);
+          else if (!heldGlory && invCoins() < 60) {
+            this.log(`runecraft: insufficient fare (${invCoins()}gp) for Karamja ${curAltar.label} — re-auditing`);
+            await this.closeBankAndSync();
+            this.activeJob = null;
+            this.focus = null;
+            this.needsReaudit = true;
+            return;
+          }
         }
       }
 
@@ -572,6 +603,7 @@ export const runecraftMethods = {
       await Execution.delayUntil(() => isEntranaTile(localTile()) || ChatDialog.isOpen(), 5000);
       if (ChatDialog.isOpen())
         await driveChatDialog(/yes|entrana|okay/i, { maxSteps: 6, stopWhen: () => isEntranaTile(localTile()) });
+      await this.disembarkShipIfNeeded?.();
       if (!isEntranaTile(localTile()))
         job.fails++;
       return;

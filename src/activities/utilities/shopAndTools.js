@@ -159,31 +159,43 @@ export const shopAndToolsMethods = {
     return false;
   },
 
-  startEarnGoldJob(targetGp, reason) {
+  startEarnGoldJob(targetGp, reason, opts = {}) {
     this.mode = "earn_gold";
     this.jobTripsDone = 0;
 
-    const craftLvl = Skills.level("crafting");
-    const bsBuyer = this.settings.bool("enableHubTrading", false) && craftLvl >= 10 ? this.pickHubBuyerForItem(1777) : null;
-    if (bsBuyer) {
-      this.activeJob = {
-        type: "flax_sell",
-        targetGp,
-        itemId: 1777,
-        source: GATHER_SOURCES[1777]
-      };
-      this.log(`self-sufficiency: spinning Bow strings & selling to hub bots (e.g. ${bsBuyer.partner}) up to ${n(targetGp)}gp (${reason})`);
-      return;
+    if (!opts.forcePickpocket) {
+      const craftLvl = Skills.level("crafting");
+      const bsBuyer = this.settings.bool("enableHubTrading", false) && craftLvl >= 10 ? this.pickHubBuyerForItem(1777) : null;
+      if (bsBuyer) {
+        this.activeJob = {
+          type: "flax_sell",
+          targetGp,
+          itemId: 1777,
+          source: GATHER_SOURCES[1777]
+        };
+        this.log(`self-sufficiency: spinning Bow strings & selling to hub bots (e.g. ${bsBuyer.partner}) up to ${n(targetGp)}gp (${reason})`);
+        return;
+      }
     }
 
-    const target = this.pickCoinTarget({ neededGp: targetGp - this.coins });
+    const target = this.pickCoinTarget({ neededGp: Math.max(1, targetGp - this.coins), preferArdougne: !!opts.preferArdougne });
     if (!target) {
       // No re-audit here: it would throw away whatever job the planner starts instead, over and over.
       this.log(`cannot earn ${n(targetGp)}gp (${reason}): no pickpocket target within reach`);
       this.activeJob = null;
       return;
     }
-    this.activeJob = { type: "pickpocket", targetGp, reason, target, level: Skills.level("thieving"), gp: -1, gainAt: Date.now() };
+    this.activeJob = {
+      type: "pickpocket",
+      targetGp,
+      reason,
+      target,
+      level: Skills.level("thieving"),
+      gp: -1,
+      gainAt: Date.now(),
+      qmJob: !!opts.fundJob,
+      preferArdougne: !!opts.preferArdougne
+    };
     this.log(`self-sufficiency: earning GP up to ${n(targetGp)}gp (${reason}) via ${target.label}`);
   },
 
@@ -1087,6 +1099,15 @@ export const shopAndToolsMethods = {
     // Never double-count inventory coins (this.coins already sums cachedBankOnly + inv + equip)
     const totalGp = (this.cachedBankOnly.get(COINS_ID) ?? 0) + invCoins();
     if (totalGp >= job.targetGp) {
+      // On QM treasury fund jobs, bank earned coins first so cachedBankOnly immediately exposes surplus for collection!
+      if (job.qmJob && invCoins() > 0) {
+        this.status = `banking ${n(invCoins())}gp for Quartermaster`;
+        if (await this.goToOpenBank()) {
+          await safeDepositAllExcept([]);
+          await this.closeBankAndSync();
+        }
+        return;
+      }
       this.log(`gold target reached (${n(totalGp)}gp >= ${n(job.targetGp)}gp); scanning inventory for next action`);
       this.goldShortfallTarget = 0;
       this.needsReaudit = true;
@@ -1109,7 +1130,7 @@ export const shopAndToolsMethods = {
     if (stale)
       this.blockCoinSpot(job.target.label, job.walkFails >= 3 ? "cannot get there" : "nothing gained");
     if (stale || level !== job.level) {
-      const next = this.pickCoinTarget({ neededGp: job.targetGp - totalGp });
+      const next = this.pickCoinTarget({ neededGp: job.targetGp - totalGp, preferArdougne: !!job.preferArdougne });
       if (!next) {
         this.log(`no pickpocket target left for ${job.reason}`);
         this.activeJob = null;
@@ -1139,7 +1160,7 @@ export const shopAndToolsMethods = {
       return;
     }
     this.status = `pickpocketing ${target.label} (${n(totalGp)}/${n(job.targetGp)}gp)`;
-    if (await this.pickpocketOnce(target.npcs, target.tile)) {
+    if (await this.pickpocketOnce(target.npcs, target.tile, { job })) {
       job.misses = invCoins() + (this.cachedBankOnly.get(COINS_ID) ?? 0) > totalGp || Date.now() < this.thieving.stunnedUntil ? 0 : (job.misses ?? 0) + 1;
       return;
     }
