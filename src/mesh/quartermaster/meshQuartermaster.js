@@ -44,7 +44,7 @@ var QM_DETOUR_PAUSE_MS = 120000;
 var QM_ASK_AGAIN_MS = 1500;
 var QM_SILENT_MS = 45000; // no answer and no sign of life for so long: not called now
 var QM_BUSY_SHOP_EVERY_MS = 300000;
-var QM_ASK_FREE_WAIT_MS = 4000;
+var QM_ASK_FREE_WAIT_MS = 6000;
 var QM_NO_CROSS_MS = 1800000; // could not get over: for half an hour the bots over there that can come to him
 var QM_ASK_FREE_VALID_MS = 30000;
 var QM_BANK_SYNC_GIVE_UP_MS = 600000;
@@ -2052,9 +2052,18 @@ export const meshQuartermasterMethods = {
 
     if (!ep.meet.inPlace && !isWithinTile(ep.meet.tile, 6)) {
       this.status = `QM [standby]: going to ${ep.meet.name} to meet ${ep.peerName}`;
-      await this.stepTravelToMeet(ep.meet.tile, ep.meet.name);
+      const leg = await this.stepTravelToMeet(ep.meet.tile, ep.meet.name);
+      if (leg === "failed" && (ep.walkFails = (ep.walkFails ?? 0) + 1) >= 4) {
+        this.log(`mesh qm [standby]: could not reach ${ep.meet.name} for ${ep.peerName} — canceling handoff`);
+        this.noteMeetingFailed?.(ep.peerName, ep.meet.tile, true);
+        this.sendMeshPacket("TX_CANCEL", { to: ep.peerId, txId: ep.txId, reason: "qm_unreachable_bank" });
+        qm.enRoutePeer = null;
+        qm.standbyJob = null;
+        qm.phase = "distribute";
+      }
       return;
     }
+    ep.walkFails = 0;
 
     // If QM_READY arrived while running a previous tick, yield immediately so meshTick dispatches the handoff!
     if (this.mesh.qmReadyUrgent)
@@ -2410,7 +2419,10 @@ export const meshQuartermasterMethods = {
           preHeld: 0
         }));
     if (preVerified.length === 0) {
-      decline("already_owned");
+      if (!pkt.collect && !inPlace && this.hasAuditedBankOnce && (!this.questMap || this.questMap.size === 0))
+        decline("busy"); // quest log unreadable — don't impose a 10m false already_owned pause
+      else
+        decline("already_owned");
       return;
     }
 

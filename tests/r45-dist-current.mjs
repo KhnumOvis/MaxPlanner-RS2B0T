@@ -10,3 +10,13 @@ for (const file of ["dist/maxplanner.js", "dist/maxplanner.min.js"])
     assert.equal(code.match(/MaxPlanner v(\d+\.\d+\.\d+) for rev289/)?.[1], version, "version (bun run build:all)");
     assert.equal(code.match(/^\/\/ source ([0-9a-f]{16})\r?$/m)?.[1], sourceHash(), "built from other source (bun run build:all)");
   });
+
+// A name that the bundle uses but does not have stops the whole script as it is loaded
+class Any {}
+class Tile { constructor(x, z, level = 0) { Object.assign(this, { x, z, level }); } }
+globalThis.__rs2b0t = new Proxy({ apiVersion: 1, Tile, defineBot: (bot) => bot, ENT_NPC_IDS: new Set() }, { get: (o, k) => k in o ? o[k] : Any });
+for (const file of ["maxplanner.js", "maxplanner.min.js"])
+  test(`dist/${file} loads`, async () => {
+    const { default: bot } = await import(`../dist/${file}`);
+    assert.equal(bot.name, "MaxPlanner");
+  });

@@ -107,7 +107,7 @@ export const tradeLedgerMethods = {
       return false;
     const rows = tx.agreement.filter((b) => b.actualQty > 0);
     const rec = {
-      txId: tx.txId, role: tx.role, peer: normalizeName(tx.peerName), world: this.mesh.world ?? 0, rev: tx.rev ?? 0, collect: !!tx.collect, at: Date.now(), state: "confirming",
+      txId: tx.txId, role: tx.role, peer: normalizeName(tx.peerName), world: this.getMeshWorld?.() ?? this.mesh.world ?? 0, rev: tx.rev ?? 0, collect: !!tx.collect, at: Date.now(), state: "confirming",
       items: rows.map((b) => [b.id, b.actualQty]),
       before: rows.map((b) => [b.id, (this.cachedBankOnly.get(b.id) ?? 0) + b.preHeld]) // what is on the trade screen is out of the pack
     };

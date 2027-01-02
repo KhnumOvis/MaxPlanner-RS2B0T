@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source b3f1c5b3dc15f0dc
+// source 3cb815d74654d127
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -4363,6 +4363,144 @@ var DANGER_ZONES = [
 ];
 
 // ============================================================================
+// Module: src/data/doorIds.js
+// ============================================================================
+// Doors and gates that anyone can open and shut: the server's common door scripts run them, without a key, quest, toll or guard.
+// Shut ones first, then the same doors standing open. tests/r73-walk-doors.mjs compares the list with the server's files.
+var ORDINARY_DOOR_IDS = Object.freeze([
+  1506, 1508, 1512, 1513, 1516, 1519, 1530, 1533, 1536, 1539, 1542, 1544, 1551, 1553, 1557, 1558, 1596, 1597, 1598, 1599,
+  2546, 2548, 2997, 3725, 3726, 3763, 3776, 4247, 4696,
+  1507, 1511, 1514, 1515, 1517, 1520, 1531, 1534, 1537, 1540, 1543, 1545, 1552, 1556, 1560, 1561,
+  2547, 2549, 2998, 3727, 3728, 3764, 3777, 4139, 4140, 4248, 4697
+]);
+
+// ============================================================================
+// Module: src/data/cutOffAreas.js
+// ============================================================================
+// Made by scripts/build-cut-off-areas.mjs from the server's map, do not edit. Places the client cannot plan a walk to or from.
+// `area`: rectangles, x from, x to, z from, z to, floor. `into` and `out`: what to climb, with which option, and where to stand for it.
+// `door`: an ordinary door instead, with the tile outside and the one inside.
+var CUT_OFF_AREAS = [
+  { area: [[2390, 2400, 3449, 3451, 1], [2392, 2399, 3449, 3452, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2401, 3449, 0], stand: [2401, 3448, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2401, 3450, 1], stand: [2400, 3450, 1] } },
+  { area: [[2413, 2415, 3445, 3448, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2416, 3445, 0], stand: [2416, 3444, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2416, 3446, 1], stand: [2415, 3446, 1] } },
+  { area: [[2415, 2419, 3414, 3417, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2418, 3417, 0], stand: [2418, 3416, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2418, 3417, 1], stand: [2418, 3416, 1] } },
+  { area: [[2378, 2379, 3486, 3493, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2376, 3489, 0], stand: [2376, 3491, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2377, 3489, 1], stand: [2378, 3489, 1] } },
+  { area: [[2380, 2384, 3504, 3509, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2384, 3506, 0], stand: [2384, 3505, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2384, 3506, 1], stand: [2384, 3505, 1] } },
+  { area: [[2387, 2391, 3513, 3516, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2389, 3512, 0], stand: [2389, 3511, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2389, 3513, 1], stand: [2389, 3514, 1] } },
+  { area: [[2392, 2400, 3476, 3477, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2395, 3474, 0], stand: [2395, 3473, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2396, 3475, 1], stand: [2396, 3476, 1] } },
+  { area: [[2392, 2400, 3499, 3500, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2396, 3501, 0], stand: [2396, 3503, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2396, 3501, 1], stand: [2396, 3500, 1] } },
+  { area: [[2396, 2400, 3513, 3516, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2398, 3512, 0], stand: [2398, 3511, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2398, 3513, 1], stand: [2398, 3514, 1] } },
+  { area: [[2411, 2412, 3485, 3493, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2413, 3488, 0], stand: [2413, 3487, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2413, 3489, 1], stand: [2412, 3489, 1] } },
+  { area: [[2416, 2419, 3482, 3499, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2417, 3490, 0], stand: [2417, 3489, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2418, 3491, 1], stand: [2418, 3492, 1] } },
+  { area: [[2409, 2422, 3465, 3476, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2420, 3471, 0], stand: [2420, 3470, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2421, 3472, 1], stand: [2421, 3473, 1] } },
+  { area: [[2434, 2442, 3396, 3404, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2440, 3404, 0], stand: [2440, 3403, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2440, 3404, 1], stand: [2440, 3403, 1] } },
+  { area: [[2457, 2460, 3416, 3417, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2455, 3417, 0], stand: [2455, 3416, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2456, 3417, 1], stand: [2457, 3417, 1] } },
+  { area: [[2474, 2477, 3397, 3399, 1], [2475, 2477, 3397, 3400, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2475, 3400, 0], stand: [2475, 3399, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2475, 3400, 1], stand: [2475, 3399, 1] } },
+  { area: [[2471, 2481, 3405, 3408, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2479, 3408, 0], stand: [2479, 3407, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2479, 3408, 1], stand: [2479, 3407, 1] } },
+  { area: [[2483, 2487, 3399, 3402, 1]],
+    into: { id: 1742, op: "Climb-up", at: [2485, 3402, 0], stand: [2485, 3401, 0] },
+    out: { id: 1744, op: "Climb-down", at: [2485, 3402, 1], stand: [2485, 3401, 1] } },
+  { area: [[2408, 2408, 3434, 3434, 1]],
+    into: { id: 1747, op: "Climb-up", at: [2408, 3435, 0], stand: [2408, 3434, 0] },
+    out: { id: 1746, op: "Climb-down", at: [2408, 3435, 1], stand: [2408, 3434, 1] } },
+  { area: [[2407, 2407, 3435, 3435, 1]],
+    into: { id: 1747, op: "Climb-up", at: [2408, 3435, 0], stand: [2407, 3435, 0] },
+    out: { id: 1746, op: "Climb-down", at: [2408, 3435, 1], stand: [2407, 3435, 1] } },
+  { area: [[2419, 2422, 3420, 3422, 2]],
+    into: { id: 1747, op: "Climb-up", at: [2423, 3422, 1], stand: [2422, 3422, 1] },
+    out: { id: 1746, op: "Climb-down", at: [2423, 3422, 2], stand: [2422, 3422, 2] } },
+  { area: [[2369, 2372, 9416, 9423, 0], [2369, 2371, 9430, 9451, 0], [2370, 2372, 9413, 9424, 0], [2370, 2372, 9461, 9467, 0], [2370, 2373, 9429, 9430, 0], [2371, 2374, 9450, 9453, 0], [2372, 2379, 9409, 9413, 0], [2371, 2374, 9428, 9429, 0], [2369, 2372, 9442, 9451, 0], [2371, 2376, 9460, 9463, 0], [2372, 2381, 9467, 9469, 0], [2371, 2374, 9412, 9414, 0], [2369, 2385, 9419, 9421, 0], [2369, 2374, 9419, 9422, 0], [2372, 2375, 9427, 9428, 0], [2369, 2375, 9443, 9446, 0], [2369, 2374, 9443, 9447, 0], [2373, 2376, 9452, 9455, 0], [2373, 2376, 9426, 9427, 0], [2374, 2376, 9432, 9434, 0], [2374, 2375, 9432, 9438, 0], [2374, 2377, 9425, 9426, 0], [2374, 2381, 9453, 9456, 0], [2375, 2376, 9460, 9464, 0], [2375, 2381, 9418, 9421, 0], [2375, 2385, 9424, 9425, 0], [2375, 2378, 9431, 9432, 0], [2375, 2378, 9442, 9443, 0], [2369, 2377, 9443, 9444, 0], [2376, 2384, 9430, 9431, 0], [2376, 2379, 9441, 9442, 0], [2377, 2383, 9429, 9431, 0], [2377, 2380, 9440, 9441, 0], [2378, 2382, 9428, 9431, 0], [2379, 2381, 9435, 9440, 0], [2379, 2382, 9446, 9449, 0], [2379, 2381, 9446, 9469, 0], [2372, 2386, 9411, 9413, 0], [2379, 2381, 9411, 9414, 0], [2381, 2384, 9430, 9436, 0], [2380, 2384, 9445, 9447, 0], [2381, 2385, 9444, 9446, 0], [2382, 2385, 9443, 9446, 0], [2383, 2385, 9411, 9414, 0], [2383, 2386, 9418, 9420, 0], [2384, 2386, 9425, 9427, 0], [2383, 2387, 9442, 9444, 0], [2384, 2386, 9450, 9466, 0], [2381, 2395, 9433, 9436, 0], [2384, 2388, 9441, 9443, 0], [2385, 2399, 9410, 9411, 0], [2385, 2388, 9417, 9418, 0], [2386, 2388, 9427, 9429, 0], [2385, 2397, 9440, 9442, 0], [2385, 2396, 9449, 9450, 0], [2386, 2388, 9465, 9468, 0], [2386, 2398, 9409, 9411, 0], [2386, 2389, 9416, 9417, 0], [2386, 2396, 9439, 9442, 0], [2386, 2396, 9448, 9450, 0], [2387, 2404, 9415, 9416, 0], [2388, 2391, 9421, 9424, 0], [2387, 2392, 9428, 9430, 0], [2387, 2396, 9447, 9450, 0], [2387, 2392, 9466, 9469, 0], [2388, 2403, 9414, 9416, 0], [2389, 2392, 9453, 9458, 0], [2389, 2395, 9420, 9421, 0], [2390, 2394, 9419, 9421, 0], [2391, 2392, 9453, 9460, 0], [2391, 2393, 9462, 9468, 0], [2391, 2394, 9427, 9428, 0], [2392, 2394, 9459, 9463, 0], [2392, 2395, 9426, 9427, 0], [2389, 2394, 9453, 9456, 0], [2394, 2397, 9421, 9425, 0], [2393, 2402, 9432, 9434, 0], [2394, 2402, 9431, 9434, 0], [2392, 2397, 9459, 9461, 0], [2395, 2399, 9410, 9417, 0], [2395, 2402, 9430, 9434, 0], [2396, 2398, 9441, 9448, 0], [2396, 2398, 9464, 9469, 0], [2397, 2402, 9413, 9419, 0], [2396, 2401, 9429, 9434, 0], [2396, 2402, 9458, 9460, 0], [2398, 2404, 9415, 9422, 0], [2394, 2399, 9421, 9423, 0], [2398, 2401, 9436, 9438, 0], [2398, 2404, 9452, 9456, 0], [2397, 2401, 9457, 9460, 0], [2399, 2402, 9430, 9437, 0], [2396, 2399, 9442, 9445, 0], [2396, 2405, 9464, 9466, 0], [2395, 2400, 9411, 9417, 0], [2399, 2403, 9451, 9456, 0], [2399, 2405, 9463, 9466, 0], [2400, 2403, 9459, 9466, 0], [2401, 2405, 9461, 9468, 0], [2402, 2407, 9419, 9427, 0], [2402, 2406, 9441, 9447, 0], [2402, 2426, 9466, 9469, 0], [2404, 2407, 9419, 9429, 0], [2403, 2411, 9440, 9443, 0], [2404, 2407, 9446, 9449, 0], [2405, 2411, 9409, 9413, 0], [2405, 2411, 9428, 9433, 0], [2404, 2408, 9439, 9443, 0], [2398, 2405, 9453, 9456, 0], [2405, 2407, 9455, 9458, 0], [2406, 2409, 9448, 9451, 0], [2407, 2410, 9409, 9421, 0], [2407, 2411, 9428, 9435, 0], [2407, 2409, 9457, 9460, 0], [2398, 2409, 9419, 9422, 0], [2408, 2411, 9450, 9453, 0], [2408, 2412, 9433, 9436, 0], [2409, 2411, 9459, 9462, 0], [2410, 2422, 9452, 9455, 0], [2410, 2413, 9461, 9469, 0], [2411, 2413, 9442, 9445, 0], [2405, 2426, 9409, 9412, 0], [2412, 2417, 9422, 9425, 0], [2405, 2416, 9428, 9431, 0], [2412, 2414, 9435, 9438, 0], [2412, 2415, 9444, 9447, 0], [2412, 2414, 9452, 9457, 0], [2414, 2416, 9417, 9425, 0], [2414, 2416, 9437, 9440, 0], [2410, 2414, 9462, 9469, 0], [2415, 2418, 9430, 9433, 0], [2415, 2423, 9416, 9418, 0], [2416, 2418, 9439, 9442, 0], [2415, 2422, 9451, 9455, 0], [2416, 2422, 9415, 9418, 0], [2417, 2420, 9432, 9435, 0], [2416, 2422, 9450, 9455, 0], [2418, 2420, 9441, 9444, 0], [2418, 2421, 9450, 9462, 0], [2419, 2422, 9426, 9428, 0], [2419, 2422, 9434, 9437, 0], [2420, 2422, 9424, 9429, 0], [2419, 2422, 9449, 9458, 0], [2421, 2423, 9416, 9425, 0], [2421, 2424, 9436, 9439, 0], [2420, 2423, 9448, 9450, 0], [2422, 2423, 9428, 9431, 0], [2421, 2424, 9447, 9449, 0], [2422, 2424, 9436, 9440, 0], [2422, 2425, 9446, 9448, 0], [2418, 2426, 9453, 9457, 0], [2421, 2424, 9421, 9425, 0], [2423, 2426, 9445, 9447, 0], [2425, 2428, 9411, 9414, 0], [2421, 2425, 9422, 9425, 0], [2425, 2427, 9424, 9427, 0], [2424, 2427, 9444, 9446, 0], [2424, 2427, 9465, 9468, 0], [2426, 2429, 9412, 9419, 0], [2425, 2428, 9443, 9445, 0], [2426, 2429, 9456, 9464, 0], [2427, 2429, 9426, 9436, 0], [2427, 2428, 9425, 9445, 0], [2425, 2427, 9454, 9458, 0], [2427, 2429, 9438, 9444, 0], [2435, 2445, 3159, 3163, 0], [2436, 2444, 3158, 3164, 0], [2438, 2442, 3156, 3166, 0]],
+    into: { id: 2187, op: "Climb-down", at: [2444, 3191, 0], stand: [2444, 3190, 0] },
+    out: { id: 2188, op: "Climb-up", at: [2420, 9460, 0], stand: [2420, 9459, 0] } },
+  { area: [[2527, 2533, 3329, 3332, 1], [2528, 2533, 3329, 3333, 1]],
+    into: { id: 2539, op: "Walk-up", at: [2527, 3332, 0], stand: [2527, 3331, 0] },
+    out: { id: 2540, op: "Walk-down", at: [2527, 3332, 1], stand: [2527, 3331, 1] } },
+  { area: [[2532, 2532, 3546, 3546, 1]],
+    into: { id: 1747, op: "Climb-up", at: [2532, 3545, 0], stand: [2532, 3546, 0] },
+    out: { id: 3205, op: "Climb-down", at: [2532, 3545, 1], stand: [2532, 3546, 1] } },
+  { area: [[2505, 2512, 3637, 3644, 1]],
+    into: { id: 4568, op: "Climb-up", at: [2506, 3640, 0], stand: [2506, 3639, 0] },
+    out: { id: 4569, op: "Climb-down", at: [2506, 3640, 1], stand: [2506, 3639, 1] } },
+  { area: [[2565, 2567, 9625, 9626, 0]],
+    into: { id: 1754, op: "Climb-down", at: [2566, 3227, 0], stand: [2566, 3226, 0] },
+    out: { id: 1755, op: "Climb-up", at: [2566, 9627, 0], stand: [2566, 9626, 0] } },
+  { area: [[2625, 2647, 9473, 9514, 2], [2625, 2645, 9473, 9548, 2], [2625, 2658, 9473, 9492, 2], [2626, 2648, 9495, 9514, 2], [2625, 2639, 9473, 9590, 2], [2629, 2649, 9572, 9598, 2], [2627, 2647, 9551, 9569, 2], [2627, 2645, 9551, 9590, 2]],
+    into: { id: 5097, op: "Walk-up", at: [2635, 9514, 0], stand: [2636, 9517, 0] },
+    out: { id: 5098, op: "Walk-down", at: [2635, 9511, 2], stand: [2635, 9510, 2] } },
+  { area: [[2667, 2668, 3694, 3695, 0], [2666, 2668, 3692, 3695, 1]],
+    into: null,
+    out: { id: 4189, op: "Climb-down", at: [2667, 3694, 1], stand: [2667, 3693, 1] } },
+  { area: [[2792, 2795, 3074, 3077, 0], [2792, 2796, 3074, 3076, 0]],
+    into: { id: 1746, op: "Climb-down", at: [2796, 3076, 1], stand: [2796, 3075, 1] },
+    out: { id: 1747, op: "Climb-up", at: [2796, 3076, 0], stand: [2796, 3075, 0] } },
+  { area: [[2796, 2796, 3077, 3077, 0]],
+    into: { id: 1746, op: "Climb-down", at: [2796, 3076, 1], stand: [2796, 3077, 1] },
+    out: { id: 1747, op: "Climb-up", at: [2796, 3076, 0], stand: [2796, 3077, 0] } },
+  { area: [[2847, 2847, 3235, 3235, 0]],
+    into: { id: 2591, op: "Climb-down", at: [2848, 3235, 1], stand: [2847, 3235, 1] },
+    out: { id: 1747, op: "Climb-up", at: [2848, 3235, 0], stand: [2847, 3235, 0] } },
+  { area: [[3011, 3016, 3244, 3249, 1], [3011, 3017, 3244, 3247, 1]],
+    into: { id: 60, op: "Climb-up", at: [3013, 3244, 0], stand: [3013, 3245, 0] },
+    out: { id: 1746, op: "Climb-down", at: [3013, 3244, 1], stand: [3013, 3245, 1] } },
+  { area: [[3059, 3059, 3332, 3353, 1]],
+    into: { id: 1750, op: "Climb-up", at: [3059, 3354, 0], stand: [3059, 3353, 0] },
+    out: { id: 1749, op: "Climb-down", at: [3059, 3354, 1], stand: [3059, 3353, 1] } },
+  { area: [[3098, 3098, 3433, 3433, 2]],
+    into: { id: 1750, op: "Climb-up", at: [3097, 3433, 1], stand: [3098, 3433, 1] },
+    out: { id: 1749, op: "Climb-down", at: [3097, 3433, 2], stand: [3098, 3433, 2] } },
+  { area: [[3225, 3225, 3471, 3471, 1]],
+    into: { id: 1749, op: "Climb-down", at: [3225, 3472, 2], stand: [3225, 3471, 2] },
+    out: { id: 1750, op: "Climb-up", at: [3225, 3472, 1], stand: [3225, 3471, 1] } },
+  { area: [[2789, 2792, 4592, 4595, 0], [2791, 2792, 4592, 4597, 0], [2791, 2794, 4593, 4596, 0]],
+    into: { id: 4919, op: "Walk-down", at: [3452, 3243, 0], stand: [3453, 3247, 0] },
+    out: { id: 4923, op: "Walk-up", at: [2790, 4589, 0], stand: [2791, 4592, 0] } },
+  { area: [[2635, 2638, 3414, 3418, 0], [2637, 2640, 3416, 3420, 0], [2637, 2641, 3417, 3420, 0]],
+    door: [[2640, 3415, 0], [2638, 3415, 0]] },
+  { area: [[3045, 3049, 3343, 3347, 0], [3046, 3049, 3342, 3348, 0], [3047, 3050, 3347, 3349, 0]],
+    door: [[3045, 3348, 0], [3047, 3348, 0]] },
+  { area: [[3089, 3092, 3274, 3276, 0]],
+    door: [[3093, 3274, 0], [3091, 3274, 0]] },
+  { area: [[3075, 3077, 3412, 3415, 0]],
+    door: [[3077, 3416, 0], [3077, 3414, 0]] },
+  { area: [[3279, 3282, 3934, 3939, 0], [3278, 3282, 3934, 3939, 1], [3278, 3296, 3928, 3937, 1], [3284, 3296, 3926, 3935, 1], [3278, 3282, 3934, 3939, 2], [3278, 3283, 3934, 3938, 2], [3279, 3283, 3934, 3939, 3]],
+    door: [[3278, 3939, 0], [3280, 3939, 0]] },
+  { area: [[3482, 3484, 3289, 3290, 0]],
+    door: [[3484, 3291, 0], [3484, 3289, 0]] }
+];
+
+// ============================================================================
 // Module: src/data/quests.js
 // ============================================================================
 // src/data/quests.js: Phase 0-4 Full 35-Quest Unlock + Self-Sufficient QP Catalog
@@ -8634,12 +8772,14 @@ var meshMethods = {
       this.enqueueMeshPacket({
         v: MESH_PROTOCOL_VERSION,
         world: dir.world,
+        seq: dir.seq,
         type: "QM_PING",
         to: dir.to,
         from: dir.from,
         name: dir.name,
         at: dir.at ?? now,
         txId: dir.txId,
+        rev: dir.rev,
         items: dir.items,
         bankName: dir.bankName,
         bankTile: dir.bankTile,
@@ -8792,8 +8932,10 @@ var meshMethods = {
         this.mesh.digests.delete(pid);
         // Never immediately drop active QM enRoutePeer or pending bank-sync peers on a single heartbeat TTL miss;
         // runQuartermasterJob() & runQuartermasterStandbyTick() manage explicit MultiBox grace windows cleanly!
-        if (this.qmSession?.pingPending?.peerId === pid && now >= this.qmSession.pingPending.expiresAt)
+        if (this.qmSession?.pingPending?.peerId === pid && now >= this.qmSession.pingPending.expiresAt) {
           this.qmSession.pingPending = null;
+          this.clearQmDirective?.();
+        }
       }
     }
     for (const [pid, dg] of this.mesh.digests) {
@@ -8904,9 +9046,14 @@ var meshMethods = {
   enqueueMeshPacket(pkt) {
     if (!pkt || typeof pkt !== "object" || !this.isMeshEnabled())
       return;
-    // Drop already-processed duplicate packets BEFORE queueing or setting urgent flags (prevents stale outbox re-reads from looping!)
-    if (typeof pkt.seq === "number" && pkt.from && this.mesh.recentPacketIds.has(`${pkt.from}:${pkt.seq}`))
-      return;
+    // Drop already-processed or already-queued duplicate packets BEFORE queueing (stops 8s outbox polls from flooding inboundQueue!)
+    if (typeof pkt.seq === "number" && pkt.from) {
+      const pidKey = `${pkt.from}:${pkt.seq}`;
+      if (this.mesh.recentPacketIds.has(pidKey))
+        return;
+      if (Array.isArray(this.mesh.inboundQueue) && this.mesh.inboundQueue.some((q) => q?.from === pkt.from && q?.seq === pkt.seq))
+        return;
+    }
     if (!Array.isArray(this.mesh.inboundQueue))
       this.mesh.inboundQueue = [];
     // Answered at once, even in the middle of a long step: the Quartermaster only waits a few seconds.
@@ -8938,7 +9085,7 @@ var meshMethods = {
         && this.canAcceptQmPreempt(pkt.txId) && this.isAuthorizedQuartermasterSender(pkt, now)) {
         this.mesh.qmPingUrgent = true;
       }
-    } else if (pkt.type === "QM_READY" && isLeader) {
+    } else if ((pkt.type === "QM_READY" || pkt.type === "TX_READY") && isLeader) {
       if (this.qmSession || (this.meshTransfer?.isQmBundle && this.meshTransfer.role === "donor"))
         this.mesh.qmReadyUrgent = true;
     } else if (pkt.type === "QM_SYNC_BANKS" && !isLeader && pkt.syncId) {
@@ -9034,6 +9181,13 @@ var meshMethods = {
         if (this.mesh.inboundQueue.length > 0)
           await this.drainMeshInboundQueue();
       }
+    }
+
+    if (this.mesh.transport === "localStorage-bus" && now - (this.mesh.lastBusPollAt ?? 0) >= 1000) {
+      this.mesh.lastBusPollAt = now;
+      this.syncPeersFromMeshStorage(now);
+      if (this.mesh.inboundQueue.length > 0)
+        await this.drainMeshInboundQueue();
     }
 
     if (now - this.mesh.lastPruneAt >= 5000) {
@@ -9162,8 +9316,10 @@ var meshMethods = {
         this.mesh.peers.delete(pkt.from);
         this.mesh.pendingSnapshots.delete(pkt.from);
         this.mesh.digests.delete(pkt.from);
-        if (this.qmSession?.pingPending?.peerId === pkt.from)
+        if (this.qmSession?.pingPending?.peerId === pkt.from) {
           this.qmSession.pingPending = null;
+          this.clearQmDirective?.();
+        }
         if (this.qmSession?.syncState?.pendingPeers?.has(pkt.from)) {
           this.qmSession.syncState.pendingPeers.delete(pkt.from);
           this.qmSession.syncState.donePeers.add(pkt.from);
@@ -66974,6 +67130,8 @@ var combatCannonMethods = {
     }
     if (this.meshTransfer) {
       const tx = this.meshTransfer;
+      if (tx.confirmed)
+        this.markLedgerUncertain?.(tx);
       if (tx.peerId)
         this.sendMeshPacket("TX_CANCEL", { to: tx.peerId, txId: tx.txId, reason: "player_died" });
       this.meshTransfer = null;
@@ -73209,7 +73367,7 @@ var tradeLedgerMethods = {
       return false;
     const rows = tx.agreement.filter((b) => b.actualQty > 0);
     const rec = {
-      txId: tx.txId, role: tx.role, peer: normalizeName(tx.peerName), world: this.mesh.world ?? 0, rev: tx.rev ?? 0, collect: !!tx.collect, at: Date.now(), state: "confirming",
+      txId: tx.txId, role: tx.role, peer: normalizeName(tx.peerName), world: this.getMeshWorld?.() ?? this.mesh.world ?? 0, rev: tx.rev ?? 0, collect: !!tx.collect, at: Date.now(), state: "confirming",
       items: rows.map((b) => [b.id, b.actualQty]),
       before: rows.map((b) => [b.id, (this.cachedBankOnly.get(b.id) ?? 0) + b.preHeld]) // what is on the trade screen is out of the pack
     };
@@ -75215,8 +75373,13 @@ var meshTransferMethods = {
     const acceptRet = accept.done ? accept.value : "__timeout__";
     qmTrace(this, "accept", () => ({screen:stageTag, result:accept.error ? "exception" : acceptRet, attempt:tx.acceptAttempts}), tx);
 
-    tx.acceptSucceededFor = stageKey;
-    tx.acceptFails = 0;
+    if (accept.done && !accept.error) {
+      tx.acceptSucceededFor = stageKey;
+      tx.acceptFails = 0;
+    } else {
+      // Timed out or threw: allow a quicker retry (2s) instead of latching for the full 9s re-click cooldown.
+      tx.lastAcceptClickAt = now - Math.max(0, MESH_TX_ACCEPT_RECLICK_MS - 2000);
+    }
 
     if (stageTag === "offer") {
       await Execution.delayUntil(() => !Trade.active() || Trade.onConfirmScreen(), 2500);
@@ -75664,10 +75827,31 @@ var meshTransferMethods = {
         return;
       }
 
+      if (tx.collect && tx.role === "donor" && now - (tx.lastReadySentAt ?? tx.arrivedAt ?? 0) >= MESH_READY_RETRY_MS) {
+        tx.lastReadySentAt = now;
+        this.sendMeshPacket("TX_READY", {
+          to: tx.peerId,
+          txId: tx.txId,
+          items: (tx.bundle ?? []).map((b) => [b.id, b.actualQty ?? b.qty, b.name]),
+          freeSlots: invFree()
+        });
+      }
+
       const peerEntity = findNearbyPlayer(tx.peerName, 14);
       if (!peerEntity) {
         this.status = `mesh tx (${tx.role}): scanning for ${tx.peerName} at ${tx.bankName}`;
         await Execution.delayTicks(2);
+        return;
+      }
+
+      if (Bank.isOpen()) {
+        await Bank.close();
+        await Execution.delayTicks(1);
+        return;
+      }
+      if (Shop.isOpen()) {
+        await Shop.close();
+        await Execution.delayTicks(1);
         return;
       }
 
@@ -75931,7 +76115,8 @@ var meshTransferMethods = {
     let consecutive = 0;
     let changed = false;
     try {
-      for (let tick = 1; tick <= MESH_TX_SETTLE_TICKS; tick++) {
+      let maxTicks = MESH_TX_SETTLE_TICKS;
+      for (let tick = 1; tick <= maxTicks; tick++) {
         await Execution.delayTicks(1);
         if (this.meshTransfer !== tx)
           return;
@@ -75947,6 +76132,9 @@ var meshTransferMethods = {
           tx.settled = true;
           break;
         }
+        // Grant up to +4 grace ticks for donors if the exact inventory update landed right on the final tick.
+        if (tx.role === "donor" && tick === maxTicks && maxTicks < MESH_TX_SETTLE_TICKS + 4 && state === "exact")
+          maxTicks++;
       }
       if (!tx.settled) {
         if (!changed && !Trade.active()) {
@@ -77310,7 +77498,7 @@ var QM_DETOUR_PAUSE_MS = 120000;
 var QM_ASK_AGAIN_MS = 1500;
 var QM_SILENT_MS = 45000; // no answer and no sign of life for so long: not called now
 var QM_BUSY_SHOP_EVERY_MS = 300000;
-var QM_ASK_FREE_WAIT_MS = 4000;
+var QM_ASK_FREE_WAIT_MS = 6000;
 var QM_NO_CROSS_MS = 1800000; // could not get over: for half an hour the bots over there that can come to him
 var QM_ASK_FREE_VALID_MS = 30000;
 var QM_BANK_SYNC_GIVE_UP_MS = 600000;
@@ -79318,9 +79506,18 @@ var meshQuartermasterMethods = {
 
     if (!ep.meet.inPlace && !isWithinTile(ep.meet.tile, 6)) {
       this.status = `QM [standby]: going to ${ep.meet.name} to meet ${ep.peerName}`;
-      await this.stepTravelToMeet(ep.meet.tile, ep.meet.name);
+      const leg = await this.stepTravelToMeet(ep.meet.tile, ep.meet.name);
+      if (leg === "failed" && (ep.walkFails = (ep.walkFails ?? 0) + 1) >= 4) {
+        this.log(`mesh qm [standby]: could not reach ${ep.meet.name} for ${ep.peerName} — canceling handoff`);
+        this.noteMeetingFailed?.(ep.peerName, ep.meet.tile, true);
+        this.sendMeshPacket("TX_CANCEL", { to: ep.peerId, txId: ep.txId, reason: "qm_unreachable_bank" });
+        qm.enRoutePeer = null;
+        qm.standbyJob = null;
+        qm.phase = "distribute";
+      }
       return;
     }
+    ep.walkFails = 0;
 
     // If QM_READY arrived while running a previous tick, yield immediately so meshTick dispatches the handoff!
     if (this.mesh.qmReadyUrgent)
@@ -79676,7 +79873,10 @@ var meshQuartermasterMethods = {
           preHeld: 0
         }));
     if (preVerified.length === 0) {
-      decline("already_owned");
+      if (!pkt.collect && !inPlace && this.hasAuditedBankOnce && (!this.questMap || this.questMap.size === 0))
+        decline("busy"); // quest log unreadable — don't impose a 10m false already_owned pause
+      else
+        decline("already_owned");
       return;
     }
 
@@ -80805,19 +81005,33 @@ var qmProductionMethods = {
   // The bot has its things in hand: take our side of the trade.
   startQmCollect(pkt, sameWorld) {
     const qm = this.qmSession;
-    const ep = qm?.enRoutePeer;
-    if (!sameWorld || !ep?.collect || ep.txId !== pkt.txId || ep.peerId !== pkt.from || !Array.isArray(pkt.items) || pkt.items.length === 0)
+    if (!sameWorld || !qm || !Array.isArray(pkt.items) || pkt.items.length === 0)
       return false;
-    qm.enRoutePeer = null;
-    qm.standbyJob = null;
+    // Fast-path promotion if TX_READY overtakes QM_ACCEPT (matches handleQmReady!).
+    const fromPing = !qm.enRoutePeer && qm.pingPending?.collect && qm.pingPending.txId === pkt.txId && qm.pingPending.peerId === pkt.from;
+    const ep = fromPing ? qm.pingPending : qm.enRoutePeer;
+    if (!ep?.collect || ep.txId !== pkt.txId || ep.peerId !== pkt.from)
+      return false;
     const asked = new Map(ep.items.map(([id, qty]) => [id, qty]));
     const bundle = pkt.items
-      .filter(([id]) => asked.has(id))
-      .map(([id, qty, nm]) => ({ id, qty, actualQty: qty, name: nm || itemName(id), itemIds: idsForItem(id), noted: false, preHeld: 0 }));
+      .filter((row) => Array.isArray(row) && asked.has(row[0]) && Number.isSafeInteger(row[1]) && row[1] > 0)
+      .map(([id, qty, nm]) => {
+        const clamped = Math.min(qty, asked.get(id));
+        return { id, qty: clamped, actualQty: clamped, name: nm || itemName(id), itemIds: idsForItem(id), noted: false, preHeld: 0 };
+      });
+    if (bundle.length === 0)
+      return false;
+    if (fromPing) {
+      qm.pingPending = null;
+      this.clearQmDirective?.();
+    } else {
+      qm.enRoutePeer = null;
+    }
+    qm.standbyJob = null;
     this.activeJob = { type: "mesh_transfer", txId: ep.txId };
     this.mode = "mesh_transfer";
     this.meshTransfer = {
-      txId: ep.txId, isQmBundle: true, collect: true, oneByOne: false, oneByOneMore: 0, role: "receiver", phase: "prep_bank", peerId: ep.peerId, peerName: ep.peerName,
+      txId: ep.txId, rev: ep.rev ?? pkt.rev ?? 0, isQmBundle: true, collect: true, oneByOne: false, oneByOneMore: 0, role: "receiver", phase: "prep_bank", peerId: ep.peerId, peerName: ep.peerName,
       itemId: bundle[0]?.id, itemName: `${bundle.length} item(s) handed in`, itemIds: bundle[0]?.itemIds ?? [], category: "tool",
       qty: bundle.reduce((s, b) => s + b.qty, 0), actualQty: bundle.reduce((s, b) => s + b.qty, 0), bundle, noted: false,
       bankName: ep.meet.name, bankTile: ep.meet.tile, peerReady: true, peerFreeSlots: 28, startedAt: Date.now(), arrivedAt: 0, lastRequestAt: 0, confirmed: false, preHeld: 0
