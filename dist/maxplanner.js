@@ -1,5 +1,5 @@
 // MaxPlanner v10.41.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 0258da6afe04e8ed
+// source 5e21b12bf200b51c
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -79636,17 +79636,108 @@ var qmProcurementMethods = {
   },
 
   // The walker finds its way through doors, not up to a shop on another floor.
+  // Rotates around multi-tile staircase footprints (e.g. Champions' Guild 1722 to Scavvo) if a side railing blocks Climb-up.
   async climbToShop(shop) {
-    const level = localTile()?.level ?? 0;
-    if (!shop.stairs || level === shop.tile.level)
+    const here = localTile();
+    const level = here?.level ?? 0;
+    if (!shop.stairs || level === shop.tile.level) {
+      this._stairClimbState = null;
       return "there";
-    if (!isWithinTile(shop.stairs.stand, 3))
-      return await this.safeWalkNear(shop.stairs.stand, 1, `stairs to ${shop.npc}`) ? "on_the_way" : "failed";
-    const stairs = Locs.query().where((l) => l.id === shop.stairs.up).within(6).nearest();
-    if (!stairs || !await interactAny(stairs, ["Climb-up", "Walk-up"]))
+    }
+    const stand = shop.stairs.stand;
+    const key = `${shop.npc}:${shop.stairs.up}:${level}`;
+    const st = this._stairClimbState?.key === key ? this._stairClimbState : (this._stairClimbState = { key, tries: 0 });
+    const sameFloor = (l) => {
+      const t = l?.tile?.();
+      return !t || (t.level ?? level) === level;
+    };
+    const isUpOp = (a) => /^(climb|walk)[- ]?up$/i.test(String(a ?? "").trim());
+    const findStairs = () => {
+      const byId = Locs.query()
+        .where((l) => l && l.id === shop.stairs.up && sameFloor(l))
+        .withinOf(stand, 6)
+        .nearest();
+      if (byId)
+        return byId;
+      return Locs.query()
+        .where((l) => {
+          if (!l || !sameFloor(l) || !/stair|ladder/i.test(String(l.name ?? "")))
+            return false;
+          try {
+            return (l.actions?.() ?? []).some(isUpOp);
+          } catch {
+            return false;
+          }
+        })
+        .withinOf(stand, 6)
+        .nearest();
+    };
+
+    if (!isWithinTile(stand, 2)) {
+      const walked = await this.safeWalkNear(stand, 1, `stairs to ${shop.npc}`);
+      return walked ? "on_the_way" : "failed";
+    }
+
+    const stairs = findStairs();
+    if (!stairs) {
+      st.tries++;
+      this.log?.(`climbToShop(${shop.npc}): stairs id=${shop.stairs.up} not found near (${stand.x}, ${stand.z}, ${level})`);
       return "failed";
-    await Execution.delayUntil(() => (localTile()?.level ?? level) !== level, 5000);
-    return (localTile()?.level ?? level) !== level ? "on_the_way" : "failed";
+    }
+
+    const rawOps = (() => {
+      try { return stairs.actions?.() ?? []; } catch { return []; }
+    })();
+    const matchedOps = rawOps.filter(isUpOp);
+    const climbOps = matchedOps.length > 0 ? matchedOps : ["Climb-up", "Walk-up"];
+
+    if (st.tries > 0) {
+      const stTile = stairs.tile?.() ?? stand;
+      const canCheckWalk = typeof Reachability?.walkable === "function";
+      const candidates = [
+        new Tile(stand.x, stand.z, level),
+        new Tile(stTile.x, stTile.z + 3, level),
+        new Tile(stTile.x + 1, stTile.z + 3, level),
+        new Tile(stTile.x, stTile.z - 1, level),
+        new Tile(stTile.x + 1, stTile.z - 1, level),
+        new Tile(stand.x, stand.z + 1, level),
+        new Tile(stand.x + 1, stand.z, level),
+        new Tile(stand.x, stand.z - 1, level),
+        new Tile(stand.x - 1, stand.z, level),
+        new Tile(stTile.x + 2, stTile.z + 1, level),
+        new Tile(stTile.x + 2, stTile.z, level),
+        new Tile(stTile.x + 2, stTile.z + 2, level),
+        new Tile(stTile.x - 1, stTile.z + 1, level),
+        new Tile(stTile.x - 1, stTile.z, level)
+      ].filter((t, i, arr) =>
+        arr.findIndex((o) => o.x === t.x && o.z === t.z && o.level === t.level) === i
+        && (!canCheckWalk || Reachability.walkable(t))
+      );
+      if (candidates.length > 0) {
+        const dest = candidates[st.tries % candidates.length];
+        await this.safeWalkNear(dest, 0, `foot of stairs to ${shop.npc}`);
+      }
+    }
+
+    // Try reachability-aware interaction first (handles blocking doors/approach), then direct interactAny on multi-tile stairs
+    // whose SW corner tile may report !inReach even when standing at the open step.
+    let acted = await interactReachable(stairs, climbOps, { bot: this, walkRadius: 1, walkTimeoutMs: 6000 });
+    if (!acted && isWithinTile(stand, 3))
+      acted = await interactAny(stairs, climbOps);
+    if (!acted) {
+      st.tries++;
+      this.log?.(`climbToShop(${shop.npc}): interact failed on id=${stairs.id} ops=[${climbOps.join(",")}] (try ${st.tries})`);
+      return "failed";
+    }
+    await Execution.delayUntil(() => (localTile()?.level ?? level) !== level, 7000);
+    if ((localTile()?.level ?? level) !== level) {
+      this._stairClimbState = null;
+      return "on_the_way";
+    }
+    st.tries++;
+    const after = localTile();
+    this.log?.(`climbToShop(${shop.npc}): still on floor ${after?.level ?? level} at (${after?.x},${after?.z}) after [${climbOps.join(",")}] on id=${stairs.id} (try ${st.tries})`);
+    return "failed";
   },
 
   // Coins to carry for these rows: [{ id, shop, qty }]. Every piece makes the next one dearer, and what others took before counts as well.
@@ -81161,11 +81252,10 @@ var meshQuartermasterMethods = {
       if (headShop.stairs && !needPackClear && !needCoinTopUp) {
         this.status = `QM: going up to ${headShop.npc}`;
         const climb = await this.climbToShop(headShop);
-        if (climb === "failed" && (qm.climbFails = (qm.climbFails ?? 0) + 1) >= 5) {
-          this.log(`mesh qm: can't get up to ${headShop.npc} - leaving that for later`);
+        if (climb === "failed" && (qm.climbFails = (qm.climbFails ?? 0) + 1) >= 8) {
+          this.log(`mesh qm: can't get up to ${headShop.npc} - leaving that shop out`);
           qm.climbFails = 0;
-          for (const b of vendorBatch)
-            this.noteQmShelf(b.shop, b.entry.id, 0);
+          this.leaveQmShopOut(qm, headShop);
         }
         if (climb !== "there")
           return;
