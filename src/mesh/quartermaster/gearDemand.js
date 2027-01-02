@@ -1,8 +1,10 @@
 // src/mesh/quartermaster/gearDemand.js: Skill- & quest-aware gear/tool need calculator for fleet planning
 import { Bank } from "@rs2b0t/api";
 import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS } from "../../data/combat.js";
+import { itemName } from "../../data/items.js";
+import { isQuestComplete } from "../../data/quests.js";
 import { TOOL_TIER_CATALOG } from "../../data/world.js";
-import { QM_CORE_TOOLS } from "./qmConstants.js";
+import { CANNONBALL_ID, CANNON_ASK_BALLS, CANNON_PART_IDS, QM_CORE_TOOLS } from "./qmConstants.js";
 
 // Practical woodcutting axe / mining pickaxe tiers (skipping Black axe in favor of Steel at lvl 6 since Steel is widely stocked)
 var QM_PRACTICAL_AXE_RANKS = new Set([7, 6, 5, 3, 2]); // Rune(41), Addy(31), Mith(21), Steel(6), Iron(1)
@@ -126,6 +128,19 @@ export const qmGearDemandMethods = {
       }
     }
 
+    // 5. Dwarf Multicannon set & cannonballs (only when peer opts into useCannon & completed Dwarf Cannon).
+    if (opts.useCannon === true && isQuestComplete(quests?.["dwarf cannon"])) {
+      for (const partId of CANNON_PART_IDS) {
+        if (!this.ownsExactItem(idx, partId, itemName(partId)))
+          pushNeed(partId, "combat", this.referencePrice(partId) ?? 187500, 70);
+      }
+      const ballCount = idx?.byId?.get?.(CANNONBALL_ID) ?? 0;
+      if (ballCount < 100 && !seen.has(CANNONBALL_ID)) {
+        seen.add(CANNONBALL_ID);
+        out.push({ id: CANNONBALL_ID, qty: CANNON_ASK_BALLS, cat: "combat", estCost: Math.max(10, Math.round(this.referencePrice(CANNONBALL_ID) ?? 150)), prio: 68 });
+      }
+    }
+
     out.sort((a, b) => b.prio - a.prio || a.estCost - b.estCost);
     return out.slice(0, 22).map((x) => [x.id, x.qty, x.cat, x.estCost]);
   },
@@ -139,7 +154,8 @@ export const qmGearDemandMethods = {
     const quests = this.buildMeshQuestsSnapshot();
     return this.computeGearNeedsForAccount(idx, levels, quests, {
       useCombat: !this.isSkillDisabled("combat"),
-      useRanged: !this.isSkillDisabled("ranged")
+      useRanged: !this.isSkillDisabled("ranged"),
+      useCannon: !!this.settings?.bool?.("useCannon", false)
     });
   }
 };

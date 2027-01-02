@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 8c6a1c6fc3716e61
+// source 5fae2fcdf398301d
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -142,6 +142,7 @@ var ITEM_NAMES = {
   1243: "Mithril spear",
   1245: "Adamant spear",
   1247: "Rune spear",
+  1249: "Dragon spear",
   3032: "Agility potion(4)",
   3034: "Agility potion(3)",
   3036: "Agility potion(2)",
@@ -708,6 +709,7 @@ var ITEM_NAMES = {
   1145: "Adamant med helm",
   1147: "Rune med helm",
   1149: "Dragon med helm",
+  2366: "Shield left half",
   1151: "Black med helm",
   1167: "Leather cowl",
   1169: "Coif",
@@ -749,7 +751,43 @@ var ITEM_NAMES = {
   1434: "Dragon mace",
   2487: "Blue dragonhide vambraces",
   2489: "Red dragonhide vambraces",
-  2491: "Black dragonhide vambraces"
+  2491: "Black dragonhide vambraces",
+  // Verified r289 cooked foods, coins, and ammo mould (from tests/phase2-objs.json)
+  4: "Ammo mould",
+  319: "Anchovies",
+  325: "Sardine",
+  339: "Cod",
+  347: "Herring",
+  351: "Pike",
+  355: "Mackerel",
+  379: "Lobster",
+  385: "Shark",
+  391: "Manta ray",
+  397: "Sea turtle",
+  995: "Coins",
+  1891: "Cake",
+  1893: "2/3 cake",
+  1895: "Slice of cake",
+  1897: "Chocolate cake",
+  1899: "2/3 chocolate cake",
+  1901: "Chocolate slice",
+  1963: "Banana",
+  1971: "Kebab",
+  2140: "Cooked chicken",
+  2289: "Plain pizza",
+  2291: "1/2 plain pizza",
+  2293: "Meat pizza",
+  2295: "1/2 meat pizza",
+  2297: "Anchovy pizza",
+  2299: "1/2 anchovy pizza",
+  2301: "Pineapple pizza",
+  2303: "1/2pineapple pizza",
+  2323: "Apple pie",
+  2327: "Meat pie",
+  2329: "Burnt pie",
+  2331: "Half a meat pie",
+  2333: "Half a redberry pie",
+  2335: "Half an apple pie"
 };
 
 // Verified Alcher fodder catalog matching rs2b0t src/bot/api/magic/alchemy.ts (richest first).
@@ -787,6 +825,7 @@ var ALCH_FODDER_CATALOG = [
 var HERBLORE_DELEGATE_PAIRS = [
   { level: 78, herbId: 269, unfId: 111, herbName: "Torstol", secId: 247, secName: "Jangerberries", gatherable: false },
   { level: 72, herbId: 267, unfId: 109, herbName: "Dwarf weed", secId: 245, secName: "Wine of zamorak", gatherable: false },
+  { level: 69, herbId: 2481, unfId: 2483, herbName: "Lantadyme", secId: 241, secName: "Dragon scale dust", gatherable: true, needsShield: true, requiresBankItem: 243 },
   { level: 66, herbId: 265, unfId: 107, herbName: "Cadantine", secId: 239, secName: "White berries", gatherable: true, needsShield: true, wilderness: true },
   { level: 63, herbId: 3000, unfId: 3004, herbName: "Snapdragon", secId: 223, secName: "Red spiders' eggs", gatherable: true, needsFood: true },
   { level: 55, herbId: 263, unfId: 105, herbName: "Kwuarm", secId: 225, secName: "Limpwurt root", gatherable: false },
@@ -795,6 +834,7 @@ var HERBLORE_DELEGATE_PAIRS = [
   { level: 38, herbId: 257, unfId: 99, herbName: "Ranarr weed", secId: 231, secName: "Snape grass", gatherable: true, needsFood: true },
   { level: 34, herbId: 2998, unfId: 3002, herbName: "Toadflax", secId: 2152, secName: "Toad's legs", gatherable: true },
   { level: 22, herbId: 255, unfId: 97, herbName: "Harralander", secId: 223, secName: "Red spiders' eggs", gatherable: true, needsFood: true },
+  { level: 26, herbId: 255, unfId: 97, herbName: "Harralander", secId: 1975, secName: "Chocolate dust", gatherable: true },
   { level: 12, herbId: 253, unfId: 95, herbName: "Tarromin", secId: 225, secName: "Limpwurt root", gatherable: false },
   { level: 5, herbId: 251, unfId: 93, herbName: "Marrentill", secId: 235, secName: "Unicorn horn dust", gatherable: true, requiresBankItem: 237 },
   { level: 3, herbId: 249, unfId: 91, herbName: "Guam leaf", secId: 221, secName: "Eye of newt", gatherable: true }
@@ -1086,13 +1126,73 @@ var STACKABLE_RANGES = [
 ];
 var TRAIN_TOOLS = { 590: "Tinderbox", 946: "Knife", 1755: "Chisel", 1733: "Needle", 1734: "Thread" };
 
-// Cooked food, best healing first. Anything with an Eat option in the pack is also eaten.
+function isStackableItemId(id) {
+  const n = Number(id);
+  return Number.isInteger(n) && STACKABLE_RANGES.some(([lo, hi]) => n >= lo && n <= hi);
+}
+
+// Per-food r289 healing metadata (tier 1 <=6, 2 = 7-11, 3 = 12-17, 4 >=18 totalHeal).
+// Note: rev289 item 2303 is literally "1/2pineapple pizza" (no space).
+var FOOD_HEAL = {
+  "manta ray":           { heal: 22, bites: 1, totalHeal: 22, tier: 4 },
+  "pineapple pizza":     { heal: 11, bites: 2, totalHeal: 22, tier: 4 },
+  "sea turtle":          { heal: 21, bites: 1, totalHeal: 21, tier: 4 },
+  "shark":               { heal: 20, bites: 1, totalHeal: 20, tier: 4 },
+  "anchovy pizza":       { heal: 9,  bites: 2, totalHeal: 18, tier: 4 },
+  "meat pizza":          { heal: 8,  bites: 2, totalHeal: 16, tier: 3 },
+  "chocolate cake":      { heal: 5,  bites: 3, totalHeal: 15, tier: 3 },
+  "swordfish":           { heal: 14, bites: 1, totalHeal: 14, tier: 3 },
+  "plain pizza":         { heal: 7,  bites: 2, totalHeal: 14, tier: 3 },
+  "apple pie":           { heal: 7,  bites: 2, totalHeal: 14, tier: 3 },
+  "bass":                { heal: 13, bites: 1, totalHeal: 13, tier: 3 },
+  "lobster":             { heal: 12, bites: 1, totalHeal: 12, tier: 3 },
+  "meat pie":            { heal: 6,  bites: 2, totalHeal: 12, tier: 3 },
+  "cake":                { heal: 4,  bites: 3, totalHeal: 12, tier: 3 },
+  "1/2pineapple pizza":  { heal: 11, bites: 1, totalHeal: 11, tier: 2 },
+  "tuna":                { heal: 10, bites: 1, totalHeal: 10, tier: 2 },
+  "redberry pie":        { heal: 5,  bites: 2, totalHeal: 10, tier: 2 },
+  "2/3 chocolate cake":  { heal: 5,  bites: 2, totalHeal: 10, tier: 2 },
+  "salmon":              { heal: 9,  bites: 1, totalHeal: 9,  tier: 2 },
+  "1/2 anchovy pizza":   { heal: 9,  bites: 1, totalHeal: 9,  tier: 2 },
+  "pike":                { heal: 8,  bites: 1, totalHeal: 8,  tier: 2 },
+  "1/2 meat pizza":      { heal: 8,  bites: 1, totalHeal: 8,  tier: 2 },
+  "2/3 cake":            { heal: 4,  bites: 2, totalHeal: 8,  tier: 2 },
+  "trout":               { heal: 7,  bites: 1, totalHeal: 7,  tier: 2 },
+  "cod":                 { heal: 7,  bites: 1, totalHeal: 7,  tier: 2 },
+  "1/2 plain pizza":     { heal: 7,  bites: 1, totalHeal: 7,  tier: 2 },
+  "half an apple pie":   { heal: 7,  bites: 1, totalHeal: 7,  tier: 2 },
+  "mackerel":            { heal: 6,  bites: 1, totalHeal: 6,  tier: 1 },
+  "half a meat pie":     { heal: 6,  bites: 1, totalHeal: 6,  tier: 1 },
+  "herring":             { heal: 5,  bites: 1, totalHeal: 5,  tier: 1 },
+  "half a redberry pie": { heal: 5,  bites: 1, totalHeal: 5,  tier: 1 },
+  "chocolate slice":     { heal: 5,  bites: 1, totalHeal: 5,  tier: 1 },
+  "bread":               { heal: 5,  bites: 1, totalHeal: 5,  tier: 1 },
+  "sardine":             { heal: 4,  bites: 1, totalHeal: 4,  tier: 1 },
+  "slice of cake":       { heal: 4,  bites: 1, totalHeal: 4,  tier: 1 },
+  "kebab":               { heal: 4,  bites: 1, totalHeal: 4,  tier: 1 },
+  "cooked meat":         { heal: 3,  bites: 1, totalHeal: 3,  tier: 1 },
+  "cooked chicken":      { heal: 3,  bites: 1, totalHeal: 3,  tier: 1 },
+  "shrimps":             { heal: 3,  bites: 1, totalHeal: 3,  tier: 1 },
+  "cheese":              { heal: 2,  bites: 1, totalHeal: 2,  tier: 1 },
+  "banana":              { heal: 2,  bites: 1, totalHeal: 2,  tier: 1 },
+  "anchovies":           { heal: 1,  bites: 1, totalHeal: 1,  tier: 1 }
+};
+
+function foodHealOf(name) {
+  return FOOD_HEAL[lcName(name)] ?? null;
+}
+
+// Cooked food, best total healing first (excludes Herblore ingredient Chocolate bar & Burnt pie).
 var FOOD_PREF = [
-  "Shark", "Swordfish", "Lobster", "Bass", "Tuna", "Salmon", "Meat pizza", "Anchovy pizza", "Plain pizza",
-  "Chocolate cake", "Cake", "Redberry pie", "Meat pie", "Apple pie", "Cod", "Pike", "Trout",
-  "2/3 chocolate cake", "2/3 cake", "1/2 meat pizza", "1/2 anchovy pizza", "1/2 plain pizza",
-  "Half a redberry pie", "Half a meat pie", "Half an apple pie", "Herring", "Mackerel", "Chocolate slice", "Slice of cake",
-  "Kebab", "Cooked meat", "Cooked chicken", "Sardine", "Anchovies", "Shrimps", "Bread", "Cheese", "Banana", "Chocolate bar"
+  "Manta ray", "Pineapple pizza", "Sea turtle", "Shark", "Anchovy pizza",
+  "Meat pizza", "Chocolate cake", "Swordfish", "Plain pizza", "Apple pie",
+  "Bass", "Lobster", "Meat pie", "Cake", "1/2pineapple pizza",
+  "Tuna", "Redberry pie", "2/3 chocolate cake", "Salmon", "1/2 anchovy pizza",
+  "Pike", "1/2 meat pizza", "2/3 cake", "Trout", "Cod",
+  "1/2 plain pizza", "Half an apple pie", "Mackerel", "Half a meat pie", "Herring",
+  "Half a redberry pie", "Chocolate slice", "Bread", "Sardine", "Slice of cake",
+  "Kebab", "Cooked meat", "Cooked chicken", "Shrimps", "Cheese",
+  "Banana", "Anchovies"
 ];
 
 var RAW_FOOD = [
@@ -1124,6 +1224,99 @@ var n = (value) => Math.round(value).toLocaleString("en-US");
 var itemName = (id) => ITEM_NAMES[id] ?? `item ${id}`;
 
 var vendorOrderPhrase = (qty, id) => `buying ${qty} ${itemName(id).toLowerCase()}`;
+
+// ---- Shared Value-Priority Loot Scorer (Phase 3) ------------------------------------------
+var RARE_LOOT_NAMES = new Set([
+  "dragon spear", "dragon med helm", "shield left half", "rune spear",
+  "half of a key", "tooth half of a key", "loop half of a key",
+  "uncut dragonstone", "casket"
+]);
+var HERBLORE_SECONDARY_NAMES = new Set([
+  "herb", "limpwurt root", "red spiders' eggs", "snape grass", "white berries",
+  "unicorn horn", "unicorn horn dust", "blue dragon scale", "dragon scale dust",
+  "wine of zamorak", "jangerberries", "toad's legs", "eye of newt", "chocolate dust"
+]);
+var RARE_LOOT_RE = /^clue scroll\b|^casket$|^dragon (spear|med helm|shield|plate|chain|sq)|^shield left half$|^rune spear$|^half of a key$|^tooth half of a key$|^loop half of a key$|^uncut dragonstone$/i;
+var HIGH_VALUE_LOOT_RE = /\b(rune|dragon|adamant)\b.*\b(scimitar|battleaxe|2h sword|longsword|sword|mace|sq shield|kiteshield|full helm|med helm|chainbody|platebody|platelegs|plateskirt|spear|dagger|halberd)\b|\bbattlestaff$/i;
+var GEM_LOOT_RE = /^uncut (sapphire|emerald|ruby|diamond|dragonstone)$/i;
+var RUNE_LOOT_RE = /\brune$/i;
+var BONE_LOOT_RE = /^(big )?bones$/i;
+
+function lootPriorityScore(item, opts = {}) {
+  if (!item)
+    return 0;
+  const id = typeof item.id === "number" ? item.id : null;
+  const nm = lcName(item.name);
+  if (opts.huntId != null && id === opts.huntId)
+    return 100;
+  if (opts.targetTalismanId != null && id === opts.targetTalismanId)
+    return 100;
+  if (RARE_LOOT_NAMES.has(nm) || RARE_LOOT_RE.test(nm) || (opts.isClue && opts.isClue(id, item.name)))
+    return 90;
+  if (/talisman$/i.test(nm))
+    return opts.skipOtherTalismans ? 0 : 80;
+  if (HERBLORE_SECONDARY_NAMES.has(nm))
+    return opts.skipHerbs ? 0 : 65;
+  if (HIGH_VALUE_LOOT_RE.test(nm))
+    return 55;
+  if (opts.ammoId != null && id === opts.ammoId)
+    return 40;
+  if (opts.questGoal)
+    return 0;
+  if (GEM_LOOT_RE.test(nm))
+    return 45;
+  if (RUNE_LOOT_RE.test(nm) && (!opts.allowSet || opts.allowSet.has(nm)))
+    return 40;
+  if (opts.allowSet && opts.allowSet.has(nm)) {
+    if (BONE_LOOT_RE.test(nm))
+      return 15;
+    if (nm === "coins")
+      return 30;
+    return 35;
+  }
+  return 0;
+}
+
+function lootEntityKey(g) {
+  if (!g)
+    return "";
+  const t = typeof g.tile === "function" ? g.tile() : g.tile;
+  const x = t?.x ?? g.x ?? 0;
+  const z = t?.z ?? g.z ?? 0;
+  const lvl = t?.level ?? g.level ?? 0;
+  return `${g.id ?? lcName(g.name)}@${x},${z},${lvl}`;
+}
+
+function pickBestLoot(items, opts = {}) {
+  if (!Array.isArray(items) || items.length === 0)
+    return null;
+  const ox = opts.origin?.x ?? null;
+  const oz = opts.origin?.z ?? null;
+  let best = null;
+  let bestScore = 0;
+  let bestDist = Infinity;
+  for (const g of items) {
+    if (!g)
+      continue;
+    if (opts.roomOk && !opts.roomOk(g))
+      continue;
+    if (opts.skip && opts.skip(g))
+      continue;
+    const score = lootPriorityScore(g, opts);
+    if (score <= 0)
+      continue;
+    const t = typeof g.tile === "function" ? g.tile() : g.tile;
+    const dist = (ox != null && oz != null && t)
+      ? Math.max(Math.abs((t.x ?? ox) - ox), Math.abs((t.z ?? oz) - oz))
+      : 0;
+    if (score > bestScore || (score === bestScore && dist < bestDist)) {
+      best = g;
+      bestScore = score;
+      bestDist = dist;
+    }
+  }
+  return best ? { item: best, score: bestScore } : null;
+}
 
 // ============================================================================
 // Module: src/data/shops.js
@@ -2322,6 +2515,17 @@ var FISHING_GEAR_IDS = {
 
 var FISHING_VENDORS = shopsSelling([SHOPS.harry, SHOPS.roachey, SHOPS.gerrant, SHOPS.shantay], Object.values(FISHING_GEAR_IDS));
 
+var GNOME_MAGIC_TREES = {
+  bankTile: BANKS_2004.gnomeSouth.tile,
+  gateId: 190,
+  gateTile: new Tile(2459, 3383, 0),
+  stands: [
+    { id: "west", label: "west magics (terrorbirds)", tile: new Tile(2372, 3425, 0) },
+    { id: "bank", label: "south-bank magics", tile: new Tile(2433, 3410, 0) },
+    { id: "east", label: "east magics (agility)", tile: new Tile(2491, 3413, 0) }
+  ]
+};
+
 var GATHER_SOURCES = {
   1511: {
     kind: "woodcutting", level: 1, treeNames: ["Tree"], tile: new Tile(2724, 3474, 0), bankTile: TRADING_HUB_TILE, label: "Trees (Seers)",
@@ -2503,6 +2707,31 @@ var GATHER_SOURCES = {
       { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Swordfish -> Cook (Catherby)" },
       { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Swordfish -> Cook (Fishing Guild)", preferAlt: true }
     ]
+  },
+  379: {
+    kind: "fishing", level: 40, cookLevel: 40, cookAfterCatch: true, rawId: 377, action: "Cage", pairAction: "Harpoon", spotNames: ["Fishing spot"], gear: ["Lobster pot"],
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Lobsters -> Cook (Catherby)",
+    altSpots: [
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Lobsters -> Cook (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Lobsters -> Cook (Fishing Guild)", preferAlt: true }
+    ]
+  },
+  385: {
+    kind: "fishing", level: 76, cookLevel: 80, cookAfterCatch: true, rawId: 383, action: "Harpoon", pairAction: "Net", spotNames: ["Fishing spot"], gear: ["Harpoon"],
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Sharks -> Cook (Catherby)",
+    altSpots: [
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Sharks -> Cook (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Sharks -> Cook (Fishing Guild)", preferAlt: true }
+    ]
+  },
+  1513: {
+    kind: "woodcutting", level: 75, treeNames: ["Magic tree"],
+    tile: GNOME_MAGIC_TREES.stands[1].tile,
+    bankTile: GNOME_MAGIC_TREES.bankTile,
+    label: "Magic trees (Gnome Stronghold)",
+    altSpots: GNOME_MAGIC_TREES.stands.map((s) => ({
+      tile: s.tile, bankTile: GNOME_MAGIC_TREES.bankTile, label: `Magic trees (Gnome ${s.label})`
+    }))
   },
   383: {
     kind: "fishing", level: 76, action: "Harpoon", pairAction: "Net", spotNames: ["Fishing spot"], gear: ["Harpoon"],
@@ -2756,12 +2985,91 @@ var CANNON = {
   // The server removes a placed cannon 2500 ticks (about 25 min) after it is set up and does not refund it,
   // so the bot picks it up and sets it down again well before that.
   lifeMs: 18 * 60 * 1000,
+  warnMs: 20 * 60 * 1000,
   guessBurnPerSec: 0.5
 };
 
+// Verified r289 cannon spot metadata. Candidate coords marked needsCiVerify should be confirmed against map_multiway & collision in CI.
 var CANNON_SPOTS = {
-  hillgiants: { label: "Hill giants (Edgeville Dungeon)", tile: new Tile(3113, 9838, 0) },
-  mossgiants: { label: "Moss giants (Sinclair area)", tile: new Tile(2553, 3406, 0) }
+  ogres_camp: {
+    label: "Caged ogres (King Lathas' Training Camp)",
+    tile: new Tile(2525, 3409, 0),
+    safeSpot: new Tile(2525, 3408, 0),
+    multiway: false,
+    caged: true,
+    reqQuest: "biohazard",
+    bank: BANKS_2004.ardougneNorth.tile,
+    dangerType: "none",
+    prayMelee: false,
+    needsCiVerify: true
+  },
+  dagannoth_lighthouse: {
+    label: "Dagannoths (Lighthouse Basement)",
+    tile: new Tile(2515, 10007, 0),
+    safeSpot: new Tile(2512, 10004, 0),
+    multiway: true,
+    caged: false,
+    reqQuest: "horror",
+    bank: BANKS_2004.seers.tile,
+    dangerType: "aggressive_ranged_melee",
+    prayMelee: true,
+    needsCiVerify: true
+  },
+  mossgiants_varrock: {
+    label: "Moss giants (Varrock Sewers)",
+    tile: new Tile(3165, 9879, 0),
+    safeSpot: new Tile(3161, 9877, 0),
+    multiway: true,
+    caged: false,
+    bank: BANKS_2004.varrockEast.tile,
+    dangerType: "aggressive_melee",
+    prayMelee: true,
+    needsCiVerify: true
+  },
+  icegiants_wwm: {
+    label: "Ice giants (Ice Queen's Lair)",
+    tile: new Tile(2862, 9956, 0),
+    safeSpot: new Tile(2858, 9954, 0),
+    multiway: true,
+    caged: false,
+    reqQuest: "heroes' quest",
+    bank: BANKS_2004.catherby.tile,
+    dangerType: "aggressive_melee",
+    prayMelee: true,
+    needsCiVerify: true
+  },
+  kalphite_lair: {
+    label: "Kalphite Lair outer tunnels",
+    tile: new Tile(3484, 9510, 2),
+    safeSpot: new Tile(3480, 9512, 2),
+    multiway: true,
+    caged: false,
+    bank: BANKS_2004.alKharid.tile,
+    dangerType: "aggressive_melee",
+    prayMelee: true,
+    needsCiVerify: true
+  },
+  // Legacy aliases retained for existing configs; single-way unless verified multiway in CI.
+  hillgiants: {
+    label: "Hill giants (Edgeville Dungeon)",
+    tile: new Tile(3113, 9838, 0),
+    multiway: false,
+    caged: false,
+    bank: BANKS_2004.varrockWest.tile,
+    dangerType: "melee",
+    prayMelee: false,
+    needsCiVerify: true
+  },
+  mossgiants: {
+    label: "Moss giants (Sinclair area)",
+    tile: new Tile(2553, 3406, 0),
+    multiway: false,
+    caged: false,
+    bank: BANKS_2004.ardougneNorth.tile,
+    dangerType: "melee",
+    prayMelee: false,
+    needsCiVerify: true
+  }
 };
 
 // Server-verified rock object IDs from r289 monstermap.html (fallback if ABI resolveRockIds is unavailable)
@@ -2826,22 +3134,18 @@ var CRYSTAL_CHEST = {
   junk: ["Raw swordfish", "Body rune", "Spinach roll", "Adamant sq shield"],
   rewardOrder: [
     "uncut dragonstone", "half of a key", "tooth half of a key", "loop half of a key",
-    "runite bar", "diamond", "ruby", "rune platelegs", "rune plateskirt",
+    "rune bar", "diamond", "ruby", "rune platelegs", "rune plateskirt",
     "coins", "iron ore", "coal", "air rune", "water rune", "earth rune", "fire rune",
     "mind rune", "chaos rune", "death rune", "cosmic rune", "nature rune", "law rune"
   ]
 };
 
-var GNOME_MAGIC_TREES = {
-  bankTile: BANKS_2004.gnomeSouth.tile,
-  gateId: 190,
-  gateTile: new Tile(2459, 3383, 0),
-  stands: [
-    { id: "west", label: "west magics (terrorbirds)", tile: new Tile(2372, 3425, 0) },
-    { id: "bank", label: "south-bank magics", tile: new Tile(2433, 3410, 0) },
-    { id: "east", label: "east magics (agility)", tile: new Tile(2491, 3413, 0) }
-  ]
-};
+// Verified prayer altars (reused from repo quests/data) for out-of-combat Prayer recharge.
+var PRAYER_ALTARS = [
+  { label: "Edgeville Monastery altar", tile: new Tile(3052, 3490, 0), names: ["Altar"] },
+  { label: "Burthorpe Chaos Temple altar", tile: new Tile(2925, 3482, 0), altarId: 410, names: ["Altar"] },
+  { label: "Seers' Village church altar", tile: new Tile(2694, 3463, 0), names: ["Altar"] }
+];
 
 // Verified Herblore secondary sources (r289 herbloreSecondarySources.ts)
 var HERBLORE_SECONDARY_SOURCES = [
@@ -2902,7 +3206,7 @@ var HERBLORE_SECONDARY_SOURCES = [
   {
     id: "white_berries", name: "White berries", itemId: 239, mode: "loot",
     anchor: new Tile(3216, 3812, 0), searchRadius: 12,
-    bankTile: BANKS_2004.ardougneNorth.tile, bankName: "Ardougne West bank",
+    bankTile: BANKS_2004.edgeville.tile, bankName: "Edgeville bank",
     takeFood: true, needShield: true, wilderness: true
   },
   {
@@ -2917,6 +3221,11 @@ var HERBLORE_SECONDARY_SOURCES = [
     bankTile: BANKS_2004.faladorWest.tile, bankName: "Falador West bank",
     takeFood: true, needShield: true, keyName: "Dusty key", keyId: 1590,
     gate: { locId: 2623, op: "Open", outside: new Tile(2924, 9803, 0), inside: new Tile(2923, 9803, 0) }
+  },
+  {
+    id: "dragon_scale_dust", name: "Dragon scale dust", itemId: 241, mode: "bank_grind",
+    searchRadius: 6, takeFood: false, needShield: false,
+    toolName: "Pestle and mortar", toolId: 233, grindFromName: "Blue dragon scale", grindFromId: 243
   },
   {
     id: "unicorn_horn_dust", name: "Unicorn horn dust", itemId: 235, mode: "bank_grind",
@@ -2994,7 +3303,7 @@ var PVM_CAMPS = {
     bankTile: BANKS_2004.varrockWest.tile,
     bankName: "Varrock West bank",
     radius: 14,
-    loot: ["big bones", "limpwurt root", "law rune", "nature rune", "cosmic rune", "chaos rune", "death rune", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "half of a key", "casket", "clue scroll"]
+    loot: ["big bones", "limpwurt root", "herb", "law rune", "nature rune", "cosmic rune", "chaos rune", "death rune", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "half of a key", "casket", "clue scroll"]
   },
   firegiant: {
     key: "firegiant",
@@ -3015,10 +3324,10 @@ var PVM_CAMPS = {
     washedOut: new Tile(2527, 3413, 0),
     exitDoor: new Tile(2575, 9861, 0),
     loot: [
-      "rune scimitar", "rune battleaxe", "rune 2h sword", "rune sq shield", "rune kiteshield", "rune arrow", "dragon med helm", "shield left half",
+      "rune scimitar", "rune battleaxe", "rune 2h sword", "rune sq shield", "rune kiteshield", "rune arrow", "dragon med helm", "dragon spear", "rune spear", "shield left half",
       "fire battlestaff", "mithril sq shield", "steel axe", "blood rune", "chaos rune", "fire rune", "law rune", "nature rune", "death rune",
       "herb", "big bones", "coins", "half of a key", "tooth half of a key", "loop half of a key",
-      "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "casket", "clue scroll"
+      "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "uncut dragonstone", "casket", "clue scroll"
     ],
     hunters: 2
   },
@@ -3032,8 +3341,9 @@ var PVM_CAMPS = {
     bankTile: BANKS_2004.ardougneSouth.tile,
     bankName: "Ardougne East bank",
     loot: [
-      "rune full helm", "rune kiteshield", "adamant platelegs", "mithril kiteshield", "fire rune", "chaos rune", "death rune", "nature rune", "coins", "gold bar", "herb",
-      "half of a key", "tooth half of a key", "loop half of a key", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "casket", "clue scroll"
+      "rune full helm", "rune kiteshield", "rune 2h sword", "rune sq shield", "rune spear", "dragon med helm", "dragon spear", "shield left half",
+      "adamant platelegs", "mithril kiteshield", "fire rune", "chaos rune", "death rune", "nature rune", "coins", "gold bar", "herb",
+      "half of a key", "tooth half of a key", "loop half of a key", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "uncut dragonstone", "casket", "clue scroll"
     ],
     hunters: 3
   },
@@ -3046,10 +3356,10 @@ var PVM_CAMPS = {
     bankTile: BANKS_2004.ardougneSouth.tile,
     bankName: "Ardougne East bank",
     loot: [
-      "rune scimitar", "rune battleaxe", "rune 2h sword", "rune sq shield", "rune kiteshield", "rune arrow", "dragon med helm", "shield left half",
+      "rune scimitar", "rune battleaxe", "rune 2h sword", "rune sq shield", "rune kiteshield", "rune arrow", "dragon med helm", "dragon spear", "rune spear", "shield left half",
       "fire battlestaff", "blood rune", "chaos rune", "fire rune", "law rune", "nature rune", "death rune",
       "herb", "coins", "half of a key", "tooth half of a key", "loop half of a key",
-      "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "casket", "clue scroll"
+      "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "uncut dragonstone", "casket", "clue scroll"
     ],
     hunters: 3
   }
@@ -5751,7 +6061,18 @@ var SUPPLY_RECIPES = {
   2357: { kind: "loc", use: 444, inputs: [[444, 1]], skill: ["smithing", 40], ...FURNACES }, // Gold bar
   2961: { kind: "loc", use: 2355, inputs: [[2355, 1]], tools: [2976], skill: ["crafting", 18], ...FURNACES }, // Silver sickle
   2353: { kind: "loc", use: 440, inputs: [[440, 1], [453, 2]], skill: ["smithing", 30], ...FURNACES }, // Steel bar
+  2: { kind: "loc", use: 2353, inputs: [[2353, 1]], tools: [4], makes: 4, skill: ["smithing", 35], reqQuest: "dwarf cannon", ...FURNACES }, // Cannonball
   1539: { kind: "loc", use: 2353, inputs: [[2353, 1]], tools: [2347], makes: 2, skill: ["smithing", 34], locs: ["Anvil"], panel: "nails", spots: [at(3188, 3425), at(2709, 3491)] }, // Nails
+
+  // ---- Arrows (fletching, stackable) ----
+  52: { kind: "mix", use: 946, on: 1511, inputs: [[1511, 1]], tools: [946], makes: 15, choose: /arrow shaft/i }, // Arrow shaft
+  53: { kind: "mix", use: 314, on: 52, inputs: [[52, 1], [314, 1]], makes: 1 }, // Headless arrow
+  882: { kind: "mix", use: 39, on: 53, inputs: [[53, 1], [39, 1]], skill: ["fletching", 1], makes: 1 }, // Bronze arrow
+  884: { kind: "mix", use: 40, on: 53, inputs: [[53, 1], [40, 1]], skill: ["fletching", 15], makes: 1 }, // Iron arrow
+  886: { kind: "mix", use: 41, on: 53, inputs: [[53, 1], [41, 1]], skill: ["fletching", 30], makes: 1 }, // Steel arrow
+  888: { kind: "mix", use: 42, on: 53, inputs: [[53, 1], [42, 1]], skill: ["fletching", 45], makes: 1 }, // Mithril arrow
+  890: { kind: "mix", use: 43, on: 53, inputs: [[53, 1], [43, 1]], skill: ["fletching", 60], makes: 1 }, // Adamant arrow
+  892: { kind: "mix", use: 44, on: 53, inputs: [[53, 1], [44, 1]], skill: ["fletching", 75], makes: 1 }, // Rune arrow
 
   // ---- Food ----
   1947: { kind: "pick", locs: ["Wheat"], op: "Pick", spots: [at(3161, 3295), at(2647, 3348)] }, // Grain
@@ -5778,18 +6099,28 @@ var SUPPLY_RECIPES = {
 
 
 var COMBAT_TIERS = [
-  { name: "Cows (NW of Lumbridge)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 3168, z: 3329, level: 0 }, radius: 12, bank: BANKS_2004.draynor.tile, food: false, loot: ["Bones"] },
-  { name: "Cows (Ardougne)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 2664, z: 3348, level: 0 }, radius: 12, bank: BANKS_2004.ardougneNorth.tile, food: false, loot: ["Bones"] },
-  { name: "Barbarian Village", minAvg: 20, maxAvg: 30, target: "Barbarian", anchor: { x: 3080, z: 3420, level: 0 }, radius: 14, bank: BANKS_2004.edgeville.tile, food: false, loot: ["Bones", "Coins"] },
-  { name: "Falador guards", minAvg: 30, maxAvg: 100, target: "Guard", anchor: { x: 2966, z: 3391, level: 0 }, radius: 10, bank: BANKS_2004.faladorWest.tile, food: true, loot: ["Coins", "Bones"] },
-  { name: "Ardougne guards", minAvg: 20, maxAvg: 45, target: "Guard", anchor: { x: 2661, z: 3306, level: 0 }, radius: 8, bank: BANKS_2004.ardougneSouth.tile, food: true, loot: ["Coins", "Bones"] },
-  { name: "Moss giants", minAvg: 45, maxAvg: 100, target: "Moss giant", anchor: { x: 2553, z: 3406, level: 0 }, radius: 10, bank: BANKS_2004.ardougneNorth.tile, food: true, loot: ["Big bones", "Bones", "Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Clue scroll"] },
+  { name: "Cows (NW of Lumbridge)", minAvg: 1, maxAvg: 20, maxHit: 1, target: "Cow", anchor: { x: 3168, z: 3329, level: 0 }, radius: 12, bank: BANKS_2004.draynor.tile, food: false, loot: ["Bones"] },
+  { name: "Cows (Ardougne)", minAvg: 1, maxAvg: 20, maxHit: 1, target: "Cow", anchor: { x: 2664, z: 3348, level: 0 }, radius: 12, bank: BANKS_2004.ardougneNorth.tile, food: false, loot: ["Bones"] },
+  { name: "Barbarian Village", minAvg: 20, maxAvg: 30, maxHit: 3, target: "Barbarian", anchor: { x: 3080, z: 3420, level: 0 }, radius: 14, bank: BANKS_2004.edgeville.tile, food: false, loot: ["Bones", "Coins"] },
+  { name: "Falador guards", minAvg: 30, maxAvg: 100, maxHit: 4, target: "Guard", anchor: { x: 2966, z: 3391, level: 0 }, radius: 10, bank: BANKS_2004.faladorWest.tile, food: true, loot: ["Coins", "Bones"] },
+  { name: "Ardougne guards", minAvg: 20, maxAvg: 45, maxHit: 4, target: "Guard", anchor: { x: 2661, z: 3306, level: 0 }, radius: 8, bank: BANKS_2004.ardougneSouth.tile, food: true, loot: ["Coins", "Bones"] },
+  { name: "Moss giants", minAvg: 45, maxAvg: 100, maxHit: 6, target: "Moss giant", anchor: { x: 2553, z: 3406, level: 0 }, radius: 10, bank: BANKS_2004.ardougneNorth.tile, food: true, loot: ["Big bones", "Bones", "Coins", "Herb", "Law rune", "Nature rune", "Chaos rune", "Death rune", "Cosmic rune", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Clue scroll"] },
   // Alternative low-traffic melee progression (enabled when levelingRoute === "alternative")
-  { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: BANKS_2004.edgeville.tile, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
-  { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: BANKS_2004.yanille.tile, food: true, route: "alternative", loot: ["Bones", "Coins"] },
-  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
+  { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, maxHit: 1, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: BANKS_2004.edgeville.tile, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
+  { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, maxHit: 5, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: BANKS_2004.yanille.tile, food: true, route: "alternative", loot: ["Bones", "Coins"] },
+  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, maxHit: 7, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Herb", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
 ];
 
+
+// Unified r289 spell & ranged tables (shared across combatCannon, questTraining & safespot).
+var ARROWS = [882, 884, 886, 888, 890, 892];
+var BOWS = [[861, 50, 5], [857, 40, 5], [853, 30, 4], [849, 20, 3], [843, 5, 2], [841, 1, 1]];
+var STAFF_FREE_RUNE = [
+  [/^(staff of air|air battlestaff|mystic air staff)$/i, 556],
+  [/^(staff of water|water battlestaff|mystic water staff)$/i, 555],
+  [/^(staff of earth|earth battlestaff|mystic earth staff)$/i, 557],
+  [/^(staff of fire|fire battlestaff|mystic fire staff)$/i, 554]
+];
 
 // Strike spells for safe-spotted quest fights and the training for them, strongest first.
 var STRIKE_SPELLS = [
@@ -5799,8 +6130,22 @@ var STRIKE_SPELLS = [
   { name: "Wind Strike", level: 1, runes: [[556, 1], [558, 1]] }
 ];
 
+var BOLT_SPELLS = [
+  { name: "Fire Bolt", level: 35, runes: [[562, 1], [554, 4], [556, 3]] },
+  { name: "Earth Bolt", level: 29, runes: [[562, 1], [557, 3], [556, 2]] },
+  { name: "Water Bolt", level: 23, runes: [[562, 1], [555, 2], [556, 2]] },
+  { name: "Wind Bolt", level: 17, runes: [[562, 1], [556, 2]] }
+];
+
+var BLAST_SPELLS = [
+  { name: "Fire Blast", level: 59, runes: { 560: 1, 554: 5, 556: 4 } },
+  { name: "Earth Blast", level: 53, runes: { 560: 1, 557: 4, 556: 3 } },
+  { name: "Water Blast", level: 47, runes: { 560: 1, 555: 3, 556: 3 } },
+  { name: "Wind Blast", level: 41, runes: { 560: 1, 556: 3 } }
+];
+
 // Shortbows, best first, with the Ranged level each needs.
-var SHORTBOWS = [[861, 50], [857, 40], [853, 30], [849, 20], [843, 5], [841, 1]];
+var SHORTBOWS = BOWS.map(([id, lvl]) => [id, lvl]);
 
 function cg(id, name, tier, reqs, cost = 0, extra = {}) {
   return { id, name, tier, reqs, cost, ...extra };
@@ -5926,8 +6271,27 @@ var COMBAT_MELEE_SLOTS = {
   ]
 };
 
-// Best-to-worst Ranged / Cannon armor ladders (falls back per slot to COMBAT_MELEE_SLOTS when not owned!).
+// Best-to-worst Ranged / Cannon gear ladders (falls back per slot to COMBAT_MELEE_SLOTS when not owned!).
 var COMBAT_RANGED_SLOTS = {
+  weapon: [
+    cg(861, "Magic shortbow", 7, { ranged: 50 }, 1600, { twoHanded: true }),
+    cg(857, "Yew shortbow", 6, { ranged: 40 }, 800, { twoHanded: true }),
+    cg(853, "Maple shortbow", 5, { ranged: 30 }, 400, { twoHanded: true }),
+    cg(849, "Willow shortbow", 4, { ranged: 20 }, 200, { twoHanded: true }),
+    cg(843, "Oak shortbow", 2, { ranged: 5 }, 100, { twoHanded: true }),
+    cg(841, "Shortbow", 1, {}, 50, { twoHanded: true }),
+    cg(868, "Rune knife", 6, { ranged: 40 }, 250),
+    cg(867, "Adamant knife", 5, { ranged: 30 }, 100),
+    cg(837, "Crossbow", 1, {}, 70)
+  ],
+  ammo: [
+    cg(892, "Rune arrow", 6, { ranged: 40 }, 400),
+    cg(890, "Adamant arrow", 5, { ranged: 30 }, 80),
+    cg(888, "Mithril arrow", 4, { ranged: 20 }, 32),
+    cg(886, "Steel arrow", 3, { ranged: 5 }, 12),
+    cg(884, "Iron arrow", 2, {}, 3),
+    cg(882, "Bronze arrow", 1, {}, 1)
+  ],
   body: [
     cg(2503, "Black dragonhide body", 8, { ranged: 70, defence: 40 }, 13480),
     cg(2501, "Red dragonhide body", 7, { ranged: 60, defence: 40 }, 11230),
@@ -5956,6 +6320,51 @@ var COMBAT_RANGED_SLOTS = {
   helm: [
     cg(1169, "Coif", 3, { ranged: 20 }, 200),
     cg(1167, "Leather cowl", 1, {}, 24)
+  ]
+};
+
+// Best-to-worst Magic gear ladders (verified r289 IDs — no Mystic robes in 2004 r289!).
+var COMBAT_MAGIC_SLOTS = {
+  weapon: [
+    cg(1405, "Mystic air staff", 6, { magic: 40, attack: 40 }, 42500),
+    cg(1403, "Mystic water staff", 6, { magic: 40, attack: 40 }, 42500),
+    cg(1407, "Mystic earth staff", 6, { magic: 40, attack: 40 }, 42500),
+    cg(1401, "Mystic fire staff", 6, { magic: 40, attack: 40 }, 42500),
+    cg(1397, "Air battlestaff", 5, { magic: 30, attack: 30 }, 15500),
+    cg(1395, "Water battlestaff", 5, { magic: 30, attack: 30 }, 15500),
+    cg(1399, "Earth battlestaff", 5, { magic: 30, attack: 30 }, 15500),
+    cg(1393, "Fire battlestaff", 5, { magic: 30, attack: 30 }, 15500),
+    cg(1381, "Staff of air", 3, {}, 1500),
+    cg(1383, "Staff of water", 3, {}, 1500),
+    cg(1385, "Staff of earth", 3, {}, 1500),
+    cg(1387, "Staff of fire", 3, {}, 1500),
+    cg(1389, "Magic staff", 2, {}, 200),
+    cg(1379, "Staff", 1, {}, 15)
+  ],
+  body: [
+    cg(3387, "Splitbark body", 6, { magic: 40, defence: 40 }, 40000),
+    cg(577, "Wizards robe", 2, {}, 15),
+    cg(581, "Black robe", 2, {}, 15)
+  ],
+  legs: [
+    cg(3389, "Splitbark legs", 6, { magic: 40, defence: 40 }, 30000),
+    cg(1011, "Blue skirt", 2, {}, 2)
+  ],
+  helm: [
+    cg(3385, "Splitbark helm", 6, { magic: 40, defence: 40 }, 10000),
+    cg(579, "Wizards hat", 2, {}, 2),
+    cg(1017, "Wizards hat", 2, {}, 2)
+  ],
+  hands: [
+    cg(3391, "Splitbark gauntlets", 6, { magic: 40, defence: 40 }, 5000)
+  ],
+  amulet: [
+    cg(1727, "Amulet of magic", 3, {}, 900),
+    cg(1712, "Amulet of glory(4)", 5, {}, 50000),
+    cg(1710, "Amulet of glory(3)", 5, {}, 50000),
+    cg(1708, "Amulet of glory(2)", 5, {}, 50000),
+    cg(1706, "Amulet of glory(1)", 5, {}, 50000),
+    cg(1704, "Amulet of glory", 5, {}, 50000)
   ]
 };
 
@@ -6140,15 +6549,25 @@ var SETTINGS = {
     showIf: { key: "autoTrain", anyOf: ["true"] },
     label: "Take attack, strength, defence and ranging potions from the bank to fights and drink them"
   },
+  useProtectionPrayers: {
+    type: "boolean", default: false, group: "Skills & Combat",
+    showIf: { key: "autoTrain", anyOf: ["true"] },
+    label: "Use Protect from Melee/Missiles/Magic in high-risk fights and emergency retreats"
+  },
+  usePrayerPotions: {
+    type: "boolean", default: false, group: "Skills & Combat",
+    showIf: { key: "useProtectionPrayers", anyOf: ["true"] },
+    label: "Withdraw and drink prayer potions during high-risk fights"
+  },
   useCannon: {
     type: "boolean", default: false, group: "Skills & Combat",
     showIf: { key: "autoTrain", anyOf: ["true"] },
     label: "Train Ranged with the Dwarf Multi-Cannon (requires quest, 4 parts & cannonballs)"
   },
   cannonSpot: {
-    type: "string", default: "hillgiants", group: "Skills & Combat",
+    type: "string", default: "mossgiants_varrock", group: "Skills & Combat",
     showIf: { key: "useCannon", anyOf: ["true"] },
-    label: "Cannon spot: hillgiants, mossgiants, or x,z[,level]"
+    label: "Cannon spot: ogres_camp, dagannoth_lighthouse, mossgiants_varrock, icegiants_wwm, kalphite_lair, or x,z[,level]"
   },
 
   // ---- Seers' Hub Trading ------------------------------------------------------------------
@@ -6240,6 +6659,16 @@ var SETTINGS = {
     type: "boolean", default: false, group: "Bot Mesh & Quartermaster",
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
     label: "Quartermaster: trade items one at a time (debug QM & Peer trades)"
+  },
+  qmShareSurplusFood: {
+    type: "boolean", default: false, group: "Bot Mesh & Quartermaster",
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Share surplus cooked food above keep minimum with the Quartermaster"
+  },
+  qmFoodKeepMin: {
+    type: "number", default: 100, min: 0, max: 10000, group: "Bot Mesh & Quartermaster",
+    showIf: { key: "qmShareSurplusFood", anyOf: ["true"] },
+    label: "Minimum cooked food per type kept before sharing surplus"
   }
 };
 
@@ -8715,6 +9144,7 @@ var meshMethods = {
       role: this.getMeshRole(),
       useCombat: !this.isSkillDisabled("combat"),
       useRanged: !this.isSkillDisabled("ranged"),
+      useCannon: !!this.settings?.bool?.("useCannon", false),
       combatLevel: this.combatLevel(),
       levels: this.buildMeshSkillsSnapshot(),
       quests: this.buildMeshQuestsSnapshot(),
@@ -10779,7 +11209,7 @@ var navigationMethods = {
     return false;
   },
 
-  bestJewelryTeleportFor(destTile, heldOnly = true, stockMap = this.bankStock) {
+  bestJewelryTeleportFor(destTile, heldOnly = true, stockMap = this.bankStock, opts = {}) {
     if (!destTile || !this.settings.bool("useTeleports", true))
       return null;
     if (this.hasFragileTeleportItem())
@@ -10812,7 +11242,7 @@ var navigationMethods = {
         const distAfter = planarDist(landTile, destTile);
         const saves = curDist - distAfter;
         const bridges = !sameRegion;
-        if (!bridges && (curDist < 55 || saves < 35))
+        if (!opts.emergency && !bridges && (curDist < 55 || saves < 35))
           continue;
         const cost = distAfter + penalty;
         if (!best || cost < best.cost)
@@ -10943,7 +11373,7 @@ var navigationMethods = {
     return true;
   },
 
-  bestSpellbookTeleportFor(destTile, heldOnly = true, stockMap = this.bankStock) {
+  bestSpellbookTeleportFor(destTile, heldOnly = true, stockMap = this.bankStock, opts = {}) {
     if (!destTile || !this.isSpellbookTeleEnabled())
       return null;
     if (this.hasFragileTeleportItem())
@@ -10975,7 +11405,7 @@ var navigationMethods = {
       const bridges = !sameRegion;
       const minDist = isHubDest ? 45 : 60;
       const minSave = isHubDest ? 30 : 40;
-      if (!bridges && (curDist < minDist || saves < minSave))
+      if (!opts.emergency && !bridges && (curDist < minDist || saves < minSave))
         continue;
       const cost = distAfter + this.teleportCostPenalty({ kind: "spell", spell });
       if (!best || cost < best.cost)
@@ -11062,10 +11492,10 @@ var navigationMethods = {
   },
 
   // Pick the best available teleport by distance + resource cost (Glory < Dueling < Games < Law-heavy spells).
-  bestAnyTeleportFor(destTile, heldOnly = true) {
+  bestAnyTeleportFor(destTile, heldOnly = true, opts = {}) {
     const stockMap = this.bankStock;
-    const jew = this.bestJewelryTeleportFor(destTile, heldOnly, stockMap);
-    const spl = this.bestSpellbookTeleportFor(destTile, heldOnly, stockMap);
+    const jew = this.bestJewelryTeleportFor(destTile, heldOnly, stockMap, opts);
+    const spl = this.bestSpellbookTeleportFor(destTile, heldOnly, stockMap, opts);
     if (!jew && !spl)
       return null;
     if (jew && !spl)
@@ -13327,6 +13757,34 @@ var upkeepMethods = {
     return best?.item ?? null;
   },
 
+  // Lowest-healing usable food in pack — used when freeing a pack slot so high-tier food is never wasted.
+  worstHeldFood() {
+    let worst = null;
+    for (const food of usablePackedFood(this)) {
+      if (!worst || food.rank > worst.rank)
+        worst = food;
+    }
+    return worst?.item ?? null;
+  },
+
+  // Dynamic eat threshold (fraction of max HP) accounting for monster max hit, simultaneous attackers,
+  // poison ticks (max 6 in r289), active protection prayer, and anti-overheal cap.
+  dynamicEatThreshold({ maxHit = 0, heal = null, poison = false, protectedHit = false, multiCount = 1 } = {}) {
+    const maxHp = Math.max(10, Skills.level("hitpoints"));
+    const userPct = (this.settings?.num?.("eatBelowPercent", 60) ?? 60) / 100;
+    if (!(maxHit > 0))
+      return userPct;
+    const attackers = Math.max(1, Math.min(3, multiCount));
+    const effMax = protectedHit ? Math.ceil(maxHit * 0.25) : maxHit;
+    const poisonBuf = poison ? 6 : 0;
+    const comboSafetyHp = effMax * Math.min(2, attackers) + Math.ceil(effMax * 0.5) + poisonBuf;
+    const healAmt = heal ?? foodHealOf(this.heldFood()?.name)?.heal ?? 10;
+    const efficientCapHp = Math.max(1, maxHp - healAmt);
+    const baseHp = Math.min(Math.round(maxHp * userPct), efficientCapHp);
+    const eatAtHp = Math.min(maxHp - 1, Math.max(comboSafetyHp, Math.min(baseHp, maxHp - Math.max(1, Math.floor(healAmt * 0.5)))));
+    return Math.max(0.25, Math.min(0.92, eatAtHp / maxHp));
+  },
+
   heldRaw() {
     return Inventory.items().filter((i) => RAW_SET.has(lcName(i.name)));
   },
@@ -13663,7 +14121,7 @@ var upkeepMethods = {
 
   // ---- Dwarf Multi-Cannon ------------------------------------------------------------------------
 
-  async withdrawFood(maxCount, { perItemCap = Infinity, allowRawFallback = false } = {}) {
+  async withdrawFood(maxCount, { perItemCap = Infinity, allowRawFallback = false, minHeal = 0, maxHeal = Infinity, monsterMaxHit = 0, combatLevel = 0 } = {}) {
     // After a death in this quest half as much again for each one, with room left for quest items.
     const deaths = this.activeJob?.type === "native_quest" ? this.questDeaths.get(this.activeJob.aioId)?.count ?? 0 : 0;
     const wanted = Math.max(maxCount ?? 0, Math.min((maxCount ?? 0) * (1 + 0.5 * deaths), invFree() - 5));
@@ -13672,7 +14130,25 @@ var upkeepMethods = {
     const taken = [];
     if (!Bank.isOpen() || remaining <= 0)
       return { total, taken };
-    for (const name of FOOD_PREF) {
+    let order = FOOD_PREF;
+    const tiered = minHeal > 0 || maxHeal < Infinity || monsterMaxHit > 0 || combatLevel > 0;
+    if (tiered) {
+      const maxHp = Math.max(10, Skills.level("hitpoints"));
+      const targetHeal = minHeal > 0
+        ? minHeal
+        : monsterMaxHit > 0
+          ? Math.max(3, Math.min(Math.ceil(maxHp * 0.25), Math.ceil(monsterMaxHit * 1.5)))
+          : combatLevel >= 75 ? 14 : combatLevel >= 45 ? 12 : combatLevel >= 25 ? 7 : 3;
+      const inRange = (nm) => {
+        const h = foodHealOf(nm)?.heal ?? 0;
+        return h >= targetHeal && h <= maxHeal;
+      };
+      const above = FOOD_PREF.filter(inRange).sort((a, b) => (foodHealOf(a)?.heal ?? 0) - (foodHealOf(b)?.heal ?? 0));
+      const higher = FOOD_PREF.filter((nm) => (foodHealOf(nm)?.heal ?? 0) > maxHeal).sort((a, b) => (foodHealOf(a)?.heal ?? 0) - (foodHealOf(b)?.heal ?? 0));
+      const lower = FOOD_PREF.filter((nm) => (foodHealOf(nm)?.heal ?? 0) < targetHeal);
+      order = [...above, ...higher, ...lower];
+    }
+    for (const name of order) {
       if (remaining <= 0 || invFree() <= 0)
         break;
       const have = this.unreservedBankCountByName(name);
@@ -13686,9 +14162,13 @@ var upkeepMethods = {
       }
     }
     if (allowRawFallback && total === 0 && remaining > 0) {
+      const cookLvl = Skills.level("cooking");
       for (const name of RAW_FOOD) {
         if (remaining <= 0 || invFree() <= 0)
           break;
+        const rawId = Object.keys(ITEM_NAMES).find((k) => lcName(ITEM_NAMES[k]) === lcName(name));
+        if (rawId && cookLvl < (RAW_COOK_LEVEL[rawId] ?? 1))
+          continue;
         const have = this.unreservedBankCountByName(name);
         if (have <= 0)
           continue;
@@ -13707,12 +14187,25 @@ var upkeepMethods = {
     return usablePackedFood(this).reduce((sum, food) => sum + food.count, 0);
   },
 
-  // Cooked food in the bank and pack (excludes quest-reserved fish; raw fish is not counted).
+  // Cooked food meeting minimum per-bite heal (excludes quest-reserved and fleetStock).
+  effectiveFoodCount(minHeal = 1) {
+    let total = 0;
+    for (const [id, qty] of this.usableStockMap()) {
+      const nm = lcName(this.idNames.get(id) ?? itemName(id));
+      const avail = qty - (this.fleetStock?.get(id) ?? 0);
+      if (avail > 0 && FOOD_SET.has(nm) && (foodHealOf(nm)?.heal ?? 0) >= minHeal)
+        total += avail;
+    }
+    return total;
+  },
+
+  // Cooked food in the bank and pack (excludes quest-reserved and fleetStock; raw fish is not counted).
   foodCount() {
     let total = 0;
     for (const [id, qty] of this.usableStockMap()) {
-      if (qty > 0 && FOOD_SET.has(lcName(this.idNames.get(id) ?? itemName(id))))
-        total += qty;
+      const avail = qty - (this.fleetStock?.get(id) ?? 0);
+      if (avail > 0 && FOOD_SET.has(lcName(this.idNames.get(id) ?? itemName(id))))
+        total += avail;
     }
     return total;
   }
@@ -14044,6 +14537,8 @@ var runtimeMethods = {
       this.suspendedTask = sanitizeTask({ ...s.suspendedTask });
     if (s.cannon) {
       this.cannon.burn = s.cannon.burn ?? this.cannon.burn;
+      if (s.cannon.world != null)
+        this.cannon.world = s.cannon.world;
       this.recallCannon(s.cannon, now);
     }
     if (s.agility) {
@@ -14110,7 +14605,7 @@ var runtimeMethods = {
       gearAsked: [...this.gearAsked],
       toolUpgradeAsked: [...this.toolUpgradeAsked],
       priceHistory: [...this.priceHistory].filter(([, p]) => now - p.at < 14 * 86400000),
-      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
+      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, world: this.cannon.world ?? null, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
       agility: { brimhavenPaid: !!this.agility.brimhavenPaid, laps: this.agility.laps, ticketsEarned: this.agility.ticketsEarned },
       thieving: { pickpockets: this.thieving.pickpockets, stallSteals: this.thieving.stallSteals },
       firemaking: { burned: this.firemaking.burned },
@@ -14288,9 +14783,9 @@ var runtimeMethods = {
         warns.push(`priceLimits entry "${token}" is not "item name:price" and will be ignored`);
     }
     if (this.settings.bool("useCannon", false)) {
-      const spot = this.settings.str("cannonSpot", "hillgiants");
+      const spot = this.settings.str("cannonSpot", "mossgiants_varrock");
       if (!CANNON_SPOTS[spot.toLowerCase()] && !parseSpot(spot))
-        warns.push(`cannonSpot "${spot}" is not hillgiants, mossgiants or x,z[,level]`);
+        warns.push(`cannonSpot "${spot}" is not a known spot (${Object.keys(CANNON_SPOTS).join(", ")}) or x,z[,level]`);
     }
     if (!["minimum", "strength_lead", "attack", "strength", "defence", "defense", "controlled"].includes(this.settings.str("meleeStyle", "minimum").toLowerCase()))
       warns.push(`meleeStyle "${this.settings.str("meleeStyle", "minimum")}" is not one of minimum, strength_lead, attack, strength, defence, controlled`);
@@ -19129,9 +19624,7 @@ var SAFESPOT_SPELLS = [ // strongest first
   { name: "Wind Strike", level: 1, runes: { [MIND]: 1, [AIR]: 1 } }
 ];
 
-// Bow id, Ranged level, best arrow it can fire (index in ARROWS).
-var BOWS = [[861, 50, 5], [857, 40, 5], [853, 30, 4], [849, 20, 3], [843, 5, 2], [841, 1, 1]];
-var ARROWS = [882, 884, 886, 888, 890, 892];
+// Bow & arrow ladders live in src/data/combat.js and are re-exported above.
 
 // What to take from the bank for the quest's safe-spot fights: runes for the strongest spell we own enough of, else a bow
 // with arrows. Null when hitting is quicker or we own neither.
@@ -20249,15 +20742,7 @@ async function hmListen(action, until, ticks) {
 // ============================================================================
 // src/quests/safespot.js: Fights quest monsters with Ranged or Magic from tiles where they cannot reach us
 
-var DEATH = 560;
-var BLAST_SPELLS = [ // never fetched for a safe spot, but used up when a quest had us bring them
-  { name: "Fire Blast", level: 59, runes: { [DEATH]: 1, [FIRE]: 5, [AIR]: 4 } },
-  { name: "Earth Blast", level: 53, runes: { [DEATH]: 1, [EARTH]: 4, [AIR]: 3 } },
-  { name: "Water Blast", level: 47, runes: { [DEATH]: 1, [WATER]: 3, [AIR]: 3 } },
-  { name: "Wind Blast", level: 41, runes: { [DEATH]: 1, [AIR]: 3 } }
-];
-var STAFF_RUNES = [[/^(staff of air|air battlestaff|mystic air staff)$/i, AIR], [/^(staff of water|water battlestaff|mystic water staff)$/i, WATER],
-  [/^(staff of earth|earth battlestaff|mystic earth staff)$/i, EARTH], [/^(staff of fire|fire battlestaff|mystic fire staff)$/i, FIRE]];
+var STAFF_RUNES = STAFF_FREE_RUNE;
 
 // Ranged weapons that leave the other hand free for a shield. `ticks` between shots on rapid, `reach` in tiles.
 var ONE_HANDED = [
@@ -64081,29 +64566,39 @@ var runecraftMethods = {
       try { Game.setCombatStyle(this.resolveEffectiveMeleeStyle()); } catch (err) { this.recordError("runecraft:runTalismanHuntJob", err); }
     }
 
-    // Always prioritize the target talisman first so inventory never fills with unrelated talismans!
-    const targetTalLoot = GroundItems.query()
-      .withinOf(spot.tile, spot.radius + 4)
-      .where((g) => g.id === talismanId)
-      .nearest();
-    const talLoot = targetTalLoot ?? (invFree() >= 2
-      ? GroundItems.query()
-          .withinOf(spot.tile, spot.radius + 4)
-          .where((g) => /talisman$/i.test(lcName(g.name)))
-          .nearest()
-      : null);
+    // Always prioritize the target talisman first, then rares/other talismans/herbs when pack has room.
+    const freeSlots = invFree();
+    const picked = pickBestLoot(
+      GroundItems.query().withinOf(spot.tile, spot.radius + 4).results(),
+      {
+        targetTalismanId: talismanId,
+        allowSet: new Set(),
+        skipOtherTalismans: freeSlots < 2,
+        skipHerbs: freeSlots < 2,
+        isClue: (id, name) => !!this.isClueLikeItem?.(id, name),
+        origin: localTile(),
+        skip: (g) => !!this.isLootCoolingDown?.(g)
+      }
+    );
+    const talLoot = picked?.item ?? null;
     if (talLoot) {
       if (invFull()) {
-        const food = this.heldFood();
+        const food = (typeof this.worstHeldFood === "function" ? this.worstHeldFood() : null) ?? this.heldFood();
         if (food) {
           await food.interact("Eat");
           await Execution.delayTicks(2);
         }
       }
       if (!invFull()) {
+        const before = typeof talLoot.id === "number" ? invCountById(talLoot.id) : 0;
         this.status = `looting ${talLoot.name}`;
-        await talLoot.interact("Take");
+        const ok = await talLoot.interact("Take");
         await Execution.delayTicks(3);
+        const after = typeof talLoot.id === "number" ? invCountById(talLoot.id) : 0;
+        if (ok && (typeof talLoot.id !== "number" || after > before))
+          this.clearLootCooldown?.(talLoot);
+        else
+          this.noteLootUnreachable?.(talLoot);
         return;
       }
     }
@@ -66624,6 +67119,8 @@ var thievingFiremakingMethods = {
 // src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
 
 var CANNON_GONE_MS = 1800000; // by then the server has taken it away, 25 minutes after the last part
+var CANNON_WARN_MS = 20 * 60 * 1000; // warn at 20 minutes before 25-minute decay
+var CANNON_NULODION_TILE = new Tile(3011, 3453, 0);
 var SPILL_MS = 120000; // balls on the ground stay for 200 ticks
 var SPILL_LOOK_MS = 3000; // how long the balls may take to show
 var BONE_IDS = [526, 530, 2859];
@@ -66691,8 +67188,10 @@ var combatCannonMethods = {
   },
 
   // Phase 4: Withdraw 1 best dose of each useful combat potion when spare bank/pack slots allow.
-  async withdrawCombatPotions(style = "melee", { poisonous = false, minFreeSlots = 3 } = {}) {
+  async withdrawCombatPotions(style = "melee", { poisonous = false, minFreeSlots = 3, usePrayer = false } = {}) {
     const keys = this.settings?.bool && !this.settings.bool("useCombatPotions", true) ? [] : style === "ranged" ? ["ranged"] : (style === "magic" ? [] : ["attack", "strength", "defence"]);
+    if (usePrayer && this.settings?.bool?.("usePrayerPotions", false) && typeof Prayer?.max === "function" && Prayer.max() >= 40)
+      keys.push("prayer");
     if (poisonous)
       keys.unshift("antipoison"); // a cure, whatever the setting for the others says
     let taken = 0;
@@ -66702,12 +67201,90 @@ var combatCannonMethods = {
       const list = COMBAT_POTIONS[key] ?? [];
       if (list.some((id) => invCountById(id) > 0))
         continue;
-      const kept = (id) => key === "antipoison" ? (this.questReserved?.get(id) ?? 0) + (this.fleetStock?.get(id) ?? 0) : 0;
+      const kept = (id) => (key === "antipoison" || key === "prayer") ? (this.questReserved?.get(id) ?? 0) + (this.fleetStock?.get(id) ?? 0) : 0;
       const pick = list.find((id) => bankCount(id) > kept(id));
       if (pick && await safeWithdrawById(pick, 1))
         taken++;
     }
     return taken;
+  },
+
+  // Toggle protection prayer in combat (when opted in) and drink prayer potions; clear prayer out of combat.
+  async manageCombatPrayer(targetStyle = "melee", { force = false, maxHit = 0 } = {}) {
+    if (typeof Prayer?.points !== "function" || typeof Prayer?.set !== "function")
+      return false;
+    const optedIn = force || !!this.settings?.bool?.("useProtectionPrayers", false);
+    if (!optedIn)
+      return false;
+    if (!Game.inCombat() && !force) {
+      await Prayer.clear?.();
+      return false;
+    }
+    if (!force && maxHit > 0 && maxHit < 6 && Skills.hpFraction() > 0.5)
+      return false;
+    const wanted = targetStyle === "magic" ? "Protect from Magic" : targetStyle === "ranged" ? "Protect from Missiles" : "Protect from Melee";
+    if (Prayer.available?.(wanted) && Prayer.points() > 0 && !Prayer.active?.(wanted)) {
+      await Prayer.set(wanted, true);
+      return true;
+    }
+    if (this.settings?.bool?.("usePrayerPotions", false) && Prayer.max() > 0 && Prayer.points() <= Math.max(8, Math.floor(Prayer.max() * 0.2))) {
+      const pot = Inventory.items().find((i) => i && COMBAT_POTIONS.prayer.includes(i.id));
+      if (pot && await interactAny(pot, ["Drink"])) {
+        this.status = `drinking ${pot.name}`;
+        await Execution.delayTicks(2);
+        return true;
+      }
+    }
+    return false;
+  },
+
+  // Recharge Prayer at a nearby verified altar when out of combat and below 50% points.
+  async rechargePrayerIfNearby(maxDist = 20) {
+    if (typeof Prayer?.max !== "function" || Game.inCombat() || Prayer.max() <= 0 || Prayer.points() >= Prayer.max() * 0.5)
+      return false;
+    const here = localTile();
+    if (!here)
+      return false;
+    const near = PRAYER_ALTARS.find((a) => isWithinTile(a.tile, maxDist));
+    if (!near)
+      return false;
+    const altar = Locs.query().where((l) => l && ((near.altarId && l.id === near.altarId) || near.names.some((nm) => lcName(nm) === lcName(l.name)))).withinOf(near.tile, 6).nearest();
+    if (!altar)
+      return false;
+    this.status = `recharging Prayer at ${near.label}`;
+    await interactAny(altar, ["Pray-at", "Pray at", "Pray"]);
+    await Execution.delayUntil(() => Prayer.full?.(), 4000);
+    return true;
+  },
+
+  // Emergency survival retreat: turn on protection prayer if available and fire a held teleport bypassing distance filters.
+  async emergencyRetreat(job, reason, { bankTile = null, maxHit = 0 } = {}) {
+    try {
+      if (typeof Prayer?.available === "function" && Prayer.points() > 0 && (this.settings?.bool?.("useProtectionPrayers", false) || Skills.hpFraction() < 0.35)) {
+        if (Prayer.available("Protect from Melee") && !Prayer.active("Protect from Melee"))
+          await Prayer.set("Protect from Melee", true);
+        else if (Prayer.available("Protect from Missiles") && !Prayer.active("Protect from Missiles"))
+          await Prayer.set("Protect from Missiles", true);
+      }
+      const dest = bankTile ?? this.resolveNearestBank?.()?.tile ?? BANKS_2004.draynor.tile;
+      if (typeof this.bestAnyTeleportFor === "function") {
+        const tele = this.bestAnyTeleportFor(dest, true, { emergency: true });
+        if (tele) {
+          const ok = tele.kind === "spell"
+            ? await this.castSpellbookTeleport(tele.spellKey)
+            : await this.rubTeleportJewelry(tele.familyKey, tele.destKey);
+          if (ok) {
+            this.log(`EMERGENCY RETREAT (${reason}, maxHit=${maxHit}): teleported via ${tele.kind === "spell" ? tele.spell?.label ?? tele.spellKey : tele.dest?.label ?? tele.destKey}`);
+            await Prayer.clear?.();
+            return true;
+          }
+        }
+      }
+    } catch (err) {
+      rethrowStop(err);
+      this.recordError?.("combatCannon:emergencyRetreat", err);
+    }
+    return false;
   },
 
   // The client hears of poison only in the chat box. It wears off by itself, and a dose ends it at once.
@@ -66836,6 +67413,8 @@ var combatCannonMethods = {
   },
 
   combatSlotCandidates(slot, style = "melee") {
+    if (style === "magic")
+      return COMBAT_MAGIC_SLOTS[slot] ?? [];
     const meleeList = COMBAT_MELEE_SLOTS[slot] ?? [];
     if (style === "ranged") {
       const rangedList = COMBAT_RANGED_SLOTS[slot] ?? [];
@@ -66845,6 +67424,8 @@ var combatCannonMethods = {
   },
 
   combatGearSlotOrder(style = "melee") {
+    if (style === "magic")
+      return ["weapon", "body", "legs", "helm", "hands", "amulet"];
     return style === "ranged"
       ? ["weapon", "body", "legs", "hands", "helm", "shield", "amulet"]
       : ["weapon", "body", "legs", "helm", "shield", "amulet"];
@@ -66867,7 +67448,8 @@ var combatCannonMethods = {
     const atk = stepBracket(Skills.level("attack"), [1, 5, 10, 20, 30, 40, 60]);
     const def = stepBracket(Skills.level("defence"), [1, 5, 10, 20, 30, 40, 60]);
     const rng = style === "ranged" ? stepBracket(Skills.level("ranged"), [1, 20, 40, 50, 60, 70]) : 0;
-    return `${style}:${atk}:${def}:${rng}`;
+    const mag = style === "magic" ? stepBracket(Skills.level("magic"), [1, 20, 40, 50, 60, 70]) : 0;
+    return `${style}:${atk}:${def}:${rng}:${mag}`;
   },
 
   // Skill-scoped just-in-time combat NPC shop planner: only called while actively gearing for a combat task!
@@ -66949,10 +67531,15 @@ var combatCannonMethods = {
     }
 
     const toWear = [];
+    let pickedWeapon = null;
     for (const slot of this.combatGearSlotOrder(style)) {
       if (skip.has(slot))
         continue;
+      if (slot === "shield" && pickedWeapon?.twoHanded)
+        continue;
       const best = this.bestGearFor(slot, style);
+      if (slot === "weapon")
+        pickedWeapon = best;
       if (!best || this.isWearingCombatItem(best))
         continue;
       const inPack = invCountById(best.id) > 0 || !!Inventory.first(best.name);
@@ -67119,8 +67706,18 @@ var combatCannonMethods = {
       this.endCombatJob(job, `ready for ${job.questGoal.quest}`);
       return;
     }
-    const ranged = job.style === "ranged";
-    const { toWear, shopUpgrade } = await this.prepareCombatGearAtBank({ style: ranged ? "ranged" : "melee", allowShop: !job.style || job.style === "melee", skipSlots: ranged ? ["weapon"] : [] });
+    const style = job.style ?? "melee";
+    const ranged = style === "ranged";
+    const magic = style === "magic";
+    if (magic) {
+      await Bank.close();
+      await shedMetalArmour({ armour: [] });
+      await this.openBankReady();
+      await safeDepositAllExcept([]);
+    }
+    const { toWear, shopUpgrade } = magic
+      ? await this.prepareCombatGearAtBank({ style: "magic", allowShop: false })
+      : await this.prepareCombatGearAtBank({ style: ranged ? "ranged" : "melee", allowShop: style === "melee", skipSlots: ranged ? ["weapon", "shield"] : [] });
     if (shopUpgrade) {
       await Bank.close();
       this.syncLiveStockFromCache();
@@ -67128,8 +67725,8 @@ var combatCannonMethods = {
         return;
     }
     if (tier.food) {
-      await this.withdrawCombatPotions(job.style ?? "melee", { poisonous: !!tier.poisonous, minFreeSlots: 12 });
-      await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)));
+      await this.withdrawCombatPotions(style, { poisonous: !!tier.poisonous, usePrayer: (tier.maxHit ?? 0) >= 6, minFreeSlots: 12 });
+      await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)), { monsterMaxHit: tier.maxHit ?? 0 });
     }
     if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(DRAMEN_STAFF_ID) < 1) {
       job.staffBanked = false;
@@ -67150,7 +67747,7 @@ var combatCannonMethods = {
       return;
     }
     const left = await this.wearAndCheck([...toWear, ...(job.wear ?? [])], "combat");
-    job.gearBracketSig = this.combatGearBracketSig("melee");
+    job.gearBracketSig = this.combatGearBracketSig(style);
     if (left.length > 0 && !job.style && (job.gearTries = (job.gearTries ?? 0) + 1) <= 3)
       return; // back to the bank for the next best
     job.gearTries = 0;
@@ -67181,12 +67778,43 @@ var combatCannonMethods = {
     return invCountById(job.arrowId) > 0 || Equipment.items().some((i) => i?.id === job.arrowId);
   },
 
+  isLootCoolingDown(g, now = Date.now()) {
+    const map = this._lootCooldown;
+    if (!map || !g)
+      return false;
+    const entry = map.get(lootEntityKey(g));
+    return !!entry && entry.until > now;
+  },
+
+  noteLootUnreachable(g, now = Date.now()) {
+    if (!g)
+      return;
+    const map = this._lootCooldown ??= new Map();
+    const key = lootEntityKey(g);
+    const prev = map.get(key);
+    const fails = (prev && prev.until > 0 && prev.until <= now ? 0 : prev?.fails ?? 0) + 1;
+    // Retry once immediately on next tick; after 2 consecutive misses, cool down for 30s.
+    map.set(key, { fails, until: fails >= 2 ? now + 30000 : 0 });
+  },
+
+  clearLootCooldown(g) {
+    if (this._lootCooldown && g)
+      this._lootCooldown.delete(lootEntityKey(g));
+  },
+
   combatLoot(job) {
-    const names = new Set([...(job.questGoal ? [] : job.tier.loot), ...(job.arrowId ? [itemName(job.arrowId)] : [])].map(lcName));
-    return GroundItems.query()
+    const allowSet = new Set((job.tier.loot ?? []).map(lcName));
+    const items = GroundItems.query()
       .withinOf(job.tier.anchor, job.tier.radius + 2)
-      .where((g) => names.has(lcName(g.name)) || /talisman$/i.test(lcName(g.name)))
-      .nearest();
+      .results();
+    return pickBestLoot(items, {
+      allowSet,
+      ammoId: job.arrowId ?? null,
+      questGoal: !!job.questGoal,
+      isClue: (id, name) => !!this.isClueLikeItem?.(id, name),
+      origin: localTile(),
+      skip: (g) => !!this.isLootCoolingDown?.(g)
+    });
   },
 
   combatTarget(job) {
@@ -67328,12 +67956,21 @@ var combatCannonMethods = {
       return;
     }
 
-    // HP: eat from the pack; with no food on a tier that needs it, go and restock.
+    // HP: dynamic threshold from monster maxHit & poison; emergency teleport out if low & out of food.
     const hp = Skills.hpFraction();
-    if (hp < this.settings.num("eatBelowPercent", 60) / 100) {
+    const maxHit = tier.maxHit ?? 0;
+    const eatAt = typeof this.dynamicEatThreshold === "function"
+      ? this.dynamicEatThreshold({ maxHit, poison: Date.now() < (this.poisonedUntil ?? 0) })
+      : this.settings.num("eatBelowPercent", 60) / 100;
+    if (Game.inCombat())
+      await this.manageCombatPrayer(tier.attackStyle ?? "melee", { maxHit });
+    else if (typeof Prayer?.clear === "function" && this.settings?.bool?.("useProtectionPrayers", false))
+      await Prayer.clear();
+    if (hp < eatAt) {
       if (await this.smartCombatEat(tier.name))
         return;
       if (tier.food && hp < 0.4) {
+        await this.emergencyRetreat(job, tier.name, { bankTile: tier.bank, maxHit });
         this.log("combat: out of food - going to the bank");
         job.phase = "bank";
         job.walkTries = 0;
@@ -67362,6 +67999,13 @@ var combatCannonMethods = {
       try {
         Game.setCombatStyle(this.resolveEffectiveMeleeStyle());
       } catch (err) { this.recordError("combatCannon:combatFight", err); }
+    } else if (job.style === "ranged" && now - job.styleAt > 20000) {
+      job.styleAt = now;
+      try {
+        const rapid = Game.combatStyles?.()?.find((s) => /rapid/i.test(s?.label ?? ""));
+        if (rapid && typeof Game.setCombatMode === "function")
+          Game.setCombatMode(rapid.mode);
+      } catch (err) { this.recordError("combatCannon:combatFight:rangedStyle", err); }
     }
 
     if (!Game.inCombat()) {
@@ -67372,15 +68016,35 @@ var combatCannonMethods = {
         await Execution.delayTicks(2);
         return;
       }
-      if (!invFull()) {
-        const loot = this.combatLoot(job);
-        if (loot) {
-          this.status = `picking up ${loot.name}`;
-          await loot.interact("Take");
-          await Execution.delayTicks(2);
-          return;
+      const picked = this.combatLoot(job);
+      const loot = picked?.item ?? null;
+      const lootScore = picked?.score ?? 0;
+      const stackOk = loot && (typeof loot.id === "number"
+        ? isStackableItemId(loot.id)
+        : /\brune$|\barrow|\bbolt|^coins$/i.test(lcName(loot.name)));
+      const mergesStack = !!loot && stackOk && (typeof loot.id === "number" ? invCountById(loot.id) > 0 : Inventory.items().some((i) => lcName(i?.name) === lcName(loot.name)));
+      if (loot && (!invFull() || mergesStack)) {
+        const before = typeof loot.id === "number" ? invCountById(loot.id) : Inventory.items().length;
+        this.status = `picking up ${loot.name}`;
+        const ok = await loot.interact("Take");
+        await Execution.delayTicks(2);
+        const after = typeof loot.id === "number" ? invCountById(loot.id) : Inventory.items().length;
+        if (ok && after > before)
+          this.clearLootCooldown?.(loot);
+        else
+          this.noteLootUnreachable?.(loot);
+        return;
+      }
+      if (invFull()) {
+        if (loot && lootScore >= 55) {
+          const food = typeof this.worstHeldFood === "function" ? this.worstHeldFood() : null;
+          if (food) {
+            this.status = `eating ${food.name} for loot slot (${loot.name})`;
+            await food.interact("Eat");
+            await Execution.delayTicks(2);
+            return;
+          }
         }
-      } else {
         this.log("combat: pack is full - banking");
         job.phase = "bank";
         job.walkTries = 0;
@@ -67559,24 +68223,50 @@ var combatCannonMethods = {
   },
 
   cannonSpotInfo() {
-    const raw = String(this.settings.str("cannonSpot", "hillgiants") ?? "").trim().toLowerCase();
+    const raw = String(this.settings.str("cannonSpot", "mossgiants_varrock") ?? "").trim().toLowerCase();
     if (CANNON_SPOTS[raw])
-      return CANNON_SPOTS[raw];
+      return { key: raw, ...CANNON_SPOTS[raw] };
     const m = /^(-?\d+)\s*,\s*(-?\d+)(?:\s*,\s*(\d+))?$/.exec(raw);
     if (m)
-      return { label: `custom ${m[1]},${m[2]}`, tile: new Tile(Number(m[1]), Number(m[2]), Number(m[3] ?? 0)) };
+      return { key: `custom:${m[1]},${m[2]}`, label: `custom ${m[1]},${m[2]}`, tile: new Tile(Number(m[1]), Number(m[2]), Number(m[3] ?? 0)), custom: true, multiway: true };
     return null;
   },
 
-  // Everything the cannon needs is in the bank/pack, the quest is done, and the spot is reachable.
+  isCannonSpotAllowed(spot) {
+    return !!(spot && (spot.multiway === true || spot.caged === true || spot.custom === true));
+  },
+
+  // Everything the cannon needs is in the bank/pack, the quest is done, and the spot is reachable & multi-combat (or caged).
   cannonReady() {
     if (!this.settings.bool("useCannon", false))
       return false;
     const spot = this.cannonSpotInfo();
-    if (!isQuestComplete(this.questMap.get("dwarf cannon")) || !spot || !this.canTravelTo(spot.tile) || this.isFightSpotBlocked(`cannon: ${spot.label}`))
+    if (!isQuestComplete(this.questMap.get("dwarf cannon")) || !spot || !this.isCannonSpotAllowed(spot))
+      return false;
+    if (spot.reqQuest && !isQuestComplete(this.questMap.get(normQuest(spot.reqQuest))))
+      return false;
+    if (!this.canTravelTo(spot.tile) || this.isFightSpotBlocked(`cannon: ${spot.label}`))
       return false;
     const have = (id) => this.bankStock.get(id) ?? 0;
-    return CANNON.parts.every((p) => have(p.id) >= 1) && have(CANNON.ball.id) >= 100;
+    const missingParts = CANNON.parts.filter((p) => have(p.id) < 1);
+    const needBalls = have(CANNON.ball.id) < 100;
+    if ((missingParts.length > 0 || needBalls) && this.mustAskQm?.(null)) {
+      for (const p of missingParts) {
+        if (!this.isAskPending?.(p.id))
+          this.askQm?.(p.id, 1, "cannon set");
+      }
+      if (needBalls && !this.isAskPending?.(CANNON.ball.id))
+        this.askQm?.(CANNON.ball.id, 500, "cannonballs");
+    }
+    return missingParts.length === 0 && !needBalls;
+  },
+
+  onCannonStop() {
+    if (this.isCannonOut()) {
+      const t = this.cannon.tile;
+      this.log(`WARNING: stopping while cannon is placed${t ? ` at ${t.x}, ${t.z}` : ""} — will recall on restart`);
+      this.saveState?.(true);
+    }
   },
 
   hearCannon(text, now) {
@@ -67628,10 +68318,11 @@ var combatCannonMethods = {
     return Math.max(0, c.ammo - burn * (Date.now() - c.ammoAt) / 1000);
   },
 
-  // Put coins/food aside, take the cannon, balls and some food out of the bank.
+  // Put coins/food aside, take the cannon, balls, optional prayer potions and food out of the bank.
   async cannonBank(job) {
     this.status = "banking for the cannon";
-    if (!await this.walkToNearestBank())
+    const prefBank = job.spot?.bank ? { name: `${job.spot.label} bank`, tile: job.spot.bank } : null;
+    if (!await this.walkToNearestBank(prefBank))
       return;
     if (!await this.openBankReady())
       return;
@@ -67647,7 +68338,10 @@ var combatCannonMethods = {
       if (bankCount(part.name) < 1 || !await safeWithdrawByName(part.name, 1)) {
         this.log(`cannon: ${part.name} is missing - cannon session ended`);
         await this.closeBankAndSync();
-        this.endCannonJob(job);
+        if (isQuestComplete(this.questMap?.get("dwarf cannon")))
+          job.phase = "reclaim";
+        else
+          this.endCannonJob(job);
         return;
       }
     }
@@ -67659,21 +68353,30 @@ var combatCannonMethods = {
       return;
     }
     await safeWithdrawByName(CANNON.ball.name, Math.min(balls, 500));
-    await this.withdrawFood(Math.min(12, Math.max(0, invFree() - 1)), { perItemCap: 10 });
+    if (job.spot?.prayMelee)
+      await this.withdrawCombatPotions("ranged", { usePrayer: true, minFreeSlots: 10 });
+    await this.withdrawFood(Math.min(12, Math.max(0, invFree() - 1)), { perItemCap: 10, monsterMaxHit: job.spot?.prayMelee ? 8 : 5 });
     await this.closeBankAndSync();
     await this.wearAndCheck(toWear, "cannon"); // the cannon does the fighting: a piece less is no reason to stay
     job.gearBracketSig = this.combatGearBracketSig("ranged");
+    if (job.spot?.key)
+      this.meshClaimSpot?.(`cannon:${job.spot.key}`);
     this.cannon.tile = null;
     this.cannon.ammo = 0;
     this.cannon.ammoAt = 0;
+    this.cannon.warned20 = false;
     job.phase = "walk";
   },
 
   // Set the cannon up part by part. Returns true when the full cannon stands.
   async cannonBuild(job) {
     const c = this.cannon;
-    if (Game.inCombat())
-      return false;
+    if (Game.inCombat()) {
+      if (job.spot?.prayMelee)
+        await this.manageCombatPrayer?.("melee", { force: true });
+      else
+        return false;
+    }
     const held = this.cannonPartsHeld();
     this.status = "setting up the cannon";
 
@@ -67691,9 +68394,13 @@ var combatCannonMethods = {
           await this.safeWalkNear(new Tile(here.x + (job.tries % 2 ? 4 : -4), here.z + (job.tries > 2 ? 4 : -4), here.level ?? 0), 1, "cannon offset");
         return false;
       }
-      if (!c.msg.base && invCountById(CANNON.parts[0].id) > 0)
+      if (!c.msg.base && invCountById(CANNON.parts[0].id) > 0) {
+        job.tries++;
         return false;
+      }
       c.placedAt = Date.now();
+      c.warned20 = false;
+      c.world = typeof Game.world === "function" ? Game.world() : (c.world ?? null);
       c.trip = null;
       c.tile = here ? new Tile(here.x, here.z, here.level ?? 0) : null;
       this.saveState(true); // a restart must not forget it
@@ -67825,12 +68532,14 @@ var combatCannonMethods = {
   },
 
   // From the saved state: a cannon left standing when the script ended. stepCannonReturn goes back for it.
-  recallCannon({ placedAt, tile }, now = Date.now()) {
+  recallCannon({ placedAt, tile, world }, now = Date.now()) {
     if (this.cannon.placedAt > 0 || !(placedAt > 0) || placedAt > now || now - placedAt >= CANNON_GONE_MS)
       return;
     this.cannon.placedAt = placedAt;
+    if (world != null)
+      this.cannon.world = world;
     this.cannon.tile = Number.isFinite(tile?.x) && Number.isFinite(tile?.z) ? new Tile(tile.x, tile.z, tile.level ?? 0) : null;
-    this.log(`a cannon was still out when the script ended${this.cannon.tile ? `, at ${tile.x}, ${tile.z}` : ""}`);
+    this.log(`a cannon was still out when the script ended${this.cannon.tile ? `, at ${tile.x}, ${tile.z}` : ""}${world != null ? ` (world ${world})` : ""}`);
   },
 
   // By the server's own word, since the last load.
@@ -68133,22 +68842,128 @@ var combatCannonMethods = {
         if (await this.cannonFire()) {
           c.xp = Skills.xp("ranged");
           c.xpAt = Date.now();
-          job.phase = "run";
+          job.phase = job.spot?.safeSpot ? "retreat" : "run";
           this.log("cannon: firing");
         } else {
           job.tries++;
         }
         return;
 
-      case "run": {
-        if (c.msg.gone && c.msg.gone > c.placedAt) {
-          job.phase = "finish";
+      case "retreat": {
+        const safe = job.spot?.safeSpot;
+        if (!safe) {
+          job.phase = "run";
           return;
         }
-        // HP: eat from the pack; with no food left, pick up cannon.
-        if (Skills.hpFraction() < this.settings.num("eatBelowPercent", 60) / 100) {
+        try { Game.setAutoRetaliate?.(false); } catch (err) { this.recordError("combatCannon:retreat:autoRetaliate", err); }
+        this.status = "retreating to cannon safe-spot";
+        if (!isWithinTile(safe, 0)) {
+          await this.safeWalkNear(safe, 0, "cannon safe-spot");
+          if (!isWithinTile(safe, 0))
+            return;
+        }
+        job.phase = "run";
+        return;
+      }
+
+      case "refill": {
+        const target = c.tile ?? job.spot?.tile;
+        if (job.spot?.prayMelee)
+          await this.manageCombatPrayer?.("melee", { force: true });
+        this.status = "refilling cannon";
+        if (target && !isWithinTile(target, 2)) {
+          await this.safeWalkNear(target, 1, "cannon refill");
+          return;
+        }
+        const outNow = c.msg.out > c.ammoAt;
+        const left = this.cannonAmmoLeft();
+        if (await this.cannonLoad(job) && (outNow || left <= 1))
+          await this.cannonFire();
+        job.phase = job.spot?.safeSpot ? "retreat" : "run";
+        return;
+      }
+
+      case "reclaim": {
+        this.status = "reclaiming cannon parts from Nulodion";
+        if (this.cannonPartsHeld().every((k) => k > 0)) {
+          job.phase = "bank";
+          return;
+        }
+        if (!isWithinTile(CANNON_NULODION_TILE, 8)) {
+          if (++job.tries > 12 || !await this.safeWalkNear(CANNON_NULODION_TILE, 3, "Nulodion")) {
+            this.log("cannon reclaim: could not reach Nulodion - ending cannon job");
+            this.endCannonJob(job);
+          }
+          return;
+        }
+        const npc = Npcs.query().name("Nulodion").within(10).nearest();
+        if (!npc) {
+          await openBlockingDoor(new Tile(3015, 3453, 0), { bot: this });
+          job.tries++;
+          await Execution.delayTicks(2);
+          return;
+        }
+        if (await interactReachable(npc, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 })) {
+          await Execution.delayUntil(() => ChatDialog.isOpen(), 3500);
+          await driveChatDialog(/replace|cannon|lost|decayed|free|yes/i, { maxSteps: 8, requireOpen: true });
+        }
+        if (this.cannonPartsHeld().every((k) => k > 0)) {
+          this.log("cannon reclaim: replacement parts received from Nulodion");
+          job.phase = "bank";
+        } else if (++job.tries > 6) {
+          this.log("cannon reclaim: Nulodion did not replace missing parts - ending cannon job");
+          this.endCannonJob(job);
+        }
+        return;
+      }
+
+      case "run": {
+        if (c.msg.gone && c.msg.gone > c.placedAt) {
+          const canReclaim = isQuestComplete(this.questMap?.get("dwarf cannon")) && this.cannonPartsHeld().some((k) => k === 0);
+          job.phase = canReclaim ? "reclaim" : "finish";
+          return;
+        }
+        if (!c.warned20 && c.placedAt > 0 && Date.now() - c.placedAt >= (CANNON.warnMs ?? CANNON_WARN_MS)) {
+          c.warned20 = true;
+          this.log("WARNING: cannon has been placed for 20+ minutes — approaching 25-minute decay limit");
+        }
+        // On a safe-spot, drop Protect from Melee while no monster stands cardinally beside us; grab high-value drops when safe.
+        if (job.spot?.safeSpot) {
+          const here = localTile();
+          const threatened = here ? Npcs.query().within(2).results().some((npc) => besideUs(here, npc)) : false;
+          if (!threatened && Prayer?.clear && this.settings?.bool?.("useProtectionPrayers", false))
+            await Prayer.clear();
+          if (!threatened && !invFull()) {
+            const ground = GroundItems.query().withinOf(job.spot.tile, 6).results();
+            const picked = pickBestLoot(ground, {
+              allowSet: new Set(),
+              isClue: (id, name) => !!this.isClueLikeItem?.(id, name),
+              origin: here,
+              skip: (g) => !!this.isLootCoolingDown?.(g)
+            });
+            if (picked && picked.score >= 55) {
+              this.status = `safe-looting ${picked.item.name}`;
+              await picked.item.interact("Take");
+              await Execution.delayTicks(2);
+              return;
+            }
+          }
+        }
+        // HP: eat from the pack; with no food left, fast-pickup if safe enough or emergency-retreat and recall later.
+        const hp = Skills.hpFraction();
+        const eatAt = this.settings.num("eatBelowPercent", 60) / 100;
+        if (hp < eatAt) {
           if (await this.smartCombatEat("cannon"))
             return;
+          if (hp < 0.35) {
+            this.cannon.trip = { ...(this.cannon.trip ?? {}), needsFood: true };
+            this.saveState?.(true);
+            await this.emergencyRetreat(job, "cannon", { maxHit: 6 });
+            this.log("cannon: critical HP & out of food - emergency retreat, will return for cannon");
+            job.phase = "return";
+            return;
+          }
+          await this.manageCombatPrayer("melee", { force: true });
           this.log("cannon: out of food - picking the cannon up");
           job.phase = "pickup";
           job.next = "finish";
@@ -68161,6 +68976,10 @@ var combatCannonMethods = {
 
         if (outNow || left <= 8 || Date.now() - c.ammoAt > 90000) {
           if (balls > 0) {
+            if (job.spot?.safeSpot) {
+              job.phase = "refill";
+              return;
+            }
             if (await this.cannonLoad(job) && (outNow || left <= 1))
               await this.cannonFire();
             return;
@@ -69221,6 +70040,8 @@ var questSupplyMethods = {
       return "failed recently";
     if (recipe.skill && Skills.level(recipe.skill[0]) < recipe.skill[1])
       return `needs ${recipe.skill[0]} ${recipe.skill[1]}`;
+    if (recipe.reqQuest && !this.isQuestConfirmedComplete(recipe.reqQuest))
+      return `needs ${recipe.reqQuest}`;
     if (recipe.minCombat && meleeCombatLevel((s) => Skills.level(s)) < recipe.minCombat)
       return `needs combat ${recipe.minCombat}`;
     if (recipe.kind === "essence")
@@ -69548,9 +70369,12 @@ var questSupplyMethods = {
       return;
     }
     // Dough leaves an empty pot and bucket behind, and the server refuses to mix it in a full pack.
-    const perRound = (recipe.inputs ?? []).reduce((sum, [, per]) => sum + per, recipe.extra ?? 0);
-    const slots = 27 - (recipe.tools?.length ?? 0);
-    const rounds = Math.min(MAX_ROUNDS_PER_TRIP, Math.ceil(job.qty / (recipe.makes ?? 1) * (recipe.waste ?? 1)), perRound > 0 ? Math.floor(slots / perRound) : 99);
+    // Stackable inputs (feathers, arrow shafts, arrowtips) share 1 slot regardless of round count.
+    const inputs = recipe.inputs ?? [];
+    const stackSlots = inputs.filter(([part]) => isStackableItemId(part)).length;
+    const perRound = inputs.reduce((sum, [part, per]) => sum + (isStackableItemId(part) ? 0 : per), recipe.extra ?? 0);
+    const slots = Math.max(1, 27 - (recipe.tools?.length ?? 0) - stackSlots);
+    const rounds = Math.min(perRound > 0 ? MAX_ROUNDS_PER_TRIP : 500, Math.ceil(job.qty / (recipe.makes ?? 1) * (recipe.waste ?? 1)), perRound > 0 ? Math.floor(slots / perRound) : 500);
     for (const tool of recipe.tools ?? [])
       await safeWithdrawById(tool, 1);
     for (const [part, per] of recipe.inputs ?? [])
@@ -69747,12 +70571,41 @@ var questTrainingMethods = {
     return style === "melee" ? { style, spell: null, items: [] } : this.questStyleKit(questStylePlan(quest, style));
   },
 
+  bestArrowFor(bowId = null, minQty = 1) {
+    const bow = bowId != null ? BOWS.find(([id]) => id === bowId) : null;
+    const maxIdx = bow ? bow[2] : ARROWS.length - 1;
+    for (let i = maxIdx; i >= 0; i--) {
+      const id = ARROWS[i];
+      if ((this.bankStock.get(id) ?? 0) >= minQty)
+        return id;
+    }
+    return null;
+  },
+
+  freeRunesHeld() {
+    const worn = Equipment?.items?.() ?? [];
+    const free = new Set();
+    for (const item of worn) {
+      const nm = String(item?.name ?? "");
+      for (const [re, runeId] of STAFF_FREE_RUNE) {
+        if (re.test(nm))
+          free.add(runeId);
+      }
+    }
+    return free;
+  },
+
   questStyleKit({ style, shots }, level = Skills.level(style)) {
     if (style === "magic") {
-      const spell = STRIKE_SPELLS.find((s) => level >= s.level);
-      return { style, spell: spell.name, items: spell.runes.map(([id, per]) => ({ id, qty: per * shots })) };
+      const free = this.freeRunesHeld();
+      const spells = [...BOLT_SPELLS, ...STRIKE_SPELLS];
+      const ownedSpell = spells.find((s) => level >= s.level && s.runes.every(([id, per]) => free.has(id) || (this.bankStock.get(id) ?? 0) >= per * shots));
+      const spell = ownedSpell ?? STRIKE_SPELLS.find((s) => level >= s.level);
+      return { style, spell: spell.name, items: spell.runes.filter(([id]) => !free.has(id)).map(([id, per]) => ({ id, qty: per * shots })) };
     }
-    return { style, spell: null, items: [{ id: this.bestShortbow() ?? 841, qty: 1 }, { id: 884, qty: Math.ceil(shots * 1.2) }] };
+    const bowId = this.bestShortbow() ?? 841;
+    const arrowId = this.bestArrowFor(bowId, Math.ceil(shots * 1.2)) ?? 884;
+    return { style, spell: null, items: [{ id: bowId, qty: 1 }, { id: arrowId, qty: Math.ceil(shots * 1.2) }] };
   },
 
   bestShortbow() {
@@ -69811,10 +70664,17 @@ var questTrainingMethods = {
   },
 
   trainingKit(style) {
-    if (style === "magic")
-      return { style, spell: "Wind Strike", items: [{ id: 556, qty: TRAINING_CASTS }, { id: 558, qty: TRAINING_CASTS }] };
-    const arrow = [60, 30].flatMap((least) => [884, 882].filter((id) => (this.bankStock.get(id) ?? 0) >= least))[0] ?? ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
-    return { style, spell: null, items: [{ id: this.bestShortbow() ?? 841, qty: 1 }, { id: arrow, qty: 150 }] };
+    if (style === "magic") {
+      const free = this.freeRunesHeld();
+      const level = Skills.level("magic");
+      const spell = [...STRIKE_SPELLS].find((s) => level >= s.level && s.runes.every(([id, per]) => free.has(id) || (this.bankStock.get(id) ?? 0) >= per * 25))
+        ?? { name: "Wind Strike", runes: [[556, 1], [558, 1]] };
+      return { style, spell: spell.name, items: spell.runes.filter(([id]) => !free.has(id)).map(([id, per]) => ({ id, qty: per * TRAINING_CASTS })) };
+    }
+    const bowId = this.bestShortbow() ?? 841;
+    const bestOwned = [60, 30].map((least) => this.bestArrowFor(bowId, least)).find((id) => id != null);
+    const arrow = bestOwned ?? ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
+    return { style, spell: null, items: [{ id: bowId, qty: 1 }, { id: arrow, qty: 150 }] };
   },
 
   // Enough to begin with.
@@ -71840,7 +72700,8 @@ var lootAndSkillingMethods = {
 
       if (groundRewards.length > 0) {
         const bestLoot = groundRewards[0];
-        if (invFree() > 0 || invCount(bestLoot.name) > 0) {
+        const canMerge = invCount(bestLoot.name) > 0 && isStackableItemId(bestLoot.id);
+        if (invFree() > 0 || canMerge) {
           this.status = `looting ${bestLoot.name} at Crystal Chest`;
           await bestLoot.interact("Take");
           await Execution.delayTicks(2);
@@ -72701,6 +73562,7 @@ var herblorePipelineMethods = {
 
     const { herbLvl, allowWildy, hasShield, hasDustyKey, hasPestle } = this.herbloreSupplies(s);
     const minFood = 8;
+    const askedHerbs = new Set();
 
     for (const pair of HERBLORE_DELEGATE_PAIRS) {
       if (!pair.gatherable || herbLvl < pair.level)
@@ -72715,10 +73577,15 @@ var herblorePipelineMethods = {
       if (def.keyId && !hasDustyKey)
         continue;
       if (def.mode !== "bank_grind" && this.mustAskQm?.(null)) {
-        // He gets them, or orders a bot to collect them: as many as there are herbs for
+        // He gets them, or orders a bot to collect them: ask for one secondary per herb at a time.
+        if (askedHerbs.has(pair.herbId))
+          continue;
         const herbs = (s.usableStock.get(pair.herbId) ?? 0) + (s.usableStock.get(pair.unfId) ?? 0);
-        if (herbs >= 14 && (s.usableStock.get(pair.secId) ?? 0) < 14 && !this.isAskPending(pair.secId))
-          this.askQm(pair.secId, Math.min(280, herbs), "herblore");
+        if (herbs >= 14 && (s.usableStock.get(pair.secId) ?? 0) < 14) {
+          askedHerbs.add(pair.herbId);
+          if (!this.isAskPending(pair.secId))
+            this.askQm(pair.secId, Math.min(280, herbs), "herblore");
+        }
         continue;
       }
       if ((pair.needsFood || def.takeFood) && s.foodCount < minFood)
@@ -73074,9 +73941,9 @@ var herblorePipelineMethods = {
       return;
     }
 
-    // If pack is full while holding food, eat 1 food to free a slot for loot!
+    // If pack is full while holding food, eat worst food first to free a slot for loot!
     if (invFull()) {
-      const food = this.heldFood();
+      const food = (typeof this.worstHeldFood === "function" ? this.worstHeldFood() : null) ?? this.heldFood();
       if (food) {
         this.status = `eating ${food.name} to free slot for ${targetGroundName}`;
         await food.interact("Eat");
@@ -73097,6 +73964,9 @@ var herblorePipelineMethods = {
         if (def.mode !== "loot_process")
           job.gathered += got;
         job.fails = 0;
+      } else {
+        job.fails++;
+        await Execution.delayTicks(2);
       }
     } else {
       job.fails++;
@@ -73337,9 +74207,30 @@ function qmBundleEntrySlots(id, qty = 1) {
   return nQty;
 }
 
-// Arrows and runes by the hundred are ordinary; more than 250 of anything else is a mistake in the list.
+// Notable bulk commodities that travel as a single bank-note stack (1 slot).
+var QM_BULK_MAX_QTY = {
+  1436: 5000, // Rune essence (note 1437)
+  1511: 5000, // Logs (note 1512)
+  1513: 5000, // Magic logs (note 1514)
+  1515: 5000, // Yew logs (note 1516)
+  1517: 5000, // Maple logs (note 1518)
+  1519: 5000, // Willow logs (note 1520)
+  1521: 5000, // Oak logs (note 1522)
+  373: 2000, // Swordfish (note 374)
+  379: 2000, // Lobster (note 380)
+  385: 2000 // Shark (note 386)
+};
+
+var CANNON_PART_IDS = [6, 8, 10, 12];
+var CANNONBALL_ID = 2;
+var CANNON_ASK_BALLS = 500; // matches cannonBank() withdraw cap
+
+// Arrows, cannonballs, and runes by the hundred are ordinary; listed bulk commodities travel noted;
+// more than 250 of anything else (e.g. iron bars 2351) is a mistake in the list.
 function qmMaxQty(id) {
-  return isMeshTransferStackable(id) ? 5000 : 250;
+  if (isMeshTransferStackable(id))
+    return 5000;
+  return QM_BULK_MAX_QTY[id] ?? 250;
 }
 
 // Core skilling tools checked across full bank + inventory + equipment.
@@ -74389,7 +75280,8 @@ function waterfallLegFor(tile) {
 
 function inFireGiantEastRoom(tile) {
   const c = getTileCoords(tile);
-  return !!c && c.x >= 2572 && c.x <= 2586 && c.z >= 9880 && c.z <= 9902;
+  // Covers the east room incl. the crate alcove (2589, 9888) and meleeAnchor±radius while staying east of WF_DOOR_A (2568, 9893) and hallway (x<=2570).
+  return !!c && c.x >= 2571 && c.x <= 2593 && c.z >= 9878 && c.z <= 9904;
 }
 
 function yanilleZoneFor(tile) {
@@ -74647,6 +75539,16 @@ var pvmCampMethods = {
     // Try fast Camelot / Ardougne / Falador teleport if runes are held
     if (leg === "InDungeon") {
       const magicLvl = Skills.level("magic");
+      if (typeof this.bestAnyTeleportFor === "function") {
+        const heldTele = this.bestAnyTeleportFor(BANKS_2004.seers.tile, true, { emergency: true });
+        if (heldTele) {
+          const ok = heldTele.kind === "spell"
+            ? await this.castSpellbookTeleport(heldTele.spellKey)
+            : await this.rubTeleportJewelry(heldTele.familyKey, heldTele.destKey);
+          if (ok && waterfallLegFor(localTile()) !== "InDungeon")
+            return true;
+        }
+      }
       const canCam = magicLvl >= 45 && invCountById(563) >= 1 && (Equipment.contains("Staff of air") || invCountById(556) >= 5);
       if (canCam) {
         this.status = "teleporting to Camelot from Waterfall Dungeon";
@@ -75148,9 +76050,13 @@ var pvmCampMethods = {
       return;
     }
 
-    // HP sustain & emergency retreat
+    // HP sustain & emergency retreat (dynamic threshold accounts for camp maxHit & poison)
     const hp = Skills.hpFraction();
-    if (hp < this.settings.num("eatBelowPercent", 60) / 100) {
+    const campMaxHit = job.campKey === "brimdemon" ? 17 : job.campKey === "firegiant" || job.campKey === "brimfire" ? 11 : job.campKey === "hillgiant" ? 4 : job.campKey === "chaosdruid" ? 2 : 1;
+    const eatAt = typeof this.dynamicEatThreshold === "function"
+      ? this.dynamicEatThreshold({ maxHit: campMaxHit, poison: Date.now() < (this.poisonedUntil ?? 0) })
+      : this.settings.num("eatBelowPercent", 60) / 100;
+    if (hp < eatAt) {
       if (await this.smartCombatEat(PVM_CAMPS[job.campKey].label))
         return;
       if (hp < 0.4) {
@@ -75158,6 +76064,8 @@ var pvmCampMethods = {
           job.phase = "reset_aggro";
           return;
         }
+        if (typeof this.emergencyRetreat === "function")
+          await this.emergencyRetreat(job, PVM_CAMPS[job.campKey].label, { bankTile: this.pvmCampBankInfo?.(job)?.tile, maxHit: campMaxHit });
         this.log(`native PvM (${job.campKey}): low HP & out of food — banking`);
         job.phase = "bank";
         return;
@@ -75189,31 +76097,60 @@ var pvmCampMethods = {
       return inFireGiantEastRoom(t);
     };
 
-    // Loot ground drops between fights
+    // Loot ground drops between fights (value-priority scored, unreachable cooldown guarded)
     if (!Game.inCombat()) {
-      const loot = GroundItems.query()
+      const ground = GroundItems.query()
         .withinOf(job.spotTile, radius + 3)
-        .where((g) => g && roomOk(g) && (lootSet.has(lcName(g.name)) || /talisman$/i.test(lcName(g.name)) || this.isClueLikeItem(g.id, g.name)))
-        .nearest();
+        .results();
+      const picked = pickBestLoot(ground, {
+        huntId: job.hunt?.id ?? null,
+        allowSet: lootSet,
+        isClue: (id, name) => !!this.isClueLikeItem?.(id, name),
+        roomOk,
+        origin: localTile(),
+        skip: (g) => !!this.isLootCoolingDown?.(g)
+      });
+      const loot = picked?.item ?? null;
+      const lootScore = picked?.score ?? 0;
 
       if (loot) {
-        const mergesStack = invCount(loot.name) > 0 && /rune|arrow|bolt|coins/i.test(lcName(loot.name));
+        const stackOk = typeof loot.id === "number"
+          ? isStackableItemId(loot.id)
+          : /\brune$|\barrow|\bbolt|^coins$/i.test(lcName(loot.name));
+        const mergesStack = invCount(loot.name) > 0 && stackOk;
         if (!invFull() || mergesStack) {
+          const before = typeof loot.id === "number" ? invCountById(loot.id) : invCount(loot.name);
           this.status = `looting ${loot.name} (${PVM_CAMPS[job.campKey].label})`;
-          await loot.interact("Take");
+          const ok = await loot.interact("Take");
+          await Execution.delayTicks(2);
+          const after = typeof loot.id === "number" ? invCountById(loot.id) : invCount(loot.name);
+          if (ok && after > before)
+            this.clearLootCooldown?.(loot);
+          else
+            this.noteLootUnreachable?.(loot);
+          return;
+        }
+        // Pack full: bury non-hunted bones first, then eat worst food only for valuable drops (score >= 35).
+        const bone = Inventory.items().find((i) => i && i.id !== job.hunt?.id && BONE_LOOT_RE.test(i.name ?? ""));
+        if (bone && lootScore >= 35) {
+          this.status = `burying ${bone.name} for loot slot (${loot.name})`;
+          await bone.interact("Bury");
           await Execution.delayTicks(2);
           return;
         }
-        // Pack full with food -> eat 1 food to free slot for valuable loot!
-        const food = this.heldFood();
-        if (food) {
-          this.status = `eating ${food.name} for loot slot (${loot.name})`;
-          await food.interact("Eat");
-          await Execution.delayTicks(2);
+        if (lootScore >= 35) {
+          const food = (typeof this.worstHeldFood === "function" ? this.worstHeldFood() : null) ?? this.heldFood();
+          if (food) {
+            this.status = `eating ${food.name} for loot slot (${loot.name})`;
+            await food.interact("Eat");
+            await Execution.delayTicks(2);
+            return;
+          }
+        }
+        if (lootScore >= 55 || this.foodInPack() === 0) {
+          job.phase = "bank";
           return;
         }
-        job.phase = "bank";
-        return;
       }
 
       if (invFull() && this.foodInPack() === 0) {
@@ -77123,6 +78060,19 @@ var qmGearDemandMethods = {
       }
     }
 
+    // 5. Dwarf Multicannon set & cannonballs (only when peer opts into useCannon & completed Dwarf Cannon).
+    if (opts.useCannon === true && isQuestComplete(quests?.["dwarf cannon"])) {
+      for (const partId of CANNON_PART_IDS) {
+        if (!this.ownsExactItem(idx, partId, itemName(partId)))
+          pushNeed(partId, "combat", this.referencePrice(partId) ?? 187500, 70);
+      }
+      const ballCount = idx?.byId?.get?.(CANNONBALL_ID) ?? 0;
+      if (ballCount < 100 && !seen.has(CANNONBALL_ID)) {
+        seen.add(CANNONBALL_ID);
+        out.push({ id: CANNONBALL_ID, qty: CANNON_ASK_BALLS, cat: "combat", estCost: Math.max(10, Math.round(this.referencePrice(CANNONBALL_ID) ?? 150)), prio: 68 });
+      }
+    }
+
     out.sort((a, b) => b.prio - a.prio || a.estCost - b.estCost);
     return out.slice(0, 22).map((x) => [x.id, x.qty, x.cat, x.estCost]);
   },
@@ -77136,7 +78086,8 @@ var qmGearDemandMethods = {
     const quests = this.buildMeshQuestsSnapshot();
     return this.computeGearNeedsForAccount(idx, levels, quests, {
       useCombat: !this.isSkillDisabled("combat"),
-      useRanged: !this.isSkillDisabled("ranged")
+      useRanged: !this.isSkillDisabled("ranged"),
+      useCannon: !!this.settings?.bool?.("useCannon", false)
     });
   }
 };
@@ -78576,6 +79527,7 @@ var meshQuartermasterMethods = {
         gearRows = this.computeGearNeedsForAccount(idx, live.levels, live.quests, {
           useCombat: cache.useCombat,
           useRanged: cache.useRanged,
+          useCannon: !!cache.useCannon,
           canSourceId
         });
         source = "bankcache";
@@ -78599,8 +79551,13 @@ var meshQuartermasterMethods = {
       // Shared wealth: coins a quest costs, or a new account's first coins and food
       const gift = [];
       const giftMax = Math.max(15000, this.mesh.qmJobs?.[peer.peerId]?.buy ? this.mesh.qmJobs[peer.peerId].gp : 0, this.settings?.num?.("qmTreasuryTargetGp", 0) ?? 0); // or coins to shop with / explicit treasury target
-      if (cache?.coinNeed?.gp > 0 && this.qmSpareCoins() - this.settings.num("meshQuartermasterReserveGp", 25000) >= cache.coinNeed.gp)
-        gift.push([COINS_ID, Math.min(giftMax, cache.coinNeed.gp)]);
+      if (cache?.coinNeed?.gp > 0) {
+        const qmReserve = Math.max(2000, this.settings?.num?.("meshQuartermasterReserveGp", 25000) ?? 25000);
+        const qmSpare = this.qmSpareCoins();
+        const qmAvailCoins = qmSpare > 0 ? Math.max(0, (qmSpare + 2000) - qmReserve) : 0;
+        if (qmAvailCoins >= cache.coinNeed.gp)
+          gift.push([COINS_ID, Math.min(giftMax, cache.coinNeed.gp)]);
+      }
       const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, giftMax);
       const resupply = peer.resupply && peer.resupply.tile && now - (peer.at ?? 0) < 60000 ? peer.resupply : null;
       if (!resupply && !this.mesh.qmJobs?.[peer.peerId]?.make && !gearRows.length && !rawQuestRows.length && !giftItems.length) {
@@ -81234,7 +82191,10 @@ var qmDeliveryMethods = {
       .filter((r) => Array.isArray(r) && typeof r[0] === "number" && r[1] > 0)
       .map(([id, qty]) => ({ id, qty: Math.min(maxQty || qmMaxQty(id), qty), cat: "quest", estCost: 100, prio: 200 }));
     if (request.food > 0) {
-      const best = [...this.cachedBankOnly].filter(([id, qty]) => qty > QM_OWN_FOOD && FOOD_RANK.has(lcName(this.idNames.get(id) ?? itemName(id)))).sort((a, b) => b[1] - a[1])[0];
+      const rankOf = (id) => FOOD_RANK.get(lcName(this.idNames.get(id) ?? itemName(id)));
+      const best = [...this.cachedBankOnly]
+        .filter(([id, qty]) => qty > QM_OWN_FOOD && rankOf(id) !== undefined)
+        .sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || b[1] - a[1])[0];
       if (best)
         items.push({ id: best[0], qty: Math.min(request.food, best[1] - QM_OWN_FOOD), cat: "quest", estCost: 100, prio: 190 });
     }
@@ -81316,7 +82276,7 @@ function sharableItemIds() {
     for (const gear of Object.values(slots).flat())
       sharableIds.add(gear.id);
   }
-  for (const id of DIAMOND_IDS)
+  for (const id of [...DIAMOND_IDS, ...CANNON_PART_IDS, CANNONBALL_ID])
     sharableIds.add(id);
   for (const id of [COINS_ID, ...ALL_TELE_JEWELRY_IDS])
     sharableIds.delete(id);
@@ -81360,7 +82320,14 @@ var qmProductionMethods = {
     const job = this.mesh.qmJobItems?.get(id);
     if (job && inBank > job.own)
       return inBank - job.own; // gathered for the others, whatever we could use ourselves
-    if (!sharableItemIds().has(id) || FOOD_SET.has(name) || (DIAMOND_IDS.includes(id) && this.amuletOrder()))
+    const isFood = FOOD_SET.has(name);
+    if (isFood) {
+      if (!this.settings?.bool?.("qmShareSurplusFood", false))
+        return 0;
+      const keepMin = Math.max(0, Number(this.settings?.num?.("qmFoodKeepMin", 100) ?? 100) || 0);
+      return Math.max(0, Math.min(this.qmSpareBankCount(id, false), inBank - Math.max(keepMin, this.meshOwnNeed(id, name))));
+    }
+    if (!sharableItemIds().has(id) || (DIAMOND_IDS.includes(id) && this.amuletOrder()))
       return 0;
     return Math.max(0, Math.min(this.qmSpareBankCount(id, false), inBank - this.meshOwnNeed(id, name)));
   },

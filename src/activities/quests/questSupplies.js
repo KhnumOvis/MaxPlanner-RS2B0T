@@ -1,7 +1,7 @@
 // src/activities/quests/questSupplies.js: Makes or hunts quest items that cannot simply be bought, picked up or gathered
 import { ChatDialog, Execution, Game, GroundItems, Inventory, Locs, Npcs, Reachability, Skills } from "@rs2b0t/api";
 import { interactAny, invCountById, invFree, isSameSideOfMountain, isWithinTile, localTile, planarDist, rethrowStop, safeDepositAllExcept, safeWithdrawById, walkNear } from "../../core/abiHelpers.js";
-import { itemName, n } from "../../data/items.js";
+import { isStackableItemId, itemName, n } from "../../data/items.js";
 import { COOKED_MEAT_ID, SUPPLY_RECIPES } from "../../data/supplies.js";
 import { ESSENCE_TELEPORTERS, GATHER_SKILL } from "../../data/world.js";
 import { questRank } from "../../data/questOrder.js";
@@ -36,6 +36,8 @@ export const questSupplyMethods = {
       return "failed recently";
     if (recipe.skill && Skills.level(recipe.skill[0]) < recipe.skill[1])
       return `needs ${recipe.skill[0]} ${recipe.skill[1]}`;
+    if (recipe.reqQuest && !this.isQuestConfirmedComplete(recipe.reqQuest))
+      return `needs ${recipe.reqQuest}`;
     if (recipe.minCombat && meleeCombatLevel((s) => Skills.level(s)) < recipe.minCombat)
       return `needs combat ${recipe.minCombat}`;
     if (recipe.kind === "essence")
@@ -363,9 +365,12 @@ export const questSupplyMethods = {
       return;
     }
     // Dough leaves an empty pot and bucket behind, and the server refuses to mix it in a full pack.
-    const perRound = (recipe.inputs ?? []).reduce((sum, [, per]) => sum + per, recipe.extra ?? 0);
-    const slots = 27 - (recipe.tools?.length ?? 0);
-    const rounds = Math.min(MAX_ROUNDS_PER_TRIP, Math.ceil(job.qty / (recipe.makes ?? 1) * (recipe.waste ?? 1)), perRound > 0 ? Math.floor(slots / perRound) : 99);
+    // Stackable inputs (feathers, arrow shafts, arrowtips) share 1 slot regardless of round count.
+    const inputs = recipe.inputs ?? [];
+    const stackSlots = inputs.filter(([part]) => isStackableItemId(part)).length;
+    const perRound = inputs.reduce((sum, [part, per]) => sum + (isStackableItemId(part) ? 0 : per), recipe.extra ?? 0);
+    const slots = Math.max(1, 27 - (recipe.tools?.length ?? 0) - stackSlots);
+    const rounds = Math.min(perRound > 0 ? MAX_ROUNDS_PER_TRIP : 500, Math.ceil(job.qty / (recipe.makes ?? 1) * (recipe.waste ?? 1)), perRound > 0 ? Math.floor(slots / perRound) : 500);
     for (const tool of recipe.tools ?? [])
       await safeWithdrawById(tool, 1);
     for (const [part, per] of recipe.inputs ?? [])

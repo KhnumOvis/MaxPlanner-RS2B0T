@@ -1,14 +1,17 @@
 // src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
-import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Skills, Special, Tile, Trade } from "@rs2b0t/api";
+import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Prayer, Skills, Special, Tile, Trade } from "@rs2b0t/api";
 import { bankCount, driveChatDialog, inReach, interactAny, interactReachable, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, noteAlive, openBlockingDoor, pickFightTarget, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
-import { COMBAT_MELEE_SLOTS, COMBAT_POTIONS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE, MELEE_SKILLS } from "../../data/combat.js";
-import { COINS_ID, TOOL_NAME_RE, itemName, lcName, n } from "../../data/items.js";
+import { COMBAT_MAGIC_SLOTS, COMBAT_MELEE_SLOTS, COMBAT_POTIONS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE, MELEE_SKILLS } from "../../data/combat.js";
+import { COINS_ID, TOOL_NAME_RE, isStackableItemId, itemName, lcName, lootEntityKey, n, pickBestLoot } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
-import { BANKS_2004_LIST, CANNON, CANNON_SPOTS, TRADING_HUB_TILE } from "../../data/world.js";
+import { BANKS_2004, BANKS_2004_LIST, CANNON, CANNON_SPOTS, PRAYER_ALTARS, TRADING_HUB_TILE } from "../../data/world.js";
+import { besideUs, shedMetalArmour } from "../../quests/safespot.js";
 import { bankWalkTiles } from "../../services/navigation/bankDistance.js";
 import { DRAMEN_STAFF_ID } from "../../services/navigation/zanaris.js";
 
 const CANNON_GONE_MS = 1800000; // by then the server has taken it away, 25 minutes after the last part
+const CANNON_WARN_MS = 20 * 60 * 1000; // warn at 20 minutes before 25-minute decay
+const CANNON_NULODION_TILE = new Tile(3011, 3453, 0);
 const SPILL_MS = 120000; // balls on the ground stay for 200 ticks
 const SPILL_LOOK_MS = 3000; // how long the balls may take to show
 const BONE_IDS = [526, 530, 2859];
@@ -76,8 +79,10 @@ export const combatCannonMethods = {
   },
 
   // Phase 4: Withdraw 1 best dose of each useful combat potion when spare bank/pack slots allow.
-  async withdrawCombatPotions(style = "melee", { poisonous = false, minFreeSlots = 3 } = {}) {
+  async withdrawCombatPotions(style = "melee", { poisonous = false, minFreeSlots = 3, usePrayer = false } = {}) {
     const keys = this.settings?.bool && !this.settings.bool("useCombatPotions", true) ? [] : style === "ranged" ? ["ranged"] : (style === "magic" ? [] : ["attack", "strength", "defence"]);
+    if (usePrayer && this.settings?.bool?.("usePrayerPotions", false) && typeof Prayer?.max === "function" && Prayer.max() >= 40)
+      keys.push("prayer");
     if (poisonous)
       keys.unshift("antipoison"); // a cure, whatever the setting for the others says
     let taken = 0;
@@ -87,12 +92,90 @@ export const combatCannonMethods = {
       const list = COMBAT_POTIONS[key] ?? [];
       if (list.some((id) => invCountById(id) > 0))
         continue;
-      const kept = (id) => key === "antipoison" ? (this.questReserved?.get(id) ?? 0) + (this.fleetStock?.get(id) ?? 0) : 0;
+      const kept = (id) => (key === "antipoison" || key === "prayer") ? (this.questReserved?.get(id) ?? 0) + (this.fleetStock?.get(id) ?? 0) : 0;
       const pick = list.find((id) => bankCount(id) > kept(id));
       if (pick && await safeWithdrawById(pick, 1))
         taken++;
     }
     return taken;
+  },
+
+  // Toggle protection prayer in combat (when opted in) and drink prayer potions; clear prayer out of combat.
+  async manageCombatPrayer(targetStyle = "melee", { force = false, maxHit = 0 } = {}) {
+    if (typeof Prayer?.points !== "function" || typeof Prayer?.set !== "function")
+      return false;
+    const optedIn = force || !!this.settings?.bool?.("useProtectionPrayers", false);
+    if (!optedIn)
+      return false;
+    if (!Game.inCombat() && !force) {
+      await Prayer.clear?.();
+      return false;
+    }
+    if (!force && maxHit > 0 && maxHit < 6 && Skills.hpFraction() > 0.5)
+      return false;
+    const wanted = targetStyle === "magic" ? "Protect from Magic" : targetStyle === "ranged" ? "Protect from Missiles" : "Protect from Melee";
+    if (Prayer.available?.(wanted) && Prayer.points() > 0 && !Prayer.active?.(wanted)) {
+      await Prayer.set(wanted, true);
+      return true;
+    }
+    if (this.settings?.bool?.("usePrayerPotions", false) && Prayer.max() > 0 && Prayer.points() <= Math.max(8, Math.floor(Prayer.max() * 0.2))) {
+      const pot = Inventory.items().find((i) => i && COMBAT_POTIONS.prayer.includes(i.id));
+      if (pot && await interactAny(pot, ["Drink"])) {
+        this.status = `drinking ${pot.name}`;
+        await Execution.delayTicks(2);
+        return true;
+      }
+    }
+    return false;
+  },
+
+  // Recharge Prayer at a nearby verified altar when out of combat and below 50% points.
+  async rechargePrayerIfNearby(maxDist = 20) {
+    if (typeof Prayer?.max !== "function" || Game.inCombat() || Prayer.max() <= 0 || Prayer.points() >= Prayer.max() * 0.5)
+      return false;
+    const here = localTile();
+    if (!here)
+      return false;
+    const near = PRAYER_ALTARS.find((a) => isWithinTile(a.tile, maxDist));
+    if (!near)
+      return false;
+    const altar = Locs.query().where((l) => l && ((near.altarId && l.id === near.altarId) || near.names.some((nm) => lcName(nm) === lcName(l.name)))).withinOf(near.tile, 6).nearest();
+    if (!altar)
+      return false;
+    this.status = `recharging Prayer at ${near.label}`;
+    await interactAny(altar, ["Pray-at", "Pray at", "Pray"]);
+    await Execution.delayUntil(() => Prayer.full?.(), 4000);
+    return true;
+  },
+
+  // Emergency survival retreat: turn on protection prayer if available and fire a held teleport bypassing distance filters.
+  async emergencyRetreat(job, reason, { bankTile = null, maxHit = 0 } = {}) {
+    try {
+      if (typeof Prayer?.available === "function" && Prayer.points() > 0 && (this.settings?.bool?.("useProtectionPrayers", false) || Skills.hpFraction() < 0.35)) {
+        if (Prayer.available("Protect from Melee") && !Prayer.active("Protect from Melee"))
+          await Prayer.set("Protect from Melee", true);
+        else if (Prayer.available("Protect from Missiles") && !Prayer.active("Protect from Missiles"))
+          await Prayer.set("Protect from Missiles", true);
+      }
+      const dest = bankTile ?? this.resolveNearestBank?.()?.tile ?? BANKS_2004.draynor.tile;
+      if (typeof this.bestAnyTeleportFor === "function") {
+        const tele = this.bestAnyTeleportFor(dest, true, { emergency: true });
+        if (tele) {
+          const ok = tele.kind === "spell"
+            ? await this.castSpellbookTeleport(tele.spellKey)
+            : await this.rubTeleportJewelry(tele.familyKey, tele.destKey);
+          if (ok) {
+            this.log(`EMERGENCY RETREAT (${reason}, maxHit=${maxHit}): teleported via ${tele.kind === "spell" ? tele.spell?.label ?? tele.spellKey : tele.dest?.label ?? tele.destKey}`);
+            await Prayer.clear?.();
+            return true;
+          }
+        }
+      }
+    } catch (err) {
+      rethrowStop(err);
+      this.recordError?.("combatCannon:emergencyRetreat", err);
+    }
+    return false;
   },
 
   // The client hears of poison only in the chat box. It wears off by itself, and a dose ends it at once.
@@ -221,6 +304,8 @@ export const combatCannonMethods = {
   },
 
   combatSlotCandidates(slot, style = "melee") {
+    if (style === "magic")
+      return COMBAT_MAGIC_SLOTS[slot] ?? [];
     const meleeList = COMBAT_MELEE_SLOTS[slot] ?? [];
     if (style === "ranged") {
       const rangedList = COMBAT_RANGED_SLOTS[slot] ?? [];
@@ -230,6 +315,8 @@ export const combatCannonMethods = {
   },
 
   combatGearSlotOrder(style = "melee") {
+    if (style === "magic")
+      return ["weapon", "body", "legs", "helm", "hands", "amulet"];
     return style === "ranged"
       ? ["weapon", "body", "legs", "hands", "helm", "shield", "amulet"]
       : ["weapon", "body", "legs", "helm", "shield", "amulet"];
@@ -252,7 +339,8 @@ export const combatCannonMethods = {
     const atk = stepBracket(Skills.level("attack"), [1, 5, 10, 20, 30, 40, 60]);
     const def = stepBracket(Skills.level("defence"), [1, 5, 10, 20, 30, 40, 60]);
     const rng = style === "ranged" ? stepBracket(Skills.level("ranged"), [1, 20, 40, 50, 60, 70]) : 0;
-    return `${style}:${atk}:${def}:${rng}`;
+    const mag = style === "magic" ? stepBracket(Skills.level("magic"), [1, 20, 40, 50, 60, 70]) : 0;
+    return `${style}:${atk}:${def}:${rng}:${mag}`;
   },
 
   // Skill-scoped just-in-time combat NPC shop planner: only called while actively gearing for a combat task!
@@ -334,10 +422,15 @@ export const combatCannonMethods = {
     }
 
     const toWear = [];
+    let pickedWeapon = null;
     for (const slot of this.combatGearSlotOrder(style)) {
       if (skip.has(slot))
         continue;
+      if (slot === "shield" && pickedWeapon?.twoHanded)
+        continue;
       const best = this.bestGearFor(slot, style);
+      if (slot === "weapon")
+        pickedWeapon = best;
       if (!best || this.isWearingCombatItem(best))
         continue;
       const inPack = invCountById(best.id) > 0 || !!Inventory.first(best.name);
@@ -504,8 +597,18 @@ export const combatCannonMethods = {
       this.endCombatJob(job, `ready for ${job.questGoal.quest}`);
       return;
     }
-    const ranged = job.style === "ranged";
-    const { toWear, shopUpgrade } = await this.prepareCombatGearAtBank({ style: ranged ? "ranged" : "melee", allowShop: !job.style || job.style === "melee", skipSlots: ranged ? ["weapon"] : [] });
+    const style = job.style ?? "melee";
+    const ranged = style === "ranged";
+    const magic = style === "magic";
+    if (magic) {
+      await Bank.close();
+      await shedMetalArmour({ armour: [] });
+      await this.openBankReady();
+      await safeDepositAllExcept([]);
+    }
+    const { toWear, shopUpgrade } = magic
+      ? await this.prepareCombatGearAtBank({ style: "magic", allowShop: false })
+      : await this.prepareCombatGearAtBank({ style: ranged ? "ranged" : "melee", allowShop: style === "melee", skipSlots: ranged ? ["weapon", "shield"] : [] });
     if (shopUpgrade) {
       await Bank.close();
       this.syncLiveStockFromCache();
@@ -513,8 +616,8 @@ export const combatCannonMethods = {
         return;
     }
     if (tier.food) {
-      await this.withdrawCombatPotions(job.style ?? "melee", { poisonous: !!tier.poisonous, minFreeSlots: 12 });
-      await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)));
+      await this.withdrawCombatPotions(style, { poisonous: !!tier.poisonous, usePrayer: (tier.maxHit ?? 0) >= 6, minFreeSlots: 12 });
+      await this.withdrawFood(Math.min(20, Math.max(0, invFree() - 1)), { monsterMaxHit: tier.maxHit ?? 0 });
     }
     if (tier.zanaris && !isZanarisTile(localTile()) && !Equipment.contains("Dramen staff") && invCountById(DRAMEN_STAFF_ID) < 1) {
       job.staffBanked = false;
@@ -535,7 +638,7 @@ export const combatCannonMethods = {
       return;
     }
     const left = await this.wearAndCheck([...toWear, ...(job.wear ?? [])], "combat");
-    job.gearBracketSig = this.combatGearBracketSig("melee");
+    job.gearBracketSig = this.combatGearBracketSig(style);
     if (left.length > 0 && !job.style && (job.gearTries = (job.gearTries ?? 0) + 1) <= 3)
       return; // back to the bank for the next best
     job.gearTries = 0;
@@ -566,12 +669,43 @@ export const combatCannonMethods = {
     return invCountById(job.arrowId) > 0 || Equipment.items().some((i) => i?.id === job.arrowId);
   },
 
+  isLootCoolingDown(g, now = Date.now()) {
+    const map = this._lootCooldown;
+    if (!map || !g)
+      return false;
+    const entry = map.get(lootEntityKey(g));
+    return !!entry && entry.until > now;
+  },
+
+  noteLootUnreachable(g, now = Date.now()) {
+    if (!g)
+      return;
+    const map = this._lootCooldown ??= new Map();
+    const key = lootEntityKey(g);
+    const prev = map.get(key);
+    const fails = (prev && prev.until > 0 && prev.until <= now ? 0 : prev?.fails ?? 0) + 1;
+    // Retry once immediately on next tick; after 2 consecutive misses, cool down for 30s.
+    map.set(key, { fails, until: fails >= 2 ? now + 30000 : 0 });
+  },
+
+  clearLootCooldown(g) {
+    if (this._lootCooldown && g)
+      this._lootCooldown.delete(lootEntityKey(g));
+  },
+
   combatLoot(job) {
-    const names = new Set([...(job.questGoal ? [] : job.tier.loot), ...(job.arrowId ? [itemName(job.arrowId)] : [])].map(lcName));
-    return GroundItems.query()
+    const allowSet = new Set((job.tier.loot ?? []).map(lcName));
+    const items = GroundItems.query()
       .withinOf(job.tier.anchor, job.tier.radius + 2)
-      .where((g) => names.has(lcName(g.name)) || /talisman$/i.test(lcName(g.name)))
-      .nearest();
+      .results();
+    return pickBestLoot(items, {
+      allowSet,
+      ammoId: job.arrowId ?? null,
+      questGoal: !!job.questGoal,
+      isClue: (id, name) => !!this.isClueLikeItem?.(id, name),
+      origin: localTile(),
+      skip: (g) => !!this.isLootCoolingDown?.(g)
+    });
   },
 
   combatTarget(job) {
@@ -713,12 +847,21 @@ export const combatCannonMethods = {
       return;
     }
 
-    // HP: eat from the pack; with no food on a tier that needs it, go and restock.
+    // HP: dynamic threshold from monster maxHit & poison; emergency teleport out if low & out of food.
     const hp = Skills.hpFraction();
-    if (hp < this.settings.num("eatBelowPercent", 60) / 100) {
+    const maxHit = tier.maxHit ?? 0;
+    const eatAt = typeof this.dynamicEatThreshold === "function"
+      ? this.dynamicEatThreshold({ maxHit, poison: Date.now() < (this.poisonedUntil ?? 0) })
+      : this.settings.num("eatBelowPercent", 60) / 100;
+    if (Game.inCombat())
+      await this.manageCombatPrayer(tier.attackStyle ?? "melee", { maxHit });
+    else if (typeof Prayer?.clear === "function" && this.settings?.bool?.("useProtectionPrayers", false))
+      await Prayer.clear();
+    if (hp < eatAt) {
       if (await this.smartCombatEat(tier.name))
         return;
       if (tier.food && hp < 0.4) {
+        await this.emergencyRetreat(job, tier.name, { bankTile: tier.bank, maxHit });
         this.log("combat: out of food - going to the bank");
         job.phase = "bank";
         job.walkTries = 0;
@@ -747,6 +890,13 @@ export const combatCannonMethods = {
       try {
         Game.setCombatStyle(this.resolveEffectiveMeleeStyle());
       } catch (err) { this.recordError("combatCannon:combatFight", err); }
+    } else if (job.style === "ranged" && now - job.styleAt > 20000) {
+      job.styleAt = now;
+      try {
+        const rapid = Game.combatStyles?.()?.find((s) => /rapid/i.test(s?.label ?? ""));
+        if (rapid && typeof Game.setCombatMode === "function")
+          Game.setCombatMode(rapid.mode);
+      } catch (err) { this.recordError("combatCannon:combatFight:rangedStyle", err); }
     }
 
     if (!Game.inCombat()) {
@@ -757,15 +907,35 @@ export const combatCannonMethods = {
         await Execution.delayTicks(2);
         return;
       }
-      if (!invFull()) {
-        const loot = this.combatLoot(job);
-        if (loot) {
-          this.status = `picking up ${loot.name}`;
-          await loot.interact("Take");
-          await Execution.delayTicks(2);
-          return;
+      const picked = this.combatLoot(job);
+      const loot = picked?.item ?? null;
+      const lootScore = picked?.score ?? 0;
+      const stackOk = loot && (typeof loot.id === "number"
+        ? isStackableItemId(loot.id)
+        : /\brune$|\barrow|\bbolt|^coins$/i.test(lcName(loot.name)));
+      const mergesStack = !!loot && stackOk && (typeof loot.id === "number" ? invCountById(loot.id) > 0 : Inventory.items().some((i) => lcName(i?.name) === lcName(loot.name)));
+      if (loot && (!invFull() || mergesStack)) {
+        const before = typeof loot.id === "number" ? invCountById(loot.id) : Inventory.items().length;
+        this.status = `picking up ${loot.name}`;
+        const ok = await loot.interact("Take");
+        await Execution.delayTicks(2);
+        const after = typeof loot.id === "number" ? invCountById(loot.id) : Inventory.items().length;
+        if (ok && after > before)
+          this.clearLootCooldown?.(loot);
+        else
+          this.noteLootUnreachable?.(loot);
+        return;
+      }
+      if (invFull()) {
+        if (loot && lootScore >= 55) {
+          const food = typeof this.worstHeldFood === "function" ? this.worstHeldFood() : null;
+          if (food) {
+            this.status = `eating ${food.name} for loot slot (${loot.name})`;
+            await food.interact("Eat");
+            await Execution.delayTicks(2);
+            return;
+          }
         }
-      } else {
         this.log("combat: pack is full - banking");
         job.phase = "bank";
         job.walkTries = 0;
@@ -944,24 +1114,50 @@ export const combatCannonMethods = {
   },
 
   cannonSpotInfo() {
-    const raw = String(this.settings.str("cannonSpot", "hillgiants") ?? "").trim().toLowerCase();
+    const raw = String(this.settings.str("cannonSpot", "mossgiants_varrock") ?? "").trim().toLowerCase();
     if (CANNON_SPOTS[raw])
-      return CANNON_SPOTS[raw];
+      return { key: raw, ...CANNON_SPOTS[raw] };
     const m = /^(-?\d+)\s*,\s*(-?\d+)(?:\s*,\s*(\d+))?$/.exec(raw);
     if (m)
-      return { label: `custom ${m[1]},${m[2]}`, tile: new Tile(Number(m[1]), Number(m[2]), Number(m[3] ?? 0)) };
+      return { key: `custom:${m[1]},${m[2]}`, label: `custom ${m[1]},${m[2]}`, tile: new Tile(Number(m[1]), Number(m[2]), Number(m[3] ?? 0)), custom: true, multiway: true };
     return null;
   },
 
-  // Everything the cannon needs is in the bank/pack, the quest is done, and the spot is reachable.
+  isCannonSpotAllowed(spot) {
+    return !!(spot && (spot.multiway === true || spot.caged === true || spot.custom === true));
+  },
+
+  // Everything the cannon needs is in the bank/pack, the quest is done, and the spot is reachable & multi-combat (or caged).
   cannonReady() {
     if (!this.settings.bool("useCannon", false))
       return false;
     const spot = this.cannonSpotInfo();
-    if (!isQuestComplete(this.questMap.get("dwarf cannon")) || !spot || !this.canTravelTo(spot.tile) || this.isFightSpotBlocked(`cannon: ${spot.label}`))
+    if (!isQuestComplete(this.questMap.get("dwarf cannon")) || !spot || !this.isCannonSpotAllowed(spot))
+      return false;
+    if (spot.reqQuest && !isQuestComplete(this.questMap.get(normQuest(spot.reqQuest))))
+      return false;
+    if (!this.canTravelTo(spot.tile) || this.isFightSpotBlocked(`cannon: ${spot.label}`))
       return false;
     const have = (id) => this.bankStock.get(id) ?? 0;
-    return CANNON.parts.every((p) => have(p.id) >= 1) && have(CANNON.ball.id) >= 100;
+    const missingParts = CANNON.parts.filter((p) => have(p.id) < 1);
+    const needBalls = have(CANNON.ball.id) < 100;
+    if ((missingParts.length > 0 || needBalls) && this.mustAskQm?.(null)) {
+      for (const p of missingParts) {
+        if (!this.isAskPending?.(p.id))
+          this.askQm?.(p.id, 1, "cannon set");
+      }
+      if (needBalls && !this.isAskPending?.(CANNON.ball.id))
+        this.askQm?.(CANNON.ball.id, 500, "cannonballs");
+    }
+    return missingParts.length === 0 && !needBalls;
+  },
+
+  onCannonStop() {
+    if (this.isCannonOut()) {
+      const t = this.cannon.tile;
+      this.log(`WARNING: stopping while cannon is placed${t ? ` at ${t.x}, ${t.z}` : ""} — will recall on restart`);
+      this.saveState?.(true);
+    }
   },
 
   hearCannon(text, now) {
@@ -1013,10 +1209,11 @@ export const combatCannonMethods = {
     return Math.max(0, c.ammo - burn * (Date.now() - c.ammoAt) / 1000);
   },
 
-  // Put coins/food aside, take the cannon, balls and some food out of the bank.
+  // Put coins/food aside, take the cannon, balls, optional prayer potions and food out of the bank.
   async cannonBank(job) {
     this.status = "banking for the cannon";
-    if (!await this.walkToNearestBank())
+    const prefBank = job.spot?.bank ? { name: `${job.spot.label} bank`, tile: job.spot.bank } : null;
+    if (!await this.walkToNearestBank(prefBank))
       return;
     if (!await this.openBankReady())
       return;
@@ -1032,7 +1229,10 @@ export const combatCannonMethods = {
       if (bankCount(part.name) < 1 || !await safeWithdrawByName(part.name, 1)) {
         this.log(`cannon: ${part.name} is missing - cannon session ended`);
         await this.closeBankAndSync();
-        this.endCannonJob(job);
+        if (isQuestComplete(this.questMap?.get("dwarf cannon")))
+          job.phase = "reclaim";
+        else
+          this.endCannonJob(job);
         return;
       }
     }
@@ -1044,21 +1244,30 @@ export const combatCannonMethods = {
       return;
     }
     await safeWithdrawByName(CANNON.ball.name, Math.min(balls, 500));
-    await this.withdrawFood(Math.min(12, Math.max(0, invFree() - 1)), { perItemCap: 10 });
+    if (job.spot?.prayMelee)
+      await this.withdrawCombatPotions("ranged", { usePrayer: true, minFreeSlots: 10 });
+    await this.withdrawFood(Math.min(12, Math.max(0, invFree() - 1)), { perItemCap: 10, monsterMaxHit: job.spot?.prayMelee ? 8 : 5 });
     await this.closeBankAndSync();
     await this.wearAndCheck(toWear, "cannon"); // the cannon does the fighting: a piece less is no reason to stay
     job.gearBracketSig = this.combatGearBracketSig("ranged");
+    if (job.spot?.key)
+      this.meshClaimSpot?.(`cannon:${job.spot.key}`);
     this.cannon.tile = null;
     this.cannon.ammo = 0;
     this.cannon.ammoAt = 0;
+    this.cannon.warned20 = false;
     job.phase = "walk";
   },
 
   // Set the cannon up part by part. Returns true when the full cannon stands.
   async cannonBuild(job) {
     const c = this.cannon;
-    if (Game.inCombat())
-      return false;
+    if (Game.inCombat()) {
+      if (job.spot?.prayMelee)
+        await this.manageCombatPrayer?.("melee", { force: true });
+      else
+        return false;
+    }
     const held = this.cannonPartsHeld();
     this.status = "setting up the cannon";
 
@@ -1076,9 +1285,13 @@ export const combatCannonMethods = {
           await this.safeWalkNear(new Tile(here.x + (job.tries % 2 ? 4 : -4), here.z + (job.tries > 2 ? 4 : -4), here.level ?? 0), 1, "cannon offset");
         return false;
       }
-      if (!c.msg.base && invCountById(CANNON.parts[0].id) > 0)
+      if (!c.msg.base && invCountById(CANNON.parts[0].id) > 0) {
+        job.tries++;
         return false;
+      }
       c.placedAt = Date.now();
+      c.warned20 = false;
+      c.world = typeof Game.world === "function" ? Game.world() : (c.world ?? null);
       c.trip = null;
       c.tile = here ? new Tile(here.x, here.z, here.level ?? 0) : null;
       this.saveState(true); // a restart must not forget it
@@ -1210,12 +1423,14 @@ export const combatCannonMethods = {
   },
 
   // From the saved state: a cannon left standing when the script ended. stepCannonReturn goes back for it.
-  recallCannon({ placedAt, tile }, now = Date.now()) {
+  recallCannon({ placedAt, tile, world }, now = Date.now()) {
     if (this.cannon.placedAt > 0 || !(placedAt > 0) || placedAt > now || now - placedAt >= CANNON_GONE_MS)
       return;
     this.cannon.placedAt = placedAt;
+    if (world != null)
+      this.cannon.world = world;
     this.cannon.tile = Number.isFinite(tile?.x) && Number.isFinite(tile?.z) ? new Tile(tile.x, tile.z, tile.level ?? 0) : null;
-    this.log(`a cannon was still out when the script ended${this.cannon.tile ? `, at ${tile.x}, ${tile.z}` : ""}`);
+    this.log(`a cannon was still out when the script ended${this.cannon.tile ? `, at ${tile.x}, ${tile.z}` : ""}${world != null ? ` (world ${world})` : ""}`);
   },
 
   // By the server's own word, since the last load.
@@ -1518,22 +1733,128 @@ export const combatCannonMethods = {
         if (await this.cannonFire()) {
           c.xp = Skills.xp("ranged");
           c.xpAt = Date.now();
-          job.phase = "run";
+          job.phase = job.spot?.safeSpot ? "retreat" : "run";
           this.log("cannon: firing");
         } else {
           job.tries++;
         }
         return;
 
-      case "run": {
-        if (c.msg.gone && c.msg.gone > c.placedAt) {
-          job.phase = "finish";
+      case "retreat": {
+        const safe = job.spot?.safeSpot;
+        if (!safe) {
+          job.phase = "run";
           return;
         }
-        // HP: eat from the pack; with no food left, pick up cannon.
-        if (Skills.hpFraction() < this.settings.num("eatBelowPercent", 60) / 100) {
+        try { Game.setAutoRetaliate?.(false); } catch (err) { this.recordError("combatCannon:retreat:autoRetaliate", err); }
+        this.status = "retreating to cannon safe-spot";
+        if (!isWithinTile(safe, 0)) {
+          await this.safeWalkNear(safe, 0, "cannon safe-spot");
+          if (!isWithinTile(safe, 0))
+            return;
+        }
+        job.phase = "run";
+        return;
+      }
+
+      case "refill": {
+        const target = c.tile ?? job.spot?.tile;
+        if (job.spot?.prayMelee)
+          await this.manageCombatPrayer?.("melee", { force: true });
+        this.status = "refilling cannon";
+        if (target && !isWithinTile(target, 2)) {
+          await this.safeWalkNear(target, 1, "cannon refill");
+          return;
+        }
+        const outNow = c.msg.out > c.ammoAt;
+        const left = this.cannonAmmoLeft();
+        if (await this.cannonLoad(job) && (outNow || left <= 1))
+          await this.cannonFire();
+        job.phase = job.spot?.safeSpot ? "retreat" : "run";
+        return;
+      }
+
+      case "reclaim": {
+        this.status = "reclaiming cannon parts from Nulodion";
+        if (this.cannonPartsHeld().every((k) => k > 0)) {
+          job.phase = "bank";
+          return;
+        }
+        if (!isWithinTile(CANNON_NULODION_TILE, 8)) {
+          if (++job.tries > 12 || !await this.safeWalkNear(CANNON_NULODION_TILE, 3, "Nulodion")) {
+            this.log("cannon reclaim: could not reach Nulodion - ending cannon job");
+            this.endCannonJob(job);
+          }
+          return;
+        }
+        const npc = Npcs.query().name("Nulodion").within(10).nearest();
+        if (!npc) {
+          await openBlockingDoor(new Tile(3015, 3453, 0), { bot: this });
+          job.tries++;
+          await Execution.delayTicks(2);
+          return;
+        }
+        if (await interactReachable(npc, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 })) {
+          await Execution.delayUntil(() => ChatDialog.isOpen(), 3500);
+          await driveChatDialog(/replace|cannon|lost|decayed|free|yes/i, { maxSteps: 8, requireOpen: true });
+        }
+        if (this.cannonPartsHeld().every((k) => k > 0)) {
+          this.log("cannon reclaim: replacement parts received from Nulodion");
+          job.phase = "bank";
+        } else if (++job.tries > 6) {
+          this.log("cannon reclaim: Nulodion did not replace missing parts - ending cannon job");
+          this.endCannonJob(job);
+        }
+        return;
+      }
+
+      case "run": {
+        if (c.msg.gone && c.msg.gone > c.placedAt) {
+          const canReclaim = isQuestComplete(this.questMap?.get("dwarf cannon")) && this.cannonPartsHeld().some((k) => k === 0);
+          job.phase = canReclaim ? "reclaim" : "finish";
+          return;
+        }
+        if (!c.warned20 && c.placedAt > 0 && Date.now() - c.placedAt >= (CANNON.warnMs ?? CANNON_WARN_MS)) {
+          c.warned20 = true;
+          this.log("WARNING: cannon has been placed for 20+ minutes — approaching 25-minute decay limit");
+        }
+        // On a safe-spot, drop Protect from Melee while no monster stands cardinally beside us; grab high-value drops when safe.
+        if (job.spot?.safeSpot) {
+          const here = localTile();
+          const threatened = here ? Npcs.query().within(2).results().some((npc) => besideUs(here, npc)) : false;
+          if (!threatened && Prayer?.clear && this.settings?.bool?.("useProtectionPrayers", false))
+            await Prayer.clear();
+          if (!threatened && !invFull()) {
+            const ground = GroundItems.query().withinOf(job.spot.tile, 6).results();
+            const picked = pickBestLoot(ground, {
+              allowSet: new Set(),
+              isClue: (id, name) => !!this.isClueLikeItem?.(id, name),
+              origin: here,
+              skip: (g) => !!this.isLootCoolingDown?.(g)
+            });
+            if (picked && picked.score >= 55) {
+              this.status = `safe-looting ${picked.item.name}`;
+              await picked.item.interact("Take");
+              await Execution.delayTicks(2);
+              return;
+            }
+          }
+        }
+        // HP: eat from the pack; with no food left, fast-pickup if safe enough or emergency-retreat and recall later.
+        const hp = Skills.hpFraction();
+        const eatAt = this.settings.num("eatBelowPercent", 60) / 100;
+        if (hp < eatAt) {
           if (await this.smartCombatEat("cannon"))
             return;
+          if (hp < 0.35) {
+            this.cannon.trip = { ...(this.cannon.trip ?? {}), needsFood: true };
+            this.saveState?.(true);
+            await this.emergencyRetreat(job, "cannon", { maxHit: 6 });
+            this.log("cannon: critical HP & out of food - emergency retreat, will return for cannon");
+            job.phase = "return";
+            return;
+          }
+          await this.manageCombatPrayer("melee", { force: true });
           this.log("cannon: out of food - picking the cannon up");
           job.phase = "pickup";
           job.next = "finish";
@@ -1546,6 +1867,10 @@ export const combatCannonMethods = {
 
         if (outNow || left <= 8 || Date.now() - c.ammoAt > 90000) {
           if (balls > 0) {
+            if (job.spot?.safeSpot) {
+              job.phase = "refill";
+              return;
+            }
             if (await this.cannonLoad(job) && (outNow || left <= 1))
               await this.cannonFire();
             return;

@@ -515,6 +515,42 @@ if (process.env.MP_PHASE_A) {
     if (W.opened > 8) return `too many trades (${W.opened})`;
     return "";
   });
+  // Phase 6: bulk combat/skilling commodity deliveries (noted essence/logs, cannon set + balls, opt-in surplus food).
+  await sim("B/bulk rune essence (1000) & logs (600) delivered noted in one trip", () => {
+    P = [
+      boss({ bank: { 1436: 1000, 1511: 600 } }),
+      mk("Alice", { wants: { 1436: 1000, 1511: 600 } })
+    ];
+  }, 20 * MIN, () => {
+    if (has(P[1], 1436) < 1000) return `Alice got ${has(P[1], 1436)}/1000 rune essence`;
+    if (has(P[1], 1511) < 600) return `Alice got ${has(P[1], 1511)}/600 logs`;
+    if (W.opened > 3) return `too many trades (${W.opened})`;
+    return "";
+  });
+  await sim("B/cannon set (6,8,10,12) & 500 cannonballs (2) delivered", () => {
+    P = [
+      boss({ bank: { 6: 1, 8: 1, 10: 1, 12: 1, 2: 500 } }),
+      mk("Alice", { wants: { 6: 1, 8: 1, 10: 1, 12: 1, 2: 500 } })
+    ];
+  }, 20 * MIN, () => {
+    for (const id of [6, 8, 10, 12]) {
+      if (has(P[1], id) < 1) return `Alice missing cannon part ${id}`;
+    }
+    if (has(P[1], 2) < 500) return `Alice got ${has(P[1], 2)}/500 cannonballs`;
+    return "";
+  });
+  await sim("B/opt-in surplus cooked food (379 Lobster) collected and delivered", () => {
+    W.set = { qmShareSurplusFood: true, qmFoodKeepMin: 100 };
+    P = [
+      boss({ bank: {} }),
+      mk("Alice", { wants: { 379: 200 } }),
+      mk("Bob", { bank: { 379: 350 } })
+    ];
+  }, 25 * MIN, () => {
+    if (has(P[1], 379) < 200) return `Alice got ${has(P[1], 379)}/200 Lobsters`;
+    if (has(P[2], 379) < 100) return `Bob dropped below qmFoodKeepMin (has ${has(P[2], 379)})`;
+    return "";
+  });
 }
 if(process.env.MP_PHASE_A_FLEET){
   let peak=0,oldest=0,bytes=0,first=0,summary;

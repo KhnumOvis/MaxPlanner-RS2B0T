@@ -1,8 +1,8 @@
 // src/activities/quests/questTraining.js: Trains only as far as the next quest needs, in the style that gets there soonest,
 // and keeps the runes, arrows and bow for safe-spotted quest fights in stock
-import { Skills } from "@rs2b0t/api";
+import { Equipment, Skills } from "@rs2b0t/api";
 import { itemName } from "../../data/items.js";
-import { COMBAT_TIERS, SHORTBOWS, STRIKE_SPELLS } from "../../data/combat.js";
+import { ARROWS, BOLT_SPELLS, BOWS, COMBAT_TIERS, SHORTBOWS, STAFF_FREE_RUNE, STRIKE_SPELLS } from "../../data/combat.js";
 import { planarDist, localTile } from "../../core/abiHelpers.js";
 import { meleeCombatLevel, questSafeStyles, questStylePlan } from "../../data/quests.js";
 import { xpForLevel } from "../../planner/engine.js";
@@ -46,12 +46,41 @@ export const questTrainingMethods = {
     return style === "melee" ? { style, spell: null, items: [] } : this.questStyleKit(questStylePlan(quest, style));
   },
 
+  bestArrowFor(bowId = null, minQty = 1) {
+    const bow = bowId != null ? BOWS.find(([id]) => id === bowId) : null;
+    const maxIdx = bow ? bow[2] : ARROWS.length - 1;
+    for (let i = maxIdx; i >= 0; i--) {
+      const id = ARROWS[i];
+      if ((this.bankStock.get(id) ?? 0) >= minQty)
+        return id;
+    }
+    return null;
+  },
+
+  freeRunesHeld() {
+    const worn = Equipment?.items?.() ?? [];
+    const free = new Set();
+    for (const item of worn) {
+      const nm = String(item?.name ?? "");
+      for (const [re, runeId] of STAFF_FREE_RUNE) {
+        if (re.test(nm))
+          free.add(runeId);
+      }
+    }
+    return free;
+  },
+
   questStyleKit({ style, shots }, level = Skills.level(style)) {
     if (style === "magic") {
-      const spell = STRIKE_SPELLS.find((s) => level >= s.level);
-      return { style, spell: spell.name, items: spell.runes.map(([id, per]) => ({ id, qty: per * shots })) };
+      const free = this.freeRunesHeld();
+      const spells = [...BOLT_SPELLS, ...STRIKE_SPELLS];
+      const ownedSpell = spells.find((s) => level >= s.level && s.runes.every(([id, per]) => free.has(id) || (this.bankStock.get(id) ?? 0) >= per * shots));
+      const spell = ownedSpell ?? STRIKE_SPELLS.find((s) => level >= s.level);
+      return { style, spell: spell.name, items: spell.runes.filter(([id]) => !free.has(id)).map(([id, per]) => ({ id, qty: per * shots })) };
     }
-    return { style, spell: null, items: [{ id: this.bestShortbow() ?? 841, qty: 1 }, { id: 884, qty: Math.ceil(shots * 1.2) }] };
+    const bowId = this.bestShortbow() ?? 841;
+    const arrowId = this.bestArrowFor(bowId, Math.ceil(shots * 1.2)) ?? 884;
+    return { style, spell: null, items: [{ id: bowId, qty: 1 }, { id: arrowId, qty: Math.ceil(shots * 1.2) }] };
   },
 
   bestShortbow() {
@@ -110,10 +139,17 @@ export const questTrainingMethods = {
   },
 
   trainingKit(style) {
-    if (style === "magic")
-      return { style, spell: "Wind Strike", items: [{ id: 556, qty: TRAINING_CASTS }, { id: 558, qty: TRAINING_CASTS }] };
-    const arrow = [60, 30].flatMap((least) => [884, 882].filter((id) => (this.bankStock.get(id) ?? 0) >= least))[0] ?? ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
-    return { style, spell: null, items: [{ id: this.bestShortbow() ?? 841, qty: 1 }, { id: arrow, qty: 150 }] };
+    if (style === "magic") {
+      const free = this.freeRunesHeld();
+      const level = Skills.level("magic");
+      const spell = [...STRIKE_SPELLS].find((s) => level >= s.level && s.runes.every(([id, per]) => free.has(id) || (this.bankStock.get(id) ?? 0) >= per * 25))
+        ?? { name: "Wind Strike", runes: [[556, 1], [558, 1]] };
+      return { style, spell: spell.name, items: spell.runes.filter(([id]) => !free.has(id)).map(([id, per]) => ({ id, qty: per * TRAINING_CASTS })) };
+    }
+    const bowId = this.bestShortbow() ?? 841;
+    const bestOwned = [60, 30].map((least) => this.bestArrowFor(bowId, least)).find((id) => id != null);
+    const arrow = bestOwned ?? ([882, 884].find((id) => this.shopFirst(id)) ?? 882);
+    return { style, spell: null, items: [{ id: bowId, qty: 1 }, { id: arrow, qty: 150 }] };
   },
 
   // Enough to begin with.

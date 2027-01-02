@@ -1,7 +1,7 @@
 // src/core/upkeep.js: Food, HP, coins and pack clean-up
 import { Bank, ChatDialog, Execution, Game, Inventory, Locs, Shop, Skills, Trade, Traversal } from "@rs2b0t/api";
 import { bankCoins, chebyshevDist, interactAny, invCoins, invCountById, invFree, invFull, invUsed, isWithinTile, localTile, safeDepositAllExcept, safeWithdrawByName } from "./abiHelpers.js";
-import { COINS_ID, FOOD_PREF, FOOD_RANK, FOOD_SET, ITEM_NAMES, KEEP_NAME_RE, RAW_COOK_LEVEL, RAW_FOOD, RAW_SET, STALL_FOOD, TOOL_NAME_RE, TRAIN_TOOLS, noteOf, itemName, lcName } from "../data/items.js";
+import { COINS_ID, FOOD_PREF, FOOD_RANK, FOOD_SET, ITEM_NAMES, KEEP_NAME_RE, RAW_COOK_LEVEL, RAW_FOOD, RAW_SET, STALL_FOOD, TOOL_NAME_RE, TRAIN_TOOLS, foodHealOf, noteOf, itemName, lcName } from "../data/items.js";
 import { QUEST_CATALOG } from "../data/quests.js";
 import { RECIPES } from "../data/recipes.js";
 import { bankWalkTiles } from "../services/navigation/bankDistance.js";
@@ -94,6 +94,34 @@ export const upkeepMethods = {
         best = food;
     }
     return best?.item ?? null;
+  },
+
+  // Lowest-healing usable food in pack — used when freeing a pack slot so high-tier food is never wasted.
+  worstHeldFood() {
+    let worst = null;
+    for (const food of usablePackedFood(this)) {
+      if (!worst || food.rank > worst.rank)
+        worst = food;
+    }
+    return worst?.item ?? null;
+  },
+
+  // Dynamic eat threshold (fraction of max HP) accounting for monster max hit, simultaneous attackers,
+  // poison ticks (max 6 in r289), active protection prayer, and anti-overheal cap.
+  dynamicEatThreshold({ maxHit = 0, heal = null, poison = false, protectedHit = false, multiCount = 1 } = {}) {
+    const maxHp = Math.max(10, Skills.level("hitpoints"));
+    const userPct = (this.settings?.num?.("eatBelowPercent", 60) ?? 60) / 100;
+    if (!(maxHit > 0))
+      return userPct;
+    const attackers = Math.max(1, Math.min(3, multiCount));
+    const effMax = protectedHit ? Math.ceil(maxHit * 0.25) : maxHit;
+    const poisonBuf = poison ? 6 : 0;
+    const comboSafetyHp = effMax * Math.min(2, attackers) + Math.ceil(effMax * 0.5) + poisonBuf;
+    const healAmt = heal ?? foodHealOf(this.heldFood()?.name)?.heal ?? 10;
+    const efficientCapHp = Math.max(1, maxHp - healAmt);
+    const baseHp = Math.min(Math.round(maxHp * userPct), efficientCapHp);
+    const eatAtHp = Math.min(maxHp - 1, Math.max(comboSafetyHp, Math.min(baseHp, maxHp - Math.max(1, Math.floor(healAmt * 0.5)))));
+    return Math.max(0.25, Math.min(0.92, eatAtHp / maxHp));
   },
 
   heldRaw() {
@@ -432,7 +460,7 @@ export const upkeepMethods = {
 
   // ---- Dwarf Multi-Cannon ------------------------------------------------------------------------
 
-  async withdrawFood(maxCount, { perItemCap = Infinity, allowRawFallback = false } = {}) {
+  async withdrawFood(maxCount, { perItemCap = Infinity, allowRawFallback = false, minHeal = 0, maxHeal = Infinity, monsterMaxHit = 0, combatLevel = 0 } = {}) {
     // After a death in this quest half as much again for each one, with room left for quest items.
     const deaths = this.activeJob?.type === "native_quest" ? this.questDeaths.get(this.activeJob.aioId)?.count ?? 0 : 0;
     const wanted = Math.max(maxCount ?? 0, Math.min((maxCount ?? 0) * (1 + 0.5 * deaths), invFree() - 5));
@@ -441,7 +469,25 @@ export const upkeepMethods = {
     const taken = [];
     if (!Bank.isOpen() || remaining <= 0)
       return { total, taken };
-    for (const name of FOOD_PREF) {
+    let order = FOOD_PREF;
+    const tiered = minHeal > 0 || maxHeal < Infinity || monsterMaxHit > 0 || combatLevel > 0;
+    if (tiered) {
+      const maxHp = Math.max(10, Skills.level("hitpoints"));
+      const targetHeal = minHeal > 0
+        ? minHeal
+        : monsterMaxHit > 0
+          ? Math.max(3, Math.min(Math.ceil(maxHp * 0.25), Math.ceil(monsterMaxHit * 1.5)))
+          : combatLevel >= 75 ? 14 : combatLevel >= 45 ? 12 : combatLevel >= 25 ? 7 : 3;
+      const inRange = (nm) => {
+        const h = foodHealOf(nm)?.heal ?? 0;
+        return h >= targetHeal && h <= maxHeal;
+      };
+      const above = FOOD_PREF.filter(inRange).sort((a, b) => (foodHealOf(a)?.heal ?? 0) - (foodHealOf(b)?.heal ?? 0));
+      const higher = FOOD_PREF.filter((nm) => (foodHealOf(nm)?.heal ?? 0) > maxHeal).sort((a, b) => (foodHealOf(a)?.heal ?? 0) - (foodHealOf(b)?.heal ?? 0));
+      const lower = FOOD_PREF.filter((nm) => (foodHealOf(nm)?.heal ?? 0) < targetHeal);
+      order = [...above, ...higher, ...lower];
+    }
+    for (const name of order) {
       if (remaining <= 0 || invFree() <= 0)
         break;
       const have = this.unreservedBankCountByName(name);
@@ -455,9 +501,13 @@ export const upkeepMethods = {
       }
     }
     if (allowRawFallback && total === 0 && remaining > 0) {
+      const cookLvl = Skills.level("cooking");
       for (const name of RAW_FOOD) {
         if (remaining <= 0 || invFree() <= 0)
           break;
+        const rawId = Object.keys(ITEM_NAMES).find((k) => lcName(ITEM_NAMES[k]) === lcName(name));
+        if (rawId && cookLvl < (RAW_COOK_LEVEL[rawId] ?? 1))
+          continue;
         const have = this.unreservedBankCountByName(name);
         if (have <= 0)
           continue;
@@ -476,12 +526,25 @@ export const upkeepMethods = {
     return usablePackedFood(this).reduce((sum, food) => sum + food.count, 0);
   },
 
-  // Cooked food in the bank and pack (excludes quest-reserved fish; raw fish is not counted).
+  // Cooked food meeting minimum per-bite heal (excludes quest-reserved and fleetStock).
+  effectiveFoodCount(minHeal = 1) {
+    let total = 0;
+    for (const [id, qty] of this.usableStockMap()) {
+      const nm = lcName(this.idNames.get(id) ?? itemName(id));
+      const avail = qty - (this.fleetStock?.get(id) ?? 0);
+      if (avail > 0 && FOOD_SET.has(nm) && (foodHealOf(nm)?.heal ?? 0) >= minHeal)
+        total += avail;
+    }
+    return total;
+  },
+
+  // Cooked food in the bank and pack (excludes quest-reserved and fleetStock; raw fish is not counted).
   foodCount() {
     let total = 0;
     for (const [id, qty] of this.usableStockMap()) {
-      if (qty > 0 && FOOD_SET.has(lcName(this.idNames.get(id) ?? itemName(id))))
-        total += qty;
+      const avail = qty - (this.fleetStock?.get(id) ?? 0);
+      if (avail > 0 && FOOD_SET.has(lcName(this.idNames.get(id) ?? itemName(id))))
+        total += avail;
     }
     return total;
   }

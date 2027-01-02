@@ -34,6 +34,7 @@ const checks = [ // the longest ones first
   ...(quick ? [] : [7, 11, 23]).map((seed) => [`trades in a slow game, seed ${seed}`, "bun", ["tests/phase5-trade.mjs", root], { SEED: String(seed), MP_SLOW: "1" }]),
   ...(quick ? [] : [["all trades with 300 ms lag", "bun", ["tests/phase5-trade.mjs", root], { MP_LAG: "300", MP_JIT: "300" }]]),
   ...(quick ? [] : [1, 2, 3]).map((n) => [`whole map, part ${n} of 3`, "node", ["--test", "--test-reporter=tap", "tests/whole-map.mjs"], { PART: `${n}/3` }]),
+  ...(quick ? [] : [["cannon spots", "node", ["scripts/check-cannon-spots.mjs"]]]),
   ["phase2-plan", "bun", ["tests/phase2-plan.mjs", root]],
   ["types", "bun", ["x", "tsc", "--noEmit"]],
   ["names", "bun", ["scripts/check-names.mjs"]],

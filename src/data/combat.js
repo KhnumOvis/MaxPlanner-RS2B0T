@@ -3,18 +3,28 @@
 import { BANKS_2004 } from "./world.js";
 
 export var COMBAT_TIERS = [
-  { name: "Cows (NW of Lumbridge)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 3168, z: 3329, level: 0 }, radius: 12, bank: BANKS_2004.draynor.tile, food: false, loot: ["Bones"] },
-  { name: "Cows (Ardougne)", minAvg: 1, maxAvg: 20, target: "Cow", anchor: { x: 2664, z: 3348, level: 0 }, radius: 12, bank: BANKS_2004.ardougneNorth.tile, food: false, loot: ["Bones"] },
-  { name: "Barbarian Village", minAvg: 20, maxAvg: 30, target: "Barbarian", anchor: { x: 3080, z: 3420, level: 0 }, radius: 14, bank: BANKS_2004.edgeville.tile, food: false, loot: ["Bones", "Coins"] },
-  { name: "Falador guards", minAvg: 30, maxAvg: 100, target: "Guard", anchor: { x: 2966, z: 3391, level: 0 }, radius: 10, bank: BANKS_2004.faladorWest.tile, food: true, loot: ["Coins", "Bones"] },
-  { name: "Ardougne guards", minAvg: 20, maxAvg: 45, target: "Guard", anchor: { x: 2661, z: 3306, level: 0 }, radius: 8, bank: BANKS_2004.ardougneSouth.tile, food: true, loot: ["Coins", "Bones"] },
-  { name: "Moss giants", minAvg: 45, maxAvg: 100, target: "Moss giant", anchor: { x: 2553, z: 3406, level: 0 }, radius: 10, bank: BANKS_2004.ardougneNorth.tile, food: true, loot: ["Big bones", "Bones", "Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Clue scroll"] },
+  { name: "Cows (NW of Lumbridge)", minAvg: 1, maxAvg: 20, maxHit: 1, target: "Cow", anchor: { x: 3168, z: 3329, level: 0 }, radius: 12, bank: BANKS_2004.draynor.tile, food: false, loot: ["Bones"] },
+  { name: "Cows (Ardougne)", minAvg: 1, maxAvg: 20, maxHit: 1, target: "Cow", anchor: { x: 2664, z: 3348, level: 0 }, radius: 12, bank: BANKS_2004.ardougneNorth.tile, food: false, loot: ["Bones"] },
+  { name: "Barbarian Village", minAvg: 20, maxAvg: 30, maxHit: 3, target: "Barbarian", anchor: { x: 3080, z: 3420, level: 0 }, radius: 14, bank: BANKS_2004.edgeville.tile, food: false, loot: ["Bones", "Coins"] },
+  { name: "Falador guards", minAvg: 30, maxAvg: 100, maxHit: 4, target: "Guard", anchor: { x: 2966, z: 3391, level: 0 }, radius: 10, bank: BANKS_2004.faladorWest.tile, food: true, loot: ["Coins", "Bones"] },
+  { name: "Ardougne guards", minAvg: 20, maxAvg: 45, maxHit: 4, target: "Guard", anchor: { x: 2661, z: 3306, level: 0 }, radius: 8, bank: BANKS_2004.ardougneSouth.tile, food: true, loot: ["Coins", "Bones"] },
+  { name: "Moss giants", minAvg: 45, maxAvg: 100, maxHit: 6, target: "Moss giant", anchor: { x: 2553, z: 3406, level: 0 }, radius: 10, bank: BANKS_2004.ardougneNorth.tile, food: true, loot: ["Big bones", "Bones", "Coins", "Herb", "Law rune", "Nature rune", "Chaos rune", "Death rune", "Cosmic rune", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Clue scroll"] },
   // Alternative low-traffic melee progression (enabled when levelingRoute === "alternative")
-  { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: BANKS_2004.edgeville.tile, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
-  { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: BANKS_2004.yanille.tile, food: true, route: "alternative", loot: ["Bones", "Coins"] },
-  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
+  { name: "Edgeville Monastery Monks", minAvg: 1, maxAvg: 25, maxHit: 1, target: "Monk", anchor: { x: 3052, z: 3490, level: 0 }, radius: 10, bank: BANKS_2004.edgeville.tile, food: false, freeHealNpc: "Monk", route: "alternative", loot: ["Bones"] },
+  { name: "Khazard Battlefield Troopers", minAvg: 20, maxAvg: 50, maxHit: 5, target: "Khazard trooper", anchor: { x: 2525, z: 3235, level: 0 }, radius: 12, bank: BANKS_2004.yanille.tile, food: true, route: "alternative", loot: ["Bones", "Coins"] },
+  { name: "Zanaris Otherworldly Beings", minAvg: 45, maxAvg: 100, maxHit: 7, target: "Otherworldly being", anchor: { x: 3153, z: 9544, level: 0 }, radius: 12, bank: BANKS_2004.zanaris.tile, prepBank: BANKS_2004.draynor.tile, zanaris: true, reqQuest: "lost city", food: true, route: "alternative", loot: ["Coins", "Herb", "Uncut sapphire", "Uncut emerald", "Uncut ruby", "Uncut diamond", "Chaos rune", "Death rune", "Law rune", "Nature rune", "Rune mace", "Ruby ring"] }
 ];
 
+
+// Unified r289 spell & ranged tables (shared across combatCannon, questTraining & safespot).
+export var ARROWS = [882, 884, 886, 888, 890, 892];
+export var BOWS = [[861, 50, 5], [857, 40, 5], [853, 30, 4], [849, 20, 3], [843, 5, 2], [841, 1, 1]];
+export var STAFF_FREE_RUNE = [
+  [/^(staff of air|air battlestaff|mystic air staff)$/i, 556],
+  [/^(staff of water|water battlestaff|mystic water staff)$/i, 555],
+  [/^(staff of earth|earth battlestaff|mystic earth staff)$/i, 557],
+  [/^(staff of fire|fire battlestaff|mystic fire staff)$/i, 554]
+];
 
 // Strike spells for safe-spotted quest fights and the training for them, strongest first.
 export var STRIKE_SPELLS = [
@@ -24,8 +34,22 @@ export var STRIKE_SPELLS = [
   { name: "Wind Strike", level: 1, runes: [[556, 1], [558, 1]] }
 ];
 
+export var BOLT_SPELLS = [
+  { name: "Fire Bolt", level: 35, runes: [[562, 1], [554, 4], [556, 3]] },
+  { name: "Earth Bolt", level: 29, runes: [[562, 1], [557, 3], [556, 2]] },
+  { name: "Water Bolt", level: 23, runes: [[562, 1], [555, 2], [556, 2]] },
+  { name: "Wind Bolt", level: 17, runes: [[562, 1], [556, 2]] }
+];
+
+export var BLAST_SPELLS = [
+  { name: "Fire Blast", level: 59, runes: { 560: 1, 554: 5, 556: 4 } },
+  { name: "Earth Blast", level: 53, runes: { 560: 1, 557: 4, 556: 3 } },
+  { name: "Water Blast", level: 47, runes: { 560: 1, 555: 3, 556: 3 } },
+  { name: "Wind Blast", level: 41, runes: { 560: 1, 556: 3 } }
+];
+
 // Shortbows, best first, with the Ranged level each needs.
-export var SHORTBOWS = [[861, 50], [857, 40], [853, 30], [849, 20], [843, 5], [841, 1]];
+export var SHORTBOWS = BOWS.map(([id, lvl]) => [id, lvl]);
 
 function cg(id, name, tier, reqs, cost = 0, extra = {}) {
   return { id, name, tier, reqs, cost, ...extra };
@@ -151,8 +175,27 @@ export var COMBAT_MELEE_SLOTS = {
   ]
 };
 
-// Best-to-worst Ranged / Cannon armor ladders (falls back per slot to COMBAT_MELEE_SLOTS when not owned!).
+// Best-to-worst Ranged / Cannon gear ladders (falls back per slot to COMBAT_MELEE_SLOTS when not owned!).
 export var COMBAT_RANGED_SLOTS = {
+  weapon: [
+    cg(861, "Magic shortbow", 7, { ranged: 50 }, 1600, { twoHanded: true }),
+    cg(857, "Yew shortbow", 6, { ranged: 40 }, 800, { twoHanded: true }),
+    cg(853, "Maple shortbow", 5, { ranged: 30 }, 400, { twoHanded: true }),
+    cg(849, "Willow shortbow", 4, { ranged: 20 }, 200, { twoHanded: true }),
+    cg(843, "Oak shortbow", 2, { ranged: 5 }, 100, { twoHanded: true }),
+    cg(841, "Shortbow", 1, {}, 50, { twoHanded: true }),
+    cg(868, "Rune knife", 6, { ranged: 40 }, 250),
+    cg(867, "Adamant knife", 5, { ranged: 30 }, 100),
+    cg(837, "Crossbow", 1, {}, 70)
+  ],
+  ammo: [
+    cg(892, "Rune arrow", 6, { ranged: 40 }, 400),
+    cg(890, "Adamant arrow", 5, { ranged: 30 }, 80),
+    cg(888, "Mithril arrow", 4, { ranged: 20 }, 32),
+    cg(886, "Steel arrow", 3, { ranged: 5 }, 12),
+    cg(884, "Iron arrow", 2, {}, 3),
+    cg(882, "Bronze arrow", 1, {}, 1)
+  ],
   body: [
     cg(2503, "Black dragonhide body", 8, { ranged: 70, defence: 40 }, 13480),
     cg(2501, "Red dragonhide body", 7, { ranged: 60, defence: 40 }, 11230),
@@ -181,6 +224,51 @@ export var COMBAT_RANGED_SLOTS = {
   helm: [
     cg(1169, "Coif", 3, { ranged: 20 }, 200),
     cg(1167, "Leather cowl", 1, {}, 24)
+  ]
+};
+
+// Best-to-worst Magic gear ladders (verified r289 IDs — no Mystic robes in 2004 r289!).
+export var COMBAT_MAGIC_SLOTS = {
+  weapon: [
+    cg(1405, "Mystic air staff", 6, { magic: 40, attack: 40 }, 42500),
+    cg(1403, "Mystic water staff", 6, { magic: 40, attack: 40 }, 42500),
+    cg(1407, "Mystic earth staff", 6, { magic: 40, attack: 40 }, 42500),
+    cg(1401, "Mystic fire staff", 6, { magic: 40, attack: 40 }, 42500),
+    cg(1397, "Air battlestaff", 5, { magic: 30, attack: 30 }, 15500),
+    cg(1395, "Water battlestaff", 5, { magic: 30, attack: 30 }, 15500),
+    cg(1399, "Earth battlestaff", 5, { magic: 30, attack: 30 }, 15500),
+    cg(1393, "Fire battlestaff", 5, { magic: 30, attack: 30 }, 15500),
+    cg(1381, "Staff of air", 3, {}, 1500),
+    cg(1383, "Staff of water", 3, {}, 1500),
+    cg(1385, "Staff of earth", 3, {}, 1500),
+    cg(1387, "Staff of fire", 3, {}, 1500),
+    cg(1389, "Magic staff", 2, {}, 200),
+    cg(1379, "Staff", 1, {}, 15)
+  ],
+  body: [
+    cg(3387, "Splitbark body", 6, { magic: 40, defence: 40 }, 40000),
+    cg(577, "Wizards robe", 2, {}, 15),
+    cg(581, "Black robe", 2, {}, 15)
+  ],
+  legs: [
+    cg(3389, "Splitbark legs", 6, { magic: 40, defence: 40 }, 30000),
+    cg(1011, "Blue skirt", 2, {}, 2)
+  ],
+  helm: [
+    cg(3385, "Splitbark helm", 6, { magic: 40, defence: 40 }, 10000),
+    cg(579, "Wizards hat", 2, {}, 2),
+    cg(1017, "Wizards hat", 2, {}, 2)
+  ],
+  hands: [
+    cg(3391, "Splitbark gauntlets", 6, { magic: 40, defence: 40 }, 5000)
+  ],
+  amulet: [
+    cg(1727, "Amulet of magic", 3, {}, 900),
+    cg(1712, "Amulet of glory(4)", 5, {}, 50000),
+    cg(1710, "Amulet of glory(3)", 5, {}, 50000),
+    cg(1708, "Amulet of glory(2)", 5, {}, 50000),
+    cg(1706, "Amulet of glory(1)", 5, {}, 50000),
+    cg(1704, "Amulet of glory", 5, {}, 50000)
   ]
 };
 

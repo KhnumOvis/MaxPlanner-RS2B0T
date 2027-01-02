@@ -176,7 +176,7 @@ export const navigationMethods = {
     return false;
   },
 
-  bestJewelryTeleportFor(destTile, heldOnly = true, stockMap = this.bankStock) {
+  bestJewelryTeleportFor(destTile, heldOnly = true, stockMap = this.bankStock, opts = {}) {
     if (!destTile || !this.settings.bool("useTeleports", true))
       return null;
     if (this.hasFragileTeleportItem())
@@ -209,7 +209,7 @@ export const navigationMethods = {
         const distAfter = planarDist(landTile, destTile);
         const saves = curDist - distAfter;
         const bridges = !sameRegion;
-        if (!bridges && (curDist < 55 || saves < 35))
+        if (!opts.emergency && !bridges && (curDist < 55 || saves < 35))
           continue;
         const cost = distAfter + penalty;
         if (!best || cost < best.cost)
@@ -340,7 +340,7 @@ export const navigationMethods = {
     return true;
   },
 
-  bestSpellbookTeleportFor(destTile, heldOnly = true, stockMap = this.bankStock) {
+  bestSpellbookTeleportFor(destTile, heldOnly = true, stockMap = this.bankStock, opts = {}) {
     if (!destTile || !this.isSpellbookTeleEnabled())
       return null;
     if (this.hasFragileTeleportItem())
@@ -372,7 +372,7 @@ export const navigationMethods = {
       const bridges = !sameRegion;
       const minDist = isHubDest ? 45 : 60;
       const minSave = isHubDest ? 30 : 40;
-      if (!bridges && (curDist < minDist || saves < minSave))
+      if (!opts.emergency && !bridges && (curDist < minDist || saves < minSave))
         continue;
       const cost = distAfter + this.teleportCostPenalty({ kind: "spell", spell });
       if (!best || cost < best.cost)
@@ -459,10 +459,10 @@ export const navigationMethods = {
   },
 
   // Pick the best available teleport by distance + resource cost (Glory < Dueling < Games < Law-heavy spells).
-  bestAnyTeleportFor(destTile, heldOnly = true) {
+  bestAnyTeleportFor(destTile, heldOnly = true, opts = {}) {
     const stockMap = this.bankStock;
-    const jew = this.bestJewelryTeleportFor(destTile, heldOnly, stockMap);
-    const spl = this.bestSpellbookTeleportFor(destTile, heldOnly, stockMap);
+    const jew = this.bestJewelryTeleportFor(destTile, heldOnly, stockMap, opts);
+    const spl = this.bestSpellbookTeleportFor(destTile, heldOnly, stockMap, opts);
     if (!jew && !spl)
       return null;
     if (jew && !spl)
