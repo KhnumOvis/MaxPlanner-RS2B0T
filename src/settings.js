@@ -274,5 +274,14 @@ export var SETTINGS = {
     type: "boolean", default: false, group: "Bot Mesh & Quartermaster",
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
     label: "Quartermaster: trade items one at a time (debug QM & Peer trades)"
+  },
+  useTickMethods: {
+    type: "boolean", default: false, group: "Training Methods",
+    label: "Use 3-tick methods (woodcutting so far). Everything is banked unless dropping is on. Needs a Knife and one plain Logs in the pack or the bank"
+  },
+  dropItemsForXp: {
+    type: "boolean", default: false, group: "Training Methods",
+    showIf: { key: "useTickMethods", anyOf: ["true"] },
+    label: "Drop items for XP (only with 3-tick methods). What the plan, a quest or the Quartermaster wants is still banked"
   }
 };

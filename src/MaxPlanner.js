@@ -34,6 +34,8 @@ import { thievingFiremakingMethods } from "./activities/skills/thievingFiremakin
 import { fightKitMethods } from "./activities/combat/fightKit.js";
 import { combatCannonMethods } from "./activities/combat/combatCannon.js";
 import { gatheringEconomyMethods } from "./activities/skills/gatheringEconomy.js";
+import { timedChoppingMethods } from "./core/tickManipulation/timedChopping.js";
+import { dropCatchMethods } from "./activities/skills/dropCatch.js";
 import { questSupplyMethods } from "./activities/quests/questSupplies.js";
 import { questTrainingMethods } from "./activities/quests/questTraining.js";
 import { sharedSiteMethods } from "./mesh/sharedSites.js";
@@ -312,6 +314,7 @@ export class MaxPlanner extends LoopingBot {
     await Execution.delayUntil(() => Game.ingame(), 0);
     this.initActivityRegistry();
     this.installLogControls();
+    this.installTickPort();
     if (this.isHubTradeEnabled())
       this.seedConfiguredVendors();
     this.on("chat.message", (e) => this.hear(e.type, e.username, e.text));
@@ -491,6 +494,8 @@ Object.assign(
   combatCannonMethods,
   fightKitMethods,
   gatheringEconomyMethods,
+  timedChoppingMethods,
+  dropCatchMethods,
   questSupplyMethods,
   questTrainingMethods,
   sharedSiteMethods,
