@@ -83,6 +83,7 @@ export var ITEM_NAMES = {
   1243: "Mithril spear",
   1245: "Adamant spear",
   1247: "Rune spear",
+  1249: "Dragon spear",
   3032: "Agility potion(4)",
   3034: "Agility potion(3)",
   3036: "Agility potion(2)",
@@ -275,7 +276,7 @@ export var ITEM_NAMES = {
   2357: "Gold bar",
   2359: "Mithril bar",
   2361: "Adamantite bar",
-  2363: "Rune bar",
+  2363: "Runite bar",
   2859: "Wolf bones",
   // Added in v6: elemental/cosmic runes, staves, amulet mould, cut gems, jewelry & enchanted outputs
   555: "Water rune",
@@ -649,6 +650,7 @@ export var ITEM_NAMES = {
   1145: "Adamant med helm",
   1147: "Rune med helm",
   1149: "Dragon med helm",
+  2366: "Shield left half",
   1151: "Black med helm",
   1167: "Leather cowl",
   1169: "Coif",
@@ -690,7 +692,43 @@ export var ITEM_NAMES = {
   1434: "Dragon mace",
   2487: "Blue dragonhide vambraces",
   2489: "Red dragonhide vambraces",
-  2491: "Black dragonhide vambraces"
+  2491: "Black dragonhide vambraces",
+  // Verified r289 cooked foods, coins, and ammo mould (from tests/phase2-objs.json)
+  4: "Ammo mould",
+  319: "Anchovies",
+  325: "Sardine",
+  339: "Cod",
+  347: "Herring",
+  351: "Pike",
+  355: "Mackerel",
+  379: "Lobster",
+  385: "Shark",
+  391: "Manta ray",
+  397: "Sea turtle",
+  995: "Coins",
+  1891: "Cake",
+  1893: "2/3 cake",
+  1895: "Slice of cake",
+  1897: "Chocolate cake",
+  1899: "2/3 chocolate cake",
+  1901: "Chocolate slice",
+  1963: "Banana",
+  1971: "Kebab",
+  2140: "Cooked chicken",
+  2289: "Plain pizza",
+  2291: "1/2 plain pizza",
+  2293: "Meat pizza",
+  2295: "1/2 meat pizza",
+  2297: "Anchovy pizza",
+  2299: "1/2 anchovy pizza",
+  2301: "Pineapple pizza",
+  2303: "1/2pineapple pizza",
+  2323: "Apple pie",
+  2327: "Meat pie",
+  2329: "Burnt pie",
+  2331: "Half a meat pie",
+  2333: "Half a redberry pie",
+  2335: "Half an apple pie"
 };
 
 // Verified Alcher fodder catalog matching rs2b0t src/bot/api/magic/alchemy.ts (richest first).
@@ -728,6 +766,7 @@ export var ALCH_FODDER_CATALOG = [
 export var HERBLORE_DELEGATE_PAIRS = [
   { level: 78, herbId: 269, unfId: 111, herbName: "Torstol", secId: 247, secName: "Jangerberries", gatherable: false },
   { level: 72, herbId: 267, unfId: 109, herbName: "Dwarf weed", secId: 245, secName: "Wine of zamorak", gatherable: false },
+  { level: 69, herbId: 2481, unfId: 2483, herbName: "Lantadyme", secId: 241, secName: "Dragon scale dust", gatherable: true, needsShield: true, requiresBankItem: 243 },
   { level: 66, herbId: 265, unfId: 107, herbName: "Cadantine", secId: 239, secName: "White berries", gatherable: true, needsShield: true, wilderness: true },
   { level: 63, herbId: 3000, unfId: 3004, herbName: "Snapdragon", secId: 223, secName: "Red spiders' eggs", gatherable: true, needsFood: true },
   { level: 55, herbId: 263, unfId: 105, herbName: "Kwuarm", secId: 225, secName: "Limpwurt root", gatherable: false },
@@ -735,6 +774,7 @@ export var HERBLORE_DELEGATE_PAIRS = [
   { level: 45, herbId: 259, unfId: 101, herbName: "Irit leaf", secId: 221, secName: "Eye of newt", gatherable: true },
   { level: 38, herbId: 257, unfId: 99, herbName: "Ranarr weed", secId: 231, secName: "Snape grass", gatherable: true, needsFood: true },
   { level: 34, herbId: 2998, unfId: 3002, herbName: "Toadflax", secId: 2152, secName: "Toad's legs", gatherable: true },
+  { level: 26, herbId: 255, unfId: 97, herbName: "Harralander", secId: 1975, secName: "Chocolate dust", gatherable: true },
   { level: 22, herbId: 255, unfId: 97, herbName: "Harralander", secId: 223, secName: "Red spiders' eggs", gatherable: true, needsFood: true },
   { level: 12, herbId: 253, unfId: 95, herbName: "Tarromin", secId: 225, secName: "Limpwurt root", gatherable: false },
   { level: 5, herbId: 251, unfId: 93, herbName: "Marrentill", secId: 235, secName: "Unicorn horn dust", gatherable: true, requiresBankItem: 237 },
@@ -1027,13 +1067,73 @@ export var STACKABLE_RANGES = [
 ];
 export var TRAIN_TOOLS = { 590: "Tinderbox", 946: "Knife", 1755: "Chisel", 1733: "Needle", 1734: "Thread" };
 
-// Cooked food, best healing first. Anything with an Eat option in the pack is also eaten.
+export function isStackableItemId(id) {
+  const n = Number(id);
+  return Number.isInteger(n) && STACKABLE_RANGES.some(([lo, hi]) => n >= lo && n <= hi);
+}
+
+// Per-food r289 healing metadata (tier 1 <=6, 2 = 7-11, 3 = 12-17, 4 >=18 totalHeal).
+// Note: rev289 item 2303 is literally "1/2pineapple pizza" (no space).
+export var FOOD_HEAL = {
+  "manta ray":           { heal: 22, bites: 1, totalHeal: 22, tier: 4 },
+  "pineapple pizza":     { heal: 11, bites: 2, totalHeal: 22, tier: 4 },
+  "sea turtle":          { heal: 21, bites: 1, totalHeal: 21, tier: 4 },
+  "shark":               { heal: 20, bites: 1, totalHeal: 20, tier: 4 },
+  "anchovy pizza":       { heal: 9,  bites: 2, totalHeal: 18, tier: 4 },
+  "meat pizza":          { heal: 8,  bites: 2, totalHeal: 16, tier: 3 },
+  "chocolate cake":      { heal: 5,  bites: 3, totalHeal: 15, tier: 3 },
+  "swordfish":           { heal: 14, bites: 1, totalHeal: 14, tier: 3 },
+  "plain pizza":         { heal: 7,  bites: 2, totalHeal: 14, tier: 3 },
+  "apple pie":           { heal: 7,  bites: 2, totalHeal: 14, tier: 3 },
+  "bass":                { heal: 13, bites: 1, totalHeal: 13, tier: 3 },
+  "lobster":             { heal: 12, bites: 1, totalHeal: 12, tier: 3 },
+  "meat pie":            { heal: 6,  bites: 2, totalHeal: 12, tier: 3 },
+  "cake":                { heal: 4,  bites: 3, totalHeal: 12, tier: 3 },
+  "1/2pineapple pizza":  { heal: 11, bites: 1, totalHeal: 11, tier: 2 },
+  "tuna":                { heal: 10, bites: 1, totalHeal: 10, tier: 2 },
+  "redberry pie":        { heal: 5,  bites: 2, totalHeal: 10, tier: 2 },
+  "2/3 chocolate cake":  { heal: 5,  bites: 2, totalHeal: 10, tier: 2 },
+  "salmon":              { heal: 9,  bites: 1, totalHeal: 9,  tier: 2 },
+  "1/2 anchovy pizza":   { heal: 9,  bites: 1, totalHeal: 9,  tier: 2 },
+  "pike":                { heal: 8,  bites: 1, totalHeal: 8,  tier: 2 },
+  "1/2 meat pizza":      { heal: 8,  bites: 1, totalHeal: 8,  tier: 2 },
+  "2/3 cake":            { heal: 4,  bites: 2, totalHeal: 8,  tier: 2 },
+  "trout":               { heal: 7,  bites: 1, totalHeal: 7,  tier: 2 },
+  "cod":                 { heal: 7,  bites: 1, totalHeal: 7,  tier: 2 },
+  "1/2 plain pizza":     { heal: 7,  bites: 1, totalHeal: 7,  tier: 2 },
+  "half an apple pie":   { heal: 7,  bites: 1, totalHeal: 7,  tier: 2 },
+  "mackerel":            { heal: 6,  bites: 1, totalHeal: 6,  tier: 1 },
+  "half a meat pie":     { heal: 6,  bites: 1, totalHeal: 6,  tier: 1 },
+  "herring":             { heal: 5,  bites: 1, totalHeal: 5,  tier: 1 },
+  "half a redberry pie": { heal: 5,  bites: 1, totalHeal: 5,  tier: 1 },
+  "chocolate slice":     { heal: 5,  bites: 1, totalHeal: 5,  tier: 1 },
+  "bread":               { heal: 5,  bites: 1, totalHeal: 5,  tier: 1 },
+  "sardine":             { heal: 4,  bites: 1, totalHeal: 4,  tier: 1 },
+  "slice of cake":       { heal: 4,  bites: 1, totalHeal: 4,  tier: 1 },
+  "kebab":               { heal: 4,  bites: 1, totalHeal: 4,  tier: 1 },
+  "cooked meat":         { heal: 3,  bites: 1, totalHeal: 3,  tier: 1 },
+  "cooked chicken":      { heal: 3,  bites: 1, totalHeal: 3,  tier: 1 },
+  "shrimps":             { heal: 3,  bites: 1, totalHeal: 3,  tier: 1 },
+  "cheese":              { heal: 2,  bites: 1, totalHeal: 2,  tier: 1 },
+  "banana":              { heal: 2,  bites: 1, totalHeal: 2,  tier: 1 },
+  "anchovies":           { heal: 1,  bites: 1, totalHeal: 1,  tier: 1 }
+};
+
+export function foodHealOf(name) {
+  return FOOD_HEAL[lcName(name)] ?? null;
+}
+
+// Cooked food, best total healing first (excludes Herblore ingredient Chocolate bar & Burnt pie).
 export var FOOD_PREF = [
-  "Shark", "Swordfish", "Lobster", "Bass", "Tuna", "Salmon", "Meat pizza", "Anchovy pizza", "Plain pizza",
-  "Chocolate cake", "Cake", "Redberry pie", "Meat pie", "Apple pie", "Cod", "Pike", "Trout",
-  "2/3 chocolate cake", "2/3 cake", "1/2 meat pizza", "1/2 anchovy pizza", "1/2 plain pizza",
-  "Half a redberry pie", "Half a meat pie", "Half an apple pie", "Herring", "Mackerel", "Chocolate slice", "Slice of cake",
-  "Kebab", "Cooked meat", "Cooked chicken", "Sardine", "Anchovies", "Shrimps", "Bread", "Cheese", "Banana", "Chocolate bar"
+  "Manta ray", "Pineapple pizza", "Sea turtle", "Shark", "Anchovy pizza",
+  "Meat pizza", "Chocolate cake", "Swordfish", "Plain pizza", "Apple pie",
+  "Bass", "Lobster", "Meat pie", "Cake", "1/2pineapple pizza",
+  "Tuna", "Redberry pie", "2/3 chocolate cake", "Salmon", "1/2 anchovy pizza",
+  "Pike", "1/2 meat pizza", "2/3 cake", "Trout", "Cod",
+  "1/2 plain pizza", "Half an apple pie", "Mackerel", "Half a meat pie", "Herring",
+  "Half a redberry pie", "Chocolate slice", "Bread", "Sardine", "Slice of cake",
+  "Kebab", "Cooked meat", "Cooked chicken", "Shrimps", "Cheese",
+  "Banana", "Anchovies"
 ];
 
 export var RAW_FOOD = [
@@ -1065,4 +1165,97 @@ export var n = (value) => Math.round(value).toLocaleString("en-US");
 export var itemName = (id) => ITEM_NAMES[id] ?? `item ${id}`;
 
 export var vendorOrderPhrase = (qty, id) => `buying ${qty} ${itemName(id).toLowerCase()}`;
+
+// ---- Shared Value-Priority Loot Scorer (Phase 3) ------------------------------------------
+export var RARE_LOOT_NAMES = new Set([
+  "dragon spear", "dragon med helm", "shield left half", "rune spear",
+  "half of a key", "tooth half of a key", "loop half of a key",
+  "uncut dragonstone", "casket"
+]);
+export var HERBLORE_SECONDARY_NAMES = new Set([
+  "herb", "limpwurt root", "red spiders' eggs", "snape grass", "white berries",
+  "unicorn horn", "unicorn horn dust", "blue dragon scale", "dragon scale dust",
+  "wine of zamorak", "jangerberries", "toad's legs", "eye of newt", "chocolate dust"
+]);
+const RARE_LOOT_RE = /^clue scroll\b|^casket$|^dragon (spear|med helm|shield|plate|chain|sq)|^shield left half$|^rune spear$|^half of a key$|^tooth half of a key$|^loop half of a key$|^uncut dragonstone$/i;
+const HIGH_VALUE_LOOT_RE = /\b(rune|dragon|adamant)\b.*\b(scimitar|battleaxe|2h sword|longsword|sword|mace|sq shield|kiteshield|full helm|med helm|chainbody|platebody|platelegs|plateskirt|spear|dagger|halberd)\b|\bbattlestaff$/i;
+const GEM_LOOT_RE = /^uncut (sapphire|emerald|ruby|diamond|dragonstone)$/i;
+const RUNE_LOOT_RE = /\brune$/i;
+export var BONE_LOOT_RE = /^(big )?bones$/i;
+
+export function lootPriorityScore(item, opts = {}) {
+  if (!item)
+    return 0;
+  const id = typeof item.id === "number" ? item.id : null;
+  const nm = lcName(item.name);
+  if (opts.huntId != null && id === opts.huntId)
+    return 100;
+  if (opts.targetTalismanId != null && id === opts.targetTalismanId)
+    return 100;
+  if (RARE_LOOT_NAMES.has(nm) || RARE_LOOT_RE.test(nm) || (opts.isClue && opts.isClue(id, item.name)))
+    return 90;
+  if (HERBLORE_SECONDARY_NAMES.has(nm))
+    return opts.skipHerbs ? 0 : 65;
+  if (opts.ammoId != null && id === opts.ammoId)
+    return 40;
+  if (opts.questGoal)
+    return 0;
+  if (/talisman$/i.test(nm))
+    return opts.skipOtherTalismans ? 0 : 80;
+  if (HIGH_VALUE_LOOT_RE.test(nm))
+    return 55;
+  if (GEM_LOOT_RE.test(nm))
+    return opts.skipGems ? 0 : 45;
+  if (RUNE_LOOT_RE.test(nm) && (!opts.allowSet || opts.allowSet.has(nm)))
+    return 40;
+  if (opts.allowSet && opts.allowSet.has(nm)) {
+    if (BONE_LOOT_RE.test(nm))
+      return 15;
+    if (nm === "coins")
+      return 30;
+    return 35;
+  }
+  return 0;
+}
+
+export function lootEntityKey(g) {
+  if (!g)
+    return "";
+  const t = typeof g.tile === "function" ? g.tile() : g.tile;
+  const x = t?.x ?? g.x ?? 0;
+  const z = t?.z ?? g.z ?? 0;
+  const lvl = t?.level ?? g.level ?? 0;
+  return `${g.id ?? lcName(g.name)}@${x},${z},${lvl}`;
+}
+
+export function pickBestLoot(items, opts = {}) {
+  if (!Array.isArray(items) || items.length === 0)
+    return null;
+  const ox = opts.origin?.x ?? null;
+  const oz = opts.origin?.z ?? null;
+  let best = null;
+  let bestScore = 0;
+  let bestDist = Infinity;
+  for (const g of items) {
+    if (!g)
+      continue;
+    if (opts.roomOk && !opts.roomOk(g))
+      continue;
+    if (opts.skip && opts.skip(g))
+      continue;
+    const score = lootPriorityScore(g, opts);
+    if (score <= 0)
+      continue;
+    const t = typeof g.tile === "function" ? g.tile() : g.tile;
+    const dist = (ox != null && oz != null && t)
+      ? Math.max(Math.abs((t.x ?? ox) - ox), Math.abs((t.z ?? oz) - oz))
+      : 0;
+    if (score > bestScore || (score === bestScore && dist < bestDist)) {
+      best = g;
+      bestScore = score;
+      bestDist = dist;
+    }
+  }
+  return best ? { item: best, score: bestScore } : null;
+}
 

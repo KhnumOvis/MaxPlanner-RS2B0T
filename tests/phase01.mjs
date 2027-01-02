@@ -684,7 +684,8 @@ const cannonWorld = (o = {}) => {
   let bot;
   const say = (m) => bot.hear(0, "", m);
   world({ xp: Object.fromEntries(["attack", "strength", "defence", "hitpoints", "prayer", "magic", "woodcutting", "fishing", "mining", "smithing", "crafting", "fletching", "cooking", "firemaking", "herblore", "agility", "thieving", "runecraft", "ranged"].map((k) => [k, xpFor(k === "ranged" ? 60 : 99)])),
-    set: { useCannon: true, questMode: "off", autoUtilities: false, autoSolveClues: false }, me: T(3094, 3493),
+    // Use explicit custom tile (3113,9838) because named `hillgiants` is gated off as single-way combat.
+    set: { useCannon: true, cannonSpot: "3113,9838", questMode: "off", autoUtilities: false, autoSolveClues: false }, me: T(3094, 3493),
     bank: new Map([[6, 1], [8, 1], [10, 1], [12, 1], [2, 900], [379, 200], [995, 500], [861, 1], [884, 2000]]), ...o });
   const flatOut = (t) => T(t.x, t.z > 6400 ? t.z - 6400 : t.z);
   W.walk = async (dest, radius) => { // 0.6 seconds a tile, in short legs so that things can happen on the way

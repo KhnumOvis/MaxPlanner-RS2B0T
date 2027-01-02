@@ -109,8 +109,9 @@ const {herblorePipelineMethods:hb,groundSecondaryName}=await import("../src/acti
 const brewer=(o={})=>bot({...hb,isSkillDisabled:no,herbloreSupplies:()=>({herbLvl:50}),canBuySkillSupplyNow:no,getSnapshot:()=>({foodCount:20}),...o});
 test("snape grass and spiders' eggs are asked for, not collected; the independent bot collects them",()=>{
  const snap={questMap:new Map([["druidic ritual",true]]),xp:{},foodCount:10};
- for(const [unf,sec] of [[99,231],[97,223]]){const s={...snap,usableStock:new Map([[unf,20]])},b=brewer();assert.equal(b.pickNativeHerbSecondaryPlan(s),null);assert.deepEqual(b.openSupplyAsks(),[[sec,20]]);
-  assert.equal(brewer({set:{supplyMode:"independent"}}).pickNativeHerbSecondaryPlan(s).def.itemId,sec);}
+ for(const [unf,sec,lvl] of [[99,231,50],[3004,223,65]]){const s={...snap,usableStock:new Map([[unf,20]])},b=brewer({herbloreSupplies:()=>({herbLvl:lvl})});assert.equal(b.pickNativeHerbSecondaryPlan(s),null);assert.deepEqual(b.openSupplyAsks(),[[sec,20]]);
+  assert.equal(brewer({herbloreSupplies:()=>({herbLvl:lvl}),set:{supplyMode:"independent"}}).pickNativeHerbSecondaryPlan(s).def.itemId,sec);}
+ const hb2=brewer({herbloreSupplies:()=>({herbLvl:50})});assert.equal(hb2.pickNativeHerbSecondaryPlan({...snap,usableStock:new Map([[97,20]])}),null);assert.deepEqual(hb2.openSupplyAsks(),[[1975,20]]);
 });
 test("a collecting trip from before ends; one on order goes on",async()=>{
  const def={itemId:SNAPE,name:"Snape grass",mode:"loot"},b=brewer({activeJob:{type:"herb_secondary",def,targetCollect:50,gathered:0,fails:0,trips:0,banking:true}});await b.runHerbSecondaryJob();

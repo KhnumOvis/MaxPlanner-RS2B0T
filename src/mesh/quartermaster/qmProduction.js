@@ -6,7 +6,7 @@ import { AMULET_OF_POWER, DIAMOND_IDS } from "./amuletOrder.js";
 import { groundSecondaryName } from "../../activities/skills/herblorePipeline.js";
 import { normalizeName } from "../../core/chatParsers.js";
 import { storeRead, storeWrite } from "../../core/persistence.js";
-import { qmMaxQty } from "./qmConstants.js";
+import { CANNONBALL_ID, CANNON_PART_IDS, qmMaxQty } from "./qmConstants.js";
 import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS } from "../../data/combat.js";
 import { COINS_ID, FOOD_SET, itemName, lcName, n } from "../../data/items.js";
 import { QUEST_CATALOG } from "../../data/quests.js";
@@ -77,7 +77,7 @@ function sharableItemIds() {
     for (const gear of Object.values(slots).flat())
       sharableIds.add(gear.id);
   }
-  for (const id of DIAMOND_IDS)
+  for (const id of [...DIAMOND_IDS, ...CANNON_PART_IDS, CANNONBALL_ID])
     sharableIds.add(id);
   for (const id of [COINS_ID, ...ALL_TELE_JEWELRY_IDS])
     sharableIds.delete(id);
@@ -121,7 +121,14 @@ export const qmProductionMethods = {
     const job = this.mesh.qmJobItems?.get(id);
     if (job && inBank > job.own)
       return inBank - job.own; // gathered for the others, whatever we could use ourselves
-    if (!sharableItemIds().has(id) || FOOD_SET.has(name) || (DIAMOND_IDS.includes(id) && this.amuletOrder()))
+    const isFood = FOOD_SET.has(name);
+    if (isFood) {
+      if (!this.settings?.bool?.("qmShareSurplusFood", false))
+        return 0;
+      const keepMin = Math.max(0, Number(this.settings?.num?.("qmFoodKeepMin", 100) ?? 100) || 0);
+      return Math.max(0, Math.min(this.qmSpareBankCount(id, false), inBank - Math.max(keepMin, this.meshOwnNeed(id, name))));
+    }
+    if (!sharableItemIds().has(id) || (DIAMOND_IDS.includes(id) && this.amuletOrder()))
       return 0;
     return Math.max(0, Math.min(this.qmSpareBankCount(id, false), inBank - this.meshOwnNeed(id, name)));
   },

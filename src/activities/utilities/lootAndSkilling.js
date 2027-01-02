@@ -1,7 +1,7 @@
 // src/activities/utilities/lootAndSkilling.js: Phase 2 Native Runners + Bot Mesh v2.1 Magic Grove Yield & Spreading
 import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Skills, withdrawOp } from "@rs2b0t/api";
 import { bankCount, chebyshevDist, idsForItem, invCount, invCountById, invFree, invFull, invUsed, isWithinTile, localTile, nearbyEntTiles, safeDepositAllExcept, safeWithdrawById, rethrowStop } from "../../core/abiHelpers.js";
-import { ALCH_FODDER_CATALOG, HERBLORE_DELEGATE_PAIRS, MAX_XP, noteOf, lcName, n } from "../../data/items.js";
+import { ALCH_FODDER_CATALOG, HERBLORE_DELEGATE_PAIRS, MAX_XP, isStackableItemId, noteOf, lcName, n } from "../../data/items.js";
 import { isQuestComplete } from "../../data/quests.js";
 import { CRYSTAL_CHEST, FALADOR_FOUNTAIN, FALADOR_WEST_BANK, GNOME_MAGIC_TREES } from "../../data/world.js";
 
@@ -254,7 +254,8 @@ export const lootAndSkillingMethods = {
 
       if (groundRewards.length > 0) {
         const bestLoot = groundRewards[0];
-        if (invFree() > 0 || invCount(bestLoot.name) > 0) {
+        const canMerge = invCount(bestLoot.name) > 0 && isStackableItemId(bestLoot.id);
+        if (invFree() > 0 || canMerge) {
           this.status = `looting ${bestLoot.name} at Crystal Chest`;
           await bestLoot.interact("Take");
           await Execution.delayTicks(2);
@@ -649,7 +650,13 @@ export const lootAndSkillingMethods = {
     if (emptyVials < 14)
       return null;
     const waterVials = s.usableStock.get(227) ?? 0;
-    const cleanHerbs = HERBLORE_DELEGATE_PAIRS.reduce((acc, p) => acc + ((s.levels.herblore ?? 1) >= p.level ? (s.usableStock.get(p.herbId) ?? 0) : 0), 0);
+    const seenHerbs = new Set();
+    const cleanHerbs = HERBLORE_DELEGATE_PAIRS.reduce((acc, p) => {
+      if ((s.levels.herblore ?? 1) < p.level || seenHerbs.has(p.herbId))
+        return acc;
+      seenHerbs.add(p.herbId);
+      return acc + (s.usableStock.get(p.herbId) ?? 0);
+    }, 0);
     if (cleanHerbs < 14 || waterVials >= cleanHerbs)
       return null;
     return {

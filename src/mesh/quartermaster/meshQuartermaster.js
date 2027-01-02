@@ -548,6 +548,7 @@ export const meshQuartermasterMethods = {
         gearRows = this.computeGearNeedsForAccount(idx, live.levels, live.quests, {
           useCombat: cache.useCombat,
           useRanged: cache.useRanged,
+          useCannon: !!cache.useCannon,
           canSourceId
         });
         source = "bankcache";
@@ -571,8 +572,13 @@ export const meshQuartermasterMethods = {
       // Shared wealth: coins a quest costs, or a new account's first coins and food
       const gift = [];
       const giftMax = Math.max(15000, this.mesh.qmJobs?.[peer.peerId]?.buy ? this.mesh.qmJobs[peer.peerId].gp : 0, this.settings?.num?.("qmTreasuryTargetGp", 0) ?? 0); // or coins to shop with / explicit treasury target
-      if (cache?.coinNeed?.gp > 0 && this.qmSpareCoins() - this.settings.num("meshQuartermasterReserveGp", 25000) >= cache.coinNeed.gp)
-        gift.push([COINS_ID, Math.min(giftMax, cache.coinNeed.gp)]);
+      if (cache?.coinNeed?.gp > 0) {
+        const qmReserve = Math.max(2000, this.settings?.num?.("meshQuartermasterReserveGp", 25000) ?? 25000);
+        const qmSpare = this.qmSpareCoins();
+        const qmAvailCoins = qmSpare > 0 ? Math.max(0, (qmSpare + 2000) - qmReserve) : 0;
+        if (qmAvailCoins >= cache.coinNeed.gp)
+          gift.push([COINS_ID, Math.min(giftMax, cache.coinNeed.gp)]);
+      }
       const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, giftMax);
       const resupply = peer.resupply && peer.resupply.tile && now - (peer.at ?? 0) < 60000 ? peer.resupply : null;
       if (!resupply && !this.mesh.qmJobs?.[peer.peerId]?.make && !gearRows.length && !rawQuestRows.length && !giftItems.length) {

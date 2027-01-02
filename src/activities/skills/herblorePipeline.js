@@ -65,8 +65,9 @@ export const herblorePipelineMethods = {
     const waterHave = s.usableStock.get(227) ?? 0;
 
     let totalCleanFinishable = 0;
+    const countedHerbs = new Set();
     for (const pair of HERBLORE_DELEGATE_PAIRS) {
-      if (herbLvl < pair.level)
+      if (herbLvl < pair.level || countedHerbs.has(pair.herbId))
         continue;
       const cleanHave = s.usableStock.get(pair.herbId) ?? 0;
       if (cleanHave < 14)
@@ -87,8 +88,10 @@ export const herblorePipelineMethods = {
           canFinish = true;
         }
       }
-      if (canFinish)
+      if (canFinish) {
+        countedHerbs.add(pair.herbId);
         totalCleanFinishable += cleanHave;
+      }
     }
 
     if (totalCleanFinishable >= 14 && waterHave < totalCleanFinishable) {
@@ -110,6 +113,7 @@ export const herblorePipelineMethods = {
 
     const { herbLvl, allowWildy, hasShield, hasDustyKey, hasPestle } = this.herbloreSupplies(s);
     const minFood = 8;
+    const askedHerbs = new Set();
 
     for (const pair of HERBLORE_DELEGATE_PAIRS) {
       if (!pair.gatherable || herbLvl < pair.level)
@@ -124,10 +128,15 @@ export const herblorePipelineMethods = {
       if (def.keyId && !hasDustyKey)
         continue;
       if (def.mode !== "bank_grind" && this.mustAskQm?.(null)) {
-        // He gets them, or orders a bot to collect them: as many as there are herbs for
+        // He gets them, or orders a bot to collect them: ask for one secondary per herb at a time.
+        if (askedHerbs.has(pair.herbId))
+          continue;
         const herbs = (s.usableStock.get(pair.herbId) ?? 0) + (s.usableStock.get(pair.unfId) ?? 0);
-        if (herbs >= 14 && (s.usableStock.get(pair.secId) ?? 0) < 14 && !this.isAskPending(pair.secId))
-          this.askQm(pair.secId, Math.min(280, herbs), "herblore");
+        if (herbs >= 14 && (s.usableStock.get(pair.secId) ?? 0) < 14) {
+          askedHerbs.add(pair.herbId);
+          if (!this.isAskPending(pair.secId))
+            this.askQm(pair.secId, Math.min(280, herbs), "herblore");
+        }
         continue;
       }
       if ((pair.needsFood || def.takeFood) && s.foodCount < minFood)
@@ -483,9 +492,9 @@ export const herblorePipelineMethods = {
       return;
     }
 
-    // If pack is full while holding food, eat 1 food to free a slot for loot!
+    // If pack is full while holding food, eat worst food first to free a slot for loot!
     if (invFull()) {
-      const food = this.heldFood();
+      const food = (typeof this.worstHeldFood === "function" ? this.worstHeldFood() : null) ?? this.heldFood();
       if (food) {
         this.status = `eating ${food.name} to free slot for ${targetGroundName}`;
         await food.interact("Eat");
@@ -506,6 +515,9 @@ export const herblorePipelineMethods = {
         if (def.mode !== "loot_process")
           job.gathered += got;
         job.fails = 0;
+      } else {
+        job.fails++;
+        await Execution.delayTicks(2);
       }
     } else {
       job.fails++;

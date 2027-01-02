@@ -576,6 +576,17 @@ export var FISHING_GEAR_IDS = {
 
 export var FISHING_VENDORS = shopsSelling([SHOPS.harry, SHOPS.roachey, SHOPS.gerrant, SHOPS.shantay], Object.values(FISHING_GEAR_IDS));
 
+export var GNOME_MAGIC_TREES = {
+  bankTile: BANKS_2004.gnomeSouth.tile,
+  gateId: 190,
+  gateTile: new Tile(2459, 3383, 0),
+  stands: [
+    { id: "west", label: "west magics (terrorbirds)", tile: new Tile(2372, 3425, 0) },
+    { id: "bank", label: "south-bank magics", tile: new Tile(2433, 3410, 0) },
+    { id: "east", label: "east magics (agility)", tile: new Tile(2491, 3413, 0) }
+  ]
+};
+
 export var GATHER_SOURCES = {
   1511: {
     kind: "woodcutting", level: 1, treeNames: ["Tree"], tile: new Tile(2724, 3474, 0), bankTile: TRADING_HUB_TILE, label: "Trees (Seers)",
@@ -757,6 +768,31 @@ export var GATHER_SOURCES = {
       { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Swordfish -> Cook (Catherby)" },
       { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Swordfish -> Cook (Fishing Guild)", preferAlt: true }
     ]
+  },
+  379: {
+    kind: "fishing", level: 40, cookLevel: 40, cookAfterCatch: true, rawId: 377, action: "Cage", pairAction: "Harpoon", spotNames: ["Fishing spot"], gear: ["Lobster pot"],
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Lobsters -> Cook (Catherby)",
+    altSpots: [
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Lobsters -> Cook (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Lobsters -> Cook (Fishing Guild)", preferAlt: true }
+    ]
+  },
+  385: {
+    kind: "fishing", level: 76, cookLevel: 80, cookAfterCatch: true, rawId: 383, action: "Harpoon", pairAction: "Net", spotNames: ["Fishing spot"], gear: ["Harpoon"],
+    tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Sharks -> Cook (Catherby)",
+    altSpots: [
+      { tile: new Tile(2845, 3431, 0), bankTile: BANKS_2004.catherby.tile, label: "Sharks -> Cook (Catherby)" },
+      { tile: new Tile(2604, 3420, 0), bankTile: BANKS_2004.fishingGuild.tile, reqSkill: { skill: "fishing", level: 68 }, label: "Sharks -> Cook (Fishing Guild)", preferAlt: true }
+    ]
+  },
+  1513: {
+    kind: "woodcutting", level: 75, treeNames: ["Magic tree"],
+    tile: GNOME_MAGIC_TREES.stands[1].tile,
+    bankTile: GNOME_MAGIC_TREES.bankTile,
+    label: "Magic trees (Gnome Stronghold)",
+    altSpots: GNOME_MAGIC_TREES.stands.map((s) => ({
+      tile: s.tile, bankTile: GNOME_MAGIC_TREES.bankTile, label: `Magic trees (Gnome ${s.label})`
+    }))
   },
   383: {
     kind: "fishing", level: 76, action: "Harpoon", pairAction: "Net", spotNames: ["Fishing spot"], gear: ["Harpoon"],
@@ -1010,12 +1046,86 @@ export var CANNON = {
   // The server removes a placed cannon 2500 ticks (about 25 min) after it is set up and does not refund it,
   // so the bot picks it up and sets it down again well before that.
   lifeMs: 18 * 60 * 1000,
+  warnMs: 20 * 60 * 1000,
   guessBurnPerSec: 0.5
 };
 
+// Verified r289 cannon spot metadata (multiway.csv + 3x3 collision + spawn checks enforced by scripts/check-cannon-spots.mjs).
 export var CANNON_SPOTS = {
-  hillgiants: { label: "Hill giants (Edgeville Dungeon)", tile: new Tile(3113, 9838, 0) },
-  mossgiants: { label: "Moss giants (Sinclair area)", tile: new Tile(2553, 3406, 0) }
+  ogres_camp: {
+    label: "Caged ogres (King Lathas' Training Camp)",
+    tile: new Tile(2525, 3375, 0),
+    safeSpot: new Tile(2521, 3375, 0),
+    multiway: false,
+    caged: true,
+    reqQuest: "biohazard",
+    bank: BANKS_2004.ardougneNorth.tile,
+    dangerType: "none",
+    prayMelee: false
+  },
+  dagannoth_lighthouse: {
+    label: "Dagannoths (Lighthouse Basement)",
+    tile: new Tile(2520, 10022, 0),
+    safeSpot: new Tile(2515, 10008, 0),
+    multiway: true,
+    caged: false,
+    reqQuest: "horror from the deep",
+    bank: BANKS_2004.seers.tile,
+    dangerType: "aggressive_ranged_melee",
+    prayMelee: true
+  },
+  mossgiants_varrock: {
+    label: "Moss giants (Varrock Sewers)",
+    tile: new Tile(3164, 9879, 0),
+    safeSpot: new Tile(3167, 9884, 0),
+    multiway: true,
+    caged: false,
+    bank: BANKS_2004.varrockEast.tile,
+    dangerType: "aggressive_melee",
+    prayMelee: true
+  },
+  icegiants_wwm: {
+    label: "Ice Queen's Lair (Ice Warriors)",
+    tile: new Tile(2866, 9955, 0),
+    safeSpot: new Tile(2860, 9956, 0),
+    multiway: true,
+    caged: false,
+    reqQuest: "heroes' quest",
+    bank: BANKS_2004.catherby.tile,
+    dangerType: "aggressive_melee",
+    prayMelee: true
+  },
+  kalphite_lair: {
+    label: "Kalphite Lair outer tunnels",
+    tile: new Tile(3476, 9502, 2),
+    safeSpot: new Tile(3472, 9502, 2),
+    multiway: true,
+    caged: false,
+    bank: BANKS_2004.alKharid.tile,
+    dangerType: "aggressive_melee",
+    prayMelee: true
+  },
+  // Legacy aliases retained for existing configs; single-way unless verified multiway in CI.
+  hillgiants: {
+    label: "Hill giants (Edgeville Dungeon)",
+    tile: new Tile(3113, 9838, 0),
+    multiway: false,
+    caged: false,
+    bank: BANKS_2004.varrockWest.tile,
+    dangerType: "melee",
+    prayMelee: false,
+    needsCiVerify: true
+  },
+  mossgiants: {
+    label: "Moss giants (Sinclair area)",
+    tile: new Tile(2553, 3406, 0),
+    multiway: false,
+    caged: false,
+    bank: BANKS_2004.ardougneNorth.tile,
+    dangerType: "melee",
+    prayMelee: false,
+    needsCiVerify: true
+  }
 };
 
 // Server-verified rock object IDs from r289 monstermap.html (fallback if ABI resolveRockIds is unavailable)
@@ -1086,16 +1196,12 @@ export var CRYSTAL_CHEST = {
   ]
 };
 
-export var GNOME_MAGIC_TREES = {
-  bankTile: BANKS_2004.gnomeSouth.tile,
-  gateId: 190,
-  gateTile: new Tile(2459, 3383, 0),
-  stands: [
-    { id: "west", label: "west magics (terrorbirds)", tile: new Tile(2372, 3425, 0) },
-    { id: "bank", label: "south-bank magics", tile: new Tile(2433, 3410, 0) },
-    { id: "east", label: "east magics (agility)", tile: new Tile(2491, 3413, 0) }
-  ]
-};
+// Verified prayer altars (reused from repo quests/data) for out-of-combat Prayer recharge.
+export var PRAYER_ALTARS = [
+  { label: "Edgeville Monastery altar", tile: new Tile(3051, 3498, 1), names: ["Altar"] },
+  { label: "Guthix Chaos Temple altar (Taverley)", tile: new Tile(2925, 3483, 0), altarId: 410, names: ["Altar"] },
+  { label: "Seers' Village church altar", tile: new Tile(2694, 3463, 0), names: ["Altar"] }
+];
 
 // Verified Herblore secondary sources (r289 herbloreSecondarySources.ts)
 export var HERBLORE_SECONDARY_SOURCES = [
@@ -1156,7 +1262,7 @@ export var HERBLORE_SECONDARY_SOURCES = [
   {
     id: "white_berries", name: "White berries", itemId: 239, mode: "loot",
     anchor: new Tile(3216, 3812, 0), searchRadius: 12,
-    bankTile: BANKS_2004.ardougneNorth.tile, bankName: "Ardougne West bank",
+    bankTile: BANKS_2004.edgeville.tile, bankName: "Edgeville bank",
     takeFood: true, needShield: true, wilderness: true
   },
   {
@@ -1171,6 +1277,11 @@ export var HERBLORE_SECONDARY_SOURCES = [
     bankTile: BANKS_2004.faladorWest.tile, bankName: "Falador West bank",
     takeFood: true, needShield: true, keyName: "Dusty key", keyId: 1590,
     gate: { locId: 2623, op: "Open", outside: new Tile(2924, 9803, 0), inside: new Tile(2923, 9803, 0) }
+  },
+  {
+    id: "dragon_scale_dust", name: "Dragon scale dust", itemId: 241, mode: "bank_grind",
+    searchRadius: 6, takeFood: false, needShield: false,
+    toolName: "Pestle and mortar", toolId: 233, grindFromName: "Blue dragon scale", grindFromId: 243
   },
   {
     id: "unicorn_horn_dust", name: "Unicorn horn dust", itemId: 235, mode: "bank_grind",
@@ -1248,7 +1359,7 @@ export var PVM_CAMPS = {
     bankTile: BANKS_2004.varrockWest.tile,
     bankName: "Varrock West bank",
     radius: 14,
-    loot: ["big bones", "limpwurt root", "law rune", "nature rune", "cosmic rune", "chaos rune", "death rune", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "half of a key", "casket", "clue scroll"]
+    loot: ["big bones", "limpwurt root", "herb", "law rune", "nature rune", "cosmic rune", "chaos rune", "death rune", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "half of a key", "casket", "clue scroll"]
   },
   firegiant: {
     key: "firegiant",
@@ -1269,10 +1380,10 @@ export var PVM_CAMPS = {
     washedOut: new Tile(2527, 3413, 0),
     exitDoor: new Tile(2575, 9861, 0),
     loot: [
-      "rune scimitar", "rune battleaxe", "rune 2h sword", "rune sq shield", "rune kiteshield", "rune arrow", "dragon med helm", "shield left half",
+      "rune scimitar", "rune battleaxe", "rune 2h sword", "rune sq shield", "rune kiteshield", "rune arrow", "dragon med helm", "dragon spear", "rune spear", "shield left half",
       "fire battlestaff", "mithril sq shield", "steel axe", "blood rune", "chaos rune", "fire rune", "law rune", "nature rune", "death rune",
       "herb", "big bones", "coins", "half of a key", "tooth half of a key", "loop half of a key",
-      "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "casket", "clue scroll"
+      "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "uncut dragonstone", "casket", "clue scroll"
     ],
     hunters: 2
   },
@@ -1286,8 +1397,9 @@ export var PVM_CAMPS = {
     bankTile: BANKS_2004.ardougneSouth.tile,
     bankName: "Ardougne East bank",
     loot: [
-      "rune full helm", "rune kiteshield", "adamant platelegs", "mithril kiteshield", "fire rune", "chaos rune", "death rune", "nature rune", "coins", "gold bar", "herb",
-      "half of a key", "tooth half of a key", "loop half of a key", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "casket", "clue scroll"
+      "rune full helm", "rune kiteshield", "rune 2h sword", "rune sq shield", "rune spear", "dragon med helm", "dragon spear", "shield left half",
+      "adamant platelegs", "mithril kiteshield", "fire rune", "chaos rune", "death rune", "nature rune", "coins", "gold bar", "herb",
+      "half of a key", "tooth half of a key", "loop half of a key", "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "uncut dragonstone", "casket", "clue scroll"
     ],
     hunters: 3
   },
@@ -1300,10 +1412,10 @@ export var PVM_CAMPS = {
     bankTile: BANKS_2004.ardougneSouth.tile,
     bankName: "Ardougne East bank",
     loot: [
-      "rune scimitar", "rune battleaxe", "rune 2h sword", "rune sq shield", "rune kiteshield", "rune arrow", "dragon med helm", "shield left half",
+      "rune scimitar", "rune battleaxe", "rune 2h sword", "rune sq shield", "rune kiteshield", "rune arrow", "dragon med helm", "dragon spear", "rune spear", "shield left half",
       "fire battlestaff", "blood rune", "chaos rune", "fire rune", "law rune", "nature rune", "death rune",
       "herb", "coins", "half of a key", "tooth half of a key", "loop half of a key",
-      "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "casket", "clue scroll"
+      "uncut sapphire", "uncut emerald", "uncut ruby", "uncut diamond", "uncut dragonstone", "casket", "clue scroll"
     ],
     hunters: 3
   }

@@ -174,15 +174,25 @@ export var SETTINGS = {
     showIf: { key: "autoTrain", anyOf: ["true"] },
     label: "Take attack, strength, defence and ranging potions from the bank to fights and drink them"
   },
+  useProtectionPrayers: {
+    type: "boolean", default: false, group: "Skills & Combat",
+    showIf: { key: "autoTrain", anyOf: ["true"] },
+    label: "Use Protect from Melee/Missiles/Magic in high-risk fights and emergency retreats"
+  },
+  usePrayerPotions: {
+    type: "boolean", default: false, group: "Skills & Combat",
+    showIf: { key: "useProtectionPrayers", anyOf: ["true"] },
+    label: "Withdraw and drink prayer potions during high-risk fights"
+  },
   useCannon: {
     type: "boolean", default: false, group: "Skills & Combat",
     showIf: { key: "autoTrain", anyOf: ["true"] },
     label: "Train Ranged with the Dwarf Multi-Cannon (requires quest, 4 parts & cannonballs)"
   },
   cannonSpot: {
-    type: "string", default: "hillgiants", group: "Skills & Combat",
+    type: "string", default: "mossgiants_varrock", group: "Skills & Combat",
     showIf: { key: "useCannon", anyOf: ["true"] },
-    label: "Cannon spot: hillgiants, mossgiants, or x,z[,level]"
+    label: "Cannon spot: ogres_camp, dagannoth_lighthouse, mossgiants_varrock, icegiants_wwm, kalphite_lair, or x,z[,level]"
   },
 
   // ---- Seers' Hub Trading ------------------------------------------------------------------
@@ -274,6 +284,16 @@ export var SETTINGS = {
     type: "boolean", default: false, group: "Bot Mesh & Quartermaster",
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
     label: "Quartermaster: trade items one at a time (debug QM & Peer trades)"
+  },
+  qmShareSurplusFood: {
+    type: "boolean", default: false, group: "Bot Mesh & Quartermaster",
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Share surplus cooked food above keep minimum with the Quartermaster"
+  },
+  qmFoodKeepMin: {
+    type: "number", default: 100, min: 0, max: 10000, group: "Bot Mesh & Quartermaster",
+    showIf: { key: "qmShareSurplusFood", anyOf: ["true"] },
+    label: "Minimum cooked food per type kept before sharing surplus"
   },
   qmEtaDisplay: {
     type: "string", default: "off", group: "Bot Mesh & Quartermaster",

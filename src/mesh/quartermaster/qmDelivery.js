@@ -585,7 +585,10 @@ export const qmDeliveryMethods = {
       .filter((r) => Array.isArray(r) && typeof r[0] === "number" && r[1] > 0)
       .map(([id, qty]) => ({ id, qty: Math.min(maxQty || qmMaxQty(id), qty), cat: "quest", estCost: 100, prio: 200 }));
     if (request.food > 0) {
-      const best = [...this.cachedBankOnly].filter(([id, qty]) => qty > QM_OWN_FOOD && FOOD_RANK.has(lcName(this.idNames.get(id) ?? itemName(id)))).sort((a, b) => b[1] - a[1])[0];
+      const rankOf = (id) => FOOD_RANK.get(lcName(this.idNames.get(id) ?? itemName(id)));
+      const best = [...this.cachedBankOnly]
+        .filter(([id, qty]) => qty > QM_OWN_FOOD && rankOf(id) !== undefined)
+        .sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || b[1] - a[1])[0];
       if (best)
         items.push({ id: best[0], qty: Math.min(request.food, best[1] - QM_OWN_FOOD), cat: "quest", estCost: 100, prio: 190 });
     }

@@ -2,9 +2,9 @@
 import { Bank, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Skills, Tile } from "@rs2b0t/api";
 import { bankCount, chebyshevDist, getTileCoords, interactAny, interactReachable, invCount, invCountById, invFree, invFull, isWithinTile, localTile, pickFightTarget, safeDepositAllExcept, safeWithdrawById, rethrowStop } from "../../core/abiHelpers.js";
 import { MELEE_SKILLS } from "../../data/combat.js";
-import { MAX_XP, lcName, n } from "../../data/items.js";
+import { BONE_LOOT_RE, MAX_XP, isStackableItemId, lcName, n, pickBestLoot } from "../../data/items.js";
 import { isQuestComplete } from "../../data/quests.js";
-import { PVM_CAMPS } from "../../data/world.js";
+import { BANKS_2004, PVM_CAMPS } from "../../data/world.js";
 import { findQuestLoc, questLocDiagnostic } from "../../quests/helpers.js";
 
 function waterfallLegFor(tile) {
@@ -29,7 +29,8 @@ function waterfallLegFor(tile) {
 
 function inFireGiantEastRoom(tile) {
   const c = getTileCoords(tile);
-  return !!c && c.x >= 2572 && c.x <= 2586 && c.z >= 9880 && c.z <= 9902;
+  // Covers the east room incl. the crate alcove (2589, 9888) and meleeAnchor±radius while staying east of WF_DOOR_A (2568, 9893) and hallway (x<=2570).
+  return !!c && c.x >= 2571 && c.x <= 2593 && c.z >= 9878 && c.z <= 9904;
 }
 
 function yanilleZoneFor(tile) {
@@ -287,6 +288,16 @@ export const pvmCampMethods = {
     // Try fast Camelot / Ardougne / Falador teleport if runes are held
     if (leg === "InDungeon") {
       const magicLvl = Skills.level("magic");
+      if (typeof this.bestAnyTeleportFor === "function") {
+        const heldTele = this.bestAnyTeleportFor(BANKS_2004.seers.tile, true, { emergency: true });
+        if (heldTele) {
+          const ok = heldTele.kind === "spell"
+            ? await this.castSpellbookTeleport(heldTele.spellKey)
+            : await this.rubTeleportJewelry(heldTele.familyKey, heldTele.destKey);
+          if (ok && waterfallLegFor(localTile()) !== "InDungeon")
+            return true;
+        }
+      }
       const canCam = magicLvl >= 45 && invCountById(563) >= 1 && (Equipment.contains("Staff of air") || invCountById(556) >= 5);
       if (canCam) {
         this.status = "teleporting to Camelot from Waterfall Dungeon";
@@ -788,9 +799,13 @@ export const pvmCampMethods = {
       return;
     }
 
-    // HP sustain & emergency retreat
+    // HP sustain & emergency retreat (dynamic threshold accounts for camp maxHit & poison)
     const hp = Skills.hpFraction();
-    if (hp < this.settings.num("eatBelowPercent", 60) / 100) {
+    const campMaxHit = job.campKey === "brimdemon" ? 17 : job.campKey === "firegiant" || job.campKey === "brimfire" ? 11 : job.campKey === "hillgiant" ? 4 : job.campKey === "chaosdruid" ? 2 : 1;
+    const eatAt = typeof this.dynamicEatThreshold === "function"
+      ? this.dynamicEatThreshold({ maxHit: campMaxHit, poison: Date.now() < (this.poisonedUntil ?? 0) })
+      : this.settings.num("eatBelowPercent", 60) / 100;
+    if (hp < eatAt) {
       if (await this.smartCombatEat(PVM_CAMPS[job.campKey].label))
         return;
       if (hp < 0.4) {
@@ -798,6 +813,8 @@ export const pvmCampMethods = {
           job.phase = "reset_aggro";
           return;
         }
+        if (typeof this.emergencyRetreat === "function")
+          await this.emergencyRetreat(job, PVM_CAMPS[job.campKey].label, { bankTile: this.pvmCampBankInfo?.(job)?.tile, maxHit: campMaxHit });
         this.log(`native PvM (${job.campKey}): low HP & out of food — banking`);
         job.phase = "bank";
         return;
@@ -829,31 +846,60 @@ export const pvmCampMethods = {
       return inFireGiantEastRoom(t);
     };
 
-    // Loot ground drops between fights
+    // Loot ground drops between fights (value-priority scored, unreachable cooldown guarded)
     if (!Game.inCombat()) {
-      const loot = GroundItems.query()
+      const ground = GroundItems.query()
         .withinOf(job.spotTile, radius + 3)
-        .where((g) => g && roomOk(g) && (lootSet.has(lcName(g.name)) || /talisman$/i.test(lcName(g.name)) || this.isClueLikeItem(g.id, g.name)))
-        .nearest();
+        .results();
+      const picked = pickBestLoot(ground, {
+        huntId: job.hunt?.id ?? null,
+        allowSet: lootSet,
+        isClue: (id, name) => !!this.isClueLikeItem?.(id, name),
+        roomOk,
+        origin: localTile(),
+        skip: (g) => !!this.isLootCoolingDown?.(g)
+      });
+      const loot = picked?.item ?? null;
+      const lootScore = picked?.score ?? 0;
 
       if (loot) {
-        const mergesStack = invCount(loot.name) > 0 && /rune|arrow|bolt|coins/i.test(lcName(loot.name));
+        const stackOk = typeof loot.id === "number"
+          ? isStackableItemId(loot.id)
+          : /\brune$|\barrow|\bbolt|^coins$/i.test(lcName(loot.name));
+        const mergesStack = invCount(loot.name) > 0 && stackOk;
         if (!invFull() || mergesStack) {
+          const before = typeof loot.id === "number" ? invCountById(loot.id) : invCount(loot.name);
           this.status = `looting ${loot.name} (${PVM_CAMPS[job.campKey].label})`;
-          await loot.interact("Take");
+          const ok = await loot.interact("Take");
+          await Execution.delayTicks(2);
+          const after = typeof loot.id === "number" ? invCountById(loot.id) : invCount(loot.name);
+          if (ok && after > before)
+            this.clearLootCooldown?.(loot);
+          else
+            this.noteLootUnreachable?.(loot);
+          return;
+        }
+        // Pack full: bury non-hunted bones first, then eat worst food only for valuable drops (score >= 35).
+        const bone = Inventory.items().find((i) => i && i.id !== job.hunt?.id && BONE_LOOT_RE.test(i.name ?? ""));
+        if (bone && lootScore >= 35) {
+          this.status = `burying ${bone.name} for loot slot (${loot.name})`;
+          await bone.interact("Bury");
           await Execution.delayTicks(2);
           return;
         }
-        // Pack full with food -> eat 1 food to free slot for valuable loot!
-        const food = this.heldFood();
-        if (food) {
-          this.status = `eating ${food.name} for loot slot (${loot.name})`;
-          await food.interact("Eat");
-          await Execution.delayTicks(2);
+        if (lootScore >= 35) {
+          const food = (typeof this.worstHeldFood === "function" ? this.worstHeldFood() : null) ?? this.heldFood();
+          if (food) {
+            this.status = `eating ${food.name} for loot slot (${loot.name})`;
+            await food.interact("Eat");
+            await Execution.delayTicks(2);
+            return;
+          }
+        }
+        if (lootScore >= 55 || this.foodInPack() === 0) {
+          job.phase = "bank";
           return;
         }
-        job.phase = "bank";
-        return;
       }
 
       if (invFull() && this.foodInPack() === 0) {
