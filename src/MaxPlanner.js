@@ -75,7 +75,7 @@ export class MaxPlanner extends LoopingBot {
   auditBankRetryAt = 0;
   auditFails = 0;
   lastQuestReadAt = 0;
-  shopWatch = { at: 0, qp: null }; // services/shopUnlocks.js
+  shopWatch = { at: 0, qp: null, open: new Set(), locked: new Set() }; // services/shopUnlocks.js
   activeBankInfo = { name: TRADING_HUB_NAME, tile: TRADING_HUB_TILE };
   lastMainlandSide = null;
   deadline = 0;
