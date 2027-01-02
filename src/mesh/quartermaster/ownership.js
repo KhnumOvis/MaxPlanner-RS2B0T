@@ -2,7 +2,6 @@
 import { Bank, Equipment, Inventory } from "@rs2b0t/api";
 import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS } from "../../data/combat.js";
 import { itemName, lcName } from "../../data/items.js";
-import { TOOL_TIER_CATALOG } from "../../data/world.js";
 
 // Item equivalence sets so full bank scan never buys duplicates of equivalent items
 export var QM_EQUIVALENTS = {
@@ -83,14 +82,6 @@ export const qmOwnershipMethods = {
     return false;
   },
 
-  ownsToolTierOrHigher(idx, kind, targetRank) {
-    for (const t of TOOL_TIER_CATALOG[kind] ?? []) {
-      if (t.rank >= targetRank && this.ownsExactItem(idx, t.id, t.name))
-        return true;
-    }
-    return false;
-  },
-
   qmCanWearEntry(entry, levels, quests) {
     if (!entry)
       return false;
@@ -129,10 +120,6 @@ export const qmOwnershipMethods = {
         bestTier = e.tier;
     }
     return bestTier;
-  },
-
-  ownsGearSlotOrHigher(idx, slot, targetTier, style = "melee") {
-    return this.qmBestOwnedTierInSlot(idx, slot, style) >= targetTier;
   },
 
   mergePeerSkillAndQuestTelemetry(cache, peer, dg) {

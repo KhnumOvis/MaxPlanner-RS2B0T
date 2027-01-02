@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 2205adb08c663d9c
+// source 8c6a1c6fc3716e61
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -8651,7 +8651,7 @@ var meshMethods = {
     const isCriticalQmPkt = type === "QM_SYNC_BANKS" || type === "QM_AUDIT_DONE"
       || type === "QM_PING" || type === "QM_ACCEPT" || type === "QM_DECLINE" || type === "QM_READY"
       || type === "QM_ASK_FREE" || type === "QM_FREE"
-      || type === "TX_READY" || type === "TX_DONE" || type === "TX_CANCEL";
+      || type === "TX_READY" || type === "TX_DONE" || type === "TX_CANCEL" || type === "TX_COUNTED";
     let sentBc = false;
     if (this.mesh.bc) {
       try {
@@ -9485,6 +9485,16 @@ var meshMethods = {
         }
         return;
       }
+      case "TX_ASK": {
+        const tx = this.meshTransfer;
+        if (tx?.isQmBundle && sameWorld && tx.txId === pkt.txId && tx.peerId === pkt.from)
+          tx.askedAt = Math.max(tx.askedAt ?? 0, pkt.at ?? now);
+        return;
+      }
+      case "TX_COUNTED":
+        if (sameWorld && pkt.txId)
+          (this.mesh.countedTx ??= new Map()).set(pkt.from, pkt.txId);
+        return;
       case "TX_DONE":
         return;
       case "TX_CANCEL": {
@@ -73589,8 +73599,8 @@ var supplyPolicyMethods = {
   },
 
   // ---- Which Quartermaster -------------------------------------------------------------------------------
-  // Without a name in the settings a bot stays with the first one it met. Another account with the same role never
-  // takes over while he is away; to change him, type the new name into the settings.
+  // Without a name in the settings a bot stays with the first one it met. Another account with the same role takes over
+  // only when he has been gone for ten minutes (election.js). With a name in the settings it stands in until he is back.
   assignedQmName() {
     return this.getConfiguredQuartermasterName() || this.assignedQm || "";
   },
@@ -73768,6 +73778,7 @@ var tradeLedgerMethods = {
     }
     book.open = book.open.filter((r) => r.txId !== tx.txId);
     book.open.push(rec);
+    book.done = book.done.filter((r) => r.txId !== tx.txId); // an earlier try of the same delivery says nothing about this one
     if (this.writeLedger())
       return true;
     book.open = book.open.filter((r) => r.txId !== tx.txId);
@@ -75416,12 +75427,25 @@ var MESH_TX_MAX_TRADE_RETRIES = 5;
 var MESH_TX_MAX_PANEL_RESETS = 4;
 var MESH_READY_RETRY_MS = 8000;
 var MESH_TX_SETTLE_TICKS = 12;
+var MESH_TX_SETTLE_EXTRA_TICKS = 10; // longer, while the pack or the other bot's record leaves a doubt
+var MESH_TX_CALM_TICKS = 6; // everything back in the pack for so long: nothing changed hands
+var MESH_TX_WRONG_LOOKS = 5; // about three seconds
+var MESH_TX_ITEMS_BACK_MS = 15000;
+var MESH_TX_ASK_MS = 10000; // the giver asks for the trade again after so long
+var MESH_TX_ANSWER_MS = 4000; // a later answer could meet his next question
+var MESH_TX_ASK_ANYWAY_MS = 21000; // nothing heard of him: then the other one asks as well
+var MESH_TX_FIGHT_MAX_MS = 180000;
+var MESH_TX_SPOT_FIGHT_MS = 30000;
+var MESH_TX_COUNT_WAIT_MS = 12000;
 var MESH_TX_OPEN_TRADE_EXTRA_MS = 120000; // a trade that is under way may end after the waiting time is over
 var MESH_TX_OFFER_STABLE_MS = 0;
 var MESH_TX_PARTIAL_FALLBACK_MS = 12000;
 var MESH_TX_STAGE_STALL_MS = 90000;
 var MESH_TX_ACCEPT_TIMEOUT_MS = 6000;
 var MESH_TX_ACCEPT_RECLICK_MS = 9000;
+
+// The trade itself went wrong, with both bots standing there: he tries again soon
+var MESH_TX_HICCUPS = /^(peer_canceled:)?(trade_closed|declined_on_confirm|receiver_no_slots|unexpected_counter_offer|offer_|bundle_|confirm_|missing_verified_offer|items_not_back)/;
 
 function fmtBundleItemLabel(entry) {
   const qty = entry.actualQty ?? entry.qty ?? 1;
@@ -75529,13 +75553,126 @@ var meshTransferMethods = {
     return theirItems.filter((i) => !((isMeshTransferStackable(i.id) || (i.count ?? 1) > 1) && invCountById(i.id) > 0)).length;
   },
 
+  // For a moment a trade window can show what belongs to the last one, or only half of it. Nothing is accepted meanwhile, and only
+  // what stays wrong over several looks counts.
+  async isStillWrong(tx, what) {
+    tx.wrongLooks = tx.wrongWhat === what ? tx.wrongLooks + 1 : 1;
+    tx.wrongWhat = what;
+    if (tx.wrongLooks >= MESH_TX_WRONG_LOOKS) {
+      tx.wrongWhat = "";
+      return true;
+    }
+    this.status = `QM [${tx.role}]: looking at the trade window again`;
+    await Execution.delayTicks(1);
+    return false;
+  },
+
+  // After a canceled trade the offered things come back a little later. Until then no new offer, as the count before it would be wrong.
+  async isOfferStillOut(tx, now) {
+    if (tx.role !== "donor" || !tx.tradeRetries || tx.windowSeen || (tx.bundle ?? []).every((b) => countHeld(b.itemIds) >= (b.actualQty ?? b.qty))) {
+      tx.itemsOutSince = 0;
+      return false;
+    }
+    tx.itemsOutSince ||= now;
+    if (now - tx.itemsOutSince > MESH_TX_ITEMS_BACK_MS)
+      await this.abortMeshTransfer("items_not_back", true);
+    else
+      await Execution.delayTicks(1);
+    return true;
+  },
+
+  // What the other bot wrote down about this very trade: "traded", "canceled", "unknown" (nothing yet) or "" (no help).
+  peerTradeVerdict(tx) {
+    const rec = this.ledger?.open.find((r) => r.txId === tx.txId);
+    const theirs = rec ? this.ledgerOfPeer?.(rec) : "";
+    return ["traded", "canceled", "unknown"].includes(theirs) ? theirs : "";
+  },
+
+  // After every trade, finished or given up, both bots put their things in the bank, count, and share the new list; then each
+  // tells the other. Out with a bot that waits on the spot there is no bank: the pack is counted, the rest is as it was.
+  async recountAfterTrade(tx) {
+    let counted = false;
+    try {
+      const tile = tx.inPlace ? null : getTileCoords(tx.bankTile);
+      for (let attempt = 0; attempt < 3 && tile && !counted; attempt++) {
+        this.status = `QM [${tx.role}]: counting again after the trade with ${tx.peerName}`;
+        if (!isWithinTile(tile, 5))
+          await walkNear(new Tile(tile.x, tile.z, tile.level ?? 0), 2);
+        if (await this.openBankReady()) {
+          await safeDepositAllExcept(this.keepNamesInPack(false));
+          this.captureOpenBankSnapshot();
+          await Bank.close();
+          counted = true;
+        } else {
+          await Execution.delayTicks(2);
+        }
+      }
+    } catch (err) { rethrowStop(err); this.recordError("meshTransfer:recountAfterTrade", err); }
+    this.syncLiveStockFromCache();
+    this.writeMeshBankCache?.(Date.now());
+    this.sendMeshPacket("TX_COUNTED", { to: tx.peerId, txId: tx.txId });
+    return counted;
+  },
+
+  // He waits for the other one's word before the next delivery.
+  awaitPeerCount(tx) {
+    if (this.qmSession)
+      this.qmSession.countWait = { peerId: tx.peerId, peerName: tx.peerName, txId: tx.txId, until: Date.now() + MESH_TX_COUNT_WAIT_MS };
+  },
+
+  // A level-up or any other message: as long as it is open the other bot only hears that we are busy.
+  async closeMessageBox() {
+    if (Trade.active() || !ChatDialog.canContinue())
+      return false;
+    this.status = "QM: closing a message before the trade";
+    try { await ChatDialog.continue(); } catch (err) { rethrowStop(err); this.recordError("meshTransfer:closeMessageBox", err); }
+    await Execution.delayTicks(1);
+    return true;
+  },
+
+  // Nearly dead and nothing to eat, but the bank is right here.
+  async fetchTradeFood(tx, tile) {
+    if (tx.inPlace || (tx.foodTries ?? 0) >= 3 || invFree() < 1 || !isWithinTile(tile, 8))
+      return false;
+    tx.foodTries = (tx.foodTries ?? 0) + 1;
+    this.status = "QM: getting something to eat from the bank";
+    if (!await this.openBankReady())
+      return true;
+    const { total } = await this.withdrawFood(3);
+    await this.closeBankAndSync();
+    return total > 0;
+  },
+
+  // Two bots that both keep asking close each other's trade: whoever asks with the window open walks out of it. So only the giver
+  // asks and says so, and the other one answers once.
+  mayRequestTrade(tx, now) {
+    const since = now - (tx.lastRequestAt || 0);
+    if (tx.role === "donor")
+      return since >= MESH_TX_ASK_MS;
+    if (tx.askedAt && tx.askedAt !== tx.answeredAsk) {
+      // An earlier answer without a window still counts for the game: his next question opens the window all by itself. So look first.
+      const from = tx.answers ? MESH_TX_ANSWER_MS : 0;
+      const age = now - tx.askedAt;
+      if (age >= from && age < from + (from ? 2000 : MESH_TX_ANSWER_MS)) {
+        tx.answeredAsk = tx.askedAt;
+        tx.answers = (tx.answers ?? 0) + 1;
+        return true;
+      }
+    }
+    return Math.min(since, now - tx.arrivedAt, now - (tx.askedAt || 0), now - (tx.windowClosedAt || 0)) >= MESH_TX_ASK_ANYWAY_MS;
+  },
+
   // Start the same handoff again after a trade that closed without moving anything.
   async retryMeshTrade(tx, reason) {
     qmTrace(this, "retry", () => ({reason}), tx);
     tx.agreement = null;
     tx.agreedQty = 0;
     tx.tradeSeen = false;
-    tx.tradeRetries = (tx.tradeRetries ?? 0) + 1;
+    // A hit closes the window. That is nobody's mistake, and the next try waits for the end of the fight.
+    if (!Game.inCombat() || !tx.tradeRetries)
+      tx.tradeRetries = (tx.tradeRetries ?? 0) + 1;
+    tx.windowClosedAt = Date.now();
+    tx.answers = 0;
     tx.stageTag = "";
     tx.stageSince = 0;
     tx.acceptFails = 0;
@@ -75556,6 +75693,9 @@ var meshTransferMethods = {
     }
     tx.phase = "rendezvous";
     tx.lastRequestAt = 0;
+    tx.wrongWhat = "";
+    if (tx.role === "donor") // in case the two lists differ
+      this.sendMeshPacket("TX_READY", { to: tx.peerId, txId: tx.txId, items: (tx.bundle ?? []).map((b) => [b.id, b.actualQty ?? b.qty, b.name]), freeSlots: invFree() });
     this.log(`mesh tx [${tx.role}]: trade with ${tx.peerName} ended without items (${reason}) - trying again (${tx.tradeRetries}/${MESH_TX_MAX_TRADE_RETRIES})`);
   },
 
@@ -75601,6 +75741,16 @@ var meshTransferMethods = {
     } catch (err) { rethrowStop(err); this.recordError("meshTransfer:abortMeshTransfer", err); }
     try { if (Shop.isOpen()) await Shop.close(); } catch (err) { rethrowStop(err); this.recordError("meshTransfer:abortMeshTransfer", err); }
 
+    // A window was open: count again, unless something is hitting us or the bank is not here.
+    if (tx?.isQmBundle && !tx.settled && (tx.windowSeen || tx.confirmed || tx.tradeRetries > 0) && !Game.inCombat() && (tx.inPlace || isWithinTile(getTileCoords(tx.bankTile), 8))) {
+      if (tx.role === "donor" && !tx.confirmed) // the offered things are still on their way back
+        await Execution.delayUntil(() => tx.bundle.every((b) => countHeld(b.itemIds) >= (b.actualQty ?? b.qty)), 5000);
+      tx.settled = true;
+      await this.recountAfterTrade(tx);
+      if (reason !== "peer_offline")
+        this.awaitPeerCount(tx);
+    }
+
     const returnToQm = !!(tx?.isQmBundle && this.qmSession);
     if (tx) {
       this.log(`mesh tx [${tx.role}] canceled (${reason}): ${tx.itemName} w/ ${tx.peerName}`);
@@ -75616,7 +75766,7 @@ var meshTransferMethods = {
           const owned = /receiver_already_owns_all/.test(reason);
           if (reason === "walk_failed" && !tx.inPlace)
             this.noteMeetingFailed(tx.peerName, tx.bankTile, true);
-          this.noteQmPeerResult(tx.peerName, owned ? "owned" : "failed");
+          this.noteQmPeerResult(tx.peerName, owned ? "owned" : MESH_TX_HICCUPS.test(reason) ? "hiccup" : "failed");
         }
       }
     }
@@ -75805,7 +75955,7 @@ var meshTransferMethods = {
     }
     const isMandatoryQmPeer = tx.role === "receiver";
     // The Quartermaster must not eat the food he is delivering
-    if (!tx.windowSeen && !Trade.active() && Skills.hpFraction() < 0.70 && (isMandatoryQmPeer || tx.phase === "prep_bank" || (tx.phase === "travel" && !tx.bundle.some((b) => FOOD_RANK.has(lcName(b.name)))))) {
+    if (!tx.windowSeen && !Trade.active() && Skills.hpFraction() < 0.70 && (tx.phase !== "travel" || isMandatoryQmPeer || !tx.bundle.some((b) => FOOD_RANK.has(lcName(b.name))))) {
       const bite = this.heldFood();
       if (bite) {
         this.status = `QM [${tx.role}]: eating ${bite.name} while completing Quartermaster task`;
@@ -75830,28 +75980,42 @@ var meshTransferMethods = {
         return;
       }
     }
-    if (isMandatoryQmPeer && tx.inPlace && !tx.confirmed && (Game.inCombat() || Skills.hpFraction() < 0.4)) {
+    const fighting = Game.inCombat();
+    if (!fighting)
+      tx.fightSince = 0;
+    else
+      tx.fightSince ||= now;
+    if (isMandatoryQmPeer && tx.inPlace && !tx.confirmed && fighting && (Skills.hpFraction() < 0.4 || now - tx.fightSince > MESH_TX_SPOT_FIGHT_MS)) {
       await this.abortMeshTransfer("spot_not_safe", true);
       return;
     }
-    // A bot on its way isn't scared off by a fight or low health; the Quartermaster at the bank is
-    if (isMandatoryQmPeer) {
-      if (Skills.hpFraction() < 0.30 && !this.heldFood() && !Game.inCombat()) {
+    const bankTile = tx.bankTile instanceof Tile
+      ? tx.bankTile
+      : new Tile(tx.bankTile.x, tx.bankTile.z, tx.bankTile.level ?? 0);
+
+    // Low health alone stops nobody at the bank: a trade does no harm. In a fight it is different. A bot on its way isn't scared
+    // off by one; the Quartermaster at the bank is, when it takes too long.
+    const low = Skills.hpFraction() < 0.30;
+    const atMeeting = tx.phase === "rendezvous" || tx.phase === "trade";
+    if (!tx.confirmed && !Trade.active()) {
+      if (low && fighting && tx.phase !== "travel" && !this.heldFood() && await this.fetchTradeFood(tx, tx.phase === "prep_bank" && tx.prepBank ? tx.prepBank.tile : bankTile))
+        return;
+      if (!isMandatoryQmPeer && fighting && tx.phase !== "travel" && (low || now - tx.fightSince > MESH_TX_FIGHT_MAX_MS)) {
+        await this.abortMeshTransfer("combat_or_low_hp", true);
+        return;
+      }
+      if (isMandatoryQmPeer && low && !fighting && !atMeeting && !this.heldFood() && !isWithinTile(bankTile, 8)) {
         this.status = `QM [receiver]: regenerating HP before continuing to ${tx.bankName}`;
         await Execution.delayTicks(5);
         return;
       }
-    } else {
-      const fighting = Game.inCombat() && tx.phase !== "travel";
-      if (Skills.hpFraction() < 0.30 || (fighting && this.isQmFightTooLong(now))) {
-        await this.abortMeshTransfer("combat_or_low_hp", true);
-        return;
-      }
-      if (fighting && !Trade.active() && !tx.confirmed) { // every hit would close the trade again
+      if (fighting && (atMeeting || (!isMandatoryQmPeer && tx.phase !== "travel"))) { // every hit would close the trade again
         this.status = "QM: waiting for the fight to end";
         await Execution.delayTicks(1);
         return;
       }
+      if (atMeeting && await this.closeMessageBox())
+        return;
     }
     // Extended MultiBox grace window on missing peer heartbeat (90s for QM receiver, 60s for QM donor)
     const missingGraceMs = isMandatoryQmPeer ? 90000 : 60000;
@@ -75864,10 +76028,6 @@ var meshTransferMethods = {
     } else {
       tx.peerMissingSince = 0;
     }
-
-    const bankTile = tx.bankTile instanceof Tile
-      ? tx.bankTile
-      : new Tile(tx.bankTile.x, tx.bankTile.z, tx.bankTile.level ?? 0);
 
     // ---- Phase 1: Walk to rendezvous bank & prepare inventory -----------------------------------
     // A delivery on the spot is packed at the bank nearest to the Quartermaster, then carried over
@@ -75961,17 +76121,8 @@ var meshTransferMethods = {
 
       // --- QUARTERMASTER MULTI-ITEM BUNDLE PREP ---
       if (tx.role === "receiver") {
-        // CRITICAL: Scan 100% of live Bank.items() + Inventory + Equipment right here at Seers' bank!
-        this.captureOpenBankSnapshot();
-        const verified = this.verifyNeededGearAgainstLiveBank(tx.bundle);
-        if (verified.length === 0) {
-          await Bank.close();
-          this.syncLiveStockFromCache();
-          this.log(`mesh qm [receiver]: live bank scan confirmed all gear/tools/quest items already owned — skipping trade`);
-          await this.abortMeshTransfer("receiver_already_owns_all", true);
-          return;
-        }
-        const needSlots = Math.min(24, verified.reduce((s, b) => s + qmBundleEntrySlots(b.id, b.qty), 0));
+        this.captureOpenBankSnapshot(); // the Quartermaster plans the next deliveries by it
+        const needSlots = Math.min(24, tx.bundle.reduce((s, b) => s + qmBundleEntrySlots(b.id, b.qty), 0));
         if (invFree() < needSlots) {
           await safeDepositAllExcept(this.keepNamesInPack(false));
           if (invFree() < needSlots)
@@ -75987,7 +76138,7 @@ var meshTransferMethods = {
 
         const fitting = [];
         let remSlots = slotsNow;
-        for (const b of verified) {
+        for (const b of tx.bundle) {
           if (remSlots <= 0)
             break;
           const reqSlots = qmBundleEntrySlots(b.id, b.qty);
@@ -76021,7 +76172,7 @@ var meshTransferMethods = {
           items: tx.bundle.map((b) => [b.id, b.qty, b.name]),
           freeSlots: slotsNow
         });
-        this.log(`mesh qm [receiver]: bank scan verified ${tx.bundle.length} needed item(s) [${tx.bundle.map(fmtBundleItemLabel).join(", ")}] — awaiting ${tx.peerName}`);
+        this.log(`mesh qm [receiver]: ready for ${tx.bundle.length} item(s) [${tx.bundle.map(fmtBundleItemLabel).join(", ")}] — awaiting ${tx.peerName}`);
         return;
       }
 
@@ -76147,12 +76298,16 @@ var meshTransferMethods = {
           return;
         }
         if (normalizeName(partnerLabel) !== normalizeName(tx.peerName)) {
+          if (!await this.isStillWrong(tx, "partner"))
+            return;
           this.log(`mesh tx: declining unrelated trade from ${partnerLabel} (waiting for ${tx.peerName})`);
           await Trade.decline();
           await Execution.delayTicks(1);
           return;
         }
         tx.partnerWaitSince = undefined;
+        if (await this.isOfferStillOut(tx, now))
+          return;
         if (!tx.windowSeen && Trade.onOfferScreen()) {
           // Travel, eating and earlier canceled attempts can change the baseline.
           for (const b of tx.bundle)
@@ -76232,6 +76387,9 @@ var meshTransferMethods = {
         });
       }
 
+      if (await this.isOfferStillOut(tx, now))
+        return;
+
       const peerEntity = findNearbyPlayer(tx.peerName, 14);
       if (!peerEntity) {
         this.status = `mesh tx (${tx.role}): scanning for ${tx.peerName} at ${tx.bankName}`;
@@ -76250,12 +76408,16 @@ var meshTransferMethods = {
         return;
       }
 
-      const isDonor = tx.role === "donor";
-      const allowRequest = isDonor || (now - tx.arrivedAt > 3500);
-      if (allowRequest && now - (tx.lastRequestAt ?? 0) >= 3500) {
+      if (this.mayRequestTrade(tx, now)) {
         tx.lastRequestAt = now;
         this.status = `mesh tx (${tx.role}): trading ${tx.peerName} (${tx.itemName})`;
-        await this.sendMeshTradeRequest(peerEntity, tx.peerName);
+        if (!await this.sendMeshTradeRequest(peerEntity, tx.peerName)) { // no click was sent: again in a moment
+          tx.answeredAsk = 0;
+          tx.answers = Math.max(0, (tx.answers ?? 0) - 1);
+          tx.lastRequestAt = now - MESH_TX_ASK_MS + 2000;
+        } else if (tx.role === "donor") {
+          this.sendMeshPacket("TX_ASK", { to: tx.peerId, txId: tx.txId });
+        }
       }
       await Execution.delayTicks(2);
       return;
@@ -76286,12 +76448,16 @@ var meshTransferMethods = {
       if (Trade.onOfferScreen()) {
         const theirItems = filterRealTradeItems(Trade.theirOffer());
         if (theirItems.length > 0) {
+          if (!await this.isStillWrong(tx, "counter"))
+            return;
           this.log(`mesh qm [donor]: unexpected counter-offer from ${tx.peerName}: [${fmtTradePanelDebug(theirItems)}]`);
-          await this.abortMeshTransfer("unexpected_counter_offer", true);
+          await this.recoverStalledMeshTrade(tx, "unexpected_counter_offer");
           return;
         }
         const check = inspectBundlePanel(Trade.myOffer(), bundle);
         if (check.foreign || check.overQty) {
+          if (!await this.isStillWrong(tx, "mine"))
+            return;
           this.log(`mesh qm [donor]: panel mismatch (foreign=${check.foreign}, over=${check.overQty}, mine=[${fmtTradePanelDebug(Trade.myOffer())}]) — removing all`);
           tx.panelResets = (tx.panelResets ?? 0) + 1;
           if (tx.panelResets > MESH_TX_MAX_PANEL_RESETS) {
@@ -76304,6 +76470,7 @@ var meshTransferMethods = {
           await Execution.delayTicks(2);
           return;
         }
+        tx.wrongWhat = "";
         if (!check.allMatched) {
           const nextEntry = bundle.find((b) => (check.counts.get(b.id) ?? 0) < (b.actualQty ?? b.qty));
           if (nextEntry) {
@@ -76320,8 +76487,8 @@ var meshTransferMethods = {
             } else {
               tx.offerFails = (tx.offerFails ?? 0) + 1;
               if (tx.offerFails >= 6) {
-                this.log(`mesh qm [donor]: failed offering ${nextEntry.name} 6x (mine=[${fmtTradePanelDebug(Trade.myOffer())}]) — aborting`);
-                await this.abortMeshTransfer("bundle_offer_failed", true);
+                this.log(`mesh qm [donor]: failed offering ${nextEntry.name} 6x (mine=[${fmtTradePanelDebug(Trade.myOffer())}]) — starting the trade again`);
+                await this.recoverStalledMeshTrade(tx, "bundle_offer_failed");
                 return;
               }
               await Execution.delayTicks(2);
@@ -76364,15 +76531,17 @@ var meshTransferMethods = {
         } else {
           const check = inspectBundlePanel(screenMine, bundle);
           if (screenTheirs.length > 0 || check.foreign || check.overQty || !check.allMatched) {
+            if (!await this.isStillWrong(tx, "confirm"))
+              return;
             this.log(
               `mesh qm [donor] confirm mismatch w/ ${tx.peerName}: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] (foreign=${check.foreign}, over=${check.overQty}, allMatched=${check.allMatched})`
             );
-            await this.abortMeshTransfer("bundle_confirm_mismatch", true);
+            await this.recoverStalledMeshTrade(tx, "bundle_confirm_mismatch");
             return;
           }
         }
         if (!tx.agreement || !tx.offerVerifiedSig)
-          return await this.abortMeshTransfer("missing_verified_offer", true);
+          return await this.recoverStalledMeshTrade(tx, "missing_verified_offer");
         if (this.openLedger?.(tx) === false)
           return await this.abortMeshTransfer("storage_refused", true);
         tx.confirmed = true;
@@ -76397,10 +76566,13 @@ var meshTransferMethods = {
       const theirItems = filterRealTradeItems(Trade.theirOffer());
       const check = inspectBundlePanel(theirItems, bundle);
       if (check.foreign || check.overQty) {
+        if (!await this.isStillWrong(tx, "theirs"))
+          return;
         this.log(`mesh qm [receiver] ALERT: unexpected item/qty in trade from ${tx.peerName} (theirs=[${fmtTradePanelDebug(theirItems)}], expected=[${bundle.map(fmtBundleItemLabel).join(", ")}]); declining`);
-        await this.abortMeshTransfer("bundle_wrong_item", true);
+        await this.recoverStalledMeshTrade(tx, "bundle_wrong_item");
         return;
       }
+      tx.wrongWhat = "";
       const sig = buildBundleCheckSig(check.counts);
       if (!check.allMatched && this.trackMeshTradeStage(tx, `offer_wait:${sig}`, now) > MESH_TX_STAGE_STALL_MS) {
         await this.recoverStalledMeshTrade(tx, "offer_not_filled");
@@ -76475,15 +76647,17 @@ var meshTransferMethods = {
         const check = inspectBundlePanel(screenTheirs, bundle);
         const sig = buildBundleCheckSig(check.counts);
         if (screenMine.length > 0 || check.foreign || check.overQty || !tx.agreedBundleSig || sig !== tx.agreedBundleSig) {
+          if (!await this.isStillWrong(tx, "confirm"))
+            return;
           this.log(
             `mesh qm [receiver] confirm mismatch w/ ${tx.peerName}: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] agreed=${tx.agreedBundleSig || "none"} got=${sig} (foreign=${check.foreign}, over=${check.overQty})`
           );
-          await this.abortMeshTransfer("bundle_receiver_confirm_mismatch", true);
+          await this.recoverStalledMeshTrade(tx, "bundle_receiver_confirm_mismatch");
           return;
         }
       }
       if (!tx.agreement || !tx.agreedBundleSig)
-        return await this.abortMeshTransfer("missing_verified_offer", true);
+        return await this.recoverStalledMeshTrade(tx, "missing_verified_offer");
       if (this.openLedger?.(tx) === false)
         return await this.abortMeshTransfer("storage_refused", true);
       tx.confirmed = true;
@@ -76504,13 +76678,15 @@ var meshTransferMethods = {
       return await this.abortMeshTransfer("unverified_settlement", true);
 
     // The window closes on success AND cancellation. Allow delayed updates.
-    // Retry only an unchanged pack. Any conflicting evidence requires a fresh audit.
+    // Canceled is a pack that is as before for a while, also when the offered things came back late. In doubt the other bot's own
+    // record helps, so that both come to the same result. What stays unclear requires a fresh audit.
     tx.settling = true;
     qmTrace(this, "settling", undefined, tx);
     let consecutive = 0;
-    let changed = false;
+    let calm = 0;
+    let canceled = false;
     try {
-      let maxTicks = MESH_TX_SETTLE_TICKS;
+      const maxTicks = MESH_TX_SETTLE_TICKS + MESH_TX_SETTLE_EXTRA_TICKS;
       for (let tick = 1; tick <= maxTicks; tick++) {
         await Execution.delayTicks(1);
         if (this.meshTransfer !== tx)
@@ -76519,20 +76695,25 @@ var meshTransferMethods = {
           break;
         const state = this.meshSettlementState(tx);
         qmTrace(this, "sample", () => ({tick,state}), tx);
-        changed ||= state !== "unchanged";
+        calm = state === "unchanged" ? calm + 1 : 0;
         consecutive = state === "exact" ? consecutive + 1 : 0;
         // Offered items temporarily disappear from the donor pack even on cancel.
         // Give the full observation window for returns before crediting the donor.
-        if (tick >= (tx.role === "donor" ? MESH_TX_SETTLE_TICKS : 4) && consecutive >= 2) {
+        if (tick < (tx.role === "donor" ? MESH_TX_SETTLE_TICKS : 4))
+          continue;
+        const last = tick === maxTicks;
+        const theirs = this.peerTradeVerdict(tx);
+        if (consecutive >= 2 && (tx.role === "receiver" || theirs === "traded" || theirs === "" || (theirs === "unknown" && (tx.collect || last)))) {
           tx.settled = true;
           break;
         }
-        // Grant up to +4 grace ticks for donors if the exact inventory update landed right on the final tick.
-        if (tx.role === "donor" && tick === maxTicks && maxTicks < MESH_TX_SETTLE_TICKS + 4 && state === "exact")
-          maxTicks++;
+        if (tick >= MESH_TX_SETTLE_TICKS && calm >= MESH_TX_CALM_TICKS && theirs !== "traded") {
+          canceled = true;
+          break;
+        }
       }
       if (!tx.settled) {
-        if (!changed && !Trade.active()) {
+        if (canceled && !Trade.active()) {
           this.closeLedger?.(tx.txId, "canceled");
           return await this.retryMeshTrade(tx, "declined_on_confirm");
         }
@@ -76623,10 +76804,18 @@ var meshTransferMethods = {
           }
         }
       }
-      if (!this.qmSession)
-        this.saveState(true); // handed in by a bot
+      if (!this.qmSession) {
+        // Handed in by a bot: what it bought on order stays bought, or it would get the money and buy it all again.
+        const start = this.mesh.buyStart;
+        for (const b of bundle) {
+          if (start && b.id === start.id)
+            start.had -= b.actualQty;
+        }
+        this.saveState(true);
+      }
       this.log(`mesh qm COMPLETE [donor]: handed ${moved} item(s) [${bundle.map(fmtBundleItemLabel).join(", ")}] to ${tx.peerName} at ${tx.bankName}`);
-      this.syncLiveStockFromCache();
+      await this.recountAfterTrade(tx);
+      this.awaitPeerCount(tx);
       this.meshTransfer = null;
       if (this.qmSession) {
         this.activeJob = { type: "mesh_quartermaster" };
@@ -76662,7 +76851,7 @@ var meshTransferMethods = {
         this.nativeQuestFails.delete(this.resupply.aioId);
       }
       this.resupply = null;
-      this.syncLiveStockFromCache();
+      await this.recountAfterTrade(tx);
       this.meshTransfer = null;
       if (this.activeJob?.type === "mesh_transfer")
         this.activeJob = null;
@@ -76671,26 +76860,8 @@ var meshTransferMethods = {
       this.meshPublishSupplyDigest(true);
       return;
     }
-    const qmBankTile = tx.bankTile instanceof Tile
-      ? tx.bankTile
-      : new Tile(tx.bankTile.x, tx.bankTile.z, tx.bankTile.level ?? 0);
-    let bankedAfterTrade = false;
-    for (let attempt = 0; attempt < 3 && !bankedAfterTrade; attempt++) {
-      if (!isWithinTile(qmBankTile, 5))
-        await walkNear(qmBankTile, 2);
-      if (await this.openBankReady()) {
-        await safeDepositAllExcept(this.keepNamesInPack(false));
-        this.captureOpenBankSnapshot();
-        this.writeMeshBankCache(Date.now());
-        await Bank.close();
-        this.syncLiveStockFromCache();
-        bankedAfterTrade = true;
-        break;
-      }
-      await Execution.delayTicks(2);
-    }
-    if (!bankedAfterTrade)
-      this.syncLiveStockFromCache();
+    const bankedAfterTrade = await this.recountAfterTrade(tx);
+    this.awaitPeerCount(tx);
     const keepWaitingForNext1x1 = !!(tx.oneByOne && (tx.oneByOneMore ?? 0) > 0);
     const moreLeft = tx.oneByOneMore ?? 0;
     const bankLabel = tx.bankName;
@@ -76730,10 +76901,13 @@ var meshTransferMethods = {
 // ============================================================================
 // src/mesh/quartermaster/election.js: Single-leader Quartermaster election & peer eligibility
 
+var QM_GONE_MS = 600000; // away for this long while another Quartermaster is here: that one is followed
+
 var qmElectionMethods = {
   // Single-leader QM election: if quartermasterName is set, only that account qualifies;
   // if blank and multiple MultiBox tabs share meshRole="quartermaster", elects ONE deterministic leader (active QM -> highest GP -> peerId)
   // while every other tab automatically serves as a peer and obeys QM_SYNC_BANKS & QM_PING!
+  // Our own Quartermaster, by the settings or the first one met, keeps his place until he has been gone for ten minutes.
   meshElectQuartermaster(now = Date.now()) {
     if (!this.isMeshEnabled())
       return null;
@@ -76755,8 +76929,7 @@ var qmElectionMethods = {
     }
 
     for (const p of swPeers) {
-      const peerMatchesCfg = cfgQm ? (p.normName === cfgQm) : (p.meshRole === "quartermaster");
-      if (!peerMatchesCfg || !p.qmEnabled)
+      if ((p.meshRole !== "quartermaster" && !(cfgQm && p.normName === cfgQm)) || !p.qmEnabled)
         continue;
       const peerCache = this.readPeerBankCache(p.peerId, now);
       const peerBankGp = typeof peerCache?.bankCoins === "number"
@@ -76773,26 +76946,42 @@ var qmElectionMethods = {
       });
     }
 
-    // Without a name in the settings: the one this bot has always had, and nobody else while he is away.
-    const mine = cfgQm ? "" : this.assignedQm;
-    if (mine) {
-      const him = designated.find((d) => d.normName === mine) ?? null;
-      if (!him && designated.length && now - (this.mesh.otherQmLogAt ?? 0) > 600000) {
-        this.mesh.otherQmLogAt = now;
-        this.log(`${designated[0].name} also has the role of Quartermaster, but ${mine} is mine. Set the Quartermaster name in the settings to change that`, "warn");
-      }
-      return him;
-    }
-    if (!designated.length)
-      return null;
     // Prefer an already-active QM session first, then highest bank GP, then deterministic peerId tie-break
     designated.sort((a, b) =>
       (Number(b.qmActive) - Number(a.qmActive))
       || (b.bankCoins - a.bankCoins)
       || String(a.peerId).localeCompare(String(b.peerId))
     );
-    this.noteAssignedQm?.(designated[0].name === designated[0].peerId ? "" : designated[0].name);
-    return designated[0];
+    const mine = cfgQm || this.assignedQm;
+    const him = mine ? designated.find((d) => d.normName === mine) : designated[0];
+    if (him) {
+      this.mesh.qmGoneSince = 0;
+      this.mesh.standInQm = "";
+      if (!mine)
+        this.noteAssignedQm?.(him.name === him.peerId ? "" : him.name);
+      return him;
+    }
+    if (!mine)
+      return null;
+    this.mesh.qmGoneSince ||= now;
+    const other = designated.find((d) => d.normName && d.name !== d.peerId);
+    if (!other || this.stateUnread)
+      return null;
+    if (now - this.mesh.qmGoneSince < QM_GONE_MS) {
+      if (now - (this.mesh.otherQmLogAt ?? 0) > QM_GONE_MS) {
+        this.mesh.otherQmLogAt = now;
+        this.log(`${other.name} is a Quartermaster too, but mine is ${mine}. If he does not show up within ${QM_GONE_MS / 60000} minutes, I follow ${other.name}`, "warn");
+      }
+      return null;
+    }
+    if (!cfgQm) {
+      this.assignedQm = "";
+      this.noteAssignedQm?.(other.name);
+    } else if (this.mesh.standInQm !== other.normName) {
+      this.mesh.standInQm = other.normName;
+      this.log(`the Quartermaster "${cfgQm}" from the settings is not here - following ${other.name} until he is. Check the name in the settings`, "warn");
+    }
+    return other;
   },
 
   isPeerEligibleForQm(peer) {
@@ -76880,7 +77069,7 @@ var qmGearDemandMethods = {
           if (slot !== "amulet" && e.tier <= 1)
             return false; // Skip Bronze starter items
           if (slot === "amulet" && e.tier > 4)
-            return false; // Target Amulet of power (tier 4); owned Glory (tier 5) already satisfies ownsGearSlotOrHigher!
+            return false; // Target Amulet of power (tier 4); owned Glory (tier 5) is better already
           return this.qmCanWearEntry(e, levels, quests);
         });
         if (!list.length)
@@ -77036,14 +77225,6 @@ var qmOwnershipMethods = {
     return false;
   },
 
-  ownsToolTierOrHigher(idx, kind, targetRank) {
-    for (const t of TOOL_TIER_CATALOG[kind] ?? []) {
-      if (t.rank >= targetRank && this.ownsExactItem(idx, t.id, t.name))
-        return true;
-    }
-    return false;
-  },
-
   qmCanWearEntry(entry, levels, quests) {
     if (!entry)
       return false;
@@ -77082,10 +77263,6 @@ var qmOwnershipMethods = {
         bestTier = e.tier;
     }
     return bestTier;
-  },
-
-  ownsGearSlotOrHigher(idx, slot, targetTier, style = "melee") {
-    return this.qmBestOwnedTierInSlot(idx, slot, style) >= targetTier;
   },
 
   mergePeerSkillAndQuestTelemetry(cache, peer, dg) {
@@ -77899,7 +78076,7 @@ var QM_ASK_FREE_VALID_MS = 30000;
 var QM_BANK_SYNC_GIVE_UP_MS = 600000;
 var QM_MOVED_ON_MS = 30000;
 // How long the Quartermaster leaves a bot alone after an attempt; "failed" grows with every failure in a row
-var QM_PEER_PAUSE_MS = { busy: 120000, owned: 600000, failed: [120000, 300000, 600000, 900000] };
+var QM_PEER_PAUSE_MS = { busy: 120000, owned: 600000, failed: [120000, 300000, 600000, 900000], hiccup: 15000 };
 // Enchanted meats for Druidic Ritual: every bot makes its own, the server refuses to trade them
 var QM_UNTRADEABLE_IDS = new Set([522, 523, 524, 525]);
 
@@ -77989,14 +78166,14 @@ var meshQuartermasterMethods = {
       return false;
     const norm = peer.normName || normalizeName(peer.name ?? "");
     const cfgQm = this.getConfiguredQuartermasterName();
-    if (cfgQm)
-      return norm === cfgQm;
+    if (cfgQm && norm === cfgQm)
+      return true;
     if (peer.meshRole !== "quartermaster" && !peer.qmActive)
       return false;
     const leader = this.meshElectQuartermaster(now);
     if (leader)
       return !leader.isSelf && leader.peerId === pkt.from;
-    return !this.assignedQm || this.assignedQm === norm; // his heartbeat is late, but he is there: this message is from him
+    return !cfgQm && (!this.assignedQm || this.assignedQm === norm); // his heartbeat is late, but he is there: this message is from him
   },
 
   // A bot on this side that stands and waits, for something that is in the bank.
@@ -78139,8 +78316,9 @@ var meshQuartermasterMethods = {
     }
     const prev = this.mesh.qmPeerPause.get(key);
     const steps = QM_PEER_PAUSE_MS.failed;
-    const fails = (prev?.fails ?? 0) + (result === "failed" ? 1 : 0);
-    const ms = result === "failed" ? steps[Math.min(fails, steps.length) - 1] : QM_PEER_PAUSE_MS[result];
+    const fails = (prev?.fails ?? 0) + (result === "failed" || result === "hiccup" ? 1 : 0);
+    // Only the first hiccup in a row has the short pause
+    const ms = result === "failed" || (result === "hiccup" && fails > 1) ? steps[Math.min(fails, steps.length) - 1] : QM_PEER_PAUSE_MS[result];
     this.mesh.qmPeerPause.set(key, { until: now + ms, fails, at: now, busy: result === "busy" });
   },
 
@@ -78174,130 +78352,13 @@ var meshQuartermasterMethods = {
     return !!(this.qmSession && this.qmSession.phase === "buy_hub" && this.canQuartermasterUseHub());
   },
 
-  // Live Bank Verification executed by the receiver AT Seers' Village bank before telling the Quartermaster what to withdraw!
-  // Accepts any wearable, strictly-upgrading melee/ranged/tool item (including NPC-shop fallbacks when hub trading is OFF)
-  // while strictly rejecting anything already owned or outclassed in live Bank + Inventory + Equipment!
-  verifyNeededGearAgainstLiveBank(manifestItems) {
-    const liveBank = Bank.isOpen() ? Bank.items() : null;
-    const idx = this.buildFullOwnershipIndex(liveBank);
-    const levels = this.buildMeshSkillsSnapshot();
-    const quests = this.buildMeshQuestsSnapshot();
-    const liveQuestMap = new Map(this.buildMeshReadyQuestNeeds(liveBank));
-    const kept = [];
-    const skipped = [];
-
-    const need = this.meshCoinNeed();
-    for (const entry of manifestItems ?? []) {
-      const id = Array.isArray(entry) ? entry[0] : entry.id;
-      const qty = Math.max(1, Number(Array.isArray(entry) ? entry[1] : (entry.qty ?? 1)) || 1);
-      const nm = Array.isArray(entry) ? (entry[2] || itemName(id)) : (entry.name || itemName(id));
-
-      const giftWant = id === COINS_ID ? need.gp : (FOOD_SET.has(lcName(nm)) ? need.food : 0);
-      if (giftWant > 0) {
-        const giftQty = Math.min(qty, giftWant);
-        kept.push({ id, qty: giftQty, actualQty: giftQty, cat: "gift", name: nm, itemIds: idsForItem(id), noted: false, preHeld: 0 });
-        continue;
-      }
-
-      // Phase 4: Check live ready-quest item deficits FIRST (handles partial stacks like 20/50 Rune essence & anyOf doses!)
-      let questDeficit = liveQuestMap.get(id) ?? 0;
-      if (questDeficit <= 0) {
-        for (const [baseIdStr, alts] of Object.entries(QM_QUEST_ANYOF)) {
-          if (alts.includes(id) && (liveQuestMap.get(Number(baseIdStr)) ?? 0) > 0) {
-            questDeficit = liveQuestMap.get(Number(baseIdStr));
-            break;
-          }
-        }
-      }
-      if (questDeficit > 0) {
-        const needQty = Math.min(qty, questDeficit);
-        kept.push({
-          id,
-          qty: needQty,
-          actualQty: needQty,
-          cat: "quest",
-          name: nm,
-          itemIds: idsForItem(id),
-          noted: false,
-          preHeld: 0
-        });
-        continue;
-      }
-
-      if (AMULET_PARTS.has(id) && this.amuletOrder?.()) {
-        kept.push({ id, qty, actualQty: qty, cat: "quest", name: nm, itemIds: idsForItem(id), noted: false, preHeld: 0 });
-        continue;
-      }
-
-      let reject = this.ownsExactItem(idx, id, nm);
-      let matchedCatalog = false;
-
-      if (!reject) {
-        const axeTier = (TOOL_TIER_CATALOG.axe ?? []).find((t) => t.id === id);
-        if (axeTier) {
-          matchedCatalog = true;
-          if ((levels.woodcutting ?? 1) < axeTier.req || this.ownsToolTierOrHigher(idx, "axe", axeTier.rank))
-            reject = true;
-        }
-      }
-      if (!reject && !matchedCatalog) {
-        const pickTier = (TOOL_TIER_CATALOG.pickaxe ?? []).find((t) => t.id === id);
-        if (pickTier) {
-          matchedCatalog = true;
-          if ((levels.mining ?? 1) < pickTier.req || this.ownsToolTierOrHigher(idx, "pickaxe", pickTier.rank))
-            reject = true;
-        }
-      }
-      if (!reject && !matchedCatalog) {
-        const coreTool = QM_CORE_TOOLS.find((t) => t.id === id);
-        if (coreTool) {
-          matchedCatalog = true;
-          if (coreTool.skill && (levels[coreTool.skill] ?? 1) < coreTool.req)
-            reject = true;
-        }
-      }
-      if (!reject && !matchedCatalog) {
-        for (const slot of Object.keys(COMBAT_MELEE_SLOTS)) {
-          const hit = (COMBAT_MELEE_SLOTS[slot] ?? []).find((e) => e.id === id);
-          if (hit) {
-            matchedCatalog = true;
-            if (!this.qmCanWearEntry(hit, levels, quests) || this.ownsGearSlotOrHigher(idx, slot, hit.tier, "melee"))
-              reject = true;
-            break;
-          }
-        }
-      }
-      if (!reject && !matchedCatalog) {
-        for (const slot of Object.keys(COMBAT_RANGED_SLOTS)) {
-          const hit = (COMBAT_RANGED_SLOTS[slot] ?? []).find((e) => e.id === id);
-          if (hit) {
-            matchedCatalog = true;
-            if (!this.qmCanWearEntry(hit, levels, quests) || this.ownsGearSlotOrHigher(idx, slot, hit.tier, "ranged"))
-              reject = true;
-            break;
-          }
-        }
-      }
-
-      if (reject || !matchedCatalog) {
-        skipped.push(nm);
-        continue;
-      }
-      kept.push({
-        id,
-        qty: Math.max(1, qty),
-        actualQty: Math.max(1, qty),
-        name: nm,
-        itemIds: idsForItem(id),
-        noted: false,
-        preHeld: 0
-      });
-    }
-
-    if (skipped.length > 0) {
-      this.log(`mesh qm [receiver]: full bank scan excluded [${skipped.join(", ")}] from handoff`);
-    }
-    return kept;
+  // What the Quartermaster sends is taken as it is: he plans for the whole fleet, and whatever is too much goes back to him with
+  // the next things handed in. Only the space in the pack limits it, at the bank.
+  acceptQmItems(items) {
+    return (items ?? []).filter((row) => Array.isArray(row) && Number.isSafeInteger(row[0]) && row[0] > 0).map(([id, rawQty, name]) => {
+      const qty = Math.max(1, Math.floor(Number(rawQty)) || 1);
+      return { id, qty, actualQty: qty, name: name || itemName(id), itemIds: idsForItem(id), noted: false, preHeld: 0 };
+    });
   },
 
   // ---- Quartermaster Trigger & Session Lifecycle ----------------------------------------------
@@ -78732,13 +78793,13 @@ var meshQuartermasterMethods = {
   },
 
   // Counts how long he has been fighting. True when it goes on for longer than it is worth waiting.
-  isQmFightTooLong(now = Date.now()) {
+  isQmFightTooLong(now = Date.now(), maxMs = QM_FIGHT_MAX_MS) {
     if (!Game.inCombat())
       return false;
     const last = this.mesh.qmFight;
     const fight = this.mesh.qmFight = last && now - last.seen <= QM_FIGHT_GAP_MS ? last : { since: now };
     fight.seen = now;
-    return now - fight.since > QM_FIGHT_MAX_MS;
+    return now - fight.since > maxMs;
   },
 
   // A bot is called or on its way: that is brought to an end, also when the time of the round is up. Both have a limit of their own.
@@ -78805,9 +78866,9 @@ var meshQuartermasterMethods = {
       }
     }
     const qmAllowTransitCombat = qm.phase === "sync_banks" || qm.phase === "audit_hub";
-    const longFight = this.isQmFightTooLong(now) && !qmAllowTransitCombat;
+    const longFight = this.isQmFightTooLong(now, this.isQmServing(qm) ? 3 * QM_FIGHT_MAX_MS : undefined) && !qmAllowTransitCombat;
     const timeUp = qmRoundTime(qm, now).remaining < 0 && !this.isQmServing(qm);
-    const lowHp = Skills.hpFraction() < 0.30;
+    const lowHp = Skills.hpFraction() < 0.30 && (Game.inCombat() || !this.isQmServing(qm)); // standing at the bank for a bot does no harm
     if (timeUp || lowHp || longFight) {
       qmTrace(this, "guard", () => ({ageMs:now-qm.startedAt,lowHp,combat:Game.inCombat()}));
       if (longFight)
@@ -79513,6 +79574,15 @@ var meshQuartermasterMethods = {
         await Execution.delayTicks(2);
         return;
       }
+
+      // Both have counted before the next trade. A bot that is gone or stuck holds him up for some seconds only.
+      const wait = qm.countWait;
+      if (wait && now < wait.until && this.mesh.countedTx?.get(wait.peerId) !== wait.txId && this.mesh.peers.has(wait.peerId)) {
+        this.status = `QM: waiting for ${wait.peerName} to count its things`;
+        await Execution.delayTicks(1);
+        return;
+      }
+      qm.countWait = null;
 
       if (qm.collectQueue.length > 0) {
         const giver = qm.collectQueue[0];
@@ -80256,35 +80326,13 @@ var meshQuartermasterMethods = {
       return;
     }
 
-    // Ensure quest log is read before pre-verifying ready-quest items so partial/missing quest items are never falsely declined!
-    if (this.hasAuditedBankOnce && (!this.questMap || this.questMap.size === 0)) {
-      try {
-        this.questMap = await this.readQuestLog();
-        this.lastQuestReadAt = Date.now();
-      } catch (err) { rethrowStop(err); this.recordError("meshQuartermaster:handleQmPing", err); }
-    }
-
-    // Preliminary ownership filter against cached bank + live inv + equip before walking
-    // (If not yet audited, keep the requested bundle and let the live Seers' Village bank scan verify!)
     const inPlace = !!pkt.inPlace;
     const meetName = String(pkt.bankName || TRADING_HUB_NAME);
     const meetTile = getTileCoords(pkt.bankTile) ?? getTileCoords(TRADING_HUB_TILE);
-    const preVerified = pkt.collect ? this.verifyCollectItems(pkt.items) : inPlace ? this.verifyResupplyItems(pkt.items) : this.hasAuditedBankOnce
-      ? this.verifyNeededGearAgainstLiveBank(pkt.items)
-      : pkt.items.map(([id, qty, nm]) => ({
-          id,
-          qty: Math.max(1, qty || 1),
-          actualQty: Math.max(1, qty || 1),
-          name: nm || itemName(id),
-          itemIds: idsForItem(id),
-          noted: false,
-          preHeld: 0
-        }));
+    // Things handed in are only what we can spare, and on the spot only what was asked for
+    const preVerified = pkt.collect ? this.verifyCollectItems(pkt.items) : inPlace ? this.verifyResupplyItems(pkt.items) : this.acceptQmItems(pkt.items);
     if (preVerified.length === 0) {
-      if (!pkt.collect && !inPlace && this.hasAuditedBankOnce && (!this.questMap || this.questMap.size === 0))
-        decline("busy"); // quest log unreadable — don't impose a 10m false already_owned pause
-      else
-        decline("already_owned");
+      decline("already_owned");
       return;
     }
 
@@ -81031,7 +81079,7 @@ var qmDeliveryMethods = {
   },
 
   onlineQuartermaster() {
-    const mine = this.assignedQmName?.();
+    const mine = this.mesh?.standInQm || this.assignedQmName?.();
     return this.meshSameWorldPeers().find((p) => p.meshRole === "quartermaster" && (!mine || (p.normName || normalizeName(p.name)) === mine)) ?? null;
   },
 

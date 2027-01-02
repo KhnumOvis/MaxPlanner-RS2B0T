@@ -59,8 +59,8 @@ test("a free bot on a long walk gets up to three minutes to answer the call, a s
  ping.expiresAt=sentAt+185000;assert.equal(at(179999),true);assert.equal(at(180000),false);b.qmSession.freeAsk.answers.clear();assert.equal(at(179999),false);
 });
 test("a call turned down stays turned down; on the way out of a fight the bot waits for the next call instead",async()=>{
- reset();const sent=[],b=bot({getMyName:()=>"a",sendMeshPacket:(t,p)=>sent.push(t+":"+(p.reason??"")),verifyNeededGearAgainstLiveBank:()=>[]});b.hasAuditedBankOnce=true;b.questMap=new Map([["x",1]]);b.meshPublishSupplyDigest=()=>0;
- const ping=(txId,ms=9000)=>b.handleQmPing({from:"q",name:"q",txId,items:[[960,1,"Plank"]],expiresAt:clock+ms},true,clock);
+ reset();const sent=[],b=bot({getMyName:()=>"a",sendMeshPacket:(t,p)=>sent.push(t+":"+(p.reason??"")),verifyCollectItems:()=>[]});b.hasAuditedBankOnce=true;b.questMap=new Map([["x",1]]);b.meshPublishSupplyDigest=()=>0;
+ const ping=(txId,ms=9000)=>b.handleQmPing({from:"q",name:"q",txId,collect:true,items:[[960,1,"Plank"]],expiresAt:clock+ms},true,clock);
  fight=true;await ping("t1");fight=false;await ping("t1");assert.deepEqual(sent,["QM_DECLINE:busy"]);
  b.activeJob={qmLeave:1};fight=true;await ping("t2");assert.equal(sent.length,1);fight=false;await ping("t2");assert.deepEqual(sent.slice(1),["QM_DECLINE:already_owned"]);
  await ping("t3",-1);await ping("t3");assert.deepEqual(sent.slice(2),["QM_DECLINE:expired"]);

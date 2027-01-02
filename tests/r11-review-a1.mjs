@@ -23,7 +23,7 @@ const {noteOf,itemOfNote}=await import("../src/data/items.js");
 const ARROWS=884;
 function round(needs){
  const b=boss({meshSameWorldPeers:()=>[{peerId:"a",name:"A"}],isPeerEligibleForQm:()=>true,readPeerBankCache:()=>null,isQmPeerPaused:no,
-  canQuartermasterUseHub:no,resolveQmShopSource:()=>null,referencePrice:()=>1,sendMeshPacket(){},noteQmPeerResult(){},syncLiveStockFromCache(){},saveState(){},logQm1x1(){}});
+  canQuartermasterUseHub:no,resolveQmShopSource:()=>null,referencePrice:()=>1,sendMeshPacket(){},async recountAfterTrade(){},awaitPeerCount(){},noteQmPeerResult(){},syncLiveStockFromCache(){},saveState(){},logQm1x1(){}});
  b.mesh.transfersCompleted=0;
  b.qmSession={sentAt:new Map(),sentLog:[],owned:new Map(),deliveredToPeer:new Map(),servicedPeers:new Set(),busyAt:new Map(),deliveredPeers:new Set(),peersDelivered:0,itemsDelivered:0};
  b.list=(rows)=>{clock+=1000;b.mesh.digests.set("a",{at:clock,gearNeeds:[],readyQuestNeeds:rows});clock+=1000;};

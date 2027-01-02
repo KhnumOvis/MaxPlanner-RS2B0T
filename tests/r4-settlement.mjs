@@ -5,8 +5,8 @@ let tick, packAt, open;
 globalThis.__rs2b0t = {
   apiVersion: 1, Tile: class { constructor(x,z,level=0){ Object.assign(this,{x,z,level}); } },
   Execution: { delayTicks: async n => { tick += n; } },
-  Inventory: { items: () => packAt(tick) },
-  Trade: { active: () => open },
+  Inventory: { items: () => packAt(tick), free: () => 20 },
+  Trade: { active: () => open }, Game: { inCombat: () => false },
   Bank: { isOpen: () => false }, Shop: { isOpen: () => false }
 };
 const { meshTransferMethods } = await import("../src/mesh/meshTransfer.js");
@@ -22,19 +22,20 @@ function fixture(role, timeline, agreed = [[960,2],[995,5]]) {
   ];
   const tx = { bundle, role, tradeSeen:true, confirmed:true, peerId:"peer", txId:"one", inPlace:true,
     isQmBundle:true, agreement:meshTransferMethods.meshAgreement(bundle,new Map(agreed)) };
-  const packets = [];
+  const packets = [], counted = [];
   const bot = { ...meshTransferMethods, meshTransfer:tx, mesh:{transfersCompleted:0}, fareRequest:{gp:5},
     log(){}, saveState(){}, logQm1x1(){}, syncLiveStockFromCache(){}, meshPublishSupplyDigest(){},
-    noteQmReceived(ids){this.received=ids;}, sendMeshPacket(type){packets.push(type);},
+    noteQmReceived(ids){this.received=ids;}, sendMeshPacket(type){if(type==="TX_COUNTED")counted.push(type);else packets.push(type);},
     endResupply(){}, noteQmPeerResult(){}, finishQuartermasterSession(){this.qmSession=null;}
   };
   const finish = () => bot.finishMeshTransfer(tx);
-  return {bot,tx,packets,finish};
+  return {bot,tx,packets,counted,finish};
 }
 test("delayed receipt of notes and coins commits exactly once",async()=>{
   const f=fixture("receiver",t=>t<3?pack(1,10):t<8?pack(3,10,true):pack(3,15,true));
   await Promise.all([f.finish(),f.finish()]);
   await f.finish();
+  assert.equal(f.counted.length,1); // and counts once
   assert.deepEqual(f.packets,["TX_DONE"]);
   assert.equal(f.bot.mesh.transfersCompleted,1);
   assert.deepEqual(f.bot.received,[960,995]);
@@ -64,8 +65,8 @@ for (const [label,role,observe] of [
   ["same total, wrong split","receiver",()=>pack(4,14)],
   ["excess","receiver",()=>pack(3,16)],
   ["opposite direction","receiver",()=>pack(0,15)],
-  ["late return of canceled offer","donor",t=>t<7?pack(1,10):pack(3,15)],
-  ["only one exact sample","receiver",t=>t<12?pack(1,10):pack(3,15)]
+  ["part of a canceled offer returned","donor",t=>t<7?pack(1,10):pack(3,10)],
+  ["only one exact sample","receiver",t=>t===12?pack(3,15):pack(2,10)]
 ]) test(label+" requires fresh audit without retry", async()=>{
   const f=fixture(role,observe);
   await f.finish();
@@ -73,6 +74,16 @@ for (const [label,role,observe] of [
   assert.equal(f.bot.mesh.transfersCompleted,0);
   assert.equal(f.bot.forceBankAudit,true);
   assert.equal(f.tx.tradeRetries,undefined);
+});
+test("late return of the whole canceled offer is a canceled trade, tried again at the same meeting",async()=>{
+  const f=fixture("donor",t=>t<7?pack(1,10):pack(3,15));
+  await f.finish();
+  assert.equal(f.tx.phase,"rendezvous"); assert.equal(f.tx.tradeRetries,1); assert.deepEqual(f.packets,["TX_READY"]); assert.equal(f.bot.mesh.transfersCompleted,0);
+});
+test("items that arrive at the last moment and stay are a delivery",async()=>{
+  const f=fixture("receiver",t=>t<12?pack(1,10):pack(3,15));
+  await f.finish();
+  assert.deepEqual(f.packets,["TX_DONE"]); assert.equal(f.bot.mesh.transfersCompleted,1);
 });
 test("unchanged pack permits bounded retry without stale agreement",async()=>{
   const f=fixture("receiver",()=>pack(1,10));

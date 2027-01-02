@@ -430,7 +430,7 @@ export const qmDeliveryMethods = {
   },
 
   onlineQuartermaster() {
-    const mine = this.assignedQmName?.();
+    const mine = this.mesh?.standInQm || this.assignedQmName?.();
     return this.meshSameWorldPeers().find((p) => p.meshRole === "quartermaster" && (!mine || (p.normName || normalizeName(p.name)) === mine)) ?? null;
   },
 

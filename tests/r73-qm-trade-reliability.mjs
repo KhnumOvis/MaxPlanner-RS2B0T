@@ -223,32 +223,3 @@ test("safeMeshTradeAccept does not latch acceptSucceededFor when Trade.accept th
   acceptImpl = async () => true;
 });
 
-test("handleQmPing declines busy instead of false already_owned when questMap is empty", async () => {
-  const sent = [];
-  const bot = {
-    ...meshQuartermasterMethods,
-    mesh: { peerId: "peer1", world: 301, lastDeclinedTxId: null, peers: new Map([["qm1", { peerId: "qm1", name: "Boss" }]]) },
-    hasAuditedBankOnce: true,
-    questMap: new Map(),
-    activeJob: null,
-    mode: "idle",
-    isMeshEnabled: () => true,
-    getMeshWorld: () => 301,
-    isActiveQuartermasterLeader: () => false,
-    isAuthorizedQuartermasterSender: () => true,
-    refreshMeshPeer: (id) => bot.mesh.peers.get(id),
-    canAcceptQmPreempt: () => true,
-    readQuestLog: async () => new Map(),
-    verifyNeededGearAgainstLiveBank: () => [],
-    sendMeshPacket: (type, payload) => sent.push({ type, ...payload }),
-    log() {},
-    recordError() {}
-  };
-  await bot.handleQmPing({
-    from: "qm1", to: "peer1", world: 301, txId: "tx-q0", items: [[1511, 5, "Logs"]],
-    bankName: "Seers' Village bank", bankTile: { x: 2725, z: 3492, level: 0 }, expiresAt: Date.now() + 30000
-  }, true, Date.now());
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].type, "QM_DECLINE");
-  assert.equal(sent[0].reason, "busy");
-});

@@ -2,12 +2,10 @@
 import { qmTrace, qmTraceChange } from "./qmTrace.js";
 import { Bank, Banking, ChatDialog, Execution, Game, Shop, Skills, Tile, Trade } from "@rs2b0t/api";
 import { findNearbyPlayer, findShopStockEntry, getTileCoords, hasNonCoinItemsInPack, idsForItem, inHuntingDungeon, isAltarPlaneTile, invCoins, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, planarDist, safeDepositAllExcept, safeShopBuy, waitForShopStock, rethrowStop } from "../../core/abiHelpers.js";
-import { AMULET_PARTS } from "./amuletOrder.js";
 import { cleanUsername, normalizeName } from "../../core/chatParsers.js";
-import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS } from "../../data/combat.js";
-import { COINS_ID, FOOD_SET, noteOf, WHITE_WOLF_DIVIDER_X, itemName, lcName, n } from "../../data/items.js";
+import { COINS_ID, noteOf, WHITE_WOLF_DIVIDER_X, itemName, n } from "../../data/items.js";
 import { meshRegionForTile } from "../mesh.js";
-import { QM_CORE_TOOLS, QM_QUEST_ANYOF, isMeshTransferStackable, qmBundleEntrySlots, qmMaxQty } from "./qmConstants.js";
+import { QM_QUEST_ANYOF, isMeshTransferStackable, qmBundleEntrySlots, qmMaxQty } from "./qmConstants.js";
 export { QM_QUEST_ANYOF, qmMaxQty } from "./qmConstants.js";
 import { qmElectionMethods } from "./election.js";
 import { qmGearDemandMethods } from "./gearDemand.js";
@@ -15,7 +13,7 @@ import { qmOwnershipMethods } from "./ownership.js";
 import { qmProcurementMethods } from "./procurement.js";
 import { shopSideOf } from "./shopTrip.js";
 import { qmStockMethods } from "./stock.js";
-import { TOOL_TIER_CATALOG, TRADING_HUB_NAME, TRADING_HUB_TILE } from "../../data/world.js";
+import { TRADING_HUB_NAME, TRADING_HUB_TILE } from "../../data/world.js";
 
 var QM_PING_TIMEOUT_MS = 45000;
 var QM_PING_RETRY_MS = 10000;
@@ -50,7 +48,7 @@ var QM_ASK_FREE_VALID_MS = 30000;
 var QM_BANK_SYNC_GIVE_UP_MS = 600000;
 var QM_MOVED_ON_MS = 30000;
 // How long the Quartermaster leaves a bot alone after an attempt; "failed" grows with every failure in a row
-var QM_PEER_PAUSE_MS = { busy: 120000, owned: 600000, failed: [120000, 300000, 600000, 900000] };
+var QM_PEER_PAUSE_MS = { busy: 120000, owned: 600000, failed: [120000, 300000, 600000, 900000], hiccup: 15000 };
 // Enchanted meats for Druidic Ritual: every bot makes its own, the server refuses to trade them
 var QM_UNTRADEABLE_IDS = new Set([522, 523, 524, 525]);
 
@@ -140,14 +138,14 @@ export const meshQuartermasterMethods = {
       return false;
     const norm = peer.normName || normalizeName(peer.name ?? "");
     const cfgQm = this.getConfiguredQuartermasterName();
-    if (cfgQm)
-      return norm === cfgQm;
+    if (cfgQm && norm === cfgQm)
+      return true;
     if (peer.meshRole !== "quartermaster" && !peer.qmActive)
       return false;
     const leader = this.meshElectQuartermaster(now);
     if (leader)
       return !leader.isSelf && leader.peerId === pkt.from;
-    return !this.assignedQm || this.assignedQm === norm; // his heartbeat is late, but he is there: this message is from him
+    return !cfgQm && (!this.assignedQm || this.assignedQm === norm); // his heartbeat is late, but he is there: this message is from him
   },
 
   // A bot on this side that stands and waits, for something that is in the bank.
@@ -290,8 +288,9 @@ export const meshQuartermasterMethods = {
     }
     const prev = this.mesh.qmPeerPause.get(key);
     const steps = QM_PEER_PAUSE_MS.failed;
-    const fails = (prev?.fails ?? 0) + (result === "failed" ? 1 : 0);
-    const ms = result === "failed" ? steps[Math.min(fails, steps.length) - 1] : QM_PEER_PAUSE_MS[result];
+    const fails = (prev?.fails ?? 0) + (result === "failed" || result === "hiccup" ? 1 : 0);
+    // Only the first hiccup in a row has the short pause
+    const ms = result === "failed" || (result === "hiccup" && fails > 1) ? steps[Math.min(fails, steps.length) - 1] : QM_PEER_PAUSE_MS[result];
     this.mesh.qmPeerPause.set(key, { until: now + ms, fails, at: now, busy: result === "busy" });
   },
 
@@ -325,130 +324,13 @@ export const meshQuartermasterMethods = {
     return !!(this.qmSession && this.qmSession.phase === "buy_hub" && this.canQuartermasterUseHub());
   },
 
-  // Live Bank Verification executed by the receiver AT Seers' Village bank before telling the Quartermaster what to withdraw!
-  // Accepts any wearable, strictly-upgrading melee/ranged/tool item (including NPC-shop fallbacks when hub trading is OFF)
-  // while strictly rejecting anything already owned or outclassed in live Bank + Inventory + Equipment!
-  verifyNeededGearAgainstLiveBank(manifestItems) {
-    const liveBank = Bank.isOpen() ? Bank.items() : null;
-    const idx = this.buildFullOwnershipIndex(liveBank);
-    const levels = this.buildMeshSkillsSnapshot();
-    const quests = this.buildMeshQuestsSnapshot();
-    const liveQuestMap = new Map(this.buildMeshReadyQuestNeeds(liveBank));
-    const kept = [];
-    const skipped = [];
-
-    const need = this.meshCoinNeed();
-    for (const entry of manifestItems ?? []) {
-      const id = Array.isArray(entry) ? entry[0] : entry.id;
-      const qty = Math.max(1, Number(Array.isArray(entry) ? entry[1] : (entry.qty ?? 1)) || 1);
-      const nm = Array.isArray(entry) ? (entry[2] || itemName(id)) : (entry.name || itemName(id));
-
-      const giftWant = id === COINS_ID ? need.gp : (FOOD_SET.has(lcName(nm)) ? need.food : 0);
-      if (giftWant > 0) {
-        const giftQty = Math.min(qty, giftWant);
-        kept.push({ id, qty: giftQty, actualQty: giftQty, cat: "gift", name: nm, itemIds: idsForItem(id), noted: false, preHeld: 0 });
-        continue;
-      }
-
-      // Phase 4: Check live ready-quest item deficits FIRST (handles partial stacks like 20/50 Rune essence & anyOf doses!)
-      let questDeficit = liveQuestMap.get(id) ?? 0;
-      if (questDeficit <= 0) {
-        for (const [baseIdStr, alts] of Object.entries(QM_QUEST_ANYOF)) {
-          if (alts.includes(id) && (liveQuestMap.get(Number(baseIdStr)) ?? 0) > 0) {
-            questDeficit = liveQuestMap.get(Number(baseIdStr));
-            break;
-          }
-        }
-      }
-      if (questDeficit > 0) {
-        const needQty = Math.min(qty, questDeficit);
-        kept.push({
-          id,
-          qty: needQty,
-          actualQty: needQty,
-          cat: "quest",
-          name: nm,
-          itemIds: idsForItem(id),
-          noted: false,
-          preHeld: 0
-        });
-        continue;
-      }
-
-      if (AMULET_PARTS.has(id) && this.amuletOrder?.()) {
-        kept.push({ id, qty, actualQty: qty, cat: "quest", name: nm, itemIds: idsForItem(id), noted: false, preHeld: 0 });
-        continue;
-      }
-
-      let reject = this.ownsExactItem(idx, id, nm);
-      let matchedCatalog = false;
-
-      if (!reject) {
-        const axeTier = (TOOL_TIER_CATALOG.axe ?? []).find((t) => t.id === id);
-        if (axeTier) {
-          matchedCatalog = true;
-          if ((levels.woodcutting ?? 1) < axeTier.req || this.ownsToolTierOrHigher(idx, "axe", axeTier.rank))
-            reject = true;
-        }
-      }
-      if (!reject && !matchedCatalog) {
-        const pickTier = (TOOL_TIER_CATALOG.pickaxe ?? []).find((t) => t.id === id);
-        if (pickTier) {
-          matchedCatalog = true;
-          if ((levels.mining ?? 1) < pickTier.req || this.ownsToolTierOrHigher(idx, "pickaxe", pickTier.rank))
-            reject = true;
-        }
-      }
-      if (!reject && !matchedCatalog) {
-        const coreTool = QM_CORE_TOOLS.find((t) => t.id === id);
-        if (coreTool) {
-          matchedCatalog = true;
-          if (coreTool.skill && (levels[coreTool.skill] ?? 1) < coreTool.req)
-            reject = true;
-        }
-      }
-      if (!reject && !matchedCatalog) {
-        for (const slot of Object.keys(COMBAT_MELEE_SLOTS)) {
-          const hit = (COMBAT_MELEE_SLOTS[slot] ?? []).find((e) => e.id === id);
-          if (hit) {
-            matchedCatalog = true;
-            if (!this.qmCanWearEntry(hit, levels, quests) || this.ownsGearSlotOrHigher(idx, slot, hit.tier, "melee"))
-              reject = true;
-            break;
-          }
-        }
-      }
-      if (!reject && !matchedCatalog) {
-        for (const slot of Object.keys(COMBAT_RANGED_SLOTS)) {
-          const hit = (COMBAT_RANGED_SLOTS[slot] ?? []).find((e) => e.id === id);
-          if (hit) {
-            matchedCatalog = true;
-            if (!this.qmCanWearEntry(hit, levels, quests) || this.ownsGearSlotOrHigher(idx, slot, hit.tier, "ranged"))
-              reject = true;
-            break;
-          }
-        }
-      }
-
-      if (reject || !matchedCatalog) {
-        skipped.push(nm);
-        continue;
-      }
-      kept.push({
-        id,
-        qty: Math.max(1, qty),
-        actualQty: Math.max(1, qty),
-        name: nm,
-        itemIds: idsForItem(id),
-        noted: false,
-        preHeld: 0
-      });
-    }
-
-    if (skipped.length > 0) {
-      this.log(`mesh qm [receiver]: full bank scan excluded [${skipped.join(", ")}] from handoff`);
-    }
-    return kept;
+  // What the Quartermaster sends is taken as it is: he plans for the whole fleet, and whatever is too much goes back to him with
+  // the next things handed in. Only the space in the pack limits it, at the bank.
+  acceptQmItems(items) {
+    return (items ?? []).filter((row) => Array.isArray(row) && Number.isSafeInteger(row[0]) && row[0] > 0).map(([id, rawQty, name]) => {
+      const qty = Math.max(1, Math.floor(Number(rawQty)) || 1);
+      return { id, qty, actualQty: qty, name: name || itemName(id), itemIds: idsForItem(id), noted: false, preHeld: 0 };
+    });
   },
 
   // ---- Quartermaster Trigger & Session Lifecycle ----------------------------------------------
@@ -883,13 +765,13 @@ export const meshQuartermasterMethods = {
   },
 
   // Counts how long he has been fighting. True when it goes on for longer than it is worth waiting.
-  isQmFightTooLong(now = Date.now()) {
+  isQmFightTooLong(now = Date.now(), maxMs = QM_FIGHT_MAX_MS) {
     if (!Game.inCombat())
       return false;
     const last = this.mesh.qmFight;
     const fight = this.mesh.qmFight = last && now - last.seen <= QM_FIGHT_GAP_MS ? last : { since: now };
     fight.seen = now;
-    return now - fight.since > QM_FIGHT_MAX_MS;
+    return now - fight.since > maxMs;
   },
 
   // A bot is called or on its way: that is brought to an end, also when the time of the round is up. Both have a limit of their own.
@@ -956,9 +838,9 @@ export const meshQuartermasterMethods = {
       }
     }
     const qmAllowTransitCombat = qm.phase === "sync_banks" || qm.phase === "audit_hub";
-    const longFight = this.isQmFightTooLong(now) && !qmAllowTransitCombat;
+    const longFight = this.isQmFightTooLong(now, this.isQmServing(qm) ? 3 * QM_FIGHT_MAX_MS : undefined) && !qmAllowTransitCombat;
     const timeUp = qmRoundTime(qm, now).remaining < 0 && !this.isQmServing(qm);
-    const lowHp = Skills.hpFraction() < 0.30;
+    const lowHp = Skills.hpFraction() < 0.30 && (Game.inCombat() || !this.isQmServing(qm)); // standing at the bank for a bot does no harm
     if (timeUp || lowHp || longFight) {
       qmTrace(this, "guard", () => ({ageMs:now-qm.startedAt,lowHp,combat:Game.inCombat()}));
       if (longFight)
@@ -1664,6 +1546,15 @@ export const meshQuartermasterMethods = {
         await Execution.delayTicks(2);
         return;
       }
+
+      // Both have counted before the next trade. A bot that is gone or stuck holds him up for some seconds only.
+      const wait = qm.countWait;
+      if (wait && now < wait.until && this.mesh.countedTx?.get(wait.peerId) !== wait.txId && this.mesh.peers.has(wait.peerId)) {
+        this.status = `QM: waiting for ${wait.peerName} to count its things`;
+        await Execution.delayTicks(1);
+        return;
+      }
+      qm.countWait = null;
 
       if (qm.collectQueue.length > 0) {
         const giver = qm.collectQueue[0];
@@ -2407,35 +2298,13 @@ export const meshQuartermasterMethods = {
       return;
     }
 
-    // Ensure quest log is read before pre-verifying ready-quest items so partial/missing quest items are never falsely declined!
-    if (this.hasAuditedBankOnce && (!this.questMap || this.questMap.size === 0)) {
-      try {
-        this.questMap = await this.readQuestLog();
-        this.lastQuestReadAt = Date.now();
-      } catch (err) { rethrowStop(err); this.recordError("meshQuartermaster:handleQmPing", err); }
-    }
-
-    // Preliminary ownership filter against cached bank + live inv + equip before walking
-    // (If not yet audited, keep the requested bundle and let the live Seers' Village bank scan verify!)
     const inPlace = !!pkt.inPlace;
     const meetName = String(pkt.bankName || TRADING_HUB_NAME);
     const meetTile = getTileCoords(pkt.bankTile) ?? getTileCoords(TRADING_HUB_TILE);
-    const preVerified = pkt.collect ? this.verifyCollectItems(pkt.items) : inPlace ? this.verifyResupplyItems(pkt.items) : this.hasAuditedBankOnce
-      ? this.verifyNeededGearAgainstLiveBank(pkt.items)
-      : pkt.items.map(([id, qty, nm]) => ({
-          id,
-          qty: Math.max(1, qty || 1),
-          actualQty: Math.max(1, qty || 1),
-          name: nm || itemName(id),
-          itemIds: idsForItem(id),
-          noted: false,
-          preHeld: 0
-        }));
+    // Things handed in are only what we can spare, and on the spot only what was asked for
+    const preVerified = pkt.collect ? this.verifyCollectItems(pkt.items) : inPlace ? this.verifyResupplyItems(pkt.items) : this.acceptQmItems(pkt.items);
     if (preVerified.length === 0) {
-      if (!pkt.collect && !inPlace && this.hasAuditedBankOnce && (!this.questMap || this.questMap.size === 0))
-        decline("busy"); // quest log unreadable — don't impose a 10m false already_owned pause
-      else
-        decline("already_owned");
+      decline("already_owned");
       return;
     }
 
