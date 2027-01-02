@@ -14,7 +14,7 @@ let doorLogs = [];
 
 const makeLocQuery = () => {
   let pred = () => true;
-  let list = () => locs.filter(pred);
+  let list = () => locs.map((l) => l.look()).filter(pred);
   return {
     where(fn) { pred = fn; return this; },
     withinOf(t, r) {
@@ -61,7 +61,7 @@ globalThis.__rs2b0t = {
   Execution: { delayTicks: async () => {}, delayUntil: async (fn) => !!fn() },
   Game: { tile: () => playerTile, inCombat: () => false, ingame: () => true },
   GroundItems: { query: () => ({ withinOf: () => ({ where: () => ({ nearest: () => null }) }) }) },
-  Inventory: { items: () => [], countById: () => 0, free: () => 28 },
+  Inventory: { items: () => [], countById: () => 0, free: () => 28, isFull: () => false },
   Locs: { query: makeLocQuery },
   Npcs: { query: makeNpcQuery },
   Players: { query: () => ({}) },
@@ -92,21 +92,21 @@ const mkDoor = (name, x, z, actions, onOpen = () => {}) => {
   let acts = [...actions];
   const t = new Tile(x, z, 0);
   const clicked = [];
-  return {
-    name,
-    clicked,
-    tile: () => t,
-    actions: () => acts,
-    interact: async (op) => {
-      clicked.push(op);
-      if (op === "Open") {
-        onOpen();
-        if (onOpen.change !== false)
-          acts = ["Close"];
-      }
-      return true;
+  const interact = async (op) => {
+    clicked.push(op);
+    if (op === "Open") {
+      onOpen();
+      if (onOpen.change !== false)
+        acts = ["Close"];
     }
+    return true;
   };
+  // As in the client: what a query returns keeps the actions of that moment, whatever becomes of the door
+  const look = () => {
+    const seen = [...acts];
+    return { name, tile: () => t, actions: () => seen, interact };
+  };
+  return { clicked, tile: () => t, look, shut: () => { acts = ["Open"]; } };
 };
 
 test("openBlockingDoor prefers reachable midpoint door over closer wrong-room door and skips Close", async () => {
@@ -201,15 +201,133 @@ test("openNearbyDoor delegates cleanly with backwards-compatible signature", asy
   assert.deepEqual(gate.clicked, ["Open"]);
 });
 
+test("a door that falls shut again can be opened every time", async () => {
+  clearDoorCooldowns();
+  playerTile = new Tile(3200, 3200, 0);
+  reachFn = () => true;
+  const door = mkDoor("Door", 3201, 3200, ["Open"]);
+  locs = [door];
+  for (let visit = 1; visit <= 4; visit++) {
+    door.shut();
+    assert.equal(await openNearbyDoor({ status: "" }, door.tile(), 6), true);
+    assert.equal(door.clicked.length, visit);
+  }
+});
+
+test("a door that lets the bot through and shuts behind it counts as opened", async () => {
+  clearDoorCooldowns();
+  playerTile = new Tile(3200, 3200, 0);
+  reachFn = (t) => (t.x <= 3200) === (playerTile.x <= 3200); // a wall between 3200 and 3201
+  const door = mkDoor("Prison door", 3201, 3200, ["Open"], Object.assign(() => { playerTile = new Tile(playerTile.x <= 3200 ? 3201 : 3200, 3200, 0); }, { change: false }));
+  locs = [door];
+  for (let visit = 1; visit <= 3; visit++) {
+    assert.equal(await openNearbyDoor({ status: "" }, door.tile(), 6), true);
+    assert.equal(isDoorOnCooldown(door.tile()), false);
+  }
+  assert.equal(door.clicked.length, 3);
+});
+
+test("walking up to a locked door is not taken for going through it, and old failures are forgotten", async () => {
+  clearDoorCooldowns();
+  playerTile = new Tile(3200, 3200, 0);
+  reachFn = (t) => t.x <= 3203;
+  const locked = mkDoor("Door", 3204, 3200, ["Open"], Object.assign(() => { playerTile = new Tile(3203, 3200, 0); }, { change: false }));
+  locs = [locked];
+  const target = new Tile(3206, 3200, 0);
+  assert.equal(await openBlockingDoor(target, { now: 1000 }), false);
+  assert.equal(await openBlockingDoor(target, { now: 1000 + 200000 }), false);
+  assert.equal(isDoorOnCooldown(locked.tile(), 1000 + 200000), false);
+  assert.equal(await openBlockingDoor(target, { now: 1000 + 201000 }), false);
+  assert.equal(isDoorOnCooldown(locked.tile(), 1000 + 201000), true);
+});
+
+test("the door in the wall is taken from its far side too, not a closer one that leads nowhere", async () => {
+  clearDoorCooldowns();
+  playerTile = new Tile(3200, 3200, 0);
+  let open = false;
+  reachFn = (t) => t.x <= 3203 || open; // the door stands on 3204: from here only the tile before it can be reached
+  const wall = mkDoor("Door", 3204, 3200, ["Open"], () => { open = true; });
+  const other = mkDoor("Door", 3200, 3204, ["Open"]);
+  locs = [other, wall];
+  assert.equal(await openBlockingDoor(new Tile(3207, 3200, 0), { radius: 10 }), true);
+  assert.equal(wall.clicked.length, 1);
+  assert.equal(other.clicked.length, 0);
+});
+
+const mkNpc = (name, x, targetsMe = false) => ({
+  name,
+  tile: () => new Tile(x, 3200, 0),
+  valid: () => true,
+  inCombat: false,
+  targetsMe: () => targetsMe,
+  targetsAnotherPlayer: () => false
+});
+const fightJob = () => ({ tier: { target: "Guard", anchor: new Tile(3200, 3200, 0), radius: 10 } });
+
+test("out of reach, only an attacker or one behind a door is fought", () => {
+  clearDoorCooldowns();
+  playerTile = new Tile(3200, 3200, 0);
+  reachFn = (t) => t.x <= 3203;
+  const caged = mkNpc("Guard", 3207);
+  npcs = [caged];
+  locs = [];
+  assert.equal(combatCannonMethods.combatTarget(fightJob()), null); // waits for the next one
+
+  locs = [mkDoor("Gate", 3204, 3200, ["Open"])];
+  assert.equal(combatCannonMethods.combatTarget(fightJob()), caged);
+  locs = [mkDoor("Gate", 3212, 3200, ["Open"])]; // on the far side of the cage
+  assert.equal(combatCannonMethods.combatTarget(fightJob()), null);
+
+  locs = [];
+  const shooter = mkNpc("Guard", 3206, true);
+  npcs = [caged, shooter];
+  assert.equal(combatCannonMethods.combatTarget(fightJob()), shooter);
+  const near = mkNpc("Guard", 3202);
+  npcs = [caged, shooter, near];
+  assert.equal(combatCannonMethods.combatTarget(fightJob()), near);
+});
+
+const caster = (o = {}) => ({
+  ...combatCannonMethods, turnsBackFromFight: async () => false, settings: { num: (k, d) => d, bool: (k, d) => d }, fightSkill: (j) => j.style, styleTrainingTier: () => null, checkJobSkillGoal: () => null,
+  combatXp: () => 0, combatLoot: () => null, trainingKitHeld: () => true, leaveFightForQm: () => false, readyToStrike: async () => true, heldFood: () => null, log() {}, recordError() {}, ...o
+});
+
+test("magic opens the door to its target instead of casting at the wall", async () => {
+  clearDoorCooldowns();
+  playerTile = new Tile(3200, 3200, 0);
+  let open = false, casts = 0;
+  reachFn = (t) => t.x <= 3203 || open;
+  globalThis.__rs2b0t.Game.castOnNpc = async () => { casts++; };
+  const gate = mkDoor("Gate", 3204, 3200, ["Open"], () => { open = true; });
+  locs = [gate];
+  npcs = [mkNpc("Guard", 3207)];
+  const job = { ...fightJob(), phase: "fight", style: "magic", spell: "Wind Strike", idle: 0, lastXp: 0, lastXpAt: Date.now() };
+  const bot = caster({ activeJob: job });
+  await bot.combatFight(job);
+  assert.deepEqual([gate.clicked.length, casts], [1, 0]);
+  await bot.combatFight(job);
+  assert.deepEqual([gate.clicked.length, casts], [1, 1]);
+
+  open = false; locs = []; // an attacker behind a fence is answered from where the bot stands
+  npcs = [mkNpc("Guard", 3207, true)];
+  await bot.combatFight(job);
+  assert.equal(casts, 2);
+});
+
+test("with a bow the bot shoots back at an attacker behind a fence, and does not walk", async () => {
+  clearDoorCooldowns();
+  walkCalls = [];
+  playerTile = new Tile(3200, 3200, 0);
+  reachFn = (t) => t.x <= 3203;
+  locs = [];
+  let shots = 0;
+  npcs = [{ ...mkNpc("Guard", 3206, true), interact: async () => { shots++; return true; } }];
+  const job = { ...fightJob(), phase: "fight", style: "ranged", idle: 0, lastXp: 0, lastXpAt: Date.now() };
+  await caster({ activeJob: job }).combatFight(job);
+  assert.deepEqual([shots, walkCalls.length], [1, 0]);
+});
+
 test("combatTarget prefers reachable targets before falling back to unreachable targets", () => {
-  const mkNpc = (name, x, targetsMe = false) => ({
-    name,
-    tile: () => new Tile(x, 3200, 0),
-    valid: () => true,
-    inCombat: false,
-    targetsMe: () => targetsMe,
-    targetsAnotherPlayer: () => false
-  });
   const blocked = mkNpc("Guard", 3201, false);
   const clear = mkNpc("Guard", 3205, false);
   npcs = [blocked, clear];
@@ -220,6 +338,7 @@ test("combatTarget prefers reachable targets before falling back to unreachable 
 
   // Only unreachable left -> falls back so interactReachable can open the door
   npcs = [blocked];
+  locs = [mkDoor("Door", 3204, 3200, ["Open"])];
   assert.equal(combatCannonMethods.combatTarget(job), blocked);
 });
 

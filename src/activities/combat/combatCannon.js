@@ -1,6 +1,6 @@
 // src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
-import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Reachability, Skills, Special, Tile, Trade } from "@rs2b0t/api";
-import { bankCount, driveChatDialog, interactAny, interactReachable, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, noteAlive, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
+import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Skills, Special, Tile, Trade } from "@rs2b0t/api";
+import { bankCount, driveChatDialog, inReach, interactAny, interactReachable, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, noteAlive, openBlockingDoor, pickFightTarget, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
 import { COMBAT_MELEE_SLOTS, COMBAT_POTIONS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE, MELEE_SKILLS } from "../../data/combat.js";
 import { COINS_ID, TOOL_NAME_RE, itemName, lcName, n } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
@@ -575,12 +575,7 @@ export const combatCannonMethods = {
   combatTarget(job) {
     const t = job.tier;
     const alive = (npc) => npc.valid() && !(npc.health === 0 && npc.snap?.totalHealth > 0);
-    const reachable = (npc) => Boolean(Reachability.canReach(npc.tile(), { adjacentOk: true }));
-    const q = () => Npcs.query().name(t.target).withinOf(t.anchor, t.radius);
-    return q().where((npc) => alive(npc) && npc.targetsMe() && reachable(npc)).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && reachable(npc)).nearest()
-      ?? q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
+    return pickFightTarget(() => Npcs.query().name(t.target).withinOf(t.anchor, t.radius), alive);
   },
 
   async runCombatJob() {
@@ -790,6 +785,10 @@ export const combatCannonMethods = {
       if (prey) {
         if (!await this.readyToStrike(job))
           return;
+        if (!prey.targetsMe() && !inReach(prey.tile())) {
+          await openBlockingDoor(prey.tile(), { bot: this }); // the next look decides, with the door open or held back
+          return;
+        }
         this.status = `casting ${job.spell} on ${tier.target}`;
         const xpBefore = Skills.xp("magic");
         await Game.castOnNpc(job.spell, prey);
@@ -822,7 +821,7 @@ export const combatCannonMethods = {
       return;
     this.status = `attacking ${tier.target}`;
     job.idle = 0;
-    if (await interactReachable(target, ["Attack"], { bot: this, allowWalk: melee, walkTimeoutMs: 8000 })) {
+    if (await interactReachable(target, ["Attack"], { bot: this, allowWalk: melee, forceInteract: !melee && target.targetsMe(), walkTimeoutMs: 8000 })) {
       job.doorFails = 0;
       await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
     } else {
