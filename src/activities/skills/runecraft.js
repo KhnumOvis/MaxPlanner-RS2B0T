@@ -1,7 +1,7 @@
 // src/activities/skills/runecraft.js: Law, Nature, Zanaris Cosmic & Elemental Runecrafting
 import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Skills, Tile } from "@rs2b0t/api";
 import { bankCoins, bankCount, chebyshevDist, driveChatDialog, interactAny, interactReachable, invCoins, invCountById, invFree, invFull, invUsed, isEntranaTile, isKaramjaTile, isWithinTile, isZanarisTile, localTile, pickFightTarget, planarDist, safeDepositAllExcept, safeWithdrawById, walkNear, safeWithdrawByName, rethrowStop } from "../../core/abiHelpers.js";
-import { itemName, lcName } from "../../data/items.js";
+import { itemName, lcName, pickBestLoot } from "../../data/items.js";
 import { isQuestComplete } from "../../data/quests.js";
 import { BANKS_2004, ALL_TELE_JEWELRY_IDS, TELEPORT_JEWELRY } from "../../data/world.js";
 
@@ -115,29 +115,40 @@ export const runecraftMethods = {
       try { Game.setCombatStyle(this.resolveEffectiveMeleeStyle()); } catch (err) { this.recordError("runecraft:runTalismanHuntJob", err); }
     }
 
-    // Always prioritize the target talisman first so inventory never fills with unrelated talismans!
-    const targetTalLoot = GroundItems.query()
-      .withinOf(spot.tile, spot.radius + 4)
-      .where((g) => g.id === talismanId)
-      .nearest();
-    const talLoot = targetTalLoot ?? (invFree() >= 2
-      ? GroundItems.query()
-          .withinOf(spot.tile, spot.radius + 4)
-          .where((g) => /talisman$/i.test(lcName(g.name)))
-          .nearest()
-      : null);
+    // Always prioritize the target talisman first, then rares/other talismans/herbs when pack has room.
+    const freeSlots = invFree();
+    const picked = pickBestLoot(
+      GroundItems.query().withinOf(spot.tile, spot.radius + 4).results(),
+      {
+        targetTalismanId: talismanId,
+        allowSet: new Set(),
+        skipOtherTalismans: freeSlots < 2,
+        skipHerbs: freeSlots < 2,
+        skipGems: true,
+        isClue: (id, name) => !!this.isClueLikeItem?.(id, name),
+        origin: localTile(),
+        skip: (g) => !!this.isLootCoolingDown?.(g)
+      }
+    );
+    const talLoot = picked?.item ?? null;
     if (talLoot) {
       if (invFull()) {
-        const food = this.heldFood();
+        const food = (typeof this.worstHeldFood === "function" ? this.worstHeldFood() : null) ?? this.heldFood();
         if (food) {
           await food.interact("Eat");
           await Execution.delayTicks(2);
         }
       }
       if (!invFull()) {
+        const before = typeof talLoot.id === "number" ? invCountById(talLoot.id) : 0;
         this.status = `looting ${talLoot.name}`;
-        await talLoot.interact("Take");
+        const ok = await talLoot.interact("Take");
         await Execution.delayTicks(3);
+        const after = typeof talLoot.id === "number" ? invCountById(talLoot.id) : 0;
+        if (ok && (typeof talLoot.id !== "number" || after > before))
+          this.clearLootCooldown?.(talLoot);
+        else
+          this.noteLootUnreachable?.(talLoot);
         return;
       }
     }

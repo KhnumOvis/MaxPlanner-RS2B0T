@@ -59,7 +59,18 @@ export const SUPPLY_RECIPES = {
   2357: { kind: "loc", use: 444, inputs: [[444, 1]], skill: ["smithing", 40], ...FURNACES }, // Gold bar
   2961: { kind: "loc", use: 2355, inputs: [[2355, 1]], tools: [2976], skill: ["crafting", 18], ...FURNACES }, // Silver sickle
   2353: { kind: "loc", use: 440, inputs: [[440, 1], [453, 2]], skill: ["smithing", 30], ...FURNACES }, // Steel bar
+  2: { kind: "loc", use: 2353, inputs: [[2353, 1]], tools: [4], makes: 4, skill: ["smithing", 35], reqQuest: "dwarf cannon", ...FURNACES }, // Cannonball
   1539: { kind: "loc", use: 2353, inputs: [[2353, 1]], tools: [2347], makes: 2, skill: ["smithing", 34], locs: ["Anvil"], panel: "nails", spots: [at(3188, 3425), at(2709, 3491)] }, // Nails
+
+  // ---- Arrows (fletching, stackable) ----
+  52: { kind: "mix", use: 946, on: 1511, inputs: [[1511, 1]], tools: [946], makes: 15, choose: /arrow shaft/i }, // Arrow shaft
+  53: { kind: "mix", use: 314, on: 52, inputs: [[52, 1], [314, 1]], makes: 1 }, // Headless arrow
+  882: { kind: "mix", use: 39, on: 53, inputs: [[53, 1], [39, 1]], skill: ["fletching", 1], makes: 1 }, // Bronze arrow
+  884: { kind: "mix", use: 40, on: 53, inputs: [[53, 1], [40, 1]], skill: ["fletching", 15], makes: 1 }, // Iron arrow
+  886: { kind: "mix", use: 41, on: 53, inputs: [[53, 1], [41, 1]], skill: ["fletching", 30], makes: 1 }, // Steel arrow
+  888: { kind: "mix", use: 42, on: 53, inputs: [[53, 1], [42, 1]], skill: ["fletching", 45], makes: 1 }, // Mithril arrow
+  890: { kind: "mix", use: 43, on: 53, inputs: [[53, 1], [43, 1]], skill: ["fletching", 60], makes: 1 }, // Adamant arrow
+  892: { kind: "mix", use: 44, on: 53, inputs: [[53, 1], [44, 1]], skill: ["fletching", 75], makes: 1 }, // Rune arrow
 
   // ---- Food ----
   1947: { kind: "pick", locs: ["Wheat"], op: "Pick", spots: [at(3161, 3295), at(2647, 3348)] }, // Grain

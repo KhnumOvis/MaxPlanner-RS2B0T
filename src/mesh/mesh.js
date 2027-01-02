@@ -250,6 +250,7 @@ export const meshMethods = {
       heroesQuest: isQuestComplete(this.questMap.get("heroes' quest")),
       legendsQuest: isQuestComplete(this.questMap.get("legends' quest")),
       waterfall: isQuestComplete(this.questMap.get("waterfall quest")),
+      "dwarf cannon": isQuestComplete(this.questMap.get("dwarf cannon")),
       qp,
       doneCount
     };
@@ -658,6 +659,7 @@ export const meshMethods = {
       role: this.getMeshRole(),
       useCombat: !this.isSkillDisabled("combat"),
       useRanged: !this.isSkillDisabled("ranged"),
+      useCannon: !!this.settings?.bool?.("useCannon", false),
       combatLevel: this.combatLevel(),
       levels: this.buildMeshSkillsSnapshot(),
       quests: this.buildMeshQuestsSnapshot(),

@@ -26,9 +26,30 @@ export function qmBundleEntrySlots(id, qty = 1) {
   return nQty;
 }
 
-// Arrows and runes by the hundred are ordinary; more than 250 of anything else is a mistake in the list.
+// Notable bulk commodities that travel as a single bank-note stack (1 slot).
+export var QM_BULK_MAX_QTY = {
+  1436: 5000, // Rune essence (note 1437)
+  1511: 5000, // Logs (note 1512)
+  1513: 5000, // Magic logs (note 1514)
+  1515: 5000, // Yew logs (note 1516)
+  1517: 5000, // Maple logs (note 1518)
+  1519: 5000, // Willow logs (note 1520)
+  1521: 5000, // Oak logs (note 1522)
+  373: 2000, // Swordfish (note 374)
+  379: 2000, // Lobster (note 380)
+  385: 2000 // Shark (note 386)
+};
+
+export var CANNON_PART_IDS = [6, 8, 10, 12];
+export var CANNONBALL_ID = 2;
+export var CANNON_ASK_BALLS = 500; // matches cannonBank() withdraw cap
+
+// Arrows, cannonballs, and runes by the hundred are ordinary; listed bulk commodities travel noted;
+// more than 250 of anything else (e.g. iron bars 2351) is a mistake in the list.
 export function qmMaxQty(id) {
-  return isMeshTransferStackable(id) ? 5000 : 250;
+  if (isMeshTransferStackable(id))
+    return 5000;
+  return QM_BULK_MAX_QTY[id] ?? 250;
 }
 
 // Core skilling tools checked across full bank + inventory + equipment.

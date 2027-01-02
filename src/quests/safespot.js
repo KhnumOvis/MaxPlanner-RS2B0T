@@ -1,20 +1,13 @@
 // src/quests/safespot.js: Fights quest monsters with Ranged or Magic from tiles where they cannot reach us
 import { ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Npcs, Reachability, Skills, Tile, Traversal } from "@rs2b0t/api";
 import { interactAny, invCountById, invFree, isWithinTile, localTile, rethrowStop } from "../core/abiHelpers.js";
+import { BLAST_SPELLS, STAFF_FREE_RUNE } from "../data/combat.js";
 import { meleeCombatLevel } from "../data/quests.js";
 import { advanceQuestDialog, noteQuestStrike, questFightAndLoot, questLootGroundItems, questMayStrike, sustainQuestHp } from "./helpers.js";
-import { AIR, ARROWS, BOWS, EARTH, FIRE, QUEST_SAFESPOTS, SAFESPOT_SPELLS, WATER, safespotSupplies } from "./safespotData.js";
+import { AIR, ARROWS, BOWS, QUEST_SAFESPOTS, SAFESPOT_SPELLS, safespotSupplies } from "./safespotData.js";
 export { QUEST_SAFESPOTS, safespotSupplies } from "./safespotData.js";
 
-const DEATH = 560;
-const BLAST_SPELLS = [ // never fetched for a safe spot, but used up when a quest had us bring them
-  { name: "Fire Blast", level: 59, runes: { [DEATH]: 1, [FIRE]: 5, [AIR]: 4 } },
-  { name: "Earth Blast", level: 53, runes: { [DEATH]: 1, [EARTH]: 4, [AIR]: 3 } },
-  { name: "Water Blast", level: 47, runes: { [DEATH]: 1, [WATER]: 3, [AIR]: 3 } },
-  { name: "Wind Blast", level: 41, runes: { [DEATH]: 1, [AIR]: 3 } }
-];
-const STAFF_RUNES = [[/^(staff of air|air battlestaff|mystic air staff)$/i, AIR], [/^(staff of water|water battlestaff|mystic water staff)$/i, WATER],
-  [/^(staff of earth|earth battlestaff|mystic earth staff)$/i, EARTH], [/^(staff of fire|fire battlestaff|mystic fire staff)$/i, FIRE]];
+const STAFF_RUNES = STAFF_FREE_RUNE;
 
 // Ranged weapons that leave the other hand free for a shield. `ticks` between shots on rapid, `reach` in tiles.
 const ONE_HANDED = [
@@ -91,7 +84,7 @@ export function gapTo(tile, npc) {
 }
 
 // True when it stands beside the tile. Corner to corner does not count: monsters cannot hit diagonally.
-function besideUs(tile, npc) {
+export function besideUs(tile, npc) {
   const corner = cornerOf(npc);
   const size = Math.max(1, npc.size ?? 1);
   const overX = tile.x >= corner.x && tile.x < corner.x + size;

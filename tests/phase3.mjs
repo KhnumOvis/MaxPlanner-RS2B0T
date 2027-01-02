@@ -182,7 +182,8 @@ await test("coin target by level", async () => {
 const all = (x) => async () => { const o = x(); crawl(o); await o?.before?.(); return await planner(complete, o) && W.deaths <= (o?.deaths ?? 0) && W.wrongMenu === 0 && (o?.check?.() ?? true) ? null : facts(); };
 await test("Barcrawl west start, 1000gp banked", all(() => ({ me: T(2726, 3492), check: () => W.mountain === 0 && W.drinks.length === 10 && W.cards === 1 })));
 await test("Barcrawl east start, crossing off", all(() => ({ me: T(3093, 3243), check: () => W.mountain === 0 && W.drinks.length === 10 })));
-await test("Barcrawl with a held glory, crossing off", all(() => ({ me: T(2726, 3492), inv: [[1712, 1]], check: () => W.drinks.length === 10 && W.paid + W.teles.length * 30 <= 150 })));
+// With ITEM_NAMES[995]="Coins" fixed, ensureQuestLoadout keeps the held glory(4): 4 tele charges (120) + 2 boat legs (60) = 180, finishing ~2.3m faster.
+await test("Barcrawl with a held glory, crossing off", all(() => ({ me: T(2726, 3492), inv: [[1712, 1]], check: () => W.drinks.length === 10 && W.paid <= 60 && W.paid + W.teles.length * 30 <= 180 })));
 await test("Barcrawl, no money: earns it first", all(() => ({ me: T(2726, 3492), bank: { 379: 40 }, max: 600 })));
 await test("Barcrawl, level 1 Thieving, no money, east", all(() => ({ me: T(3093, 3243), bank: { 379: 60 }, xp: { thieving: 0 }, max: 900 })));
 for (const k of [0, 3, 6, 9, 10])

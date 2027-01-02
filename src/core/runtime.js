@@ -395,7 +395,7 @@ export const runtimeMethods = {
       gearAsked: [...this.gearAsked],
       toolUpgradeAsked: [...this.toolUpgradeAsked],
       priceHistory: [...this.priceHistory].filter(([, p]) => now - p.at < 14 * 86400000),
-      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
+      cannon: { burn: this.cannon.burn, placedAt: this.cannon.placedAt, world: this.cannon.world ?? null, trip: this.cannon.trip ?? null, tile: this.cannon.tile && { x: this.cannon.tile.x, z: this.cannon.tile.z, level: this.cannon.tile.level ?? 0 } },
       agility: { brimhavenPaid: !!this.agility.brimhavenPaid, laps: this.agility.laps, ticketsEarned: this.agility.ticketsEarned },
       thieving: { pickpockets: this.thieving.pickpockets, stallSteals: this.thieving.stallSteals },
       firemaking: { burned: this.firemaking.burned },
@@ -573,9 +573,9 @@ export const runtimeMethods = {
         warns.push(`priceLimits entry "${token}" is not "item name:price" and will be ignored`);
     }
     if (this.settings.bool("useCannon", false)) {
-      const spot = this.settings.str("cannonSpot", "hillgiants");
+      const spot = this.settings.str("cannonSpot", "mossgiants_varrock");
       if (!CANNON_SPOTS[spot.toLowerCase()] && !parseSpot(spot))
-        warns.push(`cannonSpot "${spot}" is not hillgiants, mossgiants or x,z[,level]`);
+        warns.push(`cannonSpot "${spot}" is not a known spot (${Object.keys(CANNON_SPOTS).join(", ")}) or x,z[,level]`);
     }
     if (!["minimum", "strength_lead", "attack", "strength", "defence", "defense", "controlled"].includes(this.settings.str("meleeStyle", "minimum").toLowerCase()))
       warns.push(`meleeStyle "${this.settings.str("meleeStyle", "minimum")}" is not one of minimum, strength_lead, attack, strength, defence, controlled`);

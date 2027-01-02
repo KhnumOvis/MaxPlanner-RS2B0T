@@ -2,7 +2,7 @@
 import { Bank, Equipment } from "@rs2b0t/api";
 import { bankCount, countHeld, idsForItem, invCountById } from "../../core/abiHelpers.js";
 import { COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS } from "../../data/combat.js";
-import { COINS_ID, itemName } from "../../data/items.js";
+import { COINS_ID, isStackableItemId, itemName } from "../../data/items.js";
 import { normalizeQuestStatus } from "../../data/quests.js";
 import { TOOL_TIER_CATALOG } from "../../data/world.js";
 import { QM_CORE_TOOL_ID_SET, QM_QUEST_ANYOF } from "./qmConstants.js";
@@ -86,9 +86,13 @@ export const qmStockMethods = {
         let matchedGear = false;
         for (const slotMap of [COMBAT_MELEE_SLOTS, COMBAT_RANGED_SLOTS]) {
           for (const slot of Object.keys(slotMap)) {
+            if (slot === "ammo")
+              continue;
             const list = slotMap[slot] ?? [];
             const hit = list.find((e) => e.id === id);
             if (hit) {
+              if (isStackableItemId(id))
+                continue;
               matchedGear = true;
               const hasBetter = list.some((e) => e.tier > hit.tier && this.ownsExactItem(idx, e.id, e.name));
               personalKeep = hasBetter ? 0 : 1;

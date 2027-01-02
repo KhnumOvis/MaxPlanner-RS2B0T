@@ -1,6 +1,8 @@
 // src/quests/safespotData.js: Pure safespot coordinates, spell/bow tables, and supply selection
 import { Skills, Tile } from "@rs2b0t/api";
+import { ARROWS, BOWS } from "../data/combat.js";
 import { meleeCombatLevel } from "../data/quests.js";
+export { ARROWS, BOWS } from "../data/combat.js";
 
 const safeAt = (x, z, level = 0) => new Tile(x, z, level);
 
@@ -65,9 +67,7 @@ export const SAFESPOT_SPELLS = [ // strongest first
   { name: "Wind Strike", level: 1, runes: { [MIND]: 1, [AIR]: 1 } }
 ];
 
-// Bow id, Ranged level, best arrow it can fire (index in ARROWS).
-export const BOWS = [[861, 50, 5], [857, 40, 5], [853, 30, 4], [849, 20, 3], [843, 5, 2], [841, 1, 1]];
-export const ARROWS = [882, 884, 886, 888, 890, 892];
+// Bow & arrow ladders live in src/data/combat.js and are re-exported above.
 
 // What to take from the bank for the quest's safe-spot fights: runes for the strongest spell we own enough of, else a bow
 // with arrows. Null when hitting is quicker or we own neither.
