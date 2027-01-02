@@ -292,19 +292,22 @@ export const navigationMethods = {
       this.navTelemetry.jewelryTeleports++;
     this.log(`teleported via ${fam.label} -> ${dest.label}`);
 
-    // If Games necklace landed inside Burthorpe Games Room underground (z > 4800), climb stairs to surface!
-    if (familyKey === "games" && destKey === "burthorpe") {
-      const now = localTile();
-      if (now && now.z > 4800) {
-        await walkNear(new Tile(2207, 4935, 0), 2);
-        const stairs = Locs.query().name("Stairs").action("Climb-up").within(8).nearest();
-        if (stairs) {
-          await stairs.interact("Climb-up");
-          await Execution.delayUntil(() => (localTile()?.z ?? 5000) < 4000, 5000);
-        }
-      }
-    }
+    if (familyKey === "games" && destKey === "burthorpe" && !await this.climbOutOfGamesRoom())
+      this.log("still inside the Burthorpe Games Room: the stairs did not lead out");
     return true;
+  },
+
+  // The Games Room lies underground and has two floors: one staircase up to its gallery, a second one from there to the surface.
+  async climbOutOfGamesRoom() {
+    const inside = (t) => !!t && t.z > 4800;
+    for (let i = 0; i < 4 && inside(localTile()); i++) {
+      const level = localTile().level ?? 0;
+      await walkNear(level === 0 ? new Tile(2207, 4938, 0) : new Tile(2205, 4934, 1), 1); // in front of the lowest step
+      const stairs = Locs.query().name("Stairs").action("Climb-up").within(8).nearest();
+      if (stairs && await interactAny(stairs, ["Climb-up"]))
+        await Execution.delayUntil(() => !inside(localTile()) || (localTile().level ?? 0) !== level, 5000);
+    }
+    return !inside(localTile());
   },
 
   // ---- Standard Spellbook Teleport Routing Engine (Camelot, Ardougne, Watchtower, Trollheim, Varrock, Falador, Lumbridge) ----
