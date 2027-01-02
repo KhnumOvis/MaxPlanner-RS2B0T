@@ -367,6 +367,7 @@ export var BRIMHAVEN_AGILITY = {
   entranceLadderId: 3617,
   entranceLadderTile: new Tile(2809, 3194, 0),
   exitLadderId: 3618,
+  pitRopeId: 3610,
   exitLadderTile: new Tile(2805, 9590, 3),
   dispenserId: 3581,
   cols: [2761, 2772, 2783, 2794, 2805],
@@ -405,6 +406,8 @@ export var WILDERNESS_AGILITY = {
   level: 52,
   gateTile: new Tile(2998, 3916, 0),
   gateIds: [2309, 2307, 2308],
+  entryMs: 15000, // the ridge behind the gate is 13 tiles at one tile a tick
+  entryFall: { minX: 3000, maxX: 3003, minZ: 3919, maxZ: 3927 }, // the wolf pit beside it
   startTile: new Tile(3004, 3937, 0),
   bankTile: BANKS_2004.edgeville.tile,
   bounds: { minX: 2987, maxX: 3009, minZ: 3930, maxZ: 3966 },

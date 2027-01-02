@@ -217,10 +217,8 @@ export const agilityMethods = {
       const gateIds = cfg.gateIds ?? (cfg.pipeId ? [cfg.pipeId] : []);
       const gate = Locs.query().where((l) => l && gateIds.includes(l.id)).withinOf(entry, 6).nearest();
       if (gate && await interactAny(gate, ["Squeeze-through", "Open"])) {
-        await Execution.delayUntil(() => {
-          const t = localTile();
-          return !!t && t.x >= b.minX && t.x <= b.maxX && t.z >= b.minZ && t.z <= b.maxZ;
-        }, 6500);
+        const inside = (t, r) => !!t && !!r && t.x >= r.minX && t.x <= r.maxX && t.z >= r.minZ && t.z <= r.maxZ;
+        await Execution.delayUntil(() => inside(localTile(), b) || inside(localTile(), cfg.entryFall), cfg.entryMs ?? 6500);
         return;
       }
       job.fails = (job.fails ?? 0) + 1;
@@ -248,6 +246,13 @@ export const agilityMethods = {
       }
     }
     job.fails = (job.fails ?? 0) + 1;
+  },
+
+  // The pit under the arena has no ladder. It is 25 closed cells with a climbing rope in the middle of each.
+  async climbOutOfBrimhavenPit() {
+    const rope = Locs.query().where((l) => l?.id === BRIMHAVEN_AGILITY.pitRopeId).within(12).nearest();
+    if (rope && await interactAny(rope, ["Climb"]))
+      await Execution.delayUntil(() => (localTile()?.level ?? 0) === 3, 9000);
   },
 
   async runBarbarianAgility(job, sessionOver) {
@@ -905,11 +910,7 @@ export const agilityMethods = {
       if (inArena) {
         if ((here?.level ?? 0) === 0) {
           this.status = "climbing out of Brimhaven pit floor";
-          const pitLadder = Locs.query().name("Ladder").action("Climb-up").within(25).nearest();
-          if (pitLadder) {
-            await pitLadder.interact("Climb-up");
-            await Execution.delayUntil(() => (localTile()?.level ?? 0) === 3, 5000);
-          }
+          await this.climbOutOfBrimhavenPit();
           return;
         }
         const curNode = this.nearestBrimhavenNode(here);
@@ -981,16 +982,10 @@ export const agilityMethods = {
       return;
     }
 
-    // Pit floor recovery (level 0 -> climb nearest ladder back up to level 3!)
+    // Pit floor recovery (level 0 -> climb a rope back up to level 3!)
     if ((here?.level ?? 0) === 0) {
       this.status = "recovering from Brimhaven pit floor";
-      const pitLadder = Locs.query().name("Ladder").action("Climb-up").within(25).nearest();
-      if (pitLadder) {
-        await pitLadder.interact("Climb-up");
-        await Execution.delayUntil(() => (localTile()?.level ?? 0) === 3, 5000);
-      } else {
-        await walkNear(new Tile(2783, 9568, 0), 4);
-      }
+      await this.climbOutOfBrimhavenPit();
       return;
     }
 
