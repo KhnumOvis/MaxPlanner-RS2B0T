@@ -1418,7 +1418,6 @@ export const meshMethods = {
               tx.actualQty = tx.qty;
               tx.donorBundleSynced = true;
               tx.donorBundleSig = incomingSig;
-              tx.agreedBundleSig = "";
               tx.agreement = null;
               tx.acceptSucceededFor = "";
             }
