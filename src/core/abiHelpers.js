@@ -1,5 +1,5 @@
 // src/core/abiHelpers.js: Clean v1 ABI Primitives & Shared ChatDialog Driver
-import { Bank, ChatDialog, ENT_NPC_IDS, Execution, Game, Inventory, NAV_WITH_TELES, Npcs, Players, Reachability, Shop, Tile, Trade, Traversal, depositAllExcept, isEntNpcId, withdrawOp, Equipment } from "@rs2b0t/api";
+import { Bank, ChatDialog, ENT_NPC_IDS, Execution, Game, Inventory, Locs, NAV_WITH_TELES, Npcs, Players, Reachability, Shop, Tile, Trade, Traversal, depositAllExcept, isEntNpcId, withdrawOp, Equipment } from "@rs2b0t/api";
 import { cleanUsername, escapeRegex, normalizeName, stripChatEffects } from "./chatParsers.js";
 import { COINS_ID, ITEM_ALIASES, ITEM_NAMES, ITEM_SEARCH_PHRASES, noteOf, WHITE_WOLF_DIVIDER_X } from "../data/items.js";
 import { BRIMHAVEN_AGILITY, GNOME_AGILITY } from "../data/world.js";
@@ -279,6 +279,181 @@ export function canReachTile(dest) {
 
 export function isAtReachableTile(dest, radius = 2) {
   return isWithinTile(dest, radius) && canReachTile(dest);
+}
+
+// Shared door/gate opening & reachability-aware interaction helpers.
+const DEFAULT_DOOR_NAMES = ["Door", "Large door", "Double door", "Gate", "Prison door", "Cell door", "Curtain", "Fence"];
+const DOOR_OPEN_OPS = ["Open", "Push", "Squeeze-through", "Go-through", "Enter"];
+const DOOR_FAIL_COOLDOWN_MS = 60000;
+const DOOR_LOCKED_COOLDOWN_MS = 180000;
+const doorCooldowns = new Map();
+
+function doorTileKey(tile) {
+  const c = getTileCoords(tile);
+  return c ? `${c.x},${c.z},${c.level}` : null;
+}
+
+export function clearDoorCooldowns() {
+  doorCooldowns.clear();
+}
+
+export function isDoorOnCooldown(tile, now = Date.now()) {
+  const key = doorTileKey(tile);
+  if (!key)
+    return false;
+  const entry = doorCooldowns.get(key);
+  if (!entry)
+    return false;
+  if (entry.until && now < entry.until)
+    return true;
+  if (entry.until && now >= entry.until)
+    doorCooldowns.delete(key);
+  return false;
+}
+
+export function noteDoorBlocked(tile, cooldownMs = DOOR_LOCKED_COOLDOWN_MS, now = Date.now()) {
+  const key = doorTileKey(tile);
+  if (!key)
+    return;
+  const prev = doorCooldowns.get(key);
+  doorCooldowns.set(key, { fails: (prev?.fails ?? 0) + 1, until: now + cooldownMs });
+}
+
+function matchingDoorOps(loc, ops) {
+  let acts;
+  try {
+    acts = loc?.actions?.();
+  } catch (err) {
+    rethrowStop(err);
+    return [];
+  }
+  if (!Array.isArray(acts))
+    return [];
+  const wanted = new Set(ops.map((op) => normalizeName(op)));
+  const out = [];
+  for (const raw of acts) {
+    const label = String(raw ?? "").trim();
+    if (!label || /^close$/i.test(label))
+      continue;
+    if (wanted.has(normalizeName(label)))
+      out.push(label);
+  }
+  return out;
+}
+
+function doorHasOpenOp(door, ops) {
+  return matchingDoorOps(door, ops).length > 0;
+}
+
+function doorScore(locTile, here, targetTile, aroundTile) {
+  const reachable = Reachability.canReach(locTile, { adjacentOk: true });
+  const reachPenalty = reachable ? 0 : 100;
+  let midDist = planarDist(locTile, aroundTile ?? targetTile ?? here);
+  if (here && targetTile) {
+    const hc = getTileCoords(here);
+    const tc = getTileCoords(targetTile);
+    const lc = getTileCoords(locTile);
+    if (hc && tc && lc && hc.level === lc.level) {
+      const mx = (hc.x + tc.x) / 2;
+      const mz = (hc.z + tc.z) / 2;
+      midDist = Math.hypot(lc.x - mx, lc.z - mz);
+    }
+  }
+  const nearPenalty = here ? planarDist(locTile, here) * 0.15 : 0;
+  return reachPenalty + midDist + nearPenalty;
+}
+
+export async function openBlockingDoor(targetTile, opts = {}) {
+  const here = localTile();
+  const around = opts.aroundTile ?? targetTile ?? here;
+  if (!around)
+    return false;
+  const names = opts.names ?? DEFAULT_DOOR_NAMES;
+  const ops = opts.ops ?? DOOR_OPEN_OPS;
+  const radius = opts.radius ?? 8;
+  const nameSet = new Set(names.map((nm) => normalizeName(nm)));
+  const now = opts.now ?? Date.now();
+  const baseQuery = Locs?.query?.();
+  if (!baseQuery || typeof baseQuery.where !== "function")
+    return false;
+  const q = baseQuery
+    .where((l) => {
+      if (!l || !nameSet.has(normalizeName(l.name)))
+        return false;
+      const lt = l.tile?.();
+      if (lt && isDoorOnCooldown(lt, now))
+        return false;
+      return matchingDoorOps(l, ops).length > 0;
+    })
+    .withinOf(around, radius);
+  const candidates = typeof q.results === "function"
+    ? (q.results() ?? []).filter(Boolean)
+    : [q.nearest()].filter(Boolean);
+  if (!candidates.length)
+    return false;
+  candidates.sort((a, b) => doorScore(a.tile?.(), here, targetTile, around) - doorScore(b.tile?.(), here, targetTile, around));
+  const door = candidates[0];
+  const dt = door.tile?.();
+  const matchOps = matchingDoorOps(door, ops);
+  if (opts.bot)
+    opts.bot.status = `opening ${door.name || "door"}`;
+  const clicked = await interactAny(door, matchOps);
+  if (clicked) {
+    await Execution.delayUntil(() => {
+      if (targetTile && opts.verifyTargetReach !== false && Reachability.canReach(targetTile, { adjacentOk: true }))
+        return true;
+      return !doorHasOpenOp(door, ops);
+    }, opts.waitMs ?? 3500);
+  }
+  const opened = clicked && (
+    (targetTile && opts.verifyTargetReach !== false && Reachability.canReach(targetTile, { adjacentOk: true }))
+    || !doorHasOpenOp(door, ops)
+  );
+  const key = doorTileKey(dt);
+  if (opened) {
+    if (key)
+      doorCooldowns.delete(key);
+    return true;
+  }
+  if (key) {
+    const prev = doorCooldowns.get(key);
+    const fails = (prev?.fails ?? 0) + 1;
+    const until = fails >= 2 ? now + (opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) : 0;
+    doorCooldowns.set(key, { fails, until });
+    if (until > 0)
+      opts.bot?.log?.(`door blocked: ${door.name || "door"} at (${key}) — cooling down ${Math.round((opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) / 1000)}s`);
+  }
+  return false;
+}
+
+export async function interactReachable(entity, ops, opts = {}) {
+  if (!entity)
+    return false;
+  const opList = Array.isArray(ops) ? ops : [ops];
+  const targetTile = entity.tile?.() ?? null;
+  const isReachable = () => !targetTile || Boolean(Reachability.canReach(targetTile, { adjacentOk: true }));
+  if (opts.checkReach !== false && targetTile && !isReachable()) {
+    if (opts.allowOpenDoor !== false) {
+      await openBlockingDoor(targetTile, {
+        bot: opts.bot,
+        names: opts.doorNames,
+        ops: opts.doorOps,
+        radius: opts.doorRadius ?? 8
+      });
+    }
+    if (!isReachable() && opts.allowWalk !== false) {
+      await Traversal.walkResilient(targetTile, {
+        radius: opts.walkRadius ?? 1,
+        attempts: 1,
+        timeoutMs: opts.walkTimeoutMs ?? 8000
+      });
+    }
+    if (!isReachable() && !opts.forceInteract)
+      return false;
+    if (typeof entity.valid === "function" && !entity.valid())
+      return false;
+  }
+  return await interactAny(entity, opList, opts.onError);
 }
 
 // The item and its bank note, if it has one.

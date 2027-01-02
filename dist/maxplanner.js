@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source d2ab9637abc82fe6
+// source 51a8456b836a8b8e
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -6355,6 +6355,181 @@ function isAtReachableTile(dest, radius = 2) {
   return isWithinTile(dest, radius) && canReachTile(dest);
 }
 
+// Shared door/gate opening & reachability-aware interaction helpers.
+var DEFAULT_DOOR_NAMES = ["Door", "Large door", "Double door", "Gate", "Prison door", "Cell door", "Curtain", "Fence"];
+var DOOR_OPEN_OPS = ["Open", "Push", "Squeeze-through", "Go-through", "Enter"];
+var DOOR_FAIL_COOLDOWN_MS = 60000;
+var DOOR_LOCKED_COOLDOWN_MS = 180000;
+var doorCooldowns = new Map();
+
+function doorTileKey(tile) {
+  const c = getTileCoords(tile);
+  return c ? `${c.x},${c.z},${c.level}` : null;
+}
+
+function clearDoorCooldowns() {
+  doorCooldowns.clear();
+}
+
+function isDoorOnCooldown(tile, now = Date.now()) {
+  const key = doorTileKey(tile);
+  if (!key)
+    return false;
+  const entry = doorCooldowns.get(key);
+  if (!entry)
+    return false;
+  if (entry.until && now < entry.until)
+    return true;
+  if (entry.until && now >= entry.until)
+    doorCooldowns.delete(key);
+  return false;
+}
+
+function noteDoorBlocked(tile, cooldownMs = DOOR_LOCKED_COOLDOWN_MS, now = Date.now()) {
+  const key = doorTileKey(tile);
+  if (!key)
+    return;
+  const prev = doorCooldowns.get(key);
+  doorCooldowns.set(key, { fails: (prev?.fails ?? 0) + 1, until: now + cooldownMs });
+}
+
+function matchingDoorOps(loc, ops) {
+  let acts;
+  try {
+    acts = loc?.actions?.();
+  } catch (err) {
+    rethrowStop(err);
+    return [];
+  }
+  if (!Array.isArray(acts))
+    return [];
+  const wanted = new Set(ops.map((op) => normalizeName(op)));
+  const out = [];
+  for (const raw of acts) {
+    const label = String(raw ?? "").trim();
+    if (!label || /^close$/i.test(label))
+      continue;
+    if (wanted.has(normalizeName(label)))
+      out.push(label);
+  }
+  return out;
+}
+
+function doorHasOpenOp(door, ops) {
+  return matchingDoorOps(door, ops).length > 0;
+}
+
+function doorScore(locTile, here, targetTile, aroundTile) {
+  const reachable = Reachability.canReach(locTile, { adjacentOk: true });
+  const reachPenalty = reachable ? 0 : 100;
+  let midDist = planarDist(locTile, aroundTile ?? targetTile ?? here);
+  if (here && targetTile) {
+    const hc = getTileCoords(here);
+    const tc = getTileCoords(targetTile);
+    const lc = getTileCoords(locTile);
+    if (hc && tc && lc && hc.level === lc.level) {
+      const mx = (hc.x + tc.x) / 2;
+      const mz = (hc.z + tc.z) / 2;
+      midDist = Math.hypot(lc.x - mx, lc.z - mz);
+    }
+  }
+  const nearPenalty = here ? planarDist(locTile, here) * 0.15 : 0;
+  return reachPenalty + midDist + nearPenalty;
+}
+
+async function openBlockingDoor(targetTile, opts = {}) {
+  const here = localTile();
+  const around = opts.aroundTile ?? targetTile ?? here;
+  if (!around)
+    return false;
+  const names = opts.names ?? DEFAULT_DOOR_NAMES;
+  const ops = opts.ops ?? DOOR_OPEN_OPS;
+  const radius = opts.radius ?? 8;
+  const nameSet = new Set(names.map((nm) => normalizeName(nm)));
+  const now = opts.now ?? Date.now();
+  const baseQuery = Locs?.query?.();
+  if (!baseQuery || typeof baseQuery.where !== "function")
+    return false;
+  const q = baseQuery
+    .where((l) => {
+      if (!l || !nameSet.has(normalizeName(l.name)))
+        return false;
+      const lt = l.tile?.();
+      if (lt && isDoorOnCooldown(lt, now))
+        return false;
+      return matchingDoorOps(l, ops).length > 0;
+    })
+    .withinOf(around, radius);
+  const candidates = typeof q.results === "function"
+    ? (q.results() ?? []).filter(Boolean)
+    : [q.nearest()].filter(Boolean);
+  if (!candidates.length)
+    return false;
+  candidates.sort((a, b) => doorScore(a.tile?.(), here, targetTile, around) - doorScore(b.tile?.(), here, targetTile, around));
+  const door = candidates[0];
+  const dt = door.tile?.();
+  const matchOps = matchingDoorOps(door, ops);
+  if (opts.bot)
+    opts.bot.status = `opening ${door.name || "door"}`;
+  const clicked = await interactAny(door, matchOps);
+  if (clicked) {
+    await Execution.delayUntil(() => {
+      if (targetTile && opts.verifyTargetReach !== false && Reachability.canReach(targetTile, { adjacentOk: true }))
+        return true;
+      return !doorHasOpenOp(door, ops);
+    }, opts.waitMs ?? 3500);
+  }
+  const opened = clicked && (
+    (targetTile && opts.verifyTargetReach !== false && Reachability.canReach(targetTile, { adjacentOk: true }))
+    || !doorHasOpenOp(door, ops)
+  );
+  const key = doorTileKey(dt);
+  if (opened) {
+    if (key)
+      doorCooldowns.delete(key);
+    return true;
+  }
+  if (key) {
+    const prev = doorCooldowns.get(key);
+    const fails = (prev?.fails ?? 0) + 1;
+    const until = fails >= 2 ? now + (opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) : 0;
+    doorCooldowns.set(key, { fails, until });
+    if (until > 0)
+      opts.bot?.log?.(`door blocked: ${door.name || "door"} at (${key}) — cooling down ${Math.round((opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) / 1000)}s`);
+  }
+  return false;
+}
+
+async function interactReachable(entity, ops, opts = {}) {
+  if (!entity)
+    return false;
+  const opList = Array.isArray(ops) ? ops : [ops];
+  const targetTile = entity.tile?.() ?? null;
+  const isReachable = () => !targetTile || Boolean(Reachability.canReach(targetTile, { adjacentOk: true }));
+  if (opts.checkReach !== false && targetTile && !isReachable()) {
+    if (opts.allowOpenDoor !== false) {
+      await openBlockingDoor(targetTile, {
+        bot: opts.bot,
+        names: opts.doorNames,
+        ops: opts.doorOps,
+        radius: opts.doorRadius ?? 8
+      });
+    }
+    if (!isReachable() && opts.allowWalk !== false) {
+      await Traversal.walkResilient(targetTile, {
+        radius: opts.walkRadius ?? 1,
+        attempts: 1,
+        timeoutMs: opts.walkTimeoutMs ?? 8000
+      });
+    }
+    if (!isReachable() && !opts.forceInteract)
+      return false;
+    if (typeof entity.valid === "function" && !entity.valid())
+      return false;
+  }
+  return await interactAny(entity, opList, opts.onError);
+}
+
 // The item and its bank note, if it has one.
 function idsForItem(id) {
   const note = noteOf(id);
@@ -11265,7 +11440,14 @@ var navigationMethods = {
 
   async openBankReady() {
     const log = (m) => this.log(m);
-    return (Bank.isOpen() || await Banking.open({ log })) && await Bank.waitReady(6000, log);
+    if (!Bank.isOpen()) {
+      let opened = await Banking.open({ log });
+      if (!opened && await openBlockingDoor(localTile(), { bot: this, radius: 6, verifyTargetReach: false }))
+        opened = await Banking.open({ log });
+      if (!opened)
+        return false;
+    }
+    return await Bank.waitReady(6000, log);
   },
 
   // Walks to the bank and opens it. When a job is given, a bank that will not open counts as one of its failures.
@@ -11273,11 +11455,16 @@ var navigationMethods = {
     const log = (m) => this.log(m);
     if (!await this.walkToNearestBank(bank))
       return false;
-    if (!Bank.isOpen() && !await Banking.open({ log })) {
-      if (job)
-        job.fails++;
-      await Execution.delayTicks(4);
-      return false;
+    if (!Bank.isOpen()) {
+      let opened = await Banking.open({ log });
+      if (!opened && await openBlockingDoor(bank?.tile ?? localTile(), { bot: this, radius: 6, verifyTargetReach: false }))
+        opened = await Banking.open({ log });
+      if (!opened) {
+        if (job)
+          job.fails++;
+        await Execution.delayTicks(4);
+        return false;
+      }
     }
     if (await Bank.waitReady(6000, log))
       return true;
@@ -18572,27 +18759,15 @@ async function sustainQuestHp(bot, minFraction = null) {
 }
 
 async function openNearbyDoor(bot, aroundTile, radius = 6, opts = {}) {
-  const names = opts.names ?? ["Door", "Large door", "Prison door", "Gate"];
-  const nameSet = new Set(names.map((nm) => lcName(nm)));
-  const door = Locs.query()
-    .where((l) => {
-      if (!l || !nameSet.has(lcName(l.name)))
-        return false;
-      try {
-        return l.actions().some((a) => /^open$/i.test(String(a ?? "").trim()));
-      } catch {
-        return false;
-      }
-    })
-    .withinOf(aroundTile ?? localTile(), radius)
-    .nearest();
-  if (!door)
-    return false;
-  bot.status = `opening ${door.name || "door"}`;
-  const ok = await interactAny(door, ["Open"]);
-  if (ok)
-    await Execution.delayTicks(2);
-  return ok;
+  const around = aroundTile ?? localTile();
+  return await openBlockingDoor(around, {
+    bot,
+    aroundTile: around,
+    radius,
+    names: opts.names ?? ["Door", "Large door", "Prison door", "Gate"],
+    ops: opts.ops ?? ["Open"],
+    verifyTargetReach: false
+  });
 }
 
 async function climbTransition(bot, { locNames = ["Staircase", "Ladder", "Stairs"], direction = "up", anchorTile, targetCheck, radius = 8, label = "transition", extraOps = null }) {
@@ -61550,15 +61725,11 @@ var bankstandingMethods = {
         await Execution.delayTicks(4);
         return;
       }
-      let interacted = false;
-      for (const op of ["Trade", "Tan", "Talk-to"]) {
-        try {
-          if (await npc.interact(op)) {
-            interacted = true;
-            break;
-          }
-        } catch (err) { rethrowStop(err); this.recordError("bankstanding:runTanJob", err); }
-      }
+      const interacted = await interactReachable(npc, ["Trade", "Tan", "Talk-to"], {
+        bot: this,
+        walkTimeoutMs: 6000,
+        onError: (err) => this.recordError("bankstanding:runTanJob", err)
+      });
       if (!interacted) {
         job.fails++;
         await Execution.delayTicks(3);
@@ -61691,11 +61862,14 @@ var bankstandingMethods = {
         await Execution.delayTicks(3);
         return;
       }
+      const wt = wheelLoc.tile?.();
+      if (wt && !canReachTile(wt))
+        await openBlockingDoor(wt, { bot: this, radius: 6 });
       const rawItem = Inventory.items().find((i) => i.id === rawId);
       if (rawItem && typeof rawItem.useOn === "function")
         await rawItem.useOn(wheelLoc);
       else
-        await wheelLoc.interact("Spin");
+        await interactReachable(wheelLoc, ["Spin"], { bot: this, walkTimeoutMs: 6000 });
       await Execution.delayUntil(() => ChatDialog.isMakeMenu() || ChatDialog.isMainMakePanel() || ChatDialog.canContinue() || invCountById(rawId) < before, 4000);
       if (ChatDialog.isMakeMenu()) {
         await ChatDialog.makeX(outName, 28) || await ChatDialog.make(outName);
@@ -63312,7 +63486,7 @@ var runecraftMethods = {
     }
     this.status = `attacking ${spot.npc} for ${talName}`;
     job.idle = 0;
-    if (await target.interact("Attack"))
+    if (await interactReachable(target, ["Attack"], { bot: this, walkTimeoutMs: 8000 }))
       await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
     else
       await Execution.delayTicks(2);
@@ -63409,10 +63583,9 @@ var runecraftMethods = {
       return;
     }
     this.status = `teleporting to Rune Essence mine (${teleporter.npc})`;
-    let ok;
-    try { ok = await npc.interact("Teleport"); } catch (err) { rethrowStop(err); ok = false; }
+    const ok = await interactReachable(npc, ["Teleport"], { bot: this, walkTimeoutMs: 6000 });
     if (!ok) {
-      await npc.interact("Talk-to");
+      await interactReachable(npc, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 });
       await Execution.delayUntil(() => ChatDialog.isOpen(), 3500);
       await driveChatDialog(/teleport|essence|mine/i, { maxSteps: 5, stopWhen: () => (localTile()?.z ?? 0) >= 4000, breakOnMatch: true, breakOnNoMatch: true });
     }
@@ -63489,7 +63662,7 @@ var runecraftMethods = {
         }
         const beforeEss = invCountById(1436);
         const xp0 = Skills.xp("runecraft");
-        await altarLoc.interact("Craft-rune");
+        await interactReachable(altarLoc, ["Craft-rune"], { bot: this, walkTimeoutMs: 6000 });
         await Execution.delayUntil(() => invCountById(1436) < beforeEss || Skills.xp("runecraft") > xp0, 5000);
         if (invCountById(1436) < beforeEss || Skills.xp("runecraft") > xp0) {
           job.fails = 0;
@@ -63519,7 +63692,7 @@ var runecraftMethods = {
       this.status = `exiting ${altar.label} portal`;
       const portal = Locs.query().name("Portal").within(28).nearest();
       if (portal) {
-        await interactAny(portal, ["Use", "Enter"]);
+        await interactReachable(portal, ["Use", "Enter"], { bot: this, walkTimeoutMs: 6000 });
         await Execution.delayUntil(() => chebyshevDist(localTile(), altar.altarTile) > 40, 5000);
       } else if (altar.key === "cosmic") {
         await walkNear(new Tile(2162, 4833, 0), 3);
@@ -63546,7 +63719,7 @@ var runecraftMethods = {
         }
         const monk = Npcs.query().name("Monk of Entrana").within(12).nearest();
         if (monk) {
-          await interactAny(monk, ["Take-boat", "Talk-to"]);
+          await interactReachable(monk, ["Take-boat", "Talk-to"], { bot: this, walkTimeoutMs: 6000 });
           await Execution.delayUntil(() => !isEntranaTile(localTile()) || ChatDialog.isOpen(), 5000);
           if (ChatDialog.isOpen())
             await driveChatDialog(/yes|port sarim|leave/i, { maxSteps: 5, stopWhen: () => !isEntranaTile(localTile()) });
@@ -66007,9 +66180,12 @@ var combatCannonMethods = {
   combatTarget(job) {
     const t = job.tier;
     const alive = (npc) => npc.valid() && !(npc.health === 0 && npc.snap?.totalHealth > 0);
+    const reachable = (npc) => Boolean(Reachability.canReach(npc.tile(), { adjacentOk: true }));
     const q = () => Npcs.query().name(t.target).withinOf(t.anchor, t.radius);
-    return q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && Reachability.canReach(npc.tile(), { adjacentOk: true })).nearest();
+    return q().where((npc) => alive(npc) && npc.targetsMe() && reachable(npc)).nearest()
+      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && reachable(npc)).nearest()
+      ?? q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
+      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
   },
 
   async runCombatJob() {
@@ -66158,7 +66334,7 @@ var combatCannonMethods = {
         const healer = Npcs.query().name(tier.freeHealNpc).action("Talk-to").within(10).nearest();
         if (healer) {
           this.status = `healing at ${tier.freeHealNpc} (${tier.name})`;
-          await interactAny(healer, ["Talk-to"]);
+          await interactReachable(healer, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 });
           await Execution.delayUntil(() => ChatDialog.isOpen(), 3500);
           await driveChatDialog(/heal|hurt|yes|please/i, { maxSteps: 6, requireOpen: true });
           return;
@@ -66251,10 +66427,17 @@ var combatCannonMethods = {
       return;
     this.status = `attacking ${tier.target}`;
     job.idle = 0;
-    if (await target.interact("Attack"))
+    if (await interactReachable(target, ["Attack"], { bot: this, allowWalk: melee, walkTimeoutMs: 8000 })) {
+      job.doorFails = 0;
       await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
-    else
+    } else {
+      job.doorFails = (job.doorFails ?? 0) + 1;
+      if (job.doorFails >= 4) {
+        job.doorFails = 0;
+        job.phase = "walk";
+      }
       await Execution.delayTicks(2);
+    }
   },
 
   endCombatJob(job, reason) {
@@ -67534,7 +67717,7 @@ var gatheringEconomyMethods = {
 
     const beforeXp = Skills.xp("woodcutting");
     const beforeUsed = invUsed();
-    await tree.interact("Chop down");
+    await interactReachable(tree, ["Chop down"], { bot: this, walkTimeoutMs: 6000 });
     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("woodcutting") > beforeXp || invFull(), 6500);
   },
 
@@ -67645,11 +67828,14 @@ var gatheringEconomyMethods = {
       }
       const wheel = Locs.query().name("Spinning wheel").within(6).nearest();
       if (wheel) {
+        const wt = wheel.tile?.();
+        if (wt && !canReachTile(wt))
+          await openBlockingDoor(wt, { bot: this, radius: 6 });
         const flax = Inventory.first("Flax");
         if (flax && typeof flax.useOn === "function")
           await flax.useOn(wheel);
         else
-          await wheel.interact("Spin");
+          await interactReachable(wheel, ["Spin"], { bot: this, walkTimeoutMs: 6000 });
         await Execution.delayUntil(() => ChatDialog.isMakeMenu() || ChatDialog.isMainMakePanel() || ChatDialog.canContinue() || invCount("Flax") < haveFlax, 4000);
         if (ChatDialog.isMakeMenu()) {
           await ChatDialog.makeX("Bow string", 28) || await ChatDialog.make("Bow string");
@@ -67702,7 +67888,7 @@ var gatheringEconomyMethods = {
       return;
     }
     const before = invUsed();
-    await flaxLoc.interact("Pick");
+    await interactReachable(flaxLoc, ["Pick"], { bot: this, walkTimeoutMs: 6000 });
     await Execution.delayUntil(() => invUsed() > before || invFull(), 3000);
   },
 
@@ -67931,7 +68117,7 @@ var gatheringEconomyMethods = {
 
     const beforeXp = Skills.xp("mining");
     const beforeUsed = invUsed();
-    await rock.interact("Mine");
+    await interactReachable(rock, ["Mine"], { bot: this, walkTimeoutMs: 6000 });
     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("mining") > beforeXp || invFull(), 6500);
   }
 };
@@ -69510,25 +69696,12 @@ var shopAndToolsMethods = {
     const openVendorDoorIfClosed = async () => {
       if (!doorAnchor)
         return false;
-      const door = Locs.query()
-        .where((l) => {
-          if (!l || !/^door$/i.test(String(l.name ?? "").trim()))
-            return false;
-          try {
-            return l.actions().some((a) => /^open$/i.test(String(a ?? "").trim()));
-          } catch {
-            return false;
-          }
-        })
-        .withinOf(doorAnchor, 6)
-        .nearest();
-      if (!door)
-        return false;
-      if (await interactAny(door, ["Open"])) {
-        await Execution.delayTicks(2);
-        return true;
-      }
-      return false;
+      return await openBlockingDoor(doorAnchor, {
+        bot: this,
+        aroundTile: doorAnchor,
+        radius: 6,
+        verifyTargetReach: false
+      });
     };
 
     const countHeldTarget = () => Math.max(invCountById(itemId), invCount(shop.shopItem));
@@ -69568,7 +69741,7 @@ var shopAndToolsMethods = {
 
       const before = countHeldTarget();
       this.status = `buying ${shop.shopItem} from ${shop.npc} (${bought}/${maxBuy})`;
-      const talked = await interactAny(npc, ["Talk-to"]);
+      const talked = await interactReachable(npc, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 });
       if (!talked) {
         await openVendorDoorIfClosed();
         fails++;
@@ -69628,14 +69801,14 @@ var shopAndToolsMethods = {
     if (!npc)
       return false;
 
-    if (await interactAny(npc, ["Trade", "Trade-with"])) {
+    if (await interactReachable(npc, ["Trade", "Trade-with"], { bot: this, walkTimeoutMs: 6000 })) {
       await Execution.delayUntil(() => Shop.isOpen(), 3000);
       if (Shop.isOpen())
         return true;
     }
 
     if (Array.isArray(shop.openViaTalkOptions) && shop.openViaTalkOptions.length > 0) {
-      if (await interactAny(npc, ["Talk-to"])) {
+      if (await interactReachable(npc, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 })) {
         await Execution.delayUntil(() => Shop.isOpen() || ChatDialog.isOpen(), 3500);
         if (ChatDialog.isOpen() && !Shop.isOpen()) {
           await driveChatDialog(shop.openViaTalkOptions, {
@@ -74071,8 +74244,11 @@ var pvmCampMethods = {
       ? PVM_CAMPS.chaosdruid.spots[job.subSpot].npc
       : PVM_CAMPS[job.campKey].npc;
     const alive = (npc) => npc.valid() && roomOk(npc) && !(npc.health === 0 && npc.snap?.totalHealth > 0);
+    const reachable = (npc) => Boolean(Reachability.canReach(npc.tile(), { adjacentOk: true }));
     const q = () => Npcs.query().name(npcName).withinOf(job.spotTile, radius);
-    const target = q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
+    const target = q().where((npc) => alive(npc) && npc.targetsMe() && reachable(npc)).nearest()
+      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && reachable(npc)).nearest()
+      ?? q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
       ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
 
     if (target) {
@@ -74080,10 +74256,17 @@ var pvmCampMethods = {
         return;
       this.status = `attacking ${npcName}`;
       job.idle = 0;
-      if (await target.interact("Attack")) {
+      const allowWalk = job.style !== "magic" && job.style !== "ranged";
+      if (await interactReachable(target, ["Attack"], { bot: this, allowWalk, walkTimeoutMs: 8000 })) {
+        job.doorFails = 0;
         await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
         job.failedWakes = 0;
       } else {
+        job.doorFails = (job.doorFails ?? 0) + 1;
+        if (job.doorFails >= 4) {
+          job.doorFails = 0;
+          job.phase = "walk";
+        }
         await Execution.delayTicks(2);
       }
       return;

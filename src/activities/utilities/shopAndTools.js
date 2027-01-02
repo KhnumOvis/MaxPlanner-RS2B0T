@@ -1,6 +1,6 @@
 // src/activities/utilities/shopAndTools.js: Skill-Scoped Just-in-Time NPC Shopping, Tool Upgrades & Gold Earning
-import { AXES, ChatDialog, Equipment, Execution, Inventory, Locs, Npcs, PICKAXES, Shop, Skills } from "@rs2b0t/api";
-import { bankCoins, bankCount, bestOwnedToolName, canReachTile, driveChatDialog, findShopStockEntry, hasNonCoinItemsInPack, interactAny, invCoins, invCount, invCountById, invFree, invFull, invUsed, isWithinTile, localTile, noteAlive, planarDist, safeDepositAllExcept, safeShopBuy, safeWithdrawById, safeWithdrawByName, waitForShopStock, rethrowStop } from "../../core/abiHelpers.js";
+import { AXES, ChatDialog, Equipment, Execution, Inventory, Npcs, PICKAXES, Shop, Skills } from "@rs2b0t/api";
+import { bankCoins, bankCount, bestOwnedToolName, canReachTile, driveChatDialog, findShopStockEntry, hasNonCoinItemsInPack, interactReachable, invCoins, invCount, invCountById, invFree, invFull, invUsed, isWithinTile, localTile, noteAlive, openBlockingDoor, planarDist, safeDepositAllExcept, safeShopBuy, safeWithdrawById, safeWithdrawByName, waitForShopStock, rethrowStop } from "../../core/abiHelpers.js";
 import { COINS_ID, itemName, lcName, n } from "../../data/items.js";
 import { FISHING_GEAR_EST_COST, FISHING_GEAR_IDS, FISHING_VENDORS, FREE_GROUND_SPAWNS, GATHER_SOURCES, NON_2004_SHOP_NPC_RE, SHOP_OPTIONS, TOOL_TIER_CATALOG, TOOL_VENDORS, TRADING_HUB_TILE } from "../../data/world.js";
 import { meshRegionForTile } from "../../mesh/mesh.js";
@@ -271,25 +271,12 @@ export const shopAndToolsMethods = {
     const openVendorDoorIfClosed = async () => {
       if (!doorAnchor)
         return false;
-      const door = Locs.query()
-        .where((l) => {
-          if (!l || !/^door$/i.test(String(l.name ?? "").trim()))
-            return false;
-          try {
-            return l.actions().some((a) => /^open$/i.test(String(a ?? "").trim()));
-          } catch {
-            return false;
-          }
-        })
-        .withinOf(doorAnchor, 6)
-        .nearest();
-      if (!door)
-        return false;
-      if (await interactAny(door, ["Open"])) {
-        await Execution.delayTicks(2);
-        return true;
-      }
-      return false;
+      return await openBlockingDoor(doorAnchor, {
+        bot: this,
+        aroundTile: doorAnchor,
+        radius: 6,
+        verifyTargetReach: false
+      });
     };
 
     const countHeldTarget = () => Math.max(invCountById(itemId), invCount(shop.shopItem));
@@ -329,7 +316,7 @@ export const shopAndToolsMethods = {
 
       const before = countHeldTarget();
       this.status = `buying ${shop.shopItem} from ${shop.npc} (${bought}/${maxBuy})`;
-      const talked = await interactAny(npc, ["Talk-to"]);
+      const talked = await interactReachable(npc, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 });
       if (!talked) {
         await openVendorDoorIfClosed();
         fails++;
@@ -389,14 +376,14 @@ export const shopAndToolsMethods = {
     if (!npc)
       return false;
 
-    if (await interactAny(npc, ["Trade", "Trade-with"])) {
+    if (await interactReachable(npc, ["Trade", "Trade-with"], { bot: this, walkTimeoutMs: 6000 })) {
       await Execution.delayUntil(() => Shop.isOpen(), 3000);
       if (Shop.isOpen())
         return true;
     }
 
     if (Array.isArray(shop.openViaTalkOptions) && shop.openViaTalkOptions.length > 0) {
-      if (await interactAny(npc, ["Talk-to"])) {
+      if (await interactReachable(npc, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 })) {
         await Execution.delayUntil(() => Shop.isOpen() || ChatDialog.isOpen(), 3500);
         if (ChatDialog.isOpen() && !Shop.isOpen()) {
           await driveChatDialog(shop.openViaTalkOptions, {

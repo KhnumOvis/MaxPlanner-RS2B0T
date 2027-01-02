@@ -4,7 +4,7 @@ import { COMBAT_MELEE_SLOTS } from "../data/combat.js";
 import { ALL_TELE_JEWELRY_IDS } from "../data/world.js";
 import { FOOD_PREF, itemName, lcName } from "../data/items.js";
 import { QUEST_CATALOG, normQuest } from "../data/quests.js";
-import { chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, safeDepositAllExcept, safeWithdrawById, walkNear, rethrowStop, settleWithin } from "../core/abiHelpers.js";
+import { chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, openBlockingDoor, safeDepositAllExcept, safeWithdrawById, walkNear, rethrowStop, settleWithin } from "../core/abiHelpers.js";
 import { safespotSupplies } from "./safespotData.js";
 
 // "sword" but not "swordfish": food counted as a weapon is banked and taken out again without end
@@ -191,27 +191,15 @@ export async function sustainQuestHp(bot, minFraction = null) {
 }
 
 export async function openNearbyDoor(bot, aroundTile, radius = 6, opts = {}) {
-  const names = opts.names ?? ["Door", "Large door", "Prison door", "Gate"];
-  const nameSet = new Set(names.map((nm) => lcName(nm)));
-  const door = Locs.query()
-    .where((l) => {
-      if (!l || !nameSet.has(lcName(l.name)))
-        return false;
-      try {
-        return l.actions().some((a) => /^open$/i.test(String(a ?? "").trim()));
-      } catch {
-        return false;
-      }
-    })
-    .withinOf(aroundTile ?? localTile(), radius)
-    .nearest();
-  if (!door)
-    return false;
-  bot.status = `opening ${door.name || "door"}`;
-  const ok = await interactAny(door, ["Open"]);
-  if (ok)
-    await Execution.delayTicks(2);
-  return ok;
+  const around = aroundTile ?? localTile();
+  return await openBlockingDoor(around, {
+    bot,
+    aroundTile: around,
+    radius,
+    names: opts.names ?? ["Door", "Large door", "Prison door", "Gate"],
+    ops: opts.ops ?? ["Open"],
+    verifyTargetReach: false
+  });
 }
 
 export async function climbTransition(bot, { locNames = ["Staircase", "Ladder", "Stairs"], direction = "up", anchorTile, targetCheck, radius = 8, label = "transition", extraOps = null }) {

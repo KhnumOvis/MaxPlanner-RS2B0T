@@ -1,6 +1,6 @@
 // src/activities/skills/gatheringEconomy.js: Woodcutting, Fishing, Mining & Flax Spinning; Crowd Avoidance Removed
 import { ChatDialog, Execution, GAS_ROCK_IDS, Game, Inventory, Locs, Npcs, Skills, WHIRLPOOL_IDS, resolveRockIds, spotMatchesMethod } from "@rs2b0t/api";
-import { chebyshevDist, getTileCoords, invCount, invCountById, invFull, invUsed, isWithinTile, localTile, nearbyEntTiles, planarDist, safeDepositAllExcept, toIdSet } from "../../core/abiHelpers.js";
+import { canReachTile, chebyshevDist, getTileCoords, interactReachable, invCount, invCountById, invFull, invUsed, isWithinTile, localTile, nearbyEntTiles, openBlockingDoor, planarDist, safeDepositAllExcept, toIdSet } from "../../core/abiHelpers.js";
 import { WHITE_WOLF_DIVIDER_X, lcName, itemName, n } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
 import { FALLBACK_ROCK_IDS, FISHING_GEAR_IDS, GATHER_SKILL, GATHER_SOURCES } from "../../data/world.js";
@@ -363,7 +363,7 @@ export const gatheringEconomyMethods = {
 
     const beforeXp = Skills.xp("woodcutting");
     const beforeUsed = invUsed();
-    await tree.interact("Chop down");
+    await interactReachable(tree, ["Chop down"], { bot: this, walkTimeoutMs: 6000 });
     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("woodcutting") > beforeXp || invFull(), 6500);
   },
 
@@ -474,11 +474,14 @@ export const gatheringEconomyMethods = {
       }
       const wheel = Locs.query().name("Spinning wheel").within(6).nearest();
       if (wheel) {
+        const wt = wheel.tile?.();
+        if (wt && !canReachTile(wt))
+          await openBlockingDoor(wt, { bot: this, radius: 6 });
         const flax = Inventory.first("Flax");
         if (flax && typeof flax.useOn === "function")
           await flax.useOn(wheel);
         else
-          await wheel.interact("Spin");
+          await interactReachable(wheel, ["Spin"], { bot: this, walkTimeoutMs: 6000 });
         await Execution.delayUntil(() => ChatDialog.isMakeMenu() || ChatDialog.isMainMakePanel() || ChatDialog.canContinue() || invCount("Flax") < haveFlax, 4000);
         if (ChatDialog.isMakeMenu()) {
           await ChatDialog.makeX("Bow string", 28) || await ChatDialog.make("Bow string");
@@ -531,7 +534,7 @@ export const gatheringEconomyMethods = {
       return;
     }
     const before = invUsed();
-    await flaxLoc.interact("Pick");
+    await interactReachable(flaxLoc, ["Pick"], { bot: this, walkTimeoutMs: 6000 });
     await Execution.delayUntil(() => invUsed() > before || invFull(), 3000);
   },
 
@@ -760,7 +763,7 @@ export const gatheringEconomyMethods = {
 
     const beforeXp = Skills.xp("mining");
     const beforeUsed = invUsed();
-    await rock.interact("Mine");
+    await interactReachable(rock, ["Mine"], { bot: this, walkTimeoutMs: 6000 });
     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("mining") > beforeXp || invFull(), 6500);
   }
 };

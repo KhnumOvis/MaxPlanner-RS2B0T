@@ -5,7 +5,7 @@ import { travelPlannerMethods } from "./travelPlanner.js";
 import { bankWalkTiles } from "./bankDistance.js";
 import { setWalkerLevel } from "./roadDangers.js";
 import { BANK_LOCATIONS, Bank, Banking, ChatDialog, Equipment, Execution, Game, Inventory, Locs, Quests, Shop, Skills, Tile, bankUnlocked, nearestBank } from "@rs2b0t/api";
-import { bankCount, chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCoins, invCountById, invFree, isAltarPlaneTile, isBrimhavenArenaTile, isCrandorTile, isEntranaTile, isGnomeCourseTile, isGnomeStrongholdTile, isGrandTreeTile, isHeroesBasementTile, isInWhiteWolfPass, isKaramjaTile, isMountainTunnelTile, isSameSideOfMountain, isWithinTile, isZanarisTile, localTile, mountainSideOfTile, planarDist, safeWithdrawById, setWolvesAttack, setWwmWalkBlocked, walkNear, wildernessLevelOfTile, rethrowStop } from "../../core/abiHelpers.js";
+import { bankCount, chebyshevDist, driveChatDialog, getTileCoords, interactAny, invCoins, invCountById, invFree, isAltarPlaneTile, isBrimhavenArenaTile, isCrandorTile, isEntranaTile, isGnomeCourseTile, isGnomeStrongholdTile, isGrandTreeTile, isHeroesBasementTile, isInWhiteWolfPass, isKaramjaTile, isMountainTunnelTile, isSameSideOfMountain, isWithinTile, isZanarisTile, localTile, mountainSideOfTile, openBlockingDoor, planarDist, safeWithdrawById, setWolvesAttack, setWwmWalkBlocked, walkNear, wildernessLevelOfTile, rethrowStop } from "../../core/abiHelpers.js";
 import { getNativeQuest } from "../../quests/registry.js";
 import { COINS_ID, ITEM_NAMES, itemOfNote, WHITE_WOLF_DIVIDER_X, itemName, lcName } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
@@ -1285,7 +1285,14 @@ export const navigationMethods = {
 
   async openBankReady() {
     const log = (m) => this.log(m);
-    return (Bank.isOpen() || await Banking.open({ log })) && await Bank.waitReady(6000, log);
+    if (!Bank.isOpen()) {
+      let opened = await Banking.open({ log });
+      if (!opened && await openBlockingDoor(localTile(), { bot: this, radius: 6, verifyTargetReach: false }))
+        opened = await Banking.open({ log });
+      if (!opened)
+        return false;
+    }
+    return await Bank.waitReady(6000, log);
   },
 
   // Walks to the bank and opens it. When a job is given, a bank that will not open counts as one of its failures.
@@ -1293,11 +1300,16 @@ export const navigationMethods = {
     const log = (m) => this.log(m);
     if (!await this.walkToNearestBank(bank))
       return false;
-    if (!Bank.isOpen() && !await Banking.open({ log })) {
-      if (job)
-        job.fails++;
-      await Execution.delayTicks(4);
-      return false;
+    if (!Bank.isOpen()) {
+      let opened = await Banking.open({ log });
+      if (!opened && await openBlockingDoor(bank?.tile ?? localTile(), { bot: this, radius: 6, verifyTargetReach: false }))
+        opened = await Banking.open({ log });
+      if (!opened) {
+        if (job)
+          job.fails++;
+        await Execution.delayTicks(4);
+        return false;
+      }
     }
     if (await Bank.waitReady(6000, log))
       return true;
