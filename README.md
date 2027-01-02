@@ -44,6 +44,7 @@ bun run build:all
 | `bun run watch` | Builds `dist/maxplanner.js` again after every change (Windows and macOS). |
 | `node scripts/check-all.mjs quick` | Builds both files and runs the checks that need nothing else. |
 | `node scripts/check-all.mjs` | Every check, with the trade simulations and the checks against the server's map. |
+| `node scripts/whole-map.mjs` | Writes down anew which doors, climbs and places need code of their own, and says what is new. Only when `tests/whole-map.mjs` fails on something that is meant. |
 
 The full run needs the server's files: download [LostCityRS/Content](https://github.com/LostCityRS/Content) at revision `a922d4220611f13384058fed2843c512cd06cca1` and set `CONTENT_ROOT` to that folder. GitHub does the full run for every pull request.
 
