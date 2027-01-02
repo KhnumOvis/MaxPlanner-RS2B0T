@@ -158,6 +158,12 @@ export const snapshotActivityMethods = {
     if (this.holdForQuartermaster())
       return true;
 
+    const forced = this.forcedTask?.();
+    if (forced) {
+      this.startForcedTask(forced);
+      return true;
+    }
+
     if (this.tryStartQmPickup?.())
       return true;
 

@@ -182,19 +182,20 @@ export const runecraftMethods = {
       return;
     }
 
-    if (job.trips >= maxTrips || job.fails >= 4 || !this.canTravelTo(teleporter.tile)) {
+    const here = localTile();
+    const inMine = !!(here && here.z >= 4750 && here.x >= 2860 && here.x <= 2960);
+
+    if (job.trips >= maxTrips || job.fails >= 4 || (!this.canTravelTo(teleporter.tile) && !(job.forcedTask && inMine))) {
       if (job.fails >= 4) {
         this.log(`essence mining: ${teleporter.label} failed ${job.fails} times - resetting job`);
         this.noteGivenUp?.(`failed ${job.fails} times`);
       }
       this.activeJob = null;
-      this.focus = { skill: "runecraft", mode: "runecraft" };
+      if (!job.forcedTask) // that one mines on after the next look at the plan
+        this.focus = { skill: "runecraft", mode: "runecraft" };
       this.needsReaudit = true;
       return;
     }
-
-    const here = localTile();
-    const inMine = !!(here && here.z >= 4750 && here.x >= 2860 && here.x <= 2960);
 
     // 1. Inside Rune Essence mine -> mine until full, then exit via Portal!
     if (inMine) {
@@ -228,6 +229,8 @@ export const runecraftMethods = {
     if (!pick) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, "a pickaxe you can use");
       job.fails++;
       await Execution.delayTicks(4);
       return;

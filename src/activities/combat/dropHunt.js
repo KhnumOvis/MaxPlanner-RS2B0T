@@ -54,6 +54,8 @@ export const dropHuntMethods = {
   // Not in the middle of a quest or an errand for one. The planner asks for a hunt only when no quest of his own can go on, so
   // quests that are ready but held back do not count here; they would keep most bots from ever helping.
   isFreeForHunt() {
+    if (this.forcedTask?.())
+      return false;
     const job = this.activeJob;
     return !this.qmSession && !this.resupply && !this.meshTransfer && !this.hasFareRequest() && this.hasAuditedBankOnce && !this.isMidQuestStep()
       && !["native_quest", "supply", "mesh_transfer"].includes(job?.type) && !(job?.isQuest && !job.qmJob) && this.delegate?.canonicalName !== "AIOQuester";

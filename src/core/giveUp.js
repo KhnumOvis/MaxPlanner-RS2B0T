@@ -1,5 +1,6 @@
 // src/core/giveUp.js: what happens when a job keeps failing: its place is left alone for a while, and another one or another task comes first
 import { getTileCoords } from "./abiHelpers.js";
+import { FORCED_TASK_KEY } from "./forcedTasks.js";
 import { questWalkedTo } from "../quests/helpers.js";
 
 const PLACE_REST_MS = 600000, PLACE_REST_MAX_MS = 3600000; // doubled each time the place fails again
@@ -61,6 +62,8 @@ export const giveUpMethods = {
     all.delete(key);
     if (place)
       this.avoidPlace(place, `${place.replace(/^at:[\d,]+$/, job.type.replaceAll("_", " "))}: ${why}`, now);
+    else if (key === FORCED_TASK_KEY)
+      this.restForcedTask(why, now);
     else {
       this.log(`${key.slice(key.indexOf(":") + 1).replaceAll("_", " ")}: ${why}, ${at.length} times - doing something else first`, "warn");
       this.markSkipped(key, now);

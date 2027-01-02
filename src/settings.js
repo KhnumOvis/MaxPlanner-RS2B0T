@@ -67,6 +67,22 @@ export var SETTINGS = {
     type: "boolean", default: true, group: "Skills & Combat",
     label: "Train skills & combat (runs uninterrupted to next milestone or +1 level when no milestone remains)"
   },
+  forceTask: {
+    type: "string", default: "normal", group: "Skills & Combat",
+    options: ["normal", "cut_oaks", "cut_willows", "cut_yews", "mine_essence", "mine_iron", "fly_fishing", "cage_fishing", "harpoon_fishing"],
+    optionLabels: {
+      normal: "Normal planning",
+      cut_oaks: "Cut Oaks",
+      cut_willows: "Cut Willows",
+      cut_yews: "Cut Yews",
+      mine_essence: "Mine Essence",
+      mine_iron: "Mine Iron",
+      fly_fishing: "Fly Fishing",
+      cage_fishing: "Cage Fishing",
+      harpoon_fishing: "Harpoon Fishing"
+    },
+    label: "Force Task: gather and bank only this, with the tools you own. Skip goes back to normal planning for the rest of the run"
+  },
   levelingRoute: {
     type: "string", default: "normal", group: "Skills & Combat",
     options: ["normal", "alternative"],

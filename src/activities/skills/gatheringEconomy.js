@@ -224,9 +224,9 @@ export const gatheringEconomyMethods = {
       return;
     const totalCoalNow = (this.cachedBankOnly.get(453) ?? 0) + invCountById(453);
     const coalTargetMet = !!(job?.coalResupply && invCountById(453) === 0 && totalCoalNow >= (job.coalTarget ?? 28));
-    const foodRunMet = !!(this.focus?.foodRun && this.foodCount() >= 40);
+    const foodRunMet = !!(!job?.forcedTask && this.focus?.foodRun && this.foodCount() >= 40);
     const gatherSkill = job?.source ? GATHER_SKILL[job.source.kind] : null;
-    const trainGatherGoalHit = (job?.training && !job.coalResupply && !job.levelUpFor && !this.focus?.foodRun && gatherSkill)
+    const trainGatherGoalHit = (job?.training && !job.forcedTask && !job.coalResupply && !job.levelUpFor && !this.focus?.foodRun && gatherSkill)
       ? this.checkJobSkillGoal(job, gatherSkill)
       : null;
     if (trainGatherGoalHit) {
@@ -236,7 +236,7 @@ export const gatheringEconomyMethods = {
       return;
     }
     const levelUpMet = !!(job?.levelUpFor && job?.levelUpSkill && job?.levelUpTarget && Skills.level(job.levelUpSkill) >= job.levelUpTarget);
-    const stillNeeded = !job ? false : job.qmJob ? true : (job.coalResupply ? !coalTargetMet : (this.focus?.foodRun ? !foodRunMet : ((job.training || job.levelUpFor) ? !levelUpMet : (this.wantedMap.get(job.id) ?? 0) > 0)));
+    const stillNeeded = !job ? false : (job.qmJob || job.forcedTask) ? true : (job.coalResupply ? !coalTargetMet : (this.focus?.foodRun ? !foodRunMet : ((job.training || job.levelUpFor) ? !levelUpMet : (this.wantedMap.get(job.id) ?? 0) > 0)));
     // The plan counts only when it is made, so the job itself has to see when it has what it was started for.
     if (job?.isQuest || (job?.qty > 0 && !job.training)) {
       const held = invCountById(job.id);
@@ -329,6 +329,8 @@ export const gatheringEconomyMethods = {
     if (!axe) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, "an axe you can use");
       job.toolFails = (job.toolFails ?? 0) + 1;
       if (this.mustAskQm?.(null)) {
         if (job.toolFails >= 3)
@@ -589,6 +591,8 @@ export const gatheringEconomyMethods = {
     if (!await this.ensureFishingGear(source.gear)) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, source.gear.filter((name) => invCount(name) === 0).join(" and "));
       job.toolFails = (job.toolFails ?? 0) + 1;
       if (job.toolFails >= 3) {
         this.log(`fishing: missing gear for ${source.label} after ${job.toolFails} checks - re-auditing`);
@@ -611,7 +615,7 @@ export const gatheringEconomyMethods = {
     if (invFull() || readyToCookQuestFish || readyToBankQuestFish) {
       // On combat food runs OR Family Crest cooked quest fish, cook cookable raw fish at the range closest to the bank BEFORE banking!
       const prefRaw = wantCooked ? source.rawId : null;
-      if ((this.focus?.foodRun || wantCooked) && !readyToBankQuestFish && this.heldCookableRaw(prefRaw).length > 0) {
+      if (!job.forcedTask && (this.focus?.foodRun || wantCooked) && !readyToBankQuestFish && this.heldCookableRaw(prefRaw).length > 0) {
         const cooked = await this.cookRaw(prefRaw, source.bankTile);
         if (cooked && this.heldCookableRaw(prefRaw).length > 0 && (!wantCooked || invCountById(job.id) < (job.qty ?? 1)))
           return;
@@ -700,6 +704,8 @@ export const gatheringEconomyMethods = {
     if (!pick) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, "a pickaxe you can use");
       job.toolFails = (job.toolFails ?? 0) + 1;
       if (this.mustAskQm?.(null)) {
         if (job.toolFails >= 3)
@@ -722,7 +728,7 @@ export const gatheringEconomyMethods = {
     const coalBankedPlusHeld = (this.cachedBankOnly.get(453) ?? 0) + invCountById(453);
     const coalDoneToBank = !!(job.coalResupply && invCountById(453) > 0 && coalBankedPlusHeld >= (job.coalTarget ?? 28));
     if (invFull() || coalDoneToBank) {
-      const powermineIron = (job.powermine || this.settings?.bool?.("powermineIron", false)) && job.id === 440 && job.training && !job.isQuest && !job.coalResupply;
+      const powermineIron = (job.powermine || this.settings?.bool?.("powermineIron", false)) && job.id === 440 && job.training && !job.forcedTask && !job.isQuest && !job.coalResupply;
       if (powermineIron) {
         this.status = "powermining: dropping iron ore";
         for (const it of Inventory.items().filter((i) => i && i.id === 440)) {
