@@ -20,8 +20,10 @@ export const smithingMethods = {
       return;
     }
     if (job.fails >= 4 || !this.canTravelTo(furnace.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`smelting: ${furnace.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -233,6 +235,7 @@ export const smithingMethods = {
     }
     if (job.fails >= 4) {
       this.log(`superheat: ${smelt.name} failed ${job.fails} times - resetting job`);
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -385,8 +388,10 @@ export const smithingMethods = {
       return;
     }
     if (job.fails >= 4 || !this.canTravelTo(anvil.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`anvil: ${anvil.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();

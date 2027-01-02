@@ -286,7 +286,9 @@ export function isAtReachableTile(dest, radius = 2) {
 // Shared door/gate opening & reachability-aware interaction helpers.
 const DEFAULT_DOOR_NAMES = ["Door", "Large door", "Double door", "Gate", "Prison door", "Cell door", "Curtain", "Fence", "Tree door"];
 const DOOR_OPEN_OPS = ["Open", "Push", "Squeeze-through", "Go-through", "Enter"];
-const DOOR_FAIL_COOLDOWN_MS = 60000;
+const DOOR_FAIL_COOLDOWN_MS = 60000; // doubled each time the same door fails again
+const DOOR_FAIL_COOLDOWN_MAX_MS = 480000;
+const DOOR_TROUBLE_MEMORY_MS = 1800000;
 const DOOR_LOCKED_COOLDOWN_MS = 180000;
 const DOOR_FAIL_MEMORY_MS = 180000; // two failures further apart than this have nothing to do with each other
 const DOOR_RECLOSE_MS = 20000;
@@ -296,6 +298,7 @@ const DOOR_ROUTE_TILES = 8000;
 // The client's own search stops after 400 tiles: in open country that is a dozen steps, and everything beyond looks shut off.
 const IN_REACH = Object.freeze({ adjacentOk: true, maxSteps: 4000 });
 const doorCooldowns = new Map();
+const doorTroubles = new Map(); // how often a door was left alone lately, for how long the next time
 
 // Is there a way to the tile, or to the one beside it, without opening a door?
 export function inReach(tile) {
@@ -309,6 +312,7 @@ function doorTileKey(tile) {
 
 export function clearDoorCooldowns() {
   doorCooldowns.clear();
+  doorTroubles.clear();
 }
 
 export function isDoorOnCooldown(tile, now = Date.now()) {
@@ -331,6 +335,14 @@ export function noteDoorBlocked(tile, cooldownMs = DOOR_LOCKED_COOLDOWN_MS, now 
     return;
   const prev = doorCooldowns.get(key);
   doorCooldowns.set(key, { fails: (prev?.fails ?? 0) + 1, until: now + cooldownMs });
+}
+
+// For how long a door that failed again is left alone: another way or another task has its turn meanwhile.
+function doorPause(key, now) {
+  const old = doorTroubles.get(key);
+  const times = (old && now - old.at < DOOR_TROUBLE_MEMORY_MS ? old.times : 0) + 1;
+  doorTroubles.set(key, { times, at: now });
+  return Math.min(DOOR_FAIL_COOLDOWN_MAX_MS, DOOR_FAIL_COOLDOWN_MS * 2 ** (times - 1));
 }
 
 function matchingDoorOps(loc, ops) {
@@ -534,6 +546,7 @@ export async function openBlockingDoor(targetTile, opts = {}) {
   const opened = await interactAny(door, matchOps) && (await Execution.delayUntil(isOpen, opts.waitMs ?? 3500 + walkMs) || isOpen());
   const key = doorTileKey(dt), after = now + Date.now() - clickedAt; // the walk to the door can take longer than a short pause
   if (opened) {
+    doorTroubles.delete(key);
     if (key && way?.close)
       doorCooldowns.set(key, { fails: 0, until: after + DOOR_RECLOSE_MS, at: after }); // no opening and closing in turns
     else if (key)
@@ -546,10 +559,11 @@ export async function openBlockingDoor(targetTile, opts = {}) {
   if (key) {
     const prev = doorCooldowns.get(key);
     const fails = (prev && now - (prev.at ?? now) < DOOR_FAIL_MEMORY_MS ? prev.fails : 0) + 1;
-    const until = fails >= 2 ? now + (opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) : 0;
+    const pause = fails < 2 ? 0 : opts.cooldownMs ?? doorPause(key, now);
+    const until = pause && now + pause;
     doorCooldowns.set(key, { fails, until, at: now });
     if (until > 0)
-      opts.bot?.log?.(`door blocked: ${door.name || "door"} at (${key}) — cooling down ${Math.round((opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) / 1000)}s`);
+      opts.bot?.log?.(`door blocked: ${door.name || "door"} at (${key}) — cooling down ${Math.round(pause / 1000)}s`);
   }
   return false;
 }

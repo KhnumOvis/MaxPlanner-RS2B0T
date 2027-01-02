@@ -12,8 +12,10 @@ export const bankstandingMethods = {
     const { tan, tanner } = job;
 
     if (job.fails >= 4 || !this.canTravelTo(tanner.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`tanning: ${tanner.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = null;
       this.needsReaudit = true;
@@ -175,8 +177,10 @@ export const bankstandingMethods = {
       return;
     }
     if (job.fails >= 4 || !this.canTravelTo(wheel.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`spinning: ${wheel.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();

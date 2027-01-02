@@ -23,6 +23,7 @@ export const skillPlannerMethods = {
     const here = localTile();
     const eligible = spots.filter((s) =>
       this.canTravelTo(s.tile)
+      && !this.isPlaceAvoided?.(this.tilePlaceKey?.(s.tile))
       && (!s.reqSkill || Skills.level(s.reqSkill.skill) >= s.reqSkill.level)
       && (!s.reqQuest || isQuestComplete(this.questMap.get(normQuest(s.reqQuest))))
     );
@@ -508,7 +509,7 @@ export const skillPlannerMethods = {
 
   resolveEssenceTeleporter() {
     const here = localTile();
-    const eligible = ESSENCE_TELEPORTERS.filter((t) => this.canTravelTo(t.tile));
+    const eligible = ESSENCE_TELEPORTERS.filter((t) => this.canTravelTo(t.tile) && !this.isPlaceAvoided?.(this.tilePlaceKey?.(t.tile)));
     if (!eligible.length)
       return null;
     const costOf = (t) => this.planTravelRoute?.(t.tile, { heldOnly: false })?.totalCost ?? planarDist(here, t.tile);
@@ -517,7 +518,7 @@ export const skillPlannerMethods = {
   },
 
   canReachAltar(altar) {
-    if (!altar)
+    if (!altar || this.isPlaceAvoided?.(this.tilePlaceKey?.(altar.ruinsTile)))
       return false;
     if (altar.entrana)
       return this.canTravelTo(altar.monkTile);

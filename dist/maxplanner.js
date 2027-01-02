@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source d6834175e6ee9953
+// source c53e2b95ced7615b
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -6499,7 +6499,9 @@ function isAtReachableTile(dest, radius = 2) {
 // Shared door/gate opening & reachability-aware interaction helpers.
 var DEFAULT_DOOR_NAMES = ["Door", "Large door", "Double door", "Gate", "Prison door", "Cell door", "Curtain", "Fence", "Tree door"];
 var DOOR_OPEN_OPS = ["Open", "Push", "Squeeze-through", "Go-through", "Enter"];
-var DOOR_FAIL_COOLDOWN_MS = 60000;
+var DOOR_FAIL_COOLDOWN_MS = 60000; // doubled each time the same door fails again
+var DOOR_FAIL_COOLDOWN_MAX_MS = 480000;
+var DOOR_TROUBLE_MEMORY_MS = 1800000;
 var DOOR_LOCKED_COOLDOWN_MS = 180000;
 var DOOR_FAIL_MEMORY_MS = 180000; // two failures further apart than this have nothing to do with each other
 var DOOR_RECLOSE_MS = 20000;
@@ -6509,6 +6511,7 @@ var DOOR_ROUTE_TILES = 8000;
 // The client's own search stops after 400 tiles: in open country that is a dozen steps, and everything beyond looks shut off.
 var IN_REACH = Object.freeze({ adjacentOk: true, maxSteps: 4000 });
 var doorCooldowns = new Map();
+var doorTroubles = new Map(); // how often a door was left alone lately, for how long the next time
 
 // Is there a way to the tile, or to the one beside it, without opening a door?
 function inReach(tile) {
@@ -6522,6 +6525,7 @@ function doorTileKey(tile) {
 
 function clearDoorCooldowns() {
   doorCooldowns.clear();
+  doorTroubles.clear();
 }
 
 function isDoorOnCooldown(tile, now = Date.now()) {
@@ -6544,6 +6548,14 @@ function noteDoorBlocked(tile, cooldownMs = DOOR_LOCKED_COOLDOWN_MS, now = Date.
     return;
   const prev = doorCooldowns.get(key);
   doorCooldowns.set(key, { fails: (prev?.fails ?? 0) + 1, until: now + cooldownMs });
+}
+
+// For how long a door that failed again is left alone: another way or another task has its turn meanwhile.
+function doorPause(key, now) {
+  const old = doorTroubles.get(key);
+  const times = (old && now - old.at < DOOR_TROUBLE_MEMORY_MS ? old.times : 0) + 1;
+  doorTroubles.set(key, { times, at: now });
+  return Math.min(DOOR_FAIL_COOLDOWN_MAX_MS, DOOR_FAIL_COOLDOWN_MS * 2 ** (times - 1));
 }
 
 function matchingDoorOps(loc, ops) {
@@ -6747,6 +6759,7 @@ async function openBlockingDoor(targetTile, opts = {}) {
   const opened = await interactAny(door, matchOps) && (await Execution.delayUntil(isOpen, opts.waitMs ?? 3500 + walkMs) || isOpen());
   const key = doorTileKey(dt), after = now + Date.now() - clickedAt; // the walk to the door can take longer than a short pause
   if (opened) {
+    doorTroubles.delete(key);
     if (key && way?.close)
       doorCooldowns.set(key, { fails: 0, until: after + DOOR_RECLOSE_MS, at: after }); // no opening and closing in turns
     else if (key)
@@ -6759,10 +6772,11 @@ async function openBlockingDoor(targetTile, opts = {}) {
   if (key) {
     const prev = doorCooldowns.get(key);
     const fails = (prev && now - (prev.at ?? now) < DOOR_FAIL_MEMORY_MS ? prev.fails : 0) + 1;
-    const until = fails >= 2 ? now + (opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) : 0;
+    const pause = fails < 2 ? 0 : opts.cooldownMs ?? doorPause(key, now);
+    const until = pause && now + pause;
     doorCooldowns.set(key, { fails, until, at: now });
     if (until > 0)
-      opts.bot?.log?.(`door blocked: ${door.name || "door"} at (${key}) — cooling down ${Math.round((opts.cooldownMs ?? DOOR_FAIL_COOLDOWN_MS) / 1000)}s`);
+      opts.bot?.log?.(`door blocked: ${door.name || "door"} at (${key}) — cooling down ${Math.round(pause / 1000)}s`);
   }
   return false;
 }
@@ -11309,6 +11323,8 @@ var navigationMethods = {
     const allowCross = this.settings.bool("allowCrossWhiteWolf", false) || this.isQuestCrossWwmAllowed();
     // Always disembark ship decks (plane 1 Gangplank) and descend Gnome Stronghold / Grand Tree upper floors before routing!
     await this.disembarkShipIfNeeded();
+    if (isBrimhavenArenaTile(localTile()) && !isBrimhavenArenaTile(dest) && !await this.leaveBrimhavenArena())
+      return false;
     const curPos = localTile();
     if (curPos && (curPos.level ?? 0) > 0 && isGnomeStrongholdTile(curPos) && !isGnomeCourseTile(curPos)) {
       // Every one of the rooms has its own stairs: down to the ground, even when the next one is on the same floor
@@ -13819,6 +13835,7 @@ var runtimeMethods = {
       }
       return true;
     }
+    this.noteGivenUp?.("no change for minutes");
     if (this.meshTransfer)
       await this.abortMeshTransfer("watchdog_reset", true);
     if (this.qmSession)
@@ -13882,6 +13899,8 @@ var runtimeMethods = {
     this.wd.loop = null;
     const key = this.skipKey();
     if (key && !key.startsWith("activity:mesh")) {
+      if (this.jobPlaceKey?.(this.activeJob))
+        this.noteGivenUp("walking about without getting anywhere"); // the task comes back later, but not at this place
       await this.giveUpTask(key, "going in circles");
       return true;
     }
@@ -14417,6 +14436,118 @@ var runtimeMethods = {
   // ---- Training: one focus skill at a time -------------------------------------------------------
 
   // ---- Cached-Bank Game Plan Engine & Hide Tanning / Spinning / Training -------------------------
+};
+
+// ============================================================================
+// Module: src/core/giveUp.js
+// ============================================================================
+// src/core/giveUp.js: what happens when a job keeps failing: its place is left alone for a while, and another one or another task comes first
+
+var PLACE_REST_MS = 600000, PLACE_REST_MAX_MS = 3600000; // doubled each time the place fails again
+var PLACE_MEMORY_MS = 7200000; // after so long without trouble it starts from the beginning
+var GIVE_UP_MEMORY_MS = 1800000;
+var JOB_TRIES = 8, JOB_TRIES_MS = 60000, JOB_TRIES_MEMORY_MS = 180000;
+
+var giveUpMethods = {
+  isPlaceAvoided(key) {
+    return Date.now() < (this.placeTroubles?.get(key)?.until ?? 0);
+  },
+
+  // For a furnace, an altar, somebody to pickpocket: whatever has a tile of its own.
+  tilePlaceKey(tile) {
+    const c = getTileCoords(tile);
+    return c ? `at:${c.x},${c.z},${c.level}` : "";
+  },
+
+  avoidPlace(key, why, now = Date.now()) {
+    const all = this.placeTroubles ??= new Map();
+    const old = all.get(key);
+    const times = (old && now - old.until < PLACE_MEMORY_MS ? old.times : 0) + 1;
+    const rest = Math.min(PLACE_REST_MAX_MS, PLACE_REST_MS * 2 ** (times - 1));
+    all.set(key, { times, until: now + rest });
+    this.log(`${why} - choosing another place or task for ${rest / 60000} min`, "warn");
+  },
+
+  // The place the job is bound to, as the code that chooses a place asks for it. "" when there is none to choose from.
+  jobPlaceKey(job) {
+    if (!job || job.hunt)
+      return "";
+    if (job.type === "agility")
+      return `agility:${job.course}`;
+    if (job.type === "herb_secondary")
+      return `herb:${job.def?.name}`;
+    const spot = job.furnace ?? job.anvil ?? job.tanner ?? job.wheel ?? job.teleporter ?? job.target;
+    if (spot?.tile || job.altar)
+      return this.tilePlaceKey(spot?.tile ?? job.altar.ruinsTile);
+    return job === this.activeJob ? this.fightSpotKey?.() ?? "" : "";
+  },
+
+  // To be called before the job is dropped. `times`: so many of these within half an hour are needed. A job without a place of
+  // its own puts the whole task aside the second time, as the Skip button does. Quests and the Quartermaster's work have their own rules.
+  noteGivenUp(why, { times = 1, now = Date.now() } = {}) {
+    const job = this.activeJob;
+    if (!job || job.troubleNoted || job.type === "native_quest" || this.qmSession || this.meshTransfer)
+      return;
+    const place = this.jobPlaceKey(job);
+    const key = place || (job.qmJob ? "" : this.skipKey?.() ?? "");
+    if (!key || (!place && !/^(skill|activity):(?!mesh)/.test(key)))
+      return;
+    const need = place ? times : Math.max(2, times);
+    job.troubleNoted = true; // one job counts once, however long its way out takes
+    const all = this.givenUp ??= new Map();
+    const at = [...(all.get(key) ?? []).filter((t) => now - t < GIVE_UP_MEMORY_MS), now];
+    all.set(key, at);
+    if (at.length < need)
+      return;
+    all.delete(key);
+    if (place)
+      this.avoidPlace(place, `${place.replace(/^at:[\d,]+$/, job.type.replaceAll("_", " "))}: ${why}`, now);
+    else {
+      this.log(`${key.slice(key.indexOf(":") + 1).replaceAll("_", " ")}: ${why}, ${at.length} times - doing something else first`, "warn");
+      this.markSkipped(key, now);
+    }
+  },
+
+  giveUpJob(job, why) {
+    if (!job || this.activeJob !== job)
+      return;
+    this.noteGivenUp(why);
+    this.activeJob = null;
+    this.focus = null;
+    this.clearLockedTask?.();
+    this.needsReaudit = true;
+  },
+
+  // One walk of a job. Like the quests: eight in a row that bring the bot no nearer, over two minutes at least, and the job ends.
+  // Without a job it is an ordinary walk.
+  async jobWalk(job, tile, radius, label) {
+    const walked = await this.safeWalkNear(tile, radius, label);
+    if (!job)
+      return walked;
+    const walks = job.walks ??= {};
+    if (questWalkedTo(this, walks, tile, radius, label))
+      return true;
+    if (walks.stuckWalk)
+      this.giveUpJob(job, `cannot get to ${label}`);
+    return false;
+  },
+
+  // The same for a click, on a door or a boatman for example, that should have changed something.
+  jobTried(job, label, worked, now = Date.now()) {
+    if (!job)
+      return worked;
+    const tries = job.clicks ??= {};
+    if (worked) {
+      delete tries[label];
+      return true;
+    }
+    const old = tries[label];
+    const t = old && now - old.at < JOB_TRIES_MEMORY_MS ? old : tries[label] = { n: 0, since: now }; // not added up over several trips
+    t.at = now;
+    if (++t.n >= JOB_TRIES && now - t.since >= JOB_TRIES_MS)
+      this.giveUpJob(job, `${label} does not work`);
+    return false;
+  }
 };
 
 // ============================================================================
@@ -17106,6 +17237,7 @@ var skillPlannerMethods = {
     const here = localTile();
     const eligible = spots.filter((s) =>
       this.canTravelTo(s.tile)
+      && !this.isPlaceAvoided?.(this.tilePlaceKey?.(s.tile))
       && (!s.reqSkill || Skills.level(s.reqSkill.skill) >= s.reqSkill.level)
       && (!s.reqQuest || isQuestComplete(this.questMap.get(normQuest(s.reqQuest))))
     );
@@ -17591,7 +17723,7 @@ var skillPlannerMethods = {
 
   resolveEssenceTeleporter() {
     const here = localTile();
-    const eligible = ESSENCE_TELEPORTERS.filter((t) => this.canTravelTo(t.tile));
+    const eligible = ESSENCE_TELEPORTERS.filter((t) => this.canTravelTo(t.tile) && !this.isPlaceAvoided?.(this.tilePlaceKey?.(t.tile)));
     if (!eligible.length)
       return null;
     const costOf = (t) => this.planTravelRoute?.(t.tile, { heldOnly: false })?.totalCost ?? planarDist(here, t.tile);
@@ -17600,7 +17732,7 @@ var skillPlannerMethods = {
   },
 
   canReachAltar(altar) {
-    if (!altar)
+    if (!altar || this.isPlaceAvoided?.(this.tilePlaceKey?.(altar.ruinsTile)))
       return false;
     if (altar.entrana)
       return this.canTravelTo(altar.monkTile);
@@ -62061,8 +62193,10 @@ var bankstandingMethods = {
     const { tan, tanner } = job;
 
     if (job.fails >= 4 || !this.canTravelTo(tanner.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`tanning: ${tanner.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = null;
       this.needsReaudit = true;
@@ -62224,8 +62358,10 @@ var bankstandingMethods = {
       return;
     }
     if (job.fails >= 4 || !this.canTravelTo(wheel.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`spinning: ${wheel.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -62650,8 +62786,10 @@ var smithingMethods = {
       return;
     }
     if (job.fails >= 4 || !this.canTravelTo(furnace.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`smelting: ${furnace.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -62863,6 +63001,7 @@ var smithingMethods = {
     }
     if (job.fails >= 4) {
       this.log(`superheat: ${smelt.name} failed ${job.fails} times - resetting job`);
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -63015,8 +63154,10 @@ var smithingMethods = {
       return;
     }
     if (job.fails >= 4 || !this.canTravelTo(anvil.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`anvil: ${anvil.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -63186,8 +63327,10 @@ var jewelryMagicMethods = {
       return;
     }
     if (job.fails >= 4 || !this.canTravelTo(furnace.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`jewelry: ${jewel.name} at ${furnace.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -63432,6 +63575,7 @@ var jewelryMagicMethods = {
     if (job.fails >= 4) {
       if (job.fails >= 4)
         this.log(`enchant: ${spell.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -63935,8 +64079,10 @@ var runecraftMethods = {
     }
 
     if (job.trips >= maxTrips || job.fails >= 4 || !this.canTravelTo(teleporter.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`essence mining: ${teleporter.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = { skill: "runecraft", mode: "runecraft" };
       this.needsReaudit = true;
@@ -64056,6 +64202,7 @@ var runecraftMethods = {
 
     if (job.fails >= 4) {
       this.log(`runecraft: ${altar.label} failed ${job.fails} times - resetting job`);
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -64671,17 +64818,18 @@ var agilityMethods = {
       return null;
     const agilLvl = Skills.level("agility");
     const allowWildy = this.settings.bool("allowWilderness", false);
-    if (agilLvl >= WILDERNESS_AGILITY.level && allowWildy && this.foodCount() >= 8 && this.canTravelTo(WILDERNESS_AGILITY.gateTile))
+    const isShut = (course) => !!this.isPlaceAvoided?.(`agility:${course}`);
+    if (agilLvl >= WILDERNESS_AGILITY.level && allowWildy && !isShut("wilderness") && this.foodCount() >= 8 && this.canTravelTo(WILDERNESS_AGILITY.gateTile))
       return "wilderness";
     const brimLvl = 40;
-    const canGnome = this.canTravelTo(GNOME_AGILITY.gateTile);
-    const canBrim = agilLvl >= brimLvl
+    const canGnome = !isShut("gnome") && this.canTravelTo(GNOME_AGILITY.gateTile);
+    const canBrim = agilLvl >= brimLvl && !isShut("brimhaven")
       && this.coins >= (BRIMHAVEN_AGILITY.entryFee + BRIMHAVEN_AGILITY.boatFare * 2)
       && this.foodCount() >= 8
       && (this.canTravelTo(BRIMHAVEN_AGILITY.izzyTile) || this.canTravelTo(BRIMHAVEN_AGILITY.ardyDockTile));
     if (canBrim)
       return "brimhaven";
-    if (agilLvl >= BARBARIAN_AGILITY.level && this.barcrawlDone && this.foodCount() >= 6 && this.canTravelTo(BARBARIAN_AGILITY.pipeTile))
+    if (agilLvl >= BARBARIAN_AGILITY.level && !isShut("barbarian") && this.barcrawlDone && this.foodCount() >= 6 && this.canTravelTo(BARBARIAN_AGILITY.pipeTile))
       return "barbarian";
     if (canGnome)
       return "gnome";
@@ -64706,6 +64854,7 @@ var agilityMethods = {
       job.noXpRounds++;
       this.log(`agility (${job.course}): no XP for 3 min (round ${job.noXpRounds})`);
       if (job.noXpRounds >= 3) {
+        this.noteGivenUp?.("no XP for a long time");
         if (job.course === "brimhaven" && isBrimhavenArenaTile(localTile())) {
           job.phase = "exit";
         } else {
@@ -64786,6 +64935,7 @@ var agilityMethods = {
     }
     if ((job.fails ?? 0) >= 8) {
       this.log(`${job.course} agility: repeated obstacle failures - resetting job`);
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.needsReaudit = true;
@@ -64818,7 +64968,9 @@ var agilityMethods = {
       const gate = Locs.query().where((l) => l && gateIds.includes(l.id)).withinOf(entry, 6).nearest();
       if (gate && await interactAny(gate, ["Squeeze-through", "Open"])) {
         const inside = (t, r) => !!t && !!r && t.x >= r.minX && t.x <= r.maxX && t.z >= r.minZ && t.z <= r.maxZ;
-        await Execution.delayUntil(() => inside(localTile(), b) || inside(localTile(), cfg.entryFall), cfg.entryMs ?? 6500);
+        const entered = () => inside(localTile(), b) || inside(localTile(), cfg.entryFall);
+        await Execution.delayUntil(entered, cfg.entryMs ?? 6500);
+        this.jobTried?.(job, "the way into the course", entered());
         return;
       }
       job.fails = (job.fails ?? 0) + 1;
@@ -64900,6 +65052,7 @@ var agilityMethods = {
     }
     if (job.fails >= 8) {
       this.log("gnome agility: repeated obstacle failures - resetting job");
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.needsReaudit = true;
@@ -64918,6 +65071,7 @@ var agilityMethods = {
             await ChatDialog.continue();
             await Execution.delayTicks(2);
           }
+          this.jobTried?.(job, "the Gnome Stronghold gate", (localTile()?.z ?? 0) >= 3384);
           return;
         }
       }
@@ -65178,6 +65332,20 @@ var agilityMethods = {
     return matched[0];
   },
 
+  // An obstacle that did not work three times running is gone round for ten minutes, where there is another way.
+  noteBrimhavenEdge(from, to, crossed, now = Date.now()) {
+    const all = this.agility.badEdges ??= new Map();
+    const key = [from.key, to.key].sort().join("|");
+    if (crossed) {
+      all.delete(key);
+      return;
+    }
+    const fails = (all.get(key)?.fails ?? 0) + 1;
+    all.set(key, { fails, until: fails >= 3 ? now + 600000 : 0 });
+    if (fails === 3)
+      this.log(`brimhaven agility: the obstacle between ${key.replace("|", " and ")} does not work - going round it`);
+  },
+
   brimhavenDijkstraPath(startNode, targetNode, agilLvl) {
     const dist = new Map;
     const prev = new Map;
@@ -65210,6 +65378,8 @@ var agilityMethods = {
             continue; // Cannot pass this obstacle at current effective Agility level
           weight = obs.rule.cost;
         }
+        if (Date.now() < (this.agility?.badEdges?.get([cur.key, nKey].sort().join("|"))?.until ?? 0))
+          weight += 1000; // only when nothing else leads there
         const alt = curD + weight;
         if (alt < dist.get(nKey)) {
           dist.set(nKey, alt);
@@ -65231,7 +65401,8 @@ var agilityMethods = {
     const { from, to } = edge;
     const obs = edge.obs ?? this.findCorridorObstacle(from, to);
     if (!obs) {
-      await walkNear(new Tile(to.x, to.z, 3), 2);
+      const arrived = await walkNear(new Tile(to.x, to.z, 3), 2);
+      this.noteBrimhavenEdge(from, to, arrived !== false);
       return true;
     }
     const approachX = from.x + Math.sign(to.x - from.x) * 3;
@@ -65250,13 +65421,58 @@ var agilityMethods = {
         }
       } catch (err) { rethrowStop(err); this.recordError("agility:crossBrimhavenEdge", err); }
     }
-    if (!clicked)
+    if (!clicked) {
+      this.noteBrimhavenEdge(from, to, false);
       return false;
+    }
 
     const reachedOrFell = () => this.hasReachedBrimhavenOrFell(before, to);
     await Execution.delayUntil(reachedOrFell, 7000);
     await Execution.delayUntil(() => !Game.animating(), 2000);
-    return reachedOrFell();
+    const crossed = reachedOrFell();
+    this.noteBrimhavenEdge(from, to, crossed);
+    return crossed;
+  },
+
+  // One step towards the ladder out of the arena.
+  async brimhavenExitLeg() {
+    const here = localTile();
+    if ((here?.level ?? 0) === 0) {
+      this.status = "climbing out of Brimhaven pit floor";
+      await this.climbOutOfBrimhavenPit();
+      return;
+    }
+    const curNode = this.nearestBrimhavenNode(here);
+    const exitNode = { col: 4, row: 4, key: "4,4", x: 2805, z: 9590, level: 3 };
+    if (curNode && curNode.key !== exitNode.key) {
+      this.status = "pathing to Brimhaven exit ladder";
+      const path = this.brimhavenDijkstraPath(curNode, exitNode, Skills.level("agility"));
+      if (path.length > 0) {
+        await this.crossBrimhavenEdge(path[0]);
+        return;
+      }
+    }
+    const exitLadder = Locs.query()
+      .where((l) => l.id === BRIMHAVEN_AGILITY.exitLadderId || lcName(l.name) === "ladder")
+      .withinOf(BRIMHAVEN_AGILITY.exitLadderTile, 6)
+      .nearest();
+    if (exitLadder) {
+      await exitLadder.interact("Climb-up");
+      await Execution.delayUntil(() => !isBrimhavenArenaTile(localTile()), 5000);
+    }
+  },
+
+  // A job can end inside the arena: whatever comes next, the bot has to get out first. True once it is outside.
+  async leaveBrimhavenArena() {
+    for (let leg = 0; leg < 16 && isBrimhavenArenaTile(localTile()); leg++) {
+      const food = Skills.hpFraction() < 0.5 ? this.heldFood?.() : null;
+      if (food)
+        await food.interact("Eat");
+      else
+        await this.brimhavenExitLeg();
+      await Execution.delayTicks(1);
+    }
+    return !isBrimhavenArenaTile(localTile());
   },
 
   // ---- Brimhaven Travel (Ardougne Ship <-> Brimhaven Dock or Glory -> Karamja) ------------------
@@ -65307,7 +65523,7 @@ var agilityMethods = {
     await Execution.delayUntil(() => isKaramjaTile(localTile()) || ChatDialog.isOpen(), 5000);
     await driveChatDialog(/yes|brimhaven|okay|pay/i, { maxSteps: 6, stopWhen: () => isKaramjaTile(localTile()) });
     await Execution.delayUntil(() => isKaramjaTile(localTile()), 8000);
-    return isKaramjaTile(localTile());
+    return this.jobTried?.(this.activeJob, "the boat to Brimhaven", isKaramjaTile(localTile())) ?? isKaramjaTile(localTile());
   },
 
   async sailBackFromBrimhaven() {
@@ -65372,7 +65588,9 @@ var agilityMethods = {
     const ticketsHeld = invCountById(BRIMHAVEN_AGILITY.ticketId);
     if (job.fails >= 8 && job.phase !== "exit") {
       this.log("brimhaven agility: repeated failures - exiting arena");
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       if (inArena) {
+        job.givenUp = true; // out, and not back in after the bank
         job.phase = "exit";
         job.fails = 0;
         return;
@@ -65446,6 +65664,8 @@ var agilityMethods = {
       if (!isWithinTile(BRIMHAVEN_AGILITY.izzyTile, 8)) {
         this.status = "walking to Brimhaven Agility Arena entrance";
         await walkNear(BRIMHAVEN_AGILITY.izzyTile, 3);
+        if (!questWalkedTo(this, job.walks ??= {}, BRIMHAVEN_AGILITY.izzyTile, 8, "the arena") && job.walks.stuckWalk)
+          this.giveUpJob(job, "cannot get to the arena");
         return;
       }
 
@@ -65508,29 +65728,7 @@ var agilityMethods = {
     // 3. Exit Arena cleanly -> redeem tickets -> return to mainland if session over
     if (job.phase === "exit") {
       if (inArena) {
-        if ((here?.level ?? 0) === 0) {
-          this.status = "climbing out of Brimhaven pit floor";
-          await this.climbOutOfBrimhavenPit();
-          return;
-        }
-        const curNode = this.nearestBrimhavenNode(here);
-        const exitNode = { col: 4, row: 4, key: "4,4", x: 2805, z: 9590, level: 3 };
-        if (curNode && curNode.key !== exitNode.key) {
-          this.status = "pathing to Brimhaven exit ladder";
-          const path = this.brimhavenDijkstraPath(curNode, exitNode, Skills.level("agility"));
-          if (path.length > 0) {
-            await this.crossBrimhavenEdge(path[0]);
-            return;
-          }
-        }
-        const exitLadder = Locs.query()
-          .where((l) => l.id === BRIMHAVEN_AGILITY.exitLadderId || lcName(l.name) === "ladder")
-          .withinOf(BRIMHAVEN_AGILITY.exitLadderTile, 6)
-          .nearest();
-        if (exitLadder) {
-          await exitLadder.interact("Climb-up");
-          await Execution.delayUntil(() => !isBrimhavenArenaTile(localTile()), 5000);
-        }
+        await this.brimhavenExitLeg();
         return;
       }
 
@@ -65538,7 +65736,7 @@ var agilityMethods = {
       if (ticketsHeld >= redeemAt || (sessionOver && ticketsHeld >= 100) || Skills.xp("agility") >= MAX_XP) {
         await this.redeemBrimhavenTickets();
       }
-      if (sessionOver || Skills.xp("agility") >= MAX_XP || job.noXpRounds >= 3) {
+      if (sessionOver || Skills.xp("agility") >= MAX_XP || job.noXpRounds >= 3 || job.givenUp) {
         await this.sailBackFromBrimhaven();
         if (!isKaramjaTile(localTile())) {
           if (job.goalHit)
@@ -65676,7 +65874,7 @@ var thievingFiremakingMethods = {
     const lvl = Skills.level("thieving");
     const here = localTile();
     const eligible = THIEVING_TRAINING_LADDER.filter((t) => {
-      if (lvl < t.level || !this.canTravelTo(t.tile))
+      if (lvl < t.level || !this.canTravelTo(t.tile) || this.isPlaceAvoided?.(this.tilePlaceKey?.(t.tile)))
         return false;
       if (t.food && !isArdougneTarget(t) && this.foodCount() < 8)
         return false;
@@ -65893,6 +66091,8 @@ var thievingFiremakingMethods = {
     const bestNow = this.pickThievingTarget();
     if (Skills.xp("thieving") >= MAX_XP || job.fails >= 8 || !bestNow) {
       this.log(`thieving ended at lvl ${Skills.level("thieving")} (pickpockets=${this.thieving.pickpockets}, stalls=${this.thieving.stallSteals})`);
+      if (job.fails >= 8)
+        this.noteGivenUp?.(`${job.target.label} failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -66760,10 +66960,12 @@ var combatCannonMethods = {
     if (!isWithinTile(bankTile, 5)) {
       if (++job.walkTries > 15) {
         this.log(`combat: could not reach ${resolvedBank.name} - resetting combat job`);
+        this.noteGivenUp?.("cannot get to the bank");
         this.endCombatJob(job);
         return;
       }
       if (!await this.safeWalkNear(bankTile, 3, resolvedBank.name)) {
+        this.noteGivenUp?.("cannot get to the bank", { times: 3 });
         this.endCombatJob(job);
       }
       return;
@@ -66896,10 +67098,12 @@ var combatCannonMethods = {
         if (!isWithinTile(anchor, tier.radius)) {
           if (++job.walkTries > 15) {
             this.log(`combat: could not reach ${tier.name} - resetting combat job`);
+            this.noteGivenUp?.("cannot get there");
             this.endCombatJob(job);
             return;
           }
           if (!await this.safeWalkNear(anchor, 3, tier.name)) {
+            this.noteGivenUp?.("cannot get there", { times: 3 });
             this.endCombatJob(job);
           }
           return;
@@ -67139,7 +67343,7 @@ var combatCannonMethods = {
   },
 
   isFightSpotBlocked(key) {
-    return Date.now() < (this.fightBlocks?.get(key) ?? 0);
+    return Date.now() < (this.fightBlocks?.get(key) ?? 0) || !!this.isPlaceAvoided?.(key);
   },
 
   noteFightSpotDeath(key, now = Date.now()) {
@@ -72342,7 +72546,7 @@ var herblorePipelineMethods = {
       if (!pair.gatherable || herbLvl < pair.level)
         continue;
       const def = this.findSecondarySourceDef(pair.secName);
-      if (!def)
+      if (!def || this.isPlaceAvoided?.(`herb:${def.name}`))
         continue;
       if ((pair.wilderness || def.wilderness) && !allowWildy)
         continue;
@@ -72393,7 +72597,7 @@ var herblorePipelineMethods = {
     const def = this.findSecondarySourceDef(groundSecondaryName(id));
     const { hasShield, hasDustyKey } = this.herbloreSupplies(this.getSnapshot());
     const food = this.getSnapshot().foodCount;
-    if (!def || (def.anchor && !this.canTravelTo(def.anchor)))
+    if (!def || (def.anchor && !this.canTravelTo(def.anchor)) || this.isPlaceAvoided?.(`herb:${def.name}`))
       return "out of reach";
     if ((def.needShield && !hasShield) || (def.keyId && !hasDustyKey))
       return "no shield or key for that place";
@@ -72441,8 +72645,10 @@ var herblorePipelineMethods = {
     if (reachedGoal || job.fails >= 6) {
       if (Shop.isOpen())
         await Shop.close();
-      if (def.gate && !await this.exitTaverleyScaleGate(def))
+      if (def.gate && !await this.exitTaverleyScaleGate(def, job))
         return;
+      if (!reachedGoal)
+        this.noteGivenUp?.(`failed ${job.fails} times`);
       this.log(`native herblore secondaries finished: ${n(job.gathered)} x ${def.name} (${reachedGoal ? "target met" : "repeated failures"})`);
       this.activeJob = null;
       this.forceBankAudit = true;
@@ -72570,7 +72776,7 @@ var herblorePipelineMethods = {
     if (job.banking || fullAndNoFood || needShieldNow || needKeyNow || needToolNow || needCoinsNow) {
       if (Shop.isOpen())
         await Shop.close();
-      if (def.gate && !await this.exitTaverleyScaleGate(def))
+      if (def.gate && !await this.exitTaverleyScaleGate(def, job))
         return;
       this.status = `banking ${def.name} at ${def.bankName}`;
       const prefBank = def.bankTile ? { name: def.bankName, tile: def.bankTile } : null;
@@ -72687,6 +72893,7 @@ var herblorePipelineMethods = {
           else
             await gateLoc.interact(def.gate.op);
           await Execution.delayUntil(() => (localTile()?.x ?? 9999) <= def.gate.inside.x, 4500);
+          this.jobTried?.(job, "the Dusty key gate", (localTile()?.x ?? 9999) <= def.gate.inside.x);
           return;
         }
       }
@@ -72737,7 +72944,7 @@ var herblorePipelineMethods = {
     }
   },
 
-  async exitTaverleyScaleGate(def) {
+  async exitTaverleyScaleGate(def, job = null) {
     if (!def?.gate)
       return true;
     const here = localTile();
@@ -72746,7 +72953,7 @@ var herblorePipelineMethods = {
       return true;
     if (!isWithinTile(def.gate.inside, 2)) {
       this.status = "walking to Taverley Dusty key gate (exit)";
-      await this.safeWalkNear(def.gate.inside, 1, "Taverley Dusty key gate");
+      await this.jobWalk(job, def.gate.inside, 2, "Taverley Dusty key gate");
       return false;
     }
     const gateLoc = Locs.query().where((l) => l.id === def.gate.locId || lcName(l.name) === "gate").withinOf(def.gate.inside, 5).nearest();
@@ -72755,7 +72962,7 @@ var herblorePipelineMethods = {
       await gateLoc.interact(def.gate.op);
       await Execution.delayUntil(() => (localTile()?.x ?? 0) >= def.gate.outside.x, 4500);
     }
-    return (localTile()?.x ?? 0) >= def.gate.outside.x;
+    return this.jobTried(job, "the Dusty key gate on the way out", (localTile()?.x ?? 0) >= def.gate.outside.x);
   },
 
   // ============================================================================
@@ -74270,7 +74477,7 @@ var pvmCampMethods = {
     return new Set(arr.map(lcName));
   },
 
-  async pvmCampExitWaterfall() {
+  async pvmCampExitWaterfall(job = null) {
     const fg = PVM_CAMPS.firegiant;
     const leg = waterfallLegFor(localTile());
     if (leg !== "InDungeon" && leg !== "AtLedge")
@@ -74296,7 +74503,7 @@ var pvmCampMethods = {
     if (waterfallLegFor(localTile()) === "InDungeon") {
       if (!isWithinTile(fg.exitDoor, 4)) {
         this.status = "walking to Waterfall Dungeon exit door";
-        await this.safeWalkNear(fg.exitDoor, 2, "Waterfall exit door");
+        await this.jobWalk(job, fg.exitDoor, 4, "Waterfall exit door");
         return false;
       }
       const door = Locs.query().name("Door").withinOf(fg.exitDoor, 5).nearest();
@@ -74305,6 +74512,7 @@ var pvmCampMethods = {
         await door.interact("Open");
         await Execution.delayUntil(() => waterfallLegFor(localTile()) === "AtLedge", 5000);
       }
+      this.jobTried?.(job, "the Waterfall exit door", waterfallLegFor(localTile()) !== "InDungeon");
       return false;
     }
 
@@ -74319,7 +74527,7 @@ var pvmCampMethods = {
         await barrel.interact("Get in");
         await Execution.delayUntil(() => waterfallLegFor(localTile()) === "WashedOut", 12000);
       }
-      return waterfallLegFor(localTile()) !== "AtLedge";
+      return this.jobTried(job, "the Waterfall barrel", waterfallLegFor(localTile()) !== "AtLedge");
     }
     return true;
   },
@@ -74362,7 +74570,7 @@ var pvmCampMethods = {
     if (leg === "PastRock") {
       if (!isWithinTile(fg.treeStand, 0)) {
         this.status = "walking to Waterfall dead tree";
-        await this.safeWalkNear(fg.treeStand, 0, "Waterfall dead tree");
+        await this.jobWalk(job, fg.treeStand, 0, "Waterfall dead tree");
         return false;
       }
       const tree = Locs.query().name("Dead tree").within(8).nearest();
@@ -74371,9 +74579,9 @@ var pvmCampMethods = {
         this.status = "roping down Waterfall dead tree";
         await rope.useOn(tree);
         await Execution.delayUntil(() => waterfallLegFor(localTile()) === "AtLedge", 12000);
-      } else {
-        noteFail();
       }
+      if (waterfallLegFor(localTile()) === "PastRock")
+        noteFail();
       return false;
     }
 
@@ -74381,7 +74589,7 @@ var pvmCampMethods = {
       const here = getTileCoords(localTile());
       if (!here || here.x !== fg.ropeThrowStand.x || here.z !== fg.ropeThrowStand.z) {
         this.status = "stepping to Waterfall rope-throw stand";
-        await this.safeWalkNear(fg.ropeThrowStand, 0, "Waterfall rope stand");
+        await this.jobWalk(job, fg.ropeThrowStand, 0, "Waterfall rope stand");
         return false;
       }
       const rock = Locs.query().name("Rock").within(12).nearest();
@@ -74390,9 +74598,9 @@ var pvmCampMethods = {
         this.status = "roping across Waterfall rock";
         await rope.useOn(rock);
         await Execution.delayUntil(() => waterfallLegFor(localTile()) === "PastRock", 12000);
-      } else {
-        noteFail();
       }
+      if (waterfallLegFor(localTile()) === "AtLanding")
+        noteFail();
       return false;
     }
 
@@ -74402,9 +74610,9 @@ var pvmCampMethods = {
         this.status = "boarding Waterfall log raft";
         await raft.interact("Board");
         await Execution.delayUntil(() => waterfallLegFor(localTile()) === "AtLanding", 12000);
-      } else {
-        noteFail();
       }
+      if (waterfallLegFor(localTile()) === "AtRaft")
+        noteFail();
       return false;
     }
 
@@ -74414,13 +74622,13 @@ var pvmCampMethods = {
     return false;
   },
 
-  async pvmCampExitChaosTower() {
+  async pvmCampExitChaosTower(job = null) {
     if (!inChaosTowerBounds(localTile()))
       return true;
     const insideDoorStand = new Tile(2564, 3356, 0);
     if (!isWithinTile(insideDoorStand, 2)) {
       this.status = "walking to Chaos Druid Tower door (exit)";
-      await this.safeWalkNear(insideDoorStand, 1, "Chaos Druid Tower door");
+      await this.jobWalk(job, insideDoorStand, 2, "Chaos Druid Tower door");
       return false;
     }
     const door = Locs.query().name("Door").withinOf(insideDoorStand, 3).nearest();
@@ -74429,17 +74637,17 @@ var pvmCampMethods = {
       await door.interact("Open") || await door.interact("Pick Lock");
       await Execution.delayUntil(() => !inChaosTowerBounds(localTile()), 4500);
     }
-    return !inChaosTowerBounds(localTile());
+    return this.jobTried(job, "the Chaos Druid Tower door", !inChaosTowerBounds(localTile()));
   },
 
-  async pvmCampExitYanilleWarrior() {
+  async pvmCampExitYanilleWarrior(job = null) {
     const zone = yanilleZoneFor(localTile());
     if (zone !== "warrior")
       return true;
     const sp = PVM_CAMPS.chaosdruid.spots["Yanille Dungeon"];
     if (!isWithinTile(sp.ledgeSouth, 1)) {
       this.status = "walking to Yanille Balancing ledge (exit)";
-      await this.safeWalkNear(sp.ledgeSouth, 0, "Yanille Balancing ledge south");
+      await this.jobWalk(job, sp.ledgeSouth, 1, "Yanille Balancing ledge south");
       return false;
     }
     const ledge = Locs.query().name("Balancing ledge").within(5).nearest();
@@ -74448,18 +74656,18 @@ var pvmCampMethods = {
       await ledge.interact("Walk-across");
       await Execution.delayUntil(() => yanilleZoneFor(localTile()) !== "warrior", 10000);
     }
-    return yanilleZoneFor(localTile()) !== "warrior";
+    return this.jobTried(job, "the Yanille Balancing ledge", yanilleZoneFor(localTile()) !== "warrior");
   },
 
   async pvmCampEnsureSafeExit(job) {
     if (job.campKey.startsWith("brim"))
-      return await this.leaveCampDungeonIfNeeded();
+      return this.jobTried(job, "the way out of Brimhaven Dungeon", await this.leaveCampDungeonIfNeeded());
     if (job.campKey === "firegiant")
-      return await this.pvmCampExitWaterfall();
+      return await this.pvmCampExitWaterfall(job);
     if (job.campKey === "chaosdruid" && job.subSpot === "Chaos Druid Tower")
-      return await this.pvmCampExitChaosTower();
+      return await this.pvmCampExitChaosTower(job);
     if (job.campKey === "chaosdruid" && job.subSpot === "Yanille Dungeon")
-      return await this.pvmCampExitYanilleWarrior();
+      return await this.pvmCampExitYanilleWarrior(job);
     return true;
   },
 
@@ -74571,6 +74779,7 @@ var pvmCampMethods = {
 
     if (job.fails >= 8) {
       this.log(`native PvM (${job.campKey}): repeated failures — resetting job`);
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       await this.pvmCampEnsureSafeExit(job);
       this.activeJob = null;
       this.clearLockedTask();
@@ -74605,7 +74814,7 @@ var pvmCampMethods = {
           return;
         if (!isWithinTile(job.spotTile, 6)) {
           this.status = "walking to Waterfall Fire Giants room";
-          await this.safeWalkNear(job.spotTile, 2, "Fire Giants");
+          await this.jobWalk(job, job.spotTile, 6, "Fire Giants");
           return;
         }
         job.phase = "fight";
@@ -74629,6 +74838,7 @@ var pvmCampMethods = {
             this.status = "picklocking Chaos Druid Tower door";
             await door.interact("Pick Lock") || await door.interact("Open");
             await Execution.delayTicks(3);
+            this.jobTried(job, "the Chaos Druid Tower lock", inChaosTowerBounds(localTile()));
             return;
           }
         }
@@ -74648,7 +74858,7 @@ var pvmCampMethods = {
         }
         if (zone === "north") {
           if (!isWithinTile(sp.ledgeNorth, 1)) {
-            await this.safeWalkNear(sp.ledgeNorth, 0, "Yanille Balancing ledge");
+            await this.jobWalk(job, sp.ledgeNorth, 1, "Yanille Balancing ledge");
             return;
           }
           const ledge = Locs.query().name("Balancing ledge").within(5).nearest();
@@ -74659,6 +74869,7 @@ var pvmCampMethods = {
               const z = yanilleZoneFor(localTile());
               return z === "warrior" || z === "pit";
             }, 10000);
+            this.jobTried(job, "the Yanille Balancing ledge", yanilleZoneFor(localTile()) !== "north");
             return;
           }
         }
@@ -74689,7 +74900,7 @@ var pvmCampMethods = {
       const rc = PVM_CAMPS.rockcrab;
       this.status = "running south to reset Rock Crab aggro";
       if (!isWithinTile(rc.resetTile, 2)) {
-        await this.safeWalkNear(rc.resetTile, 1, "Rock Crab aggro reset");
+        await this.jobWalk(job, rc.resetTile, 2, "Rock Crab aggro reset");
         return;
       }
       if (Skills.hpFraction() < 0.75 && this.foodInPack() === 0) {
@@ -74743,7 +74954,7 @@ var pvmCampMethods = {
     if (job.campKey === "chaosdruid" && job.subSpot === "Chaos Druid Tower") {
       const swarm = Npcs.query().where((npc) => npc && (npc.id === 411 || lcName(npc.name) === "swarm")).within(8).nearest();
       if (swarm) {
-        if (!await this.pvmCampExitChaosTower())
+        if (!await this.pvmCampExitChaosTower(job))
           return;
         const sp = PVM_CAMPS.chaosdruid.spots["Chaos Druid Tower"];
         this.status = "fleeing Swarm outside Chaos Druid Tower";
@@ -82341,6 +82552,7 @@ Object.assign(
   tradingHubMethods,
   upkeepMethods,
   runtimeMethods,
+  giveUpMethods,
   meshMethods,
   skillPlannerMethods,
   bankstandingMethods,

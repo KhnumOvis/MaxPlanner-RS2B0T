@@ -22,6 +22,7 @@ import { auditMethods } from "./planner/audit.js";
 import { tradingHubMethods } from "./trading/hub.js";
 import { upkeepMethods } from "./core/upkeep.js";
 import { runtimeMethods } from "./core/runtime.js";
+import { giveUpMethods } from "./core/giveUp.js";
 import { skillPlannerMethods } from "./planner/skillPlanner.js";
 import { bankstandingMethods } from "./activities/skills/bankstanding.js";
 import { smithingMethods } from "./activities/skills/smithing.js";
@@ -473,6 +474,7 @@ Object.assign(
   tradingHubMethods,
   upkeepMethods,
   runtimeMethods,
+  giveUpMethods,
   meshMethods,
   skillPlannerMethods,
   bankstandingMethods,

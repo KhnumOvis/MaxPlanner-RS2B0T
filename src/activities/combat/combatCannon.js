@@ -484,10 +484,12 @@ export const combatCannonMethods = {
     if (!isWithinTile(bankTile, 5)) {
       if (++job.walkTries > 15) {
         this.log(`combat: could not reach ${resolvedBank.name} - resetting combat job`);
+        this.noteGivenUp?.("cannot get to the bank");
         this.endCombatJob(job);
         return;
       }
       if (!await this.safeWalkNear(bankTile, 3, resolvedBank.name)) {
+        this.noteGivenUp?.("cannot get to the bank", { times: 3 });
         this.endCombatJob(job);
       }
       return;
@@ -620,10 +622,12 @@ export const combatCannonMethods = {
         if (!isWithinTile(anchor, tier.radius)) {
           if (++job.walkTries > 15) {
             this.log(`combat: could not reach ${tier.name} - resetting combat job`);
+            this.noteGivenUp?.("cannot get there");
             this.endCombatJob(job);
             return;
           }
           if (!await this.safeWalkNear(anchor, 3, tier.name)) {
+            this.noteGivenUp?.("cannot get there", { times: 3 });
             this.endCombatJob(job);
           }
           return;
@@ -863,7 +867,7 @@ export const combatCannonMethods = {
   },
 
   isFightSpotBlocked(key) {
-    return Date.now() < (this.fightBlocks?.get(key) ?? 0);
+    return Date.now() < (this.fightBlocks?.get(key) ?? 0) || !!this.isPlaceAvoided?.(key);
   },
 
   noteFightSpotDeath(key, now = Date.now()) {

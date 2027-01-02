@@ -173,6 +173,7 @@ export const runtimeMethods = {
       }
       return true;
     }
+    this.noteGivenUp?.("no change for minutes");
     if (this.meshTransfer)
       await this.abortMeshTransfer("watchdog_reset", true);
     if (this.qmSession)
@@ -236,6 +237,8 @@ export const runtimeMethods = {
     this.wd.loop = null;
     const key = this.skipKey();
     if (key && !key.startsWith("activity:mesh")) {
+      if (this.jobPlaceKey?.(this.activeJob))
+        this.noteGivenUp("walking about without getting anywhere"); // the task comes back later, but not at this place
       await this.giveUpTask(key, "going in circles");
       return true;
     }

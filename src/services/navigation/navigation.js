@@ -757,6 +757,8 @@ export const navigationMethods = {
     const allowCross = this.settings.bool("allowCrossWhiteWolf", false) || this.isQuestCrossWwmAllowed();
     // Always disembark ship decks (plane 1 Gangplank) and descend Gnome Stronghold / Grand Tree upper floors before routing!
     await this.disembarkShipIfNeeded();
+    if (isBrimhavenArenaTile(localTile()) && !isBrimhavenArenaTile(dest) && !await this.leaveBrimhavenArena())
+      return false;
     const curPos = localTile();
     if (curPos && (curPos.level ?? 0) > 0 && isGnomeStrongholdTile(curPos) && !isGnomeCourseTile(curPos)) {
       // Every one of the rooms has its own stairs: down to the ground, even when the next one is on the same floor

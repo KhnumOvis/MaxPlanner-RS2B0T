@@ -115,7 +115,7 @@ export const herblorePipelineMethods = {
       if (!pair.gatherable || herbLvl < pair.level)
         continue;
       const def = this.findSecondarySourceDef(pair.secName);
-      if (!def)
+      if (!def || this.isPlaceAvoided?.(`herb:${def.name}`))
         continue;
       if ((pair.wilderness || def.wilderness) && !allowWildy)
         continue;
@@ -166,7 +166,7 @@ export const herblorePipelineMethods = {
     const def = this.findSecondarySourceDef(groundSecondaryName(id));
     const { hasShield, hasDustyKey } = this.herbloreSupplies(this.getSnapshot());
     const food = this.getSnapshot().foodCount;
-    if (!def || (def.anchor && !this.canTravelTo(def.anchor)))
+    if (!def || (def.anchor && !this.canTravelTo(def.anchor)) || this.isPlaceAvoided?.(`herb:${def.name}`))
       return "out of reach";
     if ((def.needShield && !hasShield) || (def.keyId && !hasDustyKey))
       return "no shield or key for that place";
@@ -214,8 +214,10 @@ export const herblorePipelineMethods = {
     if (reachedGoal || job.fails >= 6) {
       if (Shop.isOpen())
         await Shop.close();
-      if (def.gate && !await this.exitTaverleyScaleGate(def))
+      if (def.gate && !await this.exitTaverleyScaleGate(def, job))
         return;
+      if (!reachedGoal)
+        this.noteGivenUp?.(`failed ${job.fails} times`);
       this.log(`native herblore secondaries finished: ${n(job.gathered)} x ${def.name} (${reachedGoal ? "target met" : "repeated failures"})`);
       this.activeJob = null;
       this.forceBankAudit = true;
@@ -343,7 +345,7 @@ export const herblorePipelineMethods = {
     if (job.banking || fullAndNoFood || needShieldNow || needKeyNow || needToolNow || needCoinsNow) {
       if (Shop.isOpen())
         await Shop.close();
-      if (def.gate && !await this.exitTaverleyScaleGate(def))
+      if (def.gate && !await this.exitTaverleyScaleGate(def, job))
         return;
       this.status = `banking ${def.name} at ${def.bankName}`;
       const prefBank = def.bankTile ? { name: def.bankName, tile: def.bankTile } : null;
@@ -460,6 +462,7 @@ export const herblorePipelineMethods = {
           else
             await gateLoc.interact(def.gate.op);
           await Execution.delayUntil(() => (localTile()?.x ?? 9999) <= def.gate.inside.x, 4500);
+          this.jobTried?.(job, "the Dusty key gate", (localTile()?.x ?? 9999) <= def.gate.inside.x);
           return;
         }
       }
@@ -510,7 +513,7 @@ export const herblorePipelineMethods = {
     }
   },
 
-  async exitTaverleyScaleGate(def) {
+  async exitTaverleyScaleGate(def, job = null) {
     if (!def?.gate)
       return true;
     const here = localTile();
@@ -519,7 +522,7 @@ export const herblorePipelineMethods = {
       return true;
     if (!isWithinTile(def.gate.inside, 2)) {
       this.status = "walking to Taverley Dusty key gate (exit)";
-      await this.safeWalkNear(def.gate.inside, 1, "Taverley Dusty key gate");
+      await this.jobWalk(job, def.gate.inside, 2, "Taverley Dusty key gate");
       return false;
     }
     const gateLoc = Locs.query().where((l) => l.id === def.gate.locId || lcName(l.name) === "gate").withinOf(def.gate.inside, 5).nearest();
@@ -528,7 +531,7 @@ export const herblorePipelineMethods = {
       await gateLoc.interact(def.gate.op);
       await Execution.delayUntil(() => (localTile()?.x ?? 0) >= def.gate.outside.x, 4500);
     }
-    return (localTile()?.x ?? 0) >= def.gate.outside.x;
+    return this.jobTried(job, "the Dusty key gate on the way out", (localTile()?.x ?? 0) >= def.gate.outside.x);
   },
 
   // ============================================================================

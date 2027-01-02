@@ -36,6 +36,7 @@ const ORDER = [
   "services/navigation/mountainTunnel.js",
   "core/upkeep.js",
   "core/runtime.js",
+  "core/giveUp.js",
   "core/activityRegistry.js",
   "ui/logControls.js",
   "core/playerControls.js",

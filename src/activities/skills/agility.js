@@ -4,6 +4,7 @@ import { bankCoins, bankCount, chebyshevDist, driveChatDialog, getTileCoords, in
 import { COMBAT_POTIONS } from "../../data/combat.js";
 import { MAX_XP, lcName, n } from "../../data/items.js";
 import { BARBARIAN_AGILITY, BRIMHAVEN_AGILITY, BRIMHAVEN_OBSTACLE_RULES, GNOME_AGILITY, WILDERNESS_AGILITY } from "../../data/world.js";
+import { questWalkedTo } from "../../quests/helpers.js";
 
 // The two gnome pipes. The server locks each for everybody for 13 ticks after someone has gone in, keeps no line, and a refused
 // try costs nothing. Skipping one costs the pipe's XP and the lap bonus: 63 XP a minute instead of 109, measured on the bench.
@@ -71,17 +72,18 @@ export const agilityMethods = {
       return null;
     const agilLvl = Skills.level("agility");
     const allowWildy = this.settings.bool("allowWilderness", false);
-    if (agilLvl >= WILDERNESS_AGILITY.level && allowWildy && this.foodCount() >= 8 && this.canTravelTo(WILDERNESS_AGILITY.gateTile))
+    const isShut = (course) => !!this.isPlaceAvoided?.(`agility:${course}`);
+    if (agilLvl >= WILDERNESS_AGILITY.level && allowWildy && !isShut("wilderness") && this.foodCount() >= 8 && this.canTravelTo(WILDERNESS_AGILITY.gateTile))
       return "wilderness";
     const brimLvl = 40;
-    const canGnome = this.canTravelTo(GNOME_AGILITY.gateTile);
-    const canBrim = agilLvl >= brimLvl
+    const canGnome = !isShut("gnome") && this.canTravelTo(GNOME_AGILITY.gateTile);
+    const canBrim = agilLvl >= brimLvl && !isShut("brimhaven")
       && this.coins >= (BRIMHAVEN_AGILITY.entryFee + BRIMHAVEN_AGILITY.boatFare * 2)
       && this.foodCount() >= 8
       && (this.canTravelTo(BRIMHAVEN_AGILITY.izzyTile) || this.canTravelTo(BRIMHAVEN_AGILITY.ardyDockTile));
     if (canBrim)
       return "brimhaven";
-    if (agilLvl >= BARBARIAN_AGILITY.level && this.barcrawlDone && this.foodCount() >= 6 && this.canTravelTo(BARBARIAN_AGILITY.pipeTile))
+    if (agilLvl >= BARBARIAN_AGILITY.level && !isShut("barbarian") && this.barcrawlDone && this.foodCount() >= 6 && this.canTravelTo(BARBARIAN_AGILITY.pipeTile))
       return "barbarian";
     if (canGnome)
       return "gnome";
@@ -106,6 +108,7 @@ export const agilityMethods = {
       job.noXpRounds++;
       this.log(`agility (${job.course}): no XP for 3 min (round ${job.noXpRounds})`);
       if (job.noXpRounds >= 3) {
+        this.noteGivenUp?.("no XP for a long time");
         if (job.course === "brimhaven" && isBrimhavenArenaTile(localTile())) {
           job.phase = "exit";
         } else {
@@ -186,6 +189,7 @@ export const agilityMethods = {
     }
     if ((job.fails ?? 0) >= 8) {
       this.log(`${job.course} agility: repeated obstacle failures - resetting job`);
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.needsReaudit = true;
@@ -218,7 +222,9 @@ export const agilityMethods = {
       const gate = Locs.query().where((l) => l && gateIds.includes(l.id)).withinOf(entry, 6).nearest();
       if (gate && await interactAny(gate, ["Squeeze-through", "Open"])) {
         const inside = (t, r) => !!t && !!r && t.x >= r.minX && t.x <= r.maxX && t.z >= r.minZ && t.z <= r.maxZ;
-        await Execution.delayUntil(() => inside(localTile(), b) || inside(localTile(), cfg.entryFall), cfg.entryMs ?? 6500);
+        const entered = () => inside(localTile(), b) || inside(localTile(), cfg.entryFall);
+        await Execution.delayUntil(entered, cfg.entryMs ?? 6500);
+        this.jobTried?.(job, "the way into the course", entered());
         return;
       }
       job.fails = (job.fails ?? 0) + 1;
@@ -300,6 +306,7 @@ export const agilityMethods = {
     }
     if (job.fails >= 8) {
       this.log("gnome agility: repeated obstacle failures - resetting job");
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.needsReaudit = true;
@@ -318,6 +325,7 @@ export const agilityMethods = {
             await ChatDialog.continue();
             await Execution.delayTicks(2);
           }
+          this.jobTried?.(job, "the Gnome Stronghold gate", (localTile()?.z ?? 0) >= 3384);
           return;
         }
       }
@@ -578,6 +586,20 @@ export const agilityMethods = {
     return matched[0];
   },
 
+  // An obstacle that did not work three times running is gone round for ten minutes, where there is another way.
+  noteBrimhavenEdge(from, to, crossed, now = Date.now()) {
+    const all = this.agility.badEdges ??= new Map();
+    const key = [from.key, to.key].sort().join("|");
+    if (crossed) {
+      all.delete(key);
+      return;
+    }
+    const fails = (all.get(key)?.fails ?? 0) + 1;
+    all.set(key, { fails, until: fails >= 3 ? now + 600000 : 0 });
+    if (fails === 3)
+      this.log(`brimhaven agility: the obstacle between ${key.replace("|", " and ")} does not work - going round it`);
+  },
+
   brimhavenDijkstraPath(startNode, targetNode, agilLvl) {
     const dist = new Map;
     const prev = new Map;
@@ -610,6 +632,8 @@ export const agilityMethods = {
             continue; // Cannot pass this obstacle at current effective Agility level
           weight = obs.rule.cost;
         }
+        if (Date.now() < (this.agility?.badEdges?.get([cur.key, nKey].sort().join("|"))?.until ?? 0))
+          weight += 1000; // only when nothing else leads there
         const alt = curD + weight;
         if (alt < dist.get(nKey)) {
           dist.set(nKey, alt);
@@ -631,7 +655,8 @@ export const agilityMethods = {
     const { from, to } = edge;
     const obs = edge.obs ?? this.findCorridorObstacle(from, to);
     if (!obs) {
-      await walkNear(new Tile(to.x, to.z, 3), 2);
+      const arrived = await walkNear(new Tile(to.x, to.z, 3), 2);
+      this.noteBrimhavenEdge(from, to, arrived !== false);
       return true;
     }
     const approachX = from.x + Math.sign(to.x - from.x) * 3;
@@ -650,13 +675,58 @@ export const agilityMethods = {
         }
       } catch (err) { rethrowStop(err); this.recordError("agility:crossBrimhavenEdge", err); }
     }
-    if (!clicked)
+    if (!clicked) {
+      this.noteBrimhavenEdge(from, to, false);
       return false;
+    }
 
     const reachedOrFell = () => this.hasReachedBrimhavenOrFell(before, to);
     await Execution.delayUntil(reachedOrFell, 7000);
     await Execution.delayUntil(() => !Game.animating(), 2000);
-    return reachedOrFell();
+    const crossed = reachedOrFell();
+    this.noteBrimhavenEdge(from, to, crossed);
+    return crossed;
+  },
+
+  // One step towards the ladder out of the arena.
+  async brimhavenExitLeg() {
+    const here = localTile();
+    if ((here?.level ?? 0) === 0) {
+      this.status = "climbing out of Brimhaven pit floor";
+      await this.climbOutOfBrimhavenPit();
+      return;
+    }
+    const curNode = this.nearestBrimhavenNode(here);
+    const exitNode = { col: 4, row: 4, key: "4,4", x: 2805, z: 9590, level: 3 };
+    if (curNode && curNode.key !== exitNode.key) {
+      this.status = "pathing to Brimhaven exit ladder";
+      const path = this.brimhavenDijkstraPath(curNode, exitNode, Skills.level("agility"));
+      if (path.length > 0) {
+        await this.crossBrimhavenEdge(path[0]);
+        return;
+      }
+    }
+    const exitLadder = Locs.query()
+      .where((l) => l.id === BRIMHAVEN_AGILITY.exitLadderId || lcName(l.name) === "ladder")
+      .withinOf(BRIMHAVEN_AGILITY.exitLadderTile, 6)
+      .nearest();
+    if (exitLadder) {
+      await exitLadder.interact("Climb-up");
+      await Execution.delayUntil(() => !isBrimhavenArenaTile(localTile()), 5000);
+    }
+  },
+
+  // A job can end inside the arena: whatever comes next, the bot has to get out first. True once it is outside.
+  async leaveBrimhavenArena() {
+    for (let leg = 0; leg < 16 && isBrimhavenArenaTile(localTile()); leg++) {
+      const food = Skills.hpFraction() < 0.5 ? this.heldFood?.() : null;
+      if (food)
+        await food.interact("Eat");
+      else
+        await this.brimhavenExitLeg();
+      await Execution.delayTicks(1);
+    }
+    return !isBrimhavenArenaTile(localTile());
   },
 
   // ---- Brimhaven Travel (Ardougne Ship <-> Brimhaven Dock or Glory -> Karamja) ------------------
@@ -707,7 +777,7 @@ export const agilityMethods = {
     await Execution.delayUntil(() => isKaramjaTile(localTile()) || ChatDialog.isOpen(), 5000);
     await driveChatDialog(/yes|brimhaven|okay|pay/i, { maxSteps: 6, stopWhen: () => isKaramjaTile(localTile()) });
     await Execution.delayUntil(() => isKaramjaTile(localTile()), 8000);
-    return isKaramjaTile(localTile());
+    return this.jobTried?.(this.activeJob, "the boat to Brimhaven", isKaramjaTile(localTile())) ?? isKaramjaTile(localTile());
   },
 
   async sailBackFromBrimhaven() {
@@ -772,7 +842,9 @@ export const agilityMethods = {
     const ticketsHeld = invCountById(BRIMHAVEN_AGILITY.ticketId);
     if (job.fails >= 8 && job.phase !== "exit") {
       this.log("brimhaven agility: repeated failures - exiting arena");
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       if (inArena) {
+        job.givenUp = true; // out, and not back in after the bank
         job.phase = "exit";
         job.fails = 0;
         return;
@@ -846,6 +918,8 @@ export const agilityMethods = {
       if (!isWithinTile(BRIMHAVEN_AGILITY.izzyTile, 8)) {
         this.status = "walking to Brimhaven Agility Arena entrance";
         await walkNear(BRIMHAVEN_AGILITY.izzyTile, 3);
+        if (!questWalkedTo(this, job.walks ??= {}, BRIMHAVEN_AGILITY.izzyTile, 8, "the arena") && job.walks.stuckWalk)
+          this.giveUpJob(job, "cannot get to the arena");
         return;
       }
 
@@ -908,29 +982,7 @@ export const agilityMethods = {
     // 3. Exit Arena cleanly -> redeem tickets -> return to mainland if session over
     if (job.phase === "exit") {
       if (inArena) {
-        if ((here?.level ?? 0) === 0) {
-          this.status = "climbing out of Brimhaven pit floor";
-          await this.climbOutOfBrimhavenPit();
-          return;
-        }
-        const curNode = this.nearestBrimhavenNode(here);
-        const exitNode = { col: 4, row: 4, key: "4,4", x: 2805, z: 9590, level: 3 };
-        if (curNode && curNode.key !== exitNode.key) {
-          this.status = "pathing to Brimhaven exit ladder";
-          const path = this.brimhavenDijkstraPath(curNode, exitNode, Skills.level("agility"));
-          if (path.length > 0) {
-            await this.crossBrimhavenEdge(path[0]);
-            return;
-          }
-        }
-        const exitLadder = Locs.query()
-          .where((l) => l.id === BRIMHAVEN_AGILITY.exitLadderId || lcName(l.name) === "ladder")
-          .withinOf(BRIMHAVEN_AGILITY.exitLadderTile, 6)
-          .nearest();
-        if (exitLadder) {
-          await exitLadder.interact("Climb-up");
-          await Execution.delayUntil(() => !isBrimhavenArenaTile(localTile()), 5000);
-        }
+        await this.brimhavenExitLeg();
         return;
       }
 
@@ -938,7 +990,7 @@ export const agilityMethods = {
       if (ticketsHeld >= redeemAt || (sessionOver && ticketsHeld >= 100) || Skills.xp("agility") >= MAX_XP) {
         await this.redeemBrimhavenTickets();
       }
-      if (sessionOver || Skills.xp("agility") >= MAX_XP || job.noXpRounds >= 3) {
+      if (sessionOver || Skills.xp("agility") >= MAX_XP || job.noXpRounds >= 3 || job.givenUp) {
         await this.sailBackFromBrimhaven();
         if (!isKaramjaTile(localTile())) {
           if (job.goalHit)

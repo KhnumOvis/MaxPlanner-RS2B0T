@@ -20,8 +20,10 @@ export const jewelryMagicMethods = {
       return;
     }
     if (job.fails >= 4 || !this.canTravelTo(furnace.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`jewelry: ${jewel.name} at ${furnace.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
@@ -266,6 +268,7 @@ export const jewelryMagicMethods = {
     if (job.fails >= 4) {
       if (job.fails >= 4)
         this.log(`enchant: ${spell.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
