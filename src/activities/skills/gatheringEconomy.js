@@ -5,6 +5,7 @@ import { WHITE_WOLF_DIVIDER_X, lcName, itemName, n } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
 import { FALLBACK_ROCK_IDS, FISHING_GEAR_IDS, GATHER_SKILL, GATHER_SOURCES } from "../../data/world.js";
 import { xpForLevel } from "../../planner/engine.js";
+import { nodeKeyForTile, pickDelegatedNode } from "../../mesh/sharedSites.js";
 
 export const gatheringEconomyMethods = {
   gatherSpotKey(id, tile) {
@@ -306,6 +307,7 @@ export const gatheringEconomyMethods = {
     job.toolFails = 0;
 
     if (invFull()) {
+      this.meshClaimNode?.(null);
       this.status = `banking logs (trip ${this.jobTripsDone + 1})`;
       const bankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(bankDest) && await this.openBankReady()) {
@@ -337,7 +339,7 @@ export const gatheringEconomyMethods = {
 
     const findSafeTree = () => {
       const entTiles = nearbyEntTiles(source.tile, 18);
-      return Locs.query()
+      const q = Locs.query()
         .name(...source.treeNames)
         .action("Chop down")
         .withinOf(source.tile, 14)
@@ -346,8 +348,16 @@ export const gatheringEconomyMethods = {
             return true;
           const lt = loc.tile();
           return !entTiles.some((et) => chebyshevDist(et, lt) <= 1);
-        })
-        .nearest();
+        });
+      const list = typeof q.results === "function" ? (q.results() ?? []).filter(Boolean) : [q.nearest()].filter(Boolean);
+      if (!list.length)
+        return null;
+      const spotKey = source.spotKey ?? this.gatherSpotKey(job.id, source.tile);
+      const peers = this.isMeshEnabled() ? (this.meshPeersAtSpot?.(spotKey) ?? []) : [];
+      const pick = pickDelegatedNode(list, peers, this.mesh?.peerId, localTile(), { nodeId: job.id });
+      if (pick.delegated && this.mesh)
+        this.mesh.nodeAvoids = (this.mesh.nodeAvoids ?? 0) + 1;
+      return pick.node;
     };
 
     if (this.maybeYieldGatherSpotToPeer(job))
@@ -357,9 +367,11 @@ export const gatheringEconomyMethods = {
     const tree = findSafeTree();
 
     if (!tree) {
+      this.meshClaimNode?.(null);
       await Execution.delayTicks(3);
       return;
     }
+    this.meshClaimNode?.(nodeKeyForTile(tree.tile?.(), job.id));
 
     const beforeXp = Skills.xp("woodcutting");
     const beforeUsed = invUsed();
@@ -685,6 +697,7 @@ export const gatheringEconomyMethods = {
         }
         return;
       }
+      this.meshClaimNode?.(null);
       this.status = `banking ore (trip ${this.jobTripsDone + 1})`;
       const mineBankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(mineBankDest) && await this.openBankReady()) {
@@ -737,11 +750,21 @@ export const gatheringEconomyMethods = {
     }
     const gasSet = toIdSet(GAS_ROCK_IDS);
 
-    const findSafeRock = () => Locs.query()
-      .action("Mine")
-      .withinOf(source.tile, 12)
-      .where((loc) => !gasSet.has(loc.id) && (!rockSet || rockSet.size === 0 || rockSet.has(loc.id)))
-      .nearest();
+    const findSafeRock = () => {
+      const q = Locs.query()
+        .action("Mine")
+        .withinOf(source.tile, 12)
+        .where((loc) => !gasSet.has(loc.id) && (!rockSet || rockSet.size === 0 || rockSet.has(loc.id)));
+      const list = typeof q.results === "function" ? (q.results() ?? []).filter(Boolean) : [q.nearest()].filter(Boolean);
+      if (!list.length)
+        return null;
+      const spotKey = source.spotKey ?? this.gatherSpotKey(job.id, source.tile);
+      const peers = this.isMeshEnabled() ? (this.meshPeersAtSpot?.(spotKey) ?? []) : [];
+      const pick = pickDelegatedNode(list, peers, this.mesh?.peerId, localTile(), { nodeId: job.id });
+      if (pick.delegated && this.mesh)
+        this.mesh.nodeAvoids = (this.mesh.nodeAvoids ?? 0) + 1;
+      return pick.node;
+    };
 
     if (this.maybeYieldGatherSpotToPeer(job))
       return;
@@ -749,6 +772,7 @@ export const gatheringEconomyMethods = {
     const rock = findSafeRock();
 
     if (!rock) {
+      this.meshClaimNode?.(null);
       job.noRockSince ||= Date.now();
       if (Date.now() - job.noRockSince > 180000) {
         this.cooldownGatherSpot(job.id, source.tile, source.label, "no rocks for 3 minutes");
@@ -759,6 +783,7 @@ export const gatheringEconomyMethods = {
       await Execution.delayTicks(3);
       return;
     }
+    this.meshClaimNode?.(nodeKeyForTile(rock.tile?.(), job.id));
     job.noRockSince = 0;
 
     const beforeXp = Skills.xp("mining");
