@@ -1,6 +1,6 @@
 // src/activities/combat/combatCannon.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping, Ranged/Cannon Armor & Auto Tier Re-Gearing
 import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Reachability, Skills, Special, Tile, Trade } from "@rs2b0t/api";
-import { bankCount, driveChatDialog, interactAny, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, noteAlive, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
+import { bankCount, driveChatDialog, interactAny, interactReachable, invCoins, invCountById, invFree, invFull, isWithinTile, isZanarisTile, localTile, noteAlive, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, stepBracket, rethrowStop } from "../../core/abiHelpers.js";
 import { COMBAT_MELEE_SLOTS, COMBAT_POTIONS, COMBAT_RANGED_SLOTS, COMBAT_TIERS, MARKET_BASELINE, MELEE_SKILLS } from "../../data/combat.js";
 import { COINS_ID, TOOL_NAME_RE, itemName, lcName, n } from "../../data/items.js";
 import { isQuestComplete, normQuest } from "../../data/quests.js";
@@ -575,9 +575,12 @@ export const combatCannonMethods = {
   combatTarget(job) {
     const t = job.tier;
     const alive = (npc) => npc.valid() && !(npc.health === 0 && npc.snap?.totalHealth > 0);
+    const reachable = (npc) => Boolean(Reachability.canReach(npc.tile(), { adjacentOk: true }));
     const q = () => Npcs.query().name(t.target).withinOf(t.anchor, t.radius);
-    return q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
-      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && Reachability.canReach(npc.tile(), { adjacentOk: true })).nearest();
+    return q().where((npc) => alive(npc) && npc.targetsMe() && reachable(npc)).nearest()
+      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && reachable(npc)).nearest()
+      ?? q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
+      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
   },
 
   async runCombatJob() {
@@ -726,7 +729,7 @@ export const combatCannonMethods = {
         const healer = Npcs.query().name(tier.freeHealNpc).action("Talk-to").within(10).nearest();
         if (healer) {
           this.status = `healing at ${tier.freeHealNpc} (${tier.name})`;
-          await interactAny(healer, ["Talk-to"]);
+          await interactReachable(healer, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 });
           await Execution.delayUntil(() => ChatDialog.isOpen(), 3500);
           await driveChatDialog(/heal|hurt|yes|please/i, { maxSteps: 6, requireOpen: true });
           return;
@@ -819,10 +822,17 @@ export const combatCannonMethods = {
       return;
     this.status = `attacking ${tier.target}`;
     job.idle = 0;
-    if (await target.interact("Attack"))
+    if (await interactReachable(target, ["Attack"], { bot: this, allowWalk: melee, walkTimeoutMs: 8000 })) {
+      job.doorFails = 0;
       await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
-    else
+    } else {
+      job.doorFails = (job.doorFails ?? 0) + 1;
+      if (job.doorFails >= 4) {
+        job.doorFails = 0;
+        job.phase = "walk";
+      }
       await Execution.delayTicks(2);
+    }
   },
 
   endCombatJob(job, reason) {

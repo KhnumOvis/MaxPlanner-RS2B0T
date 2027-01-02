@@ -1,6 +1,6 @@
 // src/activities/skills/bankstanding.js: Tanning, spinning and recipe training
 import { Bank, ChatDialog, Execution, Game, GroundItems, Inventory, Locs, Npcs, Skills } from "@rs2b0t/api";
-import { bankCoins, bankCount, canReachTile, invCoins, invCountById, isWithinTile, localTile, planarDist, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, rethrowStop } from "../../core/abiHelpers.js";
+import { bankCoins, bankCount, canReachTile, interactReachable, invCoins, invCountById, isWithinTile, localTile, openBlockingDoor, planarDist, safeDepositAllExcept, safeWithdrawById, safeWithdrawByName, rethrowStop } from "../../core/abiHelpers.js";
 import { TRAIN_TOOLS, itemName, lcName, n } from "../../data/items.js";
 
 export const bankstandingMethods = {
@@ -107,15 +107,11 @@ export const bankstandingMethods = {
         await Execution.delayTicks(4);
         return;
       }
-      let interacted = false;
-      for (const op of ["Trade", "Tan", "Talk-to"]) {
-        try {
-          if (await npc.interact(op)) {
-            interacted = true;
-            break;
-          }
-        } catch (err) { rethrowStop(err); this.recordError("bankstanding:runTanJob", err); }
-      }
+      const interacted = await interactReachable(npc, ["Trade", "Tan", "Talk-to"], {
+        bot: this,
+        walkTimeoutMs: 6000,
+        onError: (err) => this.recordError("bankstanding:runTanJob", err)
+      });
       if (!interacted) {
         job.fails++;
         await Execution.delayTicks(3);
@@ -248,11 +244,14 @@ export const bankstandingMethods = {
         await Execution.delayTicks(3);
         return;
       }
+      const wt = wheelLoc.tile?.();
+      if (wt && !canReachTile(wt))
+        await openBlockingDoor(wt, { bot: this, radius: 6 });
       const rawItem = Inventory.items().find((i) => i.id === rawId);
       if (rawItem && typeof rawItem.useOn === "function")
         await rawItem.useOn(wheelLoc);
       else
-        await wheelLoc.interact("Spin");
+        await interactReachable(wheelLoc, ["Spin"], { bot: this, walkTimeoutMs: 6000 });
       await Execution.delayUntil(() => ChatDialog.isMakeMenu() || ChatDialog.isMainMakePanel() || ChatDialog.canContinue() || invCountById(rawId) < before, 4000);
       if (ChatDialog.isMakeMenu()) {
         await ChatDialog.makeX(outName, 28) || await ChatDialog.make(outName);

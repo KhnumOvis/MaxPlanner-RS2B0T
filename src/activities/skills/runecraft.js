@@ -1,6 +1,6 @@
 // src/activities/skills/runecraft.js: Law, Nature, Zanaris Cosmic & Elemental Runecrafting
 import { Bank, ChatDialog, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Skills, Tile } from "@rs2b0t/api";
-import { bankCoins, bankCount, chebyshevDist, driveChatDialog, interactAny, invCoins, invCountById, invFree, invFull, invUsed, isEntranaTile, isKaramjaTile, isWithinTile, isZanarisTile, localTile, planarDist, safeDepositAllExcept, safeWithdrawById, walkNear, safeWithdrawByName, rethrowStop } from "../../core/abiHelpers.js";
+import { bankCoins, bankCount, chebyshevDist, driveChatDialog, interactAny, interactReachable, invCoins, invCountById, invFree, invFull, invUsed, isEntranaTile, isKaramjaTile, isWithinTile, isZanarisTile, localTile, planarDist, safeDepositAllExcept, safeWithdrawById, walkNear, safeWithdrawByName, rethrowStop } from "../../core/abiHelpers.js";
 import { itemName, lcName } from "../../data/items.js";
 import { isQuestComplete } from "../../data/quests.js";
 import { BANKS_2004, ALL_TELE_JEWELRY_IDS, TELEPORT_JEWELRY } from "../../data/world.js";
@@ -159,7 +159,7 @@ export const runecraftMethods = {
     }
     this.status = `attacking ${spot.npc} for ${talName}`;
     job.idle = 0;
-    if (await target.interact("Attack"))
+    if (await interactReachable(target, ["Attack"], { bot: this, walkTimeoutMs: 8000 }))
       await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
     else
       await Execution.delayTicks(2);
@@ -256,10 +256,9 @@ export const runecraftMethods = {
       return;
     }
     this.status = `teleporting to Rune Essence mine (${teleporter.npc})`;
-    let ok;
-    try { ok = await npc.interact("Teleport"); } catch (err) { rethrowStop(err); ok = false; }
+    const ok = await interactReachable(npc, ["Teleport"], { bot: this, walkTimeoutMs: 6000 });
     if (!ok) {
-      await npc.interact("Talk-to");
+      await interactReachable(npc, ["Talk-to"], { bot: this, walkTimeoutMs: 6000 });
       await Execution.delayUntil(() => ChatDialog.isOpen(), 3500);
       await driveChatDialog(/teleport|essence|mine/i, { maxSteps: 5, stopWhen: () => (localTile()?.z ?? 0) >= 4000, breakOnMatch: true, breakOnNoMatch: true });
     }
@@ -336,7 +335,7 @@ export const runecraftMethods = {
         }
         const beforeEss = invCountById(1436);
         const xp0 = Skills.xp("runecraft");
-        await altarLoc.interact("Craft-rune");
+        await interactReachable(altarLoc, ["Craft-rune"], { bot: this, walkTimeoutMs: 6000 });
         await Execution.delayUntil(() => invCountById(1436) < beforeEss || Skills.xp("runecraft") > xp0, 5000);
         if (invCountById(1436) < beforeEss || Skills.xp("runecraft") > xp0) {
           job.fails = 0;
@@ -366,7 +365,7 @@ export const runecraftMethods = {
       this.status = `exiting ${altar.label} portal`;
       const portal = Locs.query().name("Portal").within(28).nearest();
       if (portal) {
-        await interactAny(portal, ["Use", "Enter"]);
+        await interactReachable(portal, ["Use", "Enter"], { bot: this, walkTimeoutMs: 6000 });
         await Execution.delayUntil(() => chebyshevDist(localTile(), altar.altarTile) > 40, 5000);
       } else if (altar.key === "cosmic") {
         await walkNear(new Tile(2162, 4833, 0), 3);
@@ -393,7 +392,7 @@ export const runecraftMethods = {
         }
         const monk = Npcs.query().name("Monk of Entrana").within(12).nearest();
         if (monk) {
-          await interactAny(monk, ["Take-boat", "Talk-to"]);
+          await interactReachable(monk, ["Take-boat", "Talk-to"], { bot: this, walkTimeoutMs: 6000 });
           await Execution.delayUntil(() => !isEntranaTile(localTile()) || ChatDialog.isOpen(), 5000);
           if (ChatDialog.isOpen())
             await driveChatDialog(/yes|port sarim|leave/i, { maxSteps: 5, stopWhen: () => !isEntranaTile(localTile()) });

@@ -1,6 +1,6 @@
 // src/activities/combat/pvmCamps.js: Unified Combat Gearing, Skill-Scoped Combat NPC Shopping & Auto Tier Re-Gearing
-import { Bank, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Skills, Tile } from "@rs2b0t/api";
-import { bankCount, chebyshevDist, getTileCoords, interactAny, invCount, invCountById, invFree, invFull, isWithinTile, localTile, safeDepositAllExcept, safeWithdrawById, rethrowStop } from "../../core/abiHelpers.js";
+import { Bank, Equipment, Execution, Game, GroundItems, Inventory, Locs, Npcs, Reachability, Skills, Tile } from "@rs2b0t/api";
+import { bankCount, chebyshevDist, getTileCoords, interactAny, interactReachable, invCount, invCountById, invFree, invFull, isWithinTile, localTile, safeDepositAllExcept, safeWithdrawById, rethrowStop } from "../../core/abiHelpers.js";
 import { MELEE_SKILLS } from "../../data/combat.js";
 import { MAX_XP, lcName, n } from "../../data/items.js";
 import { isQuestComplete } from "../../data/quests.js";
@@ -898,8 +898,11 @@ export const pvmCampMethods = {
       ? PVM_CAMPS.chaosdruid.spots[job.subSpot].npc
       : PVM_CAMPS[job.campKey].npc;
     const alive = (npc) => npc.valid() && roomOk(npc) && !(npc.health === 0 && npc.snap?.totalHealth > 0);
+    const reachable = (npc) => Boolean(Reachability.canReach(npc.tile(), { adjacentOk: true }));
     const q = () => Npcs.query().name(npcName).withinOf(job.spotTile, radius);
-    const target = q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
+    const target = q().where((npc) => alive(npc) && npc.targetsMe() && reachable(npc)).nearest()
+      ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer() && reachable(npc)).nearest()
+      ?? q().where((npc) => alive(npc) && npc.targetsMe()).nearest()
       ?? q().where((npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer()).nearest();
 
     if (target) {
@@ -907,10 +910,17 @@ export const pvmCampMethods = {
         return;
       this.status = `attacking ${npcName}`;
       job.idle = 0;
-      if (await target.interact("Attack")) {
+      const allowWalk = job.style !== "magic" && job.style !== "ranged";
+      if (await interactReachable(target, ["Attack"], { bot: this, allowWalk, walkTimeoutMs: 8000 })) {
+        job.doorFails = 0;
         await Execution.delayUntil(() => Game.inCombat() || !target.valid(), 4000);
         job.failedWakes = 0;
       } else {
+        job.doorFails = (job.doorFails ?? 0) + 1;
+        if (job.doorFails >= 4) {
+          job.doorFails = 0;
+          job.phase = "walk";
+        }
         await Execution.delayTicks(2);
       }
       return;
