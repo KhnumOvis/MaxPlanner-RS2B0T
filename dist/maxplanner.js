@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source aeda9beaa0eb0ebb
+// source 51a8456b836a8b8e
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -6447,7 +6447,10 @@ async function openBlockingDoor(targetTile, opts = {}) {
   const radius = opts.radius ?? 8;
   const nameSet = new Set(names.map((nm) => normalizeName(nm)));
   const now = opts.now ?? Date.now();
-  const q = Locs.query()
+  const baseQuery = Locs?.query?.();
+  if (!baseQuery || typeof baseQuery.where !== "function")
+    return false;
+  const q = baseQuery
     .where((l) => {
       if (!l || !nameSet.has(normalizeName(l.name)))
         return false;

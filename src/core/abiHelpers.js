@@ -373,7 +373,10 @@ export async function openBlockingDoor(targetTile, opts = {}) {
   const radius = opts.radius ?? 8;
   const nameSet = new Set(names.map((nm) => normalizeName(nm)));
   const now = opts.now ?? Date.now();
-  const q = Locs.query()
+  const baseQuery = Locs?.query?.();
+  if (!baseQuery || typeof baseQuery.where !== "function")
+    return false;
+  const q = baseQuery
     .where((l) => {
       if (!l || !nameSet.has(normalizeName(l.name)))
         return false;

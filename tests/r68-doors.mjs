@@ -128,7 +128,7 @@ test("openBlockingDoor prefers reachable midpoint door over closer wrong-room do
   assert.deepEqual(midDoor.clicked, ["Open"]);
 });
 
-test("openBlockingDoor cools down a locked door after 2 failed attempts", async () => {
+test("openBlockingDoor cools down a locked door after two unsuccessful tries", async () => {
   clearDoorCooldowns();
   doorLogs = [];
   playerTile = new Tile(3200, 3200, 0);
