@@ -5,7 +5,7 @@ import { ChatDialog, DirectNavigator, Execution, Game, Inventory, Locs, Npcs, Re
 import { interactAny, invCountById, invFree, isWithinTile, localTile, rethrowStop, walkNear } from "../core/abiHelpers.js";
 import { dsStrikePack, isQuestComplete } from "../data/quests.js";
 import { BANKS_2004 } from "../data/world.js";
-import { PROTECT_MISSILES, findQuestItem, findQuestLoc, hmListen, questClearFailure, questCloseWindow, questFightAndLoot, questFitForFight, questMainModal, questNoteFailure, questPrepCombatAtBank, questPressButton, questProgress, questProtect, questSetProgress, sustainQuestHp } from "./helpers.js";
+import { PROTECT_MISSILES, findQuestItem, findQuestLoc, hmListen, questClearFailure, questCloseWindow, questFightAndLoot, questFitForFight, questMainModal, questNoteFailure, questPrepCombatAtBank, questPressButton, questProgress, questProtect, questSetProgress, sustainQuestHp, questWalkedTo } from "./helpers.js";
 import { bestSafespotSpell, shedMetalArmour } from "./safespot.js";
 
 // ---- Items (hauntedmine.obj, 289 obj pack) -----------------------------------------------------------
@@ -316,7 +316,7 @@ async function hmGoTo(bot, job, target, p) {
   if (!isWithinTile(edge.stand, near)) {
     bot.status = `Haunted Mine: walking to the ${next} way`;
     await walkNear(edge.stand, near, false);
-    if (!isWithinTile(edge.stand, edge.exact ? 0 : 4))
+    if (!questWalkedTo(bot, job.data, edge.stand, edge.exact ? 0 : 4, `${zone}>${next}`))
       return false;
   }
   const loc = findQuestLoc({ ids: edge.ids, tile: edge.tile, tolerance: 2 });
@@ -420,7 +420,7 @@ async function hmUseLoc(bot, job, spec, stand, op, label, done, itemId = null, p
   if (!isWithinTile(stand, 1)) {
     bot.status = `Haunted Mine: walking to ${label}`;
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 4))
+    if (!questWalkedTo(bot, job.data, stand, 4, label))
       return false;
   }
   const loc = findQuestLoc(spec);

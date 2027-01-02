@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 3cb815d74654d127
+// source d6834175e6ee9953
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -7104,7 +7104,10 @@ async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
   const goal = new Tile(dest.x, dest.z, dest.level ?? 0);
-  const from = cutOffArea(here), to = cutOffArea(goal);
+  const from = cutOffArea(here);
+  // Something solid at the edge of the bot's own area may not be counted as part of it: no reason to leave
+  const beside = from?.out && !Reachability.walkable(goal) && Reachability.canReach(goal, IN_REACH);
+  const to = cutOffArea(goal) ?? (beside ? from : null);
   if (from !== to && (from ? from.door ?? from.out : to.door ?? to.into)) {
     // One of the two is a place the client knows no way to. Each crossing changes the area, so this ends.
     const { stand, cross } = cutOffWay(from, to, zones);
@@ -19073,6 +19076,34 @@ function questClearFailure(store, key) {
     delete store.stepFails[key];
 }
 
+var QUEST_WALK_TRIES = 8, QUEST_WALK_MS = 120000, QUEST_WALK_MEMORY_MS = 600000;
+
+// After a walk to `stand`: is the bot within `radius` of it? If not, and it is no nearer than it has been before, that is a
+// failed walk. After so many of them in a row, over two minutes at least (a jammed door is tried again after one), the place goes into
+// `data.stuckWalk`, and the quest runner stops the quest. `data`: the job's, as the quest may have been left in the meantime.
+function questWalkedTo(bot, data, stand, radius, label) {
+  const there = isWithinTile(stand, radius), here = getTileCoords(localTile());
+  if (!data || !here)
+    return there;
+  const at = getTileCoords(stand), key = `${at.x},${at.z},${at.level}`, walks = data.walkFails ??= {};
+  if (there) {
+    delete walks[key];
+    return true;
+  }
+  const now = Date.now(), far = planarDist(here, at) + 64 * Math.abs(here.level - at.level);
+  const old = walks[key] && now - walks[key].at < QUEST_WALK_MEMORY_MS ? walks[key] : null;
+  if (!old || far < old.far)
+    walks[key] = { fails: old ? 0 : 1, far, since: now, at: now };
+  else if (!Game.inCombat()) {
+    Object.assign(old, { fails: old.fails + 1, at: now });
+    if (old.fails === 3)
+      bot.log(`walk to ${label}: failed 3x — ${questLocDiagnostic()}`);
+    if (old.fails >= QUEST_WALK_TRIES && now - old.since >= QUEST_WALK_MS)
+      data.stuckWalk = label;
+  }
+  return false;
+}
+
 // Server-stage tracking. `stages` lists [progress, regex] from the last stage to the first; the journal
 // repeats every finished step, so each regex must match only the line unique to its stage.
 function questJournalProgress(text, stages) {
@@ -27653,7 +27684,7 @@ async function ecMazeStep(bot, job, goal) {
   bot.status = `Ernest the Chicken: basement door ${door.rooms.join("-")}`;
   await walkNear(stand, 0, false);
   const loc = findQuestLoc({ ids: [door.id], tile: door.tile });
-  if (!isWithinTile(stand, 1) || !loc || !await interactAny(loc, ["Open"]))
+  if (!questWalkedTo(bot, job.data, stand, 1, `basement door ${door.rooms.join("-")}`) || !loc || !await interactAny(loc, ["Open"]))
     return false;
   await Execution.delayUntil(() => ecRoomOf(localTile()) !== room, 3500);
   const opened = ecRoomOf(localTile()) !== room;
@@ -29898,7 +29929,7 @@ async function ardUseLoc(bot, job, { loc, stand, op = null, itemId = null, match
   if (!isWithinTile(stand, radius)) {
     bot.status = `walking to ${label}`;
     await walkNear(stand, radius, false);
-    if (!isWithinTile(stand, radius + 1))
+    if (!questWalkedTo(bot, job.data, stand, radius + 1, label))
       return none;
   }
   const target = findQuestLoc(loc);
@@ -32392,7 +32423,7 @@ async function fcTalkBonzo(bot) {
 async function fcStashGarlic(bot, job) {
   if (!isWithinTile(FG_PIPE_TILE, 0)) {
     await walkNear(FG_PIPE_TILE, 0, false);
-    if (!isWithinTile(FG_PIPE_TILE, 0))
+    if (!questWalkedTo(bot, job.data, FG_PIPE_TILE, 0, "the garlic pipe"))
       return;
   }
   const garlic = findQuestItem(FG_GARLIC_ID);
@@ -32600,8 +32631,11 @@ async function obGoBelow(bot) {
 
 async function obPassGate(bot, job, inward) {
   const stand = inward ? OB_GATE_NORTH : OB_GATE_SOUTH;
-  if (!isWithinTile(stand, 0) && !await walkNear(stand, 0, false))
-    return;
+  if (!isWithinTile(stand, 0)) {
+    await walkNear(stand, 0, false);
+    if (!questWalkedTo(bot, job.data, stand, 0, "the keep gate"))
+      return;
+  }
   const gate = findQuestLoc({ ids: OB_GATE_IDS, tile: stand, tolerance: 3 });
   if (!gate)
     return;
@@ -40726,7 +40760,7 @@ async function trapUseOnNpc(bot, itemId, ids, tile, matchers, label, radius = 10
 async function trapLoc(bot, ids, stand, op, matchers = TRAP_PROMPTS, label = "loc", tolerance = 4) {
   if (!isWithinTile(stand, 2) || (localTile()?.level ?? 0) !== (stand.level ?? 0)) {
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 3))
+    if (!questWalkedTo(bot, bot.activeJob?.data, stand, 3, label))
       return null;
   }
   const loc = findQuestLoc({ ids, tile: stand, tolerance });
@@ -40742,7 +40776,7 @@ async function trapLoc(bot, ids, stand, op, matchers = TRAP_PROMPTS, label = "lo
 async function trapUseOnLoc(bot, itemId, ids, stand, matchers = TRAP_PROMPTS, label = "loc", tolerance = 4) {
   if (!isWithinTile(stand, 2)) {
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 3))
+    if (!questWalkedTo(bot, bot.activeJob?.data, stand, 3, label))
       return null;
   }
   const loc = findQuestLoc({ ids, tile: stand, tolerance });
@@ -42070,7 +42104,7 @@ async function erUseOnNpc(bot, itemId, ids, tile, label, radius = 10) {
 async function erLoc(bot, ids, stand, ops, label, tolerance = 4, itemId = null) {
   if (!isWithinTile(stand, 2) || (localTile()?.level ?? 0) !== (stand.level ?? 0)) {
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 3))
+    if (!questWalkedTo(bot, bot.activeJob?.data, stand, 3, label))
       return null;
   }
   const loc = findQuestLoc({ ids, tile: stand, tolerance });
@@ -43108,7 +43142,7 @@ async function myqUseLoc(bot, job, spec, stand, ops, label, done, pick = myqPick
   if (!isWithinTile(stand, 1)) {
     bot.status = `In Search of the Myreque: walking to ${label}`;
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 3))
+    if (!questWalkedTo(bot, job.data, stand, 3, label))
       return false;
   }
   const loc = findQuestLoc(spec);
@@ -43954,7 +43988,7 @@ async function hmGoTo(bot, job, target, p) {
   if (!isWithinTile(edge.stand, near)) {
     bot.status = `Haunted Mine: walking to the ${next} way`;
     await walkNear(edge.stand, near, false);
-    if (!isWithinTile(edge.stand, edge.exact ? 0 : 4))
+    if (!questWalkedTo(bot, job.data, edge.stand, edge.exact ? 0 : 4, `${zone}>${next}`))
       return false;
   }
   const loc = findQuestLoc({ ids: edge.ids, tile: edge.tile, tolerance: 2 });
@@ -44058,7 +44092,7 @@ async function hmUseLoc(bot, job, spec, stand, op, label, done, itemId = null, p
   if (!isWithinTile(stand, 1)) {
     bot.status = `Haunted Mine: walking to ${label}`;
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 4))
+    if (!questWalkedTo(bot, job.data, stand, 4, label))
       return false;
   }
   const loc = findQuestLoc(spec);
@@ -49169,7 +49203,7 @@ async function wtLoc(bot, job, { ids, stand, op = null, itemId = null, label, do
   if (!isWithinTile(stand, radius)) {
     bot.status = `Watch Tower: walking to ${label}`;
     await walkNear(stand, Math.max(0, radius - 1), false);
-    if (!isWithinTile(stand, radius + 2))
+    if (!questWalkedTo(bot, job.data, stand, radius + 2, label))
       return false;
   }
   const idList = Array.isArray(ids) ? ids : [ids];
@@ -50642,7 +50676,7 @@ async function svLoc(bot, job, { ids, stand, op = null, itemId = null, label, do
   if (!isWithinTile(stand, radius)) {
     bot.status = `Shilo Village: walking to ${label}`;
     await walkNear(stand, Math.max(0, radius - 1), false);
-    if (!isWithinTile(stand, radius + 2))
+    if (!questWalkedTo(bot, job.data, stand, radius + 2, label))
       return false;
   }
   const idList = Array.isArray(ids) ? ids : [ids];
@@ -52252,7 +52286,7 @@ async function mkyLoc(bot, job, ids, tile, op, stand, label, done, itemId = null
     return true;
   if (!isWithinTile(stand, 1) || (localTile()?.level ?? 0) !== (stand.level ?? 0)) {
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 2))
+    if (!questWalkedTo(bot, job.data, stand, 2, label))
       return false;
   }
   const loc = findQuestLoc({ ids, tile, tolerance: 2 });
@@ -81687,7 +81721,7 @@ var nativeQuestMethods = {
       // Deduplicate failed attempts without requiring an inventory change to recover.
       if (reason === "not_ready")
         this.forceBankAudit = true;
-      if (reason === "missing_items" || reason === "not_ready" || reason === "step_abort" || this.nativeQuestFails.get(job.aioId) >= 3)
+      if (reason === "missing_items" || reason === "not_ready" || reason === "step_abort" || reason === "stuck_walk" || this.nativeQuestFails.get(job.aioId) >= 3)
         this.holdNativeQuest(job.aioId, reason);
       if (reason === "missing_prereq")
         this.lastQuestReadAt = 0;
@@ -81858,7 +81892,14 @@ var nativeQuestMethods = {
       return;
     }
 
-    // 4. Real-progress stall guard (tracks stage, tile, inventory, XP, and varp transitions)
+    // 4. A place the quest cannot get to (questWalkedTo). The stall guard below does not see that, as such a bot may keep moving.
+    if (job.data.stuckWalk) {
+      this.log(`native quest STUCK on the way to ${job.data.stuckWalk}: ${questDiagnosticSnapshot(this, job)}`);
+      await this.finishNativeQuest(job, false, "stuck_walk");
+      return;
+    }
+
+    // 5. Real-progress stall guard (tracks stage, tile, inventory, XP, and varp transitions)
     const c = getTileCoords(localTile());
     const invSig = Inventory.items().filter(Boolean).map((i) => `${i.id}:${i.count ?? 1}`).join(",");
     const xpSum = SKILLS.reduce((s, sk) => s + Skills.xp(sk), 0);

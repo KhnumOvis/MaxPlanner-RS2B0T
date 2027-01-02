@@ -7,7 +7,7 @@ import { interactAny, invCountById, invFree, isKaramjaTile, isWithinTile, localT
 import { COINS_ID, FOOD_SET, lcName } from "../data/items.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004 } from "../data/world.js";
-import { ensureQuestLoadout, findQuestItem, questCloseWindow, questFightAndLoot, questFitForFight, questMainModal, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress } from "./helpers.js";
+import { ensureQuestLoadout, findQuestItem, questCloseWindow, questFightAndLoot, questFitForFight, questMainModal, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, questWalkedTo } from "./helpers.js";
 
 // Karamja has no bank until this quest opens Shilo's: everything is packed at Ardougne South, by the Brimhaven ship.
 const SV_BANK = BANKS_2004.ardougneSouth.tile;
@@ -242,7 +242,7 @@ async function svLoc(bot, job, { ids, stand, op = null, itemId = null, label, do
   if (!isWithinTile(stand, radius)) {
     bot.status = `Shilo Village: walking to ${label}`;
     await walkNear(stand, Math.max(0, radius - 1), false);
-    if (!isWithinTile(stand, radius + 2))
+    if (!questWalkedTo(bot, job.data, stand, radius + 2, label))
       return false;
   }
   const idList = Array.isArray(ids) ? ids : [ids];

@@ -5,7 +5,7 @@ import { ChatDialog, Equipment, Execution, Tile } from "@rs2b0t/api";
 import { interactAny, invCountById, invFree, isSameSideOfMountain, isWithinTile, localTile, safeDepositAllExcept, walkNear } from "../core/abiHelpers.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004 } from "../data/world.js";
-import { advanceQuestDialog, climbTransition, ensureQuestLoadout, findQuestItem, findQuestLoc, questClearFailure, questFightAndLoot, questLootGroundItems, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, sustainQuestHp, talkThrough } from "./helpers.js";
+import { advanceQuestDialog, climbTransition, ensureQuestLoadout, findQuestItem, findQuestLoc, questClearFailure, questFightAndLoot, questLootGroundItems, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, sustainQuestHp, talkThrough, questWalkedTo } from "./helpers.js";
 import { questSafespotFight } from "./safespot.js";
 
 // ----------------------------------------------------------------------------
@@ -50,7 +50,7 @@ export async function ardUseLoc(bot, job, { loc, stand, op = null, itemId = null
   if (!isWithinTile(stand, radius)) {
     bot.status = `walking to ${label}`;
     await walkNear(stand, radius, false);
-    if (!isWithinTile(stand, radius + 1))
+    if (!questWalkedTo(bot, job.data, stand, radius + 1, label))
       return none;
   }
   const target = findQuestLoc(loc);

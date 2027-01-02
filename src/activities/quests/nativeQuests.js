@@ -233,7 +233,7 @@ export const nativeQuestMethods = {
       // Deduplicate failed attempts without requiring an inventory change to recover.
       if (reason === "not_ready")
         this.forceBankAudit = true;
-      if (reason === "missing_items" || reason === "not_ready" || reason === "step_abort" || this.nativeQuestFails.get(job.aioId) >= 3)
+      if (reason === "missing_items" || reason === "not_ready" || reason === "step_abort" || reason === "stuck_walk" || this.nativeQuestFails.get(job.aioId) >= 3)
         this.holdNativeQuest(job.aioId, reason);
       if (reason === "missing_prereq")
         this.lastQuestReadAt = 0;
@@ -404,7 +404,14 @@ export const nativeQuestMethods = {
       return;
     }
 
-    // 4. Real-progress stall guard (tracks stage, tile, inventory, XP, and varp transitions)
+    // 4. A place the quest cannot get to (questWalkedTo). The stall guard below does not see that, as such a bot may keep moving.
+    if (job.data.stuckWalk) {
+      this.log(`native quest STUCK on the way to ${job.data.stuckWalk}: ${questDiagnosticSnapshot(this, job)}`);
+      await this.finishNativeQuest(job, false, "stuck_walk");
+      return;
+    }
+
+    // 5. Real-progress stall guard (tracks stage, tile, inventory, XP, and varp transitions)
     const c = getTileCoords(localTile());
     const invSig = Inventory.items().filter(Boolean).map((i) => `${i.id}:${i.count ?? 1}`).join(",");
     const xpSum = SKILLS.reduce((s, sk) => s + Skills.xp(sk), 0);

@@ -213,3 +213,19 @@ test("a walk outside of them is as before", opts, async () => {
   assert.equal(did.length, 0);
   assert.ok(same(walks.at(-1), { x: 3212, z: 3424, level: 0 }));
 });
+
+test("a solid object at the edge of the bot's own area is no reason to leave it", opts, async () => {
+  await load();
+  let edge = 0;
+  for (const a of CUT_OFF_AREAS.filter((o) => o.out)) {
+    const [x, z, level] = a.out.at;
+    fresh({ x: a.out.stand[0], z: a.out.stand[1], level });
+    if (cutOffArea({ x, z, level }) || !w.canReach(me, { x, z, level }, { adjacentOk: true, maxSteps: 4000 })) // in it, or in the middle of wide stairs
+      continue;
+    edge++;
+    await walkNear(new Tile(x, z, level), 0);
+    assert.equal(did.length, 0, `${x},${z},${level}`);
+    assert.equal(cutOffArea(me), a, `${x},${z},${level}`);
+  }
+  assert.ok(edge > 10, String(edge));
+});

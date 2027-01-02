@@ -2,7 +2,7 @@
 import { ChatDialog, Execution, Npcs, Tile } from "@rs2b0t/api";
 import { interactAny, invCountById, isWithinTile, localTile, walkNear } from "../core/abiHelpers.js";
 import { isQuestComplete } from "../data/quests.js";
-import { questMainModal, advanceQuestDialog, climbTransition, findQuestItem, findQuestLoc, questCloseWindow, questFightAndLoot, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, questTravel, sustainQuestHp, talkThrough } from "./helpers.js";
+import { questMainModal, advanceQuestDialog, climbTransition, findQuestItem, findQuestLoc, questCloseWindow, questFightAndLoot, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, questTravel, sustainQuestHp, talkThrough, questWalkedTo } from "./helpers.js";
 
 const OB_PLANK_ID = 960;
 const OB_BAR_ID = 2349;
@@ -55,8 +55,11 @@ async function obGoBelow(bot) {
 
 async function obPassGate(bot, job, inward) {
   const stand = inward ? OB_GATE_NORTH : OB_GATE_SOUTH;
-  if (!isWithinTile(stand, 0) && !await walkNear(stand, 0, false))
-    return;
+  if (!isWithinTile(stand, 0)) {
+    await walkNear(stand, 0, false);
+    if (!questWalkedTo(bot, job.data, stand, 0, "the keep gate"))
+      return;
+  }
   const gate = findQuestLoc({ ids: OB_GATE_IDS, tile: stand, tolerance: 3 });
   if (!gate)
     return;
