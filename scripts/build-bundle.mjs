@@ -10,6 +10,8 @@ const ORDER = [
   "data/bankDistances.js",
   "data/shortcutAreas.js",
   "data/dangerZones.js",
+  "data/doorIds.js",
+  "data/cutOffAreas.js",
   "data/quests.js",
   "services/unlockPath.js",
   "data/questOrder.js",
@@ -150,12 +152,15 @@ const ORDER = [
 const version = JSON.parse(readFileSync("package.json", "utf8")).version;
 const apiNames = new Set(["defineBot"]); // used by the manifest in index.ts
 const seen = new Map();
+const listed = new Set(ORDER);
 const sections = ORDER.map((file) => {
   const code = readFileSync(`src/${file}`, "utf8")
     .replace(/\r\n/g, "\n")
     .replace(/^import \{([^}]*)\} from "([^"]+)";\n/gm, (_, names, from) => {
       if (from === "@rs2b0t/api")
         names.split(",").map((x) => x.trim()).filter(Boolean).forEach((x) => apiNames.add(x));
+      else if (!listed.has(new URL(from, `file:///${file}`).pathname.slice(1)))
+        throw new Error(`${file} imports ${from}, which is missing from ORDER`); // its names would be undefined in the bundle
       return "";
     })
     .replace(/^export \{[\s\S]*?\}(?:\s*from\s*"[^"]+")?;\n?/gm, "")

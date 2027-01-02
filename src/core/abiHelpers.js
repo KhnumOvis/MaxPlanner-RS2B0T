@@ -1,6 +1,7 @@
 // src/core/abiHelpers.js: Clean v1 ABI Primitives & Shared ChatDialog Driver
 import { Bank, ChatDialog, DirectNavigator, ENT_NPC_IDS, Execution, Game, Inventory, Locs, NAV_WITH_TELES, Npcs, Players, Reachability, Shop, Tile, Trade, Traversal, depositAllExcept, isEntNpcId, withdrawOp, Equipment } from "@rs2b0t/api";
 import { cleanUsername, escapeRegex, normalizeName, stripChatEffects } from "./chatParsers.js";
+import { CUT_OFF_AREAS } from "../data/cutOffAreas.js";
 import { ORDINARY_DOOR_IDS } from "../data/doorIds.js";
 import { COINS_ID, ITEM_ALIASES, ITEM_NAMES, ITEM_SEARCH_PHRASES, noteOf, WHITE_WOLF_DIVIDER_X } from "../data/items.js";
 import { BRIMHAVEN_AGILITY, GNOME_AGILITY } from "../data/world.js";
@@ -890,6 +891,21 @@ export async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
   const goal = new Tile(dest.x, dest.z, dest.level ?? 0);
+  const from = cutOffArea(here), to = cutOffArea(goal);
+  if (from !== to && (from ? from.door ?? from.out : to.door ?? to.into)) {
+    // One of the two is a place the client knows no way to. Each crossing changes the area, so this ends.
+    const { stand, cross } = cutOffWay(from, to, zones);
+    const walked = await walkNear(stand, 0, useTeles, legMs);
+    const atStand = isWithinTile(stand, 1) && canReachTile(stand);
+    if (atStand)
+      await stepTo(stand);
+    if (atStand && await cross())
+      return await walkNear(goal, radius, useTeles, legMs);
+    if (legMs > 0 && !atStand)
+      return walked; // on its way there
+    if (!from)
+      return false;
+  }
   const walkRound = async (avoidZones) => {
     const avoidOpts = avoidZones.length > 0 ? { avoidZones } : {};
     // A stop that is not reached is no failure: the walk to the goal itself goes on from wherever that is. With teleports the
@@ -911,6 +927,41 @@ export async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   return await passBlockingDoor(goal, [...zones, ...dangers]) ? await walkRound([...zones, ...dangers]) : walked;
 }
 
+// The place behind stairs or a door unknown to the client that the tile is in, or null
+export function cutOffArea(tile) {
+  const c = getTileCoords(tile);
+  return c ? CUT_OFF_AREAS.find((a) => a.area.some(([x0, x1, z0, z1, level]) => level === c.level && c.x >= x0 && c.x <= x1 && c.z >= z0 && c.z <= z1)) ?? null : null;
+}
+
+// How to leave `from`, or else how to enter `to`: where to stand first, and what to do there. `cross` tells whether it worked.
+function cutOffWay(from, to, avoidZones) {
+  const area = from ?? to;
+  const crossed = () => (cutOffArea(localTile()) === area) !== !!from;
+  if (area.door) {
+    const [stand, past] = (from ? [...area.door].reverse() : area.door).map(([x, z, level]) => new Tile(x, z, level));
+    const step = async () => {
+      if (!Reachability.canReach(past, { maxSteps: IN_REACH.maxSteps }))
+        await passBlockingDoor(past, avoidZones);
+      await stepTo(past); // also through one that stands open, as the client plans no way there
+      return crossed();
+    };
+    return { stand, cross: step };
+  }
+  const { id, op, at: [x, z, level], stand } = from ? area.out : area.into;
+  const climb = async () => {
+    const loc = Locs.query().where((l) => l?.id === id).withinOf(new Tile(x, z, level), 2).nearest();
+    if (!loc || !await interactAny(loc, [op]))
+      return false;
+    await Execution.delayUntil(crossed, 6000);
+    throwIfWalkStopped();
+    if (!crossed())
+      return false;
+    await Execution.delayTicks(1);
+    return true;
+  };
+  return { stand: new Tile(...stand), cross: climb };
+}
+
 const ordinaryDoors = new Set(ORDINARY_DOOR_IDS);
 
 // The client walks through the doors it knows, as they stood when its map was made. One that somebody has shut since, or that it
@@ -930,10 +981,15 @@ async function passBlockingDoor(goal, avoidZones) {
   if (!way || !await openBlockingDoor(goal, { way }))
     return false;
   throwIfWalkStopped();
-  if (!isWithinTile(way.past, 0) && Reachability.canReach(way.past, { maxSteps: IN_REACH.maxSteps }))
-    await DirectNavigator.walkTo(way.past, 0, 3000);
-  throwIfWalkStopped();
+  await stepTo(way.past);
   return true;
+}
+
+// The last steps to a tile close by, straight over the map that is loaded
+async function stepTo(tile) {
+  if (!isWithinTile(tile, 0) && Reachability.canReach(tile, { maxSteps: IN_REACH.maxSteps }))
+    await DirectNavigator.walkTo(tile, 0, 3000);
+  throwIfWalkStopped();
 }
 
 const WALK_STOP_RADIUS = 3;
