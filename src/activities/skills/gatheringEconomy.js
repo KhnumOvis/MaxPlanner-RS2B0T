@@ -7,7 +7,38 @@ import { FALLBACK_ROCK_IDS, FISHING_GEAR_IDS, GATHER_SKILL, GATHER_SOURCES } fro
 import { xpForLevel } from "../../planner/engine.js";
 import { nodeKeyForTile, pickDelegatedNode } from "../../mesh/sharedSites.js";
 
+const NODE_TRIES = 3;
+const NODE_SKIP_MS = 60000;
+
 export const gatheringEconomyMethods = {
+  // The tree or rock to work on: shared out between our bots at the spot, without those it lately failed to get to.
+  // `finish`: stays with the one it began, as a tree gives many logs.
+  pickGatherNode(job, nodes, finish = false, now = Date.now()) {
+    const keyOf = (node) => nodeKeyForTile(node.tile?.(), job.id);
+    const list = nodes.filter((node) => node && !((job.nodeSkips?.[keyOf(node)] ?? 0) > now));
+    const begun = finish && job.nodeBegun ? list.find((node) => keyOf(node) === job.nodeBegun) : null;
+    if (begun || !list.length)
+      return begun ?? null;
+    const peers = this.isMeshEnabled() ? (this.meshPeersAtSpot?.(job.source.spotKey ?? this.gatherSpotKey(job.id, job.source.tile)) ?? []) : [];
+    const pick = pickDelegatedNode(list, peers, this.mesh?.peerId, localTile(), { nodeId: job.id });
+    if (pick.delegated && this.mesh)
+      this.mesh.nodeAvoids = (this.mesh.nodeAvoids ?? 0) + 1;
+    return pick.node;
+  },
+
+  // Three tries in a row at the same one without getting to it: it is left alone for a minute, for another or for later.
+  noteGatherNode(job, node, worked, now = Date.now()) {
+    const key = nodeKeyForTile(node.tile?.(), job.id);
+    job.nodeBegun = worked ? key : null;
+    job.nodeFails = worked ? null : { key, n: (job.nodeFails?.key === key ? job.nodeFails.n : 0) + 1 };
+    if (!key || worked || job.nodeFails.n < NODE_TRIES)
+      return;
+    job.nodeSkips = { ...job.nodeSkips, [key]: now + NODE_SKIP_MS };
+    job.nodeFails = null;
+    this.meshClaimNode?.(null);
+    this.log(`gathering: cannot get to the ${node.name ?? "node"} at ${key.split(":").pop()} - leaving it for a minute`);
+  },
+
   gatherSpotKey(id, tile) {
     const c = getTileCoords(tile);
     return c ? `${id}:${c.x},${c.z},${c.level}` : `${id}:unknown`;
@@ -211,6 +242,7 @@ export const gatheringEconomyMethods = {
       const held = invCountById(job.id);
       job.target ??= (this.cachedBankOnly.get(job.id) ?? 0) + held + job.qty;
       if ((this.cachedBankOnly.get(job.id) ?? 0) + held >= job.target) {
+        this.meshClaimNode?.(null); // done here: the tree or rock is free for the others
         this.status = `banking ${itemName(job.id)}${job.isQuest ? " for a quest" : ""}`;
         if (held > 0 && !await this.goToOpenBank())
           return;
@@ -359,15 +391,7 @@ export const gatheringEconomyMethods = {
           const lt = loc.tile();
           return !entTiles.some((et) => chebyshevDist(et, lt) <= 1);
         });
-      const list = typeof q.results === "function" ? (q.results() ?? []).filter(Boolean) : [q.nearest()].filter(Boolean);
-      if (!list.length)
-        return null;
-      const spotKey = source.spotKey ?? this.gatherSpotKey(job.id, source.tile);
-      const peers = this.isMeshEnabled() ? (this.meshPeersAtSpot?.(spotKey) ?? []) : [];
-      const pick = pickDelegatedNode(list, peers, this.mesh?.peerId, localTile(), { nodeId: job.id });
-      if (pick.delegated && this.mesh)
-        this.mesh.nodeAvoids = (this.mesh.nodeAvoids ?? 0) + 1;
-      return pick.node;
+      return this.pickGatherNode(job, typeof q.results === "function" ? q.results() ?? [] : [q.nearest()], true);
     };
 
     if (this.maybeYieldGatherSpotToPeer(job))
@@ -385,7 +409,7 @@ export const gatheringEconomyMethods = {
 
     const beforeXp = Skills.xp("woodcutting");
     const beforeUsed = invUsed();
-    await interactReachable(tree, ["Chop down"], { bot: this, walkTimeoutMs: 6000 });
+    this.noteGatherNode(job, tree, await interactReachable(tree, ["Chop down"], { bot: this, walkTimeoutMs: 6000 }));
     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("woodcutting") > beforeXp || invFull(), 6500);
   },
 
@@ -765,15 +789,7 @@ export const gatheringEconomyMethods = {
         .action("Mine")
         .withinOf(source.tile, 12)
         .where((loc) => !gasSet.has(loc.id) && (!rockSet || rockSet.size === 0 || rockSet.has(loc.id)));
-      const list = typeof q.results === "function" ? (q.results() ?? []).filter(Boolean) : [q.nearest()].filter(Boolean);
-      if (!list.length)
-        return null;
-      const spotKey = source.spotKey ?? this.gatherSpotKey(job.id, source.tile);
-      const peers = this.isMeshEnabled() ? (this.meshPeersAtSpot?.(spotKey) ?? []) : [];
-      const pick = pickDelegatedNode(list, peers, this.mesh?.peerId, localTile(), { nodeId: job.id });
-      if (pick.delegated && this.mesh)
-        this.mesh.nodeAvoids = (this.mesh.nodeAvoids ?? 0) + 1;
-      return pick.node;
+      return this.pickGatherNode(job, typeof q.results === "function" ? q.results() ?? [] : [q.nearest()]);
     };
 
     if (this.maybeYieldGatherSpotToPeer(job))
@@ -794,11 +810,12 @@ export const gatheringEconomyMethods = {
       return;
     }
     this.meshClaimNode?.(nodeKeyForTile(rock.tile?.(), job.id));
-    job.noRockSince = 0;
 
     const beforeXp = Skills.xp("mining");
     const beforeUsed = invUsed();
-    await interactReachable(rock, ["Mine"], { bot: this, walkTimeoutMs: 6000 });
+    const mining = await interactReachable(rock, ["Mine"], { bot: this, walkTimeoutMs: 6000 });
+    this.noteGatherNode(job, rock, mining);
+    job.noRockSince = mining ? 0 : job.noRockSince || Date.now(); // one it cannot get to is as good as none
     await Execution.delayUntil(() => invUsed() > beforeUsed || Skills.xp("mining") > beforeXp || invFull(), 6500);
   }
 };
