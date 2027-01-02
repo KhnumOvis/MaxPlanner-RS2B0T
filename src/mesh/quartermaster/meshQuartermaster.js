@@ -1343,11 +1343,10 @@ export const meshQuartermasterMethods = {
       if (headShop.stairs && !needPackClear && !needCoinTopUp) {
         this.status = `QM: going up to ${headShop.npc}`;
         const climb = await this.climbToShop(headShop);
-        if (climb === "failed" && (qm.climbFails = (qm.climbFails ?? 0) + 1) >= 5) {
-          this.log(`mesh qm: can't get up to ${headShop.npc} - leaving that for later`);
+        if (climb === "failed" && (qm.climbFails = (qm.climbFails ?? 0) + 1) >= 8) {
+          this.log(`mesh qm: can't get up to ${headShop.npc} - leaving that shop out`);
           qm.climbFails = 0;
-          for (const b of vendorBatch)
-            this.noteQmShelf(b.shop, b.entry.id, 0);
+          this.leaveQmShopOut(qm, headShop);
         }
         if (climb !== "there")
           return;
