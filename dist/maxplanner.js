@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 73571255e914cc6e
+// source fd86e7f74f1b6e97
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -6460,8 +6460,10 @@ function doorScore(locTile, here, targetTile, aroundTile) {
   return reachPenalty + midDist + nearPenalty;
 }
 
-// The ways from here that lead through doors. Returns `first(tile)`: the first door on the shortest way there, as { door, close },
+// The ways from here that lead through doors. `first(tile)`: the first door on the shortest way there, as { door, close, past },
 // or null when there is none or none is needed. `close`: an open door whose leaf blocks the way, as in West Ardougne's terraces.
+// `past`: the tile behind the door. `out(tile)`: the same for a far tile, but only for a bot that is shut in. `climb(up)`: to
+// the nearest stairs or ladder, unless one can be walked to. `opts.allow(door)`: which doors may be used at all.
 function doorRoutes(opts = {}) {
   const here = getTileCoords(localTile());
   if (!here || typeof Reachability.canStep !== "function" || typeof Reachability.walkable !== "function")
@@ -6470,7 +6472,7 @@ function doorRoutes(opts = {}) {
   const ops = opts.ops ?? DOOR_OPEN_OPS;
   const now = opts.now ?? Date.now();
   const doors = new Map();
-  for (const door of Locs.query().where((l) => l && nameSet.has(normalizeName(l.name))).withinOf(here, DOOR_SEARCH_RADIUS).results() ?? []) {
+  for (const door of Locs.query().where((l) => l && nameSet.has(normalizeName(l.name)) && (!opts.allow || opts.allow(l))).withinOf(here, DOOR_SEARCH_RADIUS).results() ?? []) {
     const c = getTileCoords(door.tile());
     const shut = matchingDoorOps(door, ops).length > 0;
     if (!c || c.level !== here.level || isDoorOnCooldown(c, now) || (!shut && (opts.ops || !door.actions().some((a) => /^close$/i.test(String(a ?? ""))))))
@@ -6486,7 +6488,7 @@ function doorRoutes(opts = {}) {
     return now < (doorCooldowns.get(side)?.until ?? 0) ? null : { ...found, side };
   };
   const seen = new Map([[`${here.x},${here.z}`, { cost: 0, first: null }]]);
-  const queue = [[here]];
+  const queue = [[here]], edge = new Map(); // edge: where the client's map, or this search, ends
   let looked = 0;
   for (let cost = 0; cost < queue.length && looked < DOOR_ROUTE_TILES; cost++) {
     for (const at of queue[cost] ?? []) {
@@ -6497,8 +6499,12 @@ function doorRoutes(opts = {}) {
       for (let dx = -1; dx <= 1; dx++) {
         for (let dz = -1; dz <= 1; dz++) {
           const to = new Tile(at.x + dx, at.z + dz, here.level), toKey = `${to.x},${to.z}`;
-          if ((!dx && !dz) || Math.max(Math.abs(to.x - here.x), Math.abs(to.z - here.z)) > DOOR_SEARCH_RADIUS)
+          if (!dx && !dz)
             continue;
+          if (Math.max(Math.abs(to.x - here.x), Math.abs(to.z - here.z)) > DOOR_SEARCH_RADIUS || Reachability.probeable?.(to) === false) {
+            edge.set(key, at);
+            continue;
+          }
           let through = null;
           if (!Reachability.canStep(at, to)) {
             through = dx && dz ? null : doorOn(toKey, -dx, -dz) ?? (Reachability.walkable(to) ? doorOn(key, dx, dz) : null);
@@ -6507,20 +6513,43 @@ function doorRoutes(opts = {}) {
           }
           const next = cost + (!through ? 1 : through.close ? 30 : 6);
           if (next < (seen.get(toKey)?.cost ?? Infinity)) {
-            seen.set(toKey, { cost: next, first: mine.first ?? through });
+            seen.set(toKey, { cost: next, first: mine.first ?? (through && { ...through, past: to }) });
             (queue[next] ??= []).push(to);
           }
         }
       }
     }
   }
-  return (tile) => {
+  const nearest = (list) => list.sort((a, b) => a.cost - b.cost)[0];
+  const beside = (c) => [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([dx, dz]) => seen.get(`${c.x + dx},${c.z + dz}`)).filter(Boolean);
+  const first = (tile) => {
     const c = getTileCoords(tile);
-    if (!c || c.level !== here.level)
-      return null;
-    const beside = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([dx, dz]) => seen.get(`${c.x + dx},${c.z + dz}`)).filter(Boolean).sort((a, b) => a.cost - b.cost)[0];
-    return (seen.get(`${c.x},${c.z}`) ?? beside)?.first ?? null;
+    return c && c.level === here.level ? (seen.get(`${c.x},${c.z}`) ?? nearest(beside(c)))?.first ?? null : null;
   };
+  const out = (tile) => {
+    const ends = [...edge].map(([key, at]) => ({ first: seen.get(key).first, cost: seen.get(key).cost + Math.max(Math.abs(at.x - tile.x), Math.abs(at.z - tile.z)) }));
+    return looked >= DOOR_ROUTE_TILES || ends.some((e) => !e.first) ? null : nearest(ends)?.first ?? null;
+  };
+  const climb = (up) => {
+    const op = up ? /^(climb|walk)(-?up)?$/i : /^(climb|walk)(-?down)?$/i;
+    const ways = [];
+    for (const loc of Locs.query().where((l) => l && /ladder|stair/i.test(l.name ?? "") && l.actions().some((a) => op.test(String(a ?? "")))).withinOf(here, DOOR_SEARCH_RADIUS).results() ?? []) {
+      const c = getTileCoords(loc.tile());
+      if (!c || c.level !== here.level)
+        continue;
+      for (let i = 0; i < 9; i++) { // stairs are up to three tiles wide and long
+        const t = new Tile(c.x + i % 3, c.z + Math.floor(i / 3), here.level);
+        if (i && Reachability.walkable(t))
+          continue;
+        const near = beside(t);
+        if (near.some((n) => !n.first) && inReach(t))
+          return { found: true, way: null };
+        ways.push(...near.filter((n) => n.first));
+      }
+    }
+    return { found: ways.length > 0, way: nearest(ways)?.first ?? null };
+  };
+  return { first, out, climb };
 }
 
 // The shut doors around a target that are worth a try, the likeliest first.
@@ -6558,8 +6587,8 @@ function shutDoors(targetTile, opts = {}) {
 async function openBlockingDoor(targetTile, opts = {}) {
   const here = localTile();
   const now = opts.now ?? Date.now();
-  const routes = targetTile && here && doorTileKey(targetTile) !== doorTileKey(here) ? doorRoutes(opts) : null;
-  const way = routes?.(targetTile) ?? null;
+  const routes = !opts.way && targetTile && here && doorTileKey(targetTile) !== doorTileKey(here) ? doorRoutes(opts) : null;
+  const way = opts.way ?? routes?.first(targetTile) ?? null;
   // No way through any door: another one would be opened for nothing, unless the caller only wants a door near a place opened
   const door = way?.door ?? (routes && opts.verifyTargetReach !== false ? null : shutDoors(targetTile, opts)[0]);
   if (!door)
@@ -6612,7 +6641,7 @@ function pickFightTarget(query, alive) {
   };
   let routes;
   const behindDoor = (npc) => {
-    routes ??= doorRoutes() ?? ((tile) => shutDoors(tile).some((door) => canStandAtDoor(door.tile())));
+    routes ??= doorRoutes()?.first ?? ((tile) => shutDoors(tile).some((door) => canStandAtDoor(door.tile())));
     return !!routes(npc.tile());
   };
   const free = (npc) => alive(npc) && !npc.inCombat && !npc.targetsAnotherPlayer();
@@ -6948,9 +6977,39 @@ async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
     return await walkLeg(goal, radius, { ...avoidOpts, ...teleOpts }, avoidOpts, legMs);
   };
   const dangers = dangersOnWay(here, goal);
-  const walked = await walkRound([...zones, ...dangers]);
+  let walked = await walkRound([...zones, ...dangers]);
   // Not a step nearer: rather past the monsters than not at all
-  return !walked && dangers.length > 0 && here && isWithinTile(here, 6) ? await walkRound(zones) : walked;
+  if (!walked && dangers.length > 0 && here && isWithinTile(here, 6))
+    walked = await walkRound(zones);
+  // The client also says yes when it only came as near as it could. A stretch that ran out of time is no failure, though.
+  if (isAtReachableTile(goal, radius) || (legMs > 0 && doorTileKey(here) !== doorTileKey(localTile())))
+    return walked;
+  return await passBlockingDoor(goal, [...zones, ...dangers]) ? await walkRound([...zones, ...dangers]) : walked;
+}
+
+var ordinaryDoors = new Set(ORDINARY_DOOR_IDS);
+
+// The client walks through the doors it knows, as they stood when its map was made. One that somebody has shut since, or that it
+// does not know, ends the walk. Opens it and steps through, as the client may still not plan a way across it.
+async function passBlockingDoor(goal, avoidZones) {
+  const here = getTileCoords(localTile());
+  if (!here)
+    return false;
+  const level = goal.level ?? 0;
+  const avoided = (t) => avoidZones.some((a) => typeof a === "object" && (a.level ?? t.level) === t.level && isInRect(t, a.minX, a.maxX, a.minZ, a.maxZ));
+  const routes = doorRoutes({ allow: (door) => ordinaryDoors.has(door.id) && !avoided(getTileCoords(door.tile())) });
+  if (!routes)
+    return false;
+  const near = level === here.level && planarDist(here, goal) <= DOOR_SEARCH_RADIUS;
+  const stairs = near || (level === here.level && level === 0) ? null : routes.climb(level > here.level);
+  const way = near ? routes.first(goal) : stairs?.found ? stairs.way : routes.out(goal);
+  if (!way || !await openBlockingDoor(goal, { way }))
+    return false;
+  throwIfWalkStopped();
+  if (!isWithinTile(way.past, 0) && Reachability.canReach(way.past, { maxSteps: IN_REACH.maxSteps }))
+    await DirectNavigator.walkTo(way.past, 0, 3000);
+  throwIfWalkStopped();
+  return true;
 }
 
 var WALK_STOP_RADIUS = 3;
