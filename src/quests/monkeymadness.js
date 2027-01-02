@@ -7,7 +7,7 @@ import { COINS_ID } from "../data/items.js";
 import { isQuestComplete } from "../data/quests.js";
 import { erTeleportOut } from "./eadgar.js";
 import { hmDialog, hmPicker } from "./hauntedmine.js";
-import { PROTECT_MELEE, PROTECT_MISSILES, findQuestItem, findQuestLoc, questCloseWindow, questFightAndLoot, questFitForFight, questLootGroundItems, questMainModal, questNoteFailure, questPrepCombatAtBank, questPressButton, questProtect, questSetProgress, questTravel, sustainQuestHp } from "./helpers.js";
+import { PROTECT_MELEE, PROTECT_MISSILES, findQuestItem, findQuestLoc, questCloseWindow, questFightAndLoot, questFitForFight, questLootGroundItems, questMainModal, questNoteFailure, questPrepCombatAtBank, questPressButton, questProtect, questSetProgress, questTravel, sustainQuestHp, questWalkedTo } from "./helpers.js";
 import { cornerOf, gapTo, pickBowKit, wearBowKit } from "./safespot.js";
 import { ARROWS, BOWS } from "./safespotData.js";
 import { walkRouteLeg } from "./trollromance.js";
@@ -231,7 +231,7 @@ async function mkyLoc(bot, job, ids, tile, op, stand, label, done, itemId = null
     return true;
   if (!isWithinTile(stand, 1) || (localTile()?.level ?? 0) !== (stand.level ?? 0)) {
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 2))
+    if (!questWalkedTo(bot, job.data, stand, 2, label))
       return false;
   }
   const loc = findQuestLoc({ ids, tile, tolerance: 2 });

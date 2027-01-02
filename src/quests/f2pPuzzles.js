@@ -3,7 +3,7 @@ import { ChatDialog, Equipment, Execution, Npcs, Tile } from "@rs2b0t/api";
 import { interactAny, invCoins, invCountById, invFree, isWithinTile, localTile, safeDepositAllExcept, walkNear } from "../core/abiHelpers.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004, FALADOR_WEST_BANK } from "../data/world.js";
-import { advanceQuestDialog, ensureQuestLoadout, findQuestItem, findQuestLoc, questClearFailure, questFightAndLoot, questLootGroundItems, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, sustainQuestHp, talkThrough } from "./helpers.js";
+import { advanceQuestDialog, ensureQuestLoadout, findQuestItem, findQuestLoc, questClearFailure, questFightAndLoot, questLootGroundItems, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, sustainQuestHp, talkThrough, questWalkedTo } from "./helpers.js";
 
 // ----------------------------------------------------------------------------
 // Shared: areas joined by doors, ladders and levers that must be worked by hand
@@ -241,7 +241,7 @@ async function ecMazeStep(bot, job, goal) {
   bot.status = `Ernest the Chicken: basement door ${door.rooms.join("-")}`;
   await walkNear(stand, 0, false);
   const loc = findQuestLoc({ ids: [door.id], tile: door.tile });
-  if (!isWithinTile(stand, 1) || !loc || !await interactAny(loc, ["Open"]))
+  if (!questWalkedTo(bot, job.data, stand, 1, `basement door ${door.rooms.join("-")}`) || !loc || !await interactAny(loc, ["Open"]))
     return false;
   await Execution.delayUntil(() => ecRoomOf(localTile()) !== room, 3500);
   const opened = ecRoomOf(localTile()) !== room;

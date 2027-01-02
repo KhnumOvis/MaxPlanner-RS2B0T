@@ -7,7 +7,7 @@ import { interactAny, invCountById, invFree, isWithinTile, localTile, safeDeposi
 import { COINS_ID, FOOD_SET, lcName } from "../data/items.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004 } from "../data/world.js";
-import { ensureQuestLoadout, findQuestItem, questCloseWindow, questFightAndLoot, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, questTravel } from "./helpers.js";
+import { ensureQuestLoadout, findQuestItem, questCloseWindow, questFightAndLoot, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, questTravel, questWalkedTo } from "./helpers.js";
 
 const WT_BANK = BANKS_2004.yanille.tile;
 
@@ -324,7 +324,7 @@ async function wtLoc(bot, job, { ids, stand, op = null, itemId = null, label, do
   if (!isWithinTile(stand, radius)) {
     bot.status = `Watch Tower: walking to ${label}`;
     await walkNear(stand, Math.max(0, radius - 1), false);
-    if (!isWithinTile(stand, radius + 2))
+    if (!questWalkedTo(bot, job.data, stand, radius + 2, label))
       return false;
   }
   const idList = Array.isArray(ids) ? ids : [ids];

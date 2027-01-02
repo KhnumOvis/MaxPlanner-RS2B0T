@@ -7,7 +7,7 @@ import { isQuestComplete } from "../data/quests.js";
 import { FALADOR_WEST_BANK } from "../data/world.js";
 import { burthorpeGoTo, burthorpeZone, crossQuestObstacle } from "./deathplateau.js";
 import { tsPray } from "./trollstronghold.js";
-import { questMainModal, PROTECT_MISSILES, climbTransition, findQuestItem, findQuestLoc, questCloseWindow, questFightAndLoot, questNoteFailure, questPrepCombatAtBank, questProgress, questProtect, questSetProgress, questTravel, readQuestJournal, sustainQuestHp } from "./helpers.js";
+import { questMainModal, PROTECT_MISSILES, climbTransition, findQuestItem, findQuestLoc, questCloseWindow, questFightAndLoot, questNoteFailure, questPrepCombatAtBank, questProgress, questProtect, questSetProgress, questTravel, readQuestJournal, sustainQuestHp, questWalkedTo } from "./helpers.js";
 
 // ---- Items (quest_eadgar.obj, quest_troll.obj, 289 obj pack) ---------------------------------------
 const ER_GOUTWEED = 3261;
@@ -300,7 +300,7 @@ async function erUseOnNpc(bot, itemId, ids, tile, label, radius = 10) {
 async function erLoc(bot, ids, stand, ops, label, tolerance = 4, itemId = null) {
   if (!isWithinTile(stand, 2) || (localTile()?.level ?? 0) !== (stand.level ?? 0)) {
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 3))
+    if (!questWalkedTo(bot, bot.activeJob?.data, stand, 3, label))
       return null;
   }
   const loc = findQuestLoc({ ids, tile: stand, tolerance });

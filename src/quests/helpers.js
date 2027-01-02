@@ -4,7 +4,7 @@ import { COMBAT_MELEE_SLOTS } from "../data/combat.js";
 import { ALL_TELE_JEWELRY_IDS } from "../data/world.js";
 import { FOOD_PREF, itemName, lcName } from "../data/items.js";
 import { QUEST_CATALOG, normQuest } from "../data/quests.js";
-import { chebyshevDist, driveChatDialog, getTileCoords, inReach, interactAny, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, openBlockingDoor, safeDepositAllExcept, safeWithdrawById, walkNear, rethrowStop, settleWithin } from "../core/abiHelpers.js";
+import { chebyshevDist, driveChatDialog, getTileCoords, inReach, interactAny, invCountById, invFree, isKaramjaTile, isWithinTile, localTile, mountainSideOfTile, openBlockingDoor, planarDist, safeDepositAllExcept, safeWithdrawById, walkNear, rethrowStop, settleWithin } from "../core/abiHelpers.js";
 import { safespotSupplies } from "./safespotData.js";
 
 // "sword" but not "swordfish": food counted as a weapon is banked and taken out again without end
@@ -106,6 +106,34 @@ export function questNoteFailure(bot, store, key, label = key) {
 export function questClearFailure(store, key) {
   if (store.stepFails)
     delete store.stepFails[key];
+}
+
+const QUEST_WALK_TRIES = 8, QUEST_WALK_MS = 120000, QUEST_WALK_MEMORY_MS = 600000;
+
+// After a walk to `stand`: is the bot within `radius` of it? If not, and it is no nearer than it has been before, that is a
+// failed walk. After so many of them in a row, over two minutes at least (a jammed door is tried again after one), the place goes into
+// `data.stuckWalk`, and the quest runner stops the quest. `data`: the job's, as the quest may have been left in the meantime.
+export function questWalkedTo(bot, data, stand, radius, label) {
+  const there = isWithinTile(stand, radius), here = getTileCoords(localTile());
+  if (!data || !here)
+    return there;
+  const at = getTileCoords(stand), key = `${at.x},${at.z},${at.level}`, walks = data.walkFails ??= {};
+  if (there) {
+    delete walks[key];
+    return true;
+  }
+  const now = Date.now(), far = planarDist(here, at) + 64 * Math.abs(here.level - at.level);
+  const old = walks[key] && now - walks[key].at < QUEST_WALK_MEMORY_MS ? walks[key] : null;
+  if (!old || far < old.far)
+    walks[key] = { fails: old ? 0 : 1, far, since: now, at: now };
+  else if (!Game.inCombat()) {
+    Object.assign(old, { fails: old.fails + 1, at: now });
+    if (old.fails === 3)
+      bot.log(`walk to ${label}: failed 3x — ${questLocDiagnostic()}`);
+    if (old.fails >= QUEST_WALK_TRIES && now - old.since >= QUEST_WALK_MS)
+      data.stuckWalk = label;
+  }
+  return false;
 }
 
 // Server-stage tracking. `stages` lists [progress, regex] from the last stage to the first; the journal

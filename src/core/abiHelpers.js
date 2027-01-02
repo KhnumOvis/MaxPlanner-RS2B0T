@@ -891,7 +891,10 @@ export async function walkNear(dest, radius = 2, useTeles = false, legMs = 0) {
   // Never pass NAV_WITH_TELES into Traversal when WWM is locked — safeWalkNear handles approved same-side teleports explicitly.
   const teleOpts = !blockWwm && useTeles ? NAV_WITH_TELES : {};
   const goal = new Tile(dest.x, dest.z, dest.level ?? 0);
-  const from = cutOffArea(here), to = cutOffArea(goal);
+  const from = cutOffArea(here);
+  // Something solid at the edge of the bot's own area may not be counted as part of it: no reason to leave
+  const beside = from?.out && !Reachability.walkable(goal) && Reachability.canReach(goal, IN_REACH);
+  const to = cutOffArea(goal) ?? (beside ? from : null);
   if (from !== to && (from ? from.door ?? from.out : to.door ?? to.into)) {
     // One of the two is a place the client knows no way to. Each crossing changes the area, so this ends.
     const { stand, cross } = cutOffWay(from, to, zones);

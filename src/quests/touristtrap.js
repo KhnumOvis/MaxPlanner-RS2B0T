@@ -5,7 +5,7 @@ import { interactAny, invCoins, invCountById, invFree, isWithinTile, localTile, 
 import { COINS_ID } from "../data/items.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004 } from "../data/world.js";
-import { climbTransition, findQuestItem, findQuestLoc, questCloseWindow, questFightAndLoot, questFitForFight, questHasAnyGearOrWeapon, questMainModal, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, questStripGearAtBank, sustainQuestHp } from "./helpers.js";
+import { climbTransition, findQuestItem, findQuestLoc, questCloseWindow, questFightAndLoot, questFitForFight, questHasAnyGearOrWeapon, questMainModal, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, questStripGearAtBank, sustainQuestHp, questWalkedTo } from "./helpers.js";
 
 // ---- Items (desertrescue.obj, 289 obj pack) ------------------------------------------------------
 const TRAP_DESERT_IDS = [1833, 1835, 1837]; // shirt, robe, boots
@@ -283,7 +283,7 @@ async function trapUseOnNpc(bot, itemId, ids, tile, matchers, label, radius = 10
 async function trapLoc(bot, ids, stand, op, matchers = TRAP_PROMPTS, label = "loc", tolerance = 4) {
   if (!isWithinTile(stand, 2) || (localTile()?.level ?? 0) !== (stand.level ?? 0)) {
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 3))
+    if (!questWalkedTo(bot, bot.activeJob?.data, stand, 3, label))
       return null;
   }
   const loc = findQuestLoc({ ids, tile: stand, tolerance });
@@ -299,7 +299,7 @@ async function trapLoc(bot, ids, stand, op, matchers = TRAP_PROMPTS, label = "lo
 async function trapUseOnLoc(bot, itemId, ids, stand, matchers = TRAP_PROMPTS, label = "loc", tolerance = 4) {
   if (!isWithinTile(stand, 2)) {
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 3))
+    if (!questWalkedTo(bot, bot.activeJob?.data, stand, 3, label))
       return null;
   }
   const loc = findQuestLoc({ ids, tile: stand, tolerance });

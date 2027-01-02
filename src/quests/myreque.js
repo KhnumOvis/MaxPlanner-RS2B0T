@@ -5,7 +5,7 @@ import { ChatDialog, Equipment, Execution, Locs, Npcs, Skills, Tile } from "@rs2
 import { interactAny, invCountById, invFree, isWithinTile, localTile, walkNear } from "../core/abiHelpers.js";
 import { isQuestComplete } from "../data/quests.js";
 import { BANKS_2004 } from "../data/world.js";
-import { findQuestItem, findQuestLoc, questClearFailure, questFightAndLoot, questFitForFight, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, sustainQuestHp } from "./helpers.js";
+import { findQuestItem, findQuestLoc, questClearFailure, questFightAndLoot, questFitForFight, questNoteFailure, questPrepCombatAtBank, questProgress, questSetProgress, sustainQuestHp, questWalkedTo } from "./helpers.js";
 
 // ---- Items (289 obj pack) ---------------------------------------------------------------------------
 const MYQ_WEAPONS = [[1295, 1], [1281, 2], [1207, 1], [1424, 1], [1339, 1]]; // steel longsword, swords, dagger, mace, warhammer
@@ -233,7 +233,7 @@ async function myqUseLoc(bot, job, spec, stand, ops, label, done, pick = myqPick
   if (!isWithinTile(stand, 1)) {
     bot.status = `In Search of the Myreque: walking to ${label}`;
     await walkNear(stand, 1, false);
-    if (!isWithinTile(stand, 3))
+    if (!questWalkedTo(bot, job.data, stand, 3, label))
       return false;
   }
   const loc = findQuestLoc(spec);

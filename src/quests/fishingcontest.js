@@ -3,7 +3,7 @@ import { ChatDialog, Execution, Locs, Npcs, Tile } from "@rs2b0t/api";
 import { interactAny, invCoins, invCountById, isWithinTile, localTile, mountainSideOfTile, walkNear } from "../core/abiHelpers.js";
 import { COINS_ID } from "../data/items.js";
 import { isQuestComplete } from "../data/quests.js";
-import { advanceQuestDialog, ensureQuestLoadout, findQuestItem, findQuestLoc, questNoteFailure, questProgress, questSetProgress, questTravel, sustainQuestHp, talkThrough } from "./helpers.js";
+import { advanceQuestDialog, ensureQuestLoadout, findQuestItem, findQuestLoc, questNoteFailure, questProgress, questSetProgress, questTravel, sustainQuestHp, talkThrough, questWalkedTo } from "./helpers.js";
 
 const FG_WORM_ID = 25;
 const FG_TROPHY_ID = 26;
@@ -102,7 +102,7 @@ async function fcTalkBonzo(bot) {
 async function fcStashGarlic(bot, job) {
   if (!isWithinTile(FG_PIPE_TILE, 0)) {
     await walkNear(FG_PIPE_TILE, 0, false);
-    if (!isWithinTile(FG_PIPE_TILE, 0))
+    if (!questWalkedTo(bot, job.data, FG_PIPE_TILE, 0, "the garlic pipe"))
       return;
   }
   const garlic = findQuestItem(FG_GARLIC_ID);
