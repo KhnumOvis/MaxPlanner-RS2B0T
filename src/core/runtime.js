@@ -618,7 +618,7 @@ export const runtimeMethods = {
         qm.phase === "sync_banks" && qm.syncState
           ? `One-time fleet bank sync: ${qm.syncState.donePeers.size}/${qm.syncState.totalPeers} peers refreshed`
           : (qm.enRoutePeer
-            ? `Standby (${qm.standbyJob?.label ?? "ready"}) while ${qm.enRoutePeer.peerName} travels to Seers' Village bank`
+            ? `Standby (${qm.standbyJob?.label ?? "ready"}) while ${qm.enRoutePeer.peerName} travels to ${qm.enRoutePeer.meet?.name || "the meeting place"}`
             : (qm.pingPending
               ? `Pinging ${qm.pingPending.peerName} to Seers' Village bank`
               : "Bulk shopping by vendor -> West-first distribution at Seers' Village bank"))

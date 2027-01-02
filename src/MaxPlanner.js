@@ -3,6 +3,7 @@ import { Bank, ChatDialog, Execution, Game, LoopingBot, Shop } from "@rs2b0t/api
 import { getTileCoords, haltWalk, invCoins, invUsed, localTile } from "./core/abiHelpers.js";
 import { schedulerMethods } from "./core/scheduler.js";
 import { paintButtonStrip, paintChatOverlay, paintFullOverlay, paintMinimized } from "./ui/overlay.js";
+import { paintEtaPanel } from "./ui/qmEtaOverlay.js";
 import { forcedTaskMethods } from "./core/forcedTasks.js";
 import { playerControlMethods } from "./core/playerControls.js";
 import { meshMethods } from "./mesh/mesh.js";
@@ -54,6 +55,7 @@ import { pvmCampMethods } from "./activities/combat/pvmCamps.js";
 import { exposeQmTrace, qmTraceExport, qmTrace } from "./mesh/quartermaster/qmTrace.js";
 import { meshTransferMethods } from "./mesh/meshTransfer.js";
 import { qmDeliveryMethods } from "./mesh/quartermaster/qmDelivery.js";
+import { etaLogLine, qmEtaMethods } from "./mesh/quartermaster/qmEta.js";
 import { qmProductionMethods } from "./mesh/quartermaster/qmProduction.js";
 import { meshQuartermasterMethods } from "./mesh/quartermaster/meshQuartermaster.js";
 import { nativeQuestMethods } from "./activities/quests/nativeQuests.js";
@@ -296,6 +298,9 @@ export class MaxPlanner extends LoopingBot {
   navTelemetry = { spellTeleports: 0, jewelryTeleports: 0, shortcutsUsed: 0, failedTeleports: 0, tilesSaved: 0, lastSpellTeleport: null, lastShortcut: null };
   meshTransfer = null;
   qmSession = null;
+  qmEtaTrack = null; // the bot's own way to the Quartermaster, for the display on his side (mesh/quartermaster/qmEta.js)
+  qmEtaSeen = null; // Quartermaster: the newest reading of the bot he waits for
+  qmEtaRetryAt = 0;
   resupply = null; // waiting on the spot for the Quartermaster: { aioId, since, items, food }
   karamjaFare = { hired: false, packed: 0, crateFull: false, crateFails: 0, treeIdx: 0, treeMisses: 0, loggedTreeDiag: false };
 
@@ -428,6 +433,7 @@ export class MaxPlanner extends LoopingBot {
     haltWalk();
     this.sampleXp();
     this.keepLoggedIn();
+    const eta = this.qmEtaForPaint();
     const where = this.lastActivityId && this.lastActivityId !== this.mode ? `/${this.lastActivityId}` : "";
     const view = {
       heading: `MaxPlanner v${MAXPLANNER_VERSION}`,
@@ -444,13 +450,19 @@ export class MaxPlanner extends LoopingBot {
         ? `Chat scanned: ${this.chatScannedCount} | Ready queue: ${this.readyCallouts.length} | Skipped: ${this.vendorDoesNotSell.size}`
         : "Hub trading: OFF (enable enableHubTrading in settings to trade at Seers')"
     };
+    if (eta?.where === "log") {
+      view.etaLine = etaLogLine(eta);
+      if (this.mode === "mesh_quartermaster")
+        view.next = view.next.slice(0, 1); // the second says who he waits for, as the new line does: nothing else is pushed out
+    }
+    let taken = null; // what the log covers in this frame
     try {
       const buttons = this.logButtonState();
       const onTop = this.settings.str("overlayPosition", "chat") === "top";
       const talking = this.isChatBusy();
       let drawn = null;
       if (onTop) {
-        paintFullOverlay(ctx, view);
+        taken = [paintFullOverlay(ctx, view)];
         if (buttons && (!talking || buttons.paused))
           drawn = paintButtonStrip(ctx, buttons);
       } else if (buttons && (this.logMinimized || (talking && buttons.paused)))
@@ -458,7 +470,13 @@ export class MaxPlanner extends LoopingBot {
       else if (!talking)
         drawn = paintChatOverlay(ctx, view, buttons);
       this.logControls?.publish(drawn?.areas ?? [], drawn?.buttons ?? []);
+      taken = [...(taken ?? []), ...(drawn?.areas ?? [])];
     } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
+    if (eta?.where === "panel" && taken) {
+      try {
+        paintEtaPanel(ctx, eta, taken);
+      } catch (err) { this.noteQmEtaError(err); }
+    }
   }
 }
 
@@ -514,6 +532,7 @@ Object.assign(
   meshTransferMethods,
   meshQuartermasterMethods,
   qmDeliveryMethods,
+  qmEtaMethods,
   qmProductionMethods,
   nativeQuestMethods
 );

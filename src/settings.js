@@ -275,6 +275,13 @@ export var SETTINGS = {
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
     label: "Quartermaster: trade items one at a time (debug QM & Peer trades)"
   },
+  qmEtaDisplay: {
+    type: "string", default: "off", group: "Bot Mesh & Quartermaster",
+    options: ["off", "log", "panel"],
+    optionLabels: { off: "Off", log: "Existing script log", panel: "Floating information panel" },
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Show incoming Peer ETA (on the Quartermaster's screen; an estimate)"
+  },
   useTickMethods: {
     type: "boolean", default: false, group: "Training Methods",
     label: "Use 3-tick methods (woodcutting so far). Everything is banked unless dropping is on. Needs a Knife and one plain Logs in the pack or the bank"

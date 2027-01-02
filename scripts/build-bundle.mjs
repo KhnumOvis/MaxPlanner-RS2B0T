@@ -47,6 +47,7 @@ const ORDER = [
   "core/tickManipulation/timedChopping.js",
   "activities/skills/dropCatch.js",
   "ui/overlay.js",
+  "ui/qmEtaOverlay.js",
   "planner/engine.js",
   "planner/skills/milestones.js",
   "planner/audit.js",
@@ -150,6 +151,7 @@ const ORDER = [
   "mesh/quartermaster/stock.js",
   "mesh/quartermaster/meshQuartermaster.js",
   "mesh/quartermaster/qmDelivery.js",
+  "mesh/quartermaster/qmEta.js",
   "mesh/quartermaster/qmProduction.js",
   "activities/quests/nativeQuests.js",
   "MaxPlanner.js"
