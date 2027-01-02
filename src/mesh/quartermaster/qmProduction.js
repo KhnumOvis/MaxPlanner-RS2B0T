@@ -17,6 +17,9 @@ var BOT_KEEP_COINS = 25000; // agreed: never leave a bot with less
 var KEEP_MATERIAL = 50;
 var COLLECT_MIN_COINS = 1000;
 var COIN_GIFT_MAX = 13000; // Dragon Slayer costs 12,090
+var FUND_MAX_BOTS = 3; // cap simultaneous treasury earners so the fleet keeps progressing
+var FUND_HYSTERESIS_GP = 20000;
+var FUND_PER_BOT_MIN_GP = 5000;
 var KIT_COINS = 1000;
 var KIT_FOOD = 10;
 var KIT_POOR_COINS = 500;
@@ -106,8 +109,13 @@ export const qmProductionMethods = {
   },
 
   meshSurplusOf(id) {
-    if (id === COINS_ID)
-      return Math.max(0, (this.cachedBankOnly.get(COINS_ID) ?? 0) - BOT_KEEP_COINS - Math.max(0, this.goldShortfallTarget || 0) - (this.myBuyOrder?.()?.gp ?? 0));
+    if (id === COINS_ID) {
+      const inBank = this.cachedBankOnly.get(COINS_ID) ?? 0;
+      const job = this.mesh.qmJobItems?.get(COINS_ID);
+      if (job && inBank > job.own)
+        return inBank - job.own; // earned explicitly on a QM treasury fund job
+      return Math.max(0, inBank - BOT_KEEP_COINS - Math.max(0, this.goldShortfallTarget || 0) - (this.myBuyOrder?.()?.gp ?? 0));
+    }
     const name = lcName(this.idNames.get(id) ?? itemName(id));
     const inBank = this.cachedBankOnly.get(id) ?? 0;
     const job = this.mesh.qmJobItems?.get(id);
@@ -157,8 +165,9 @@ export const qmProductionMethods = {
   meshCoinNeed() {
     const kit = this.needsStarterKit();
     const target = Math.min(COIN_GIFT_MAX, this.planQuestCoins()?.targetGp ?? 0);
+    const reqGp = Math.max(0, Number(this.coinRequestGp) || 0);
     const have = (this.cachedBankOnly.get(COINS_ID) ?? 0) + invCoins();
-    return { gp: Math.max(0, target - have, kit ? KIT_COINS - have : 0, this.buyCoinsMissing?.() ?? 0), food: kit && this.foodCount() < KIT_FOOD ? KIT_FOOD - this.foodCount() : 0 };
+    return { gp: Math.max(0, target - have, kit ? KIT_COINS - have : 0, this.buyCoinsMissing?.() ?? 0, reqGp > 0 ? reqGp - have : 0), food: kit && this.foodCount() < KIT_FOOD ? KIT_FOOD - this.foodCount() : 0 };
   },
 
   // ---- Handing back ----------------------------------------------------------------------------------
@@ -445,8 +454,60 @@ export const qmProductionMethods = {
     if (!Object.values(jobs).some((j) => j.make))
       this.assignAmulets(jobs, amulets, fleet, givers, now);
     this.assignQmHunts(jobs, hunts, fleet, now);
+    this.assignFundJobs(jobs, workers, old, now);
     m.qmJobs = jobs;
     this.bookQmJobs(jobs, away);
+  },
+
+  // Treasury deficit with hysteresis: starts below `qmTreasuryTargetGp`, stops once `target + FUND_HYSTERESIS_GP` is banked.
+  // Excludes coins already queued for collection so targets don't inflate mid-handoff.
+  qmTreasuryDeficit() {
+    const target = Math.max(0, this.settings?.num?.("qmTreasuryTargetGp", 0) ?? 0);
+    if (target <= 0) {
+      this.mesh.qmFunding = false;
+      return 0;
+    }
+    const have = this.cachedBankOnly.get(COINS_ID) ?? 0;
+    const queued = (this.qmSession?.collectQueue ?? []).reduce((sum, c) => sum + (c.items ?? []).filter(([id]) => id === COINS_ID).reduce((s, [, q]) => s + q, 0), 0);
+    const effective = have + queued;
+    if (have < target)
+      this.mesh.qmFunding = true;
+    else if (have >= target + FUND_HYSTERESIS_GP)
+      this.mesh.qmFunding = false;
+    return this.mesh.qmFunding ? Math.max(0, target - effective) : 0;
+  },
+
+  // Assign capped Ardougne-first thieving jobs when the QM treasury is below `qmTreasuryTargetGp`.
+  assignFundJobs(jobs, workers, old, now) {
+    const deficit = this.qmTreasuryDeficit();
+    if (deficit <= 0)
+      return;
+    const activeFund = Object.values(jobs).filter((j) => j.fund).length;
+    const slots = Math.max(0, FUND_MAX_BOTS - activeFund);
+    if (slots <= 0)
+      return;
+    const peerWorkers = workers.filter((p) => p.peerId !== this.mesh.peerId && !jobs[p.peerId] && !p.jobNo?.includes(COINS_ID));
+    const thievOf = (p) => Number(p.skills?.thieving ?? p.thieving ?? 1);
+    peerWorkers.sort((a, b) => {
+      const sticky = (old[b.peerId]?.fund ? 1 : 0) - (old[a.peerId]?.fund ? 1 : 0);
+      if (sticky) return sticky;
+      const west = (b.side === "west" ? 1 : 0) - (a.side === "west" ? 1 : 0);
+      if (west) return west;
+      return thievOf(b) - thievOf(a);
+    });
+    const pick = peerWorkers.slice(0, slots);
+    if (!pick.length)
+      return;
+    const share = Math.max(FUND_PER_BOT_MIN_GP, Math.ceil(deficit / pick.length));
+    for (const p of pick) {
+      jobs[p.peerId] = {
+        id: COINS_ID,
+        qty: share,
+        since: old[p.peerId]?.fund ? old[p.peerId].since : now,
+        fund: true,
+        ardougne: p.side === "west"
+      };
+    }
   },
 
   // ---- Orders outlive a restart --------------------------------------------------------------------------
@@ -639,6 +700,25 @@ export const qmProductionMethods = {
       if (state === "started")
         this.log(`job from the Quartermaster: buying ${n(this.activeJob.qty)} x ${itemName(id)} from ${this.activeJob.shop.npc}, he is not let in there`);
       return state === "started" || (!["waiting", "done"].includes(state) && refuse(state));
+    }
+    if (order.fund) {
+      const inBank = this.cachedBankOnly.get(COINS_ID) ?? 0;
+      const mine = this.mesh.qmJobItems ??= new Map();
+      if (!mine.has(COINS_ID))
+        mine.set(COINS_ID, { own: Math.max(0, inBank - this.meshSurplusOf(COINS_ID)) });
+      const own = mine.get(COINS_ID).own;
+      const earned = Math.max(0, inBank - own);
+      const remaining = Math.max(0, (order.qty ?? FUND_PER_BOT_MIN_GP) - earned);
+      if (remaining <= 0)
+        return false; // ready to hand in to QM
+      const since = this.mesh.myOrder?.fund ? this.mesh.myOrder.since : order.since ?? Date.now();
+      this.mesh.myOrder = { ...order, since };
+      this.startEarnGoldJob(own + Math.max(FUND_PER_BOT_MIN_GP, order.qty ?? 0), "QM treasury fund", {
+        forcePickpocket: true,
+        preferArdougne: !!order.ardougne,
+        fundJob: true
+      });
+      return !!this.activeJob;
     }
     if (!(this.mustAskQm?.(null) && (this.readyQuestNeeds?.has(id) || this.supplyAsks?.has(id))) && this.meshOwnNeed(id, lcName(this.idNames.get(id) ?? itemName(id))) === Infinity)
       return refuse("I use it up myself");

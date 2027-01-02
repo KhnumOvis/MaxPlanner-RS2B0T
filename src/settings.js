@@ -249,6 +249,11 @@ export var SETTINGS = {
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
     label: "Quartermaster: minimum GP reserve kept when buying fleet gear & tools"
   },
+  qmTreasuryTargetGp: {
+    type: "number", default: 0, min: 0, max: 100000000, group: "Bot Mesh & Quartermaster",
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Quartermaster: treasury GP target (0=off, e.g. 100000 dispatches Ardougne thieving earners when short)"
+  },
   qmTradeOneByOne: {
     type: "boolean", default: false, group: "Bot Mesh & Quartermaster",
     showIf: { key: "enableBotMesh", anyOf: ["true"] },

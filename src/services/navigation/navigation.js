@@ -545,8 +545,11 @@ export const navigationMethods = {
         return true;
       if (this.settings.bool("useTeleports", true) && this.hasJewelryFamily("glory"))
         return true;
-      // Captain Barnaby at Ardougne dock (West) and Port Sarim sailors (East) both sail to Karamja for 30gp without crossing WWM
-      if ((mountainSideOfTile(here) === "west" || mountainSideOfTile(here) === "east" || allowCross) && availCoins >= BRIMHAVEN_AGILITY.boatFare)
+      // Captain Barnaby at Ardougne dock (West) and Port Sarim sailors (East) both sail to Karamja for 30gp each way without crossing WWM
+      const roundTripFare = isQuestComplete(this.questMap?.get("shilo village"))
+        ? BRIMHAVEN_AGILITY.boatFare
+        : BRIMHAVEN_AGILITY.boatFare * 2;
+      if ((mountainSideOfTile(here) === "west" || mountainSideOfTile(here) === "east" || allowCross) && availCoins >= roundTripFare)
         return true;
       return false;
     }

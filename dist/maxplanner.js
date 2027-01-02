@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source c53e2b95ced7615b
+// source 2205adb08c663d9c
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -1998,6 +1998,14 @@ var RC_ALTARS = {
     teleOut: { family: "glory", dest: "draynor" },
     teleBack: []
   },
+  chaos: {
+    key: "chaos", label: "Chaos altar", runeId: 562, talismanId: 1452, level: 35, xp: 8.5, rate: 20500,
+    ruinsId: 2461, ruinsTile: new Tile(3060, 3591, 0), altarId: 2487, altarTile: new Tile(2271, 4842, 0),
+    wilderness: true,
+    bankTile: BANKS_2004.edgeville.tile, bankName: "Edgeville bank",
+    teleOut: { family: "glory", dest: "edgeville" },
+    teleBack: [{ family: "glory", dest: "edgeville" }]
+  },
   fire: {
     key: "fire", label: "Fire altar", runeId: 554, talismanId: 1442, level: 14, xp: 7.0, rate: 23000,
     ruinsId: 2456, ruinsTile: new Tile(3312, 3254, 0), altarId: 2482, altarTile: new Tile(2584, 4837, 0),
@@ -2043,8 +2051,13 @@ var RC_ALTARS = {
 };
 
 // Server-verified talisman drop spots (r289 drops.json + monstermap.html).
-// Note: Law talisman (1458) has 0 monster drops in r289 and comes from Troll Stronghold quest / hub trading.
+// Note: Law talisman (1458) has 0 monster drops in r289 (Troll Stronghold / hub trade).
+// Note: Cosmic talisman (1454) drops from Otherworldly beings inside Zanaris / hub trade.
 var TALISMAN_HUNT_SPOTS = {
+  1452: [
+    { npc: "Chaos druid", tile: new Tile(3110, 9936, 0), radius: 14, bankTile: BANKS_2004.edgeville.tile, minAvg: 18, food: true, label: "Chaos druids (Edgeville Dungeon)" },
+    { npc: "Chaos druid", tile: new Tile(2562, 3356, 0), radius: 5, bankTile: BANKS_2004.ardougneNorth.tile, minAvg: 18, food: true, label: "Chaos druids (Ardougne Tower)" }
+  ],
   1462: [
     { npc: "Hobgoblin", tile: new Tile(2908, 3287, 0), radius: 12, bankTile: BANKS_2004.faladorEast.tile, minAvg: 18, food: true, label: "Hobgoblins (Crafting Guild)" },
     { npc: "Hobgoblin", tile: new Tile(2446, 3362, 0), radius: 12, bankTile: BANKS_2004.castleWars.tile, minAvg: 22, food: true, label: "Hobgoblins (West Kandarin)" },
@@ -2625,6 +2638,12 @@ var COIN_TARGETS = [
   ] },
   { level: 55, npcs: ["Knight of Ardougne"], gp: 50, hurt: 3, odds: [50, 240], spots: [
     { tile: new Tile(2654, 3303, 0), label: "Ardougne Knights" }
+  ] },
+  { level: 70, npcs: ["Paladin"], gp: 80, hurt: 3, odds: [30, 140], spots: [
+    { tile: new Tile(2578, 3293, 1), label: "Ardougne Castle Paladins" }
+  ] },
+  { level: 80, npcs: ["Hero"], gp: 200, hurt: 4, odds: [20, 110], spots: [
+    { tile: new Tile(2654, 3308, 0), label: "Ardougne Heroes" }
   ] }
 ];
 
@@ -2632,18 +2651,20 @@ var COIN_TARGETS = [
 var TEA_STALL = { stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3410, 0), teaId: 1978, emptyCupId: 1980 };
 
 // Side-aware Thieving training ladder (1 -> 99):
-//   West side: Men (1-4) -> Ardougne Baker's stall (5-24, banks free food) -> Warriors (25-39) -> Guards (40-54) -> Ardougne Knights (55-99)
+//   West side: Men (1-4) -> Ardougne Baker's stall (5-24, banks free food) -> Warriors (25-39) -> Guards (40-54) -> Knights (55-69) -> Paladins (70-79) -> Heroes (80-99)
 //   East side: Men (1-4) -> Varrock Tea stall (5-24) -> Al Kharid Warriors (25-39) -> Falador Guards (40-54)
 var THIEVING_TRAINING_LADDER = [
-  { level: 55, nextLvl: 99, kind: "pickpocket", npc: "Knight of Ardougne", tile: new Tile(2654, 3308, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Knights" },
-  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2656, 3305, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Guards" },
-  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2962, 3387, 0), bankTile: BANKS_2004.faladorWest.tile, food: true, label: "Falador Guards" },
-  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Warrior woman", tile: new Tile(2631, 3297, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, label: "Ardougne Warriors" },
-  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Al-Kharid warrior", tile: new Tile(3293, 3174, 0), bankTile: BANKS_2004.alKharid.tile, food: true, label: "Al Kharid Warriors" },
-  { level: 5, nextLvl: 25, kind: "cake_stall", tile: new Tile(2667, 3310, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: false, label: "Ardougne Baker's stall" },
-  { level: 5, nextLvl: 25, kind: "tea_stall", stallName: "Tea stall", ops: ["Steal-from", "Steal from"], stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3412, 0), bankTile: BANKS_2004.varrockEast.tile, food: false, label: "Varrock Tea stall" },
-  { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(2713, 3480, 0), bankTile: TRADING_HUB_TILE, food: false, label: "Seers Men" },
-  { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(3222, 3218, 0), bankTile: BANKS_2004.draynor.tile, food: false, label: "Lumbridge Men" }
+  { level: 80, nextLvl: 99, kind: "pickpocket", npc: "Hero", tile: new Tile(2654, 3308, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, hurt: 4, label: "Ardougne Heroes" },
+  { level: 70, nextLvl: 80, kind: "pickpocket", npc: "Paladin", tile: new Tile(2578, 3293, 1), bankTile: BANKS_2004.ardougneSouth.tile, food: true, hurt: 3, label: "Ardougne Castle Paladins" },
+  { level: 55, nextLvl: 70, kind: "pickpocket", npc: "Knight of Ardougne", tile: new Tile(2654, 3308, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, hurt: 3, label: "Ardougne Knights" },
+  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2656, 3305, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, hurt: 2, label: "Ardougne Guards" },
+  { level: 40, nextLvl: 55, kind: "pickpocket", npc: "Guard", tile: new Tile(2962, 3387, 0), bankTile: BANKS_2004.faladorWest.tile, food: true, hurt: 2, label: "Falador Guards" },
+  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Warrior woman", tile: new Tile(2631, 3297, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: true, hurt: 2, label: "Ardougne Warriors" },
+  { level: 25, nextLvl: 40, kind: "pickpocket", npc: "Al-Kharid warrior", tile: new Tile(3293, 3174, 0), bankTile: BANKS_2004.alKharid.tile, food: true, hurt: 2, label: "Al Kharid Warriors" },
+  { level: 5, nextLvl: 25, kind: "cake_stall", tile: new Tile(2667, 3310, 0), bankTile: BANKS_2004.ardougneSouth.tile, food: false, hurt: 1, label: "Ardougne Baker's stall" },
+  { level: 5, nextLvl: 25, kind: "tea_stall", stallName: "Tea stall", ops: ["Steal-from", "Steal from"], stand: new Tile(3268, 3412, 0), tile: new Tile(3269, 3412, 0), bankTile: BANKS_2004.varrockEast.tile, food: false, hurt: 1, label: "Varrock Tea stall" },
+  { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(2713, 3480, 0), bankTile: TRADING_HUB_TILE, food: false, hurt: 1, label: "Seers Men" },
+  { level: 1, nextLvl: 5, kind: "pickpocket", npc: "Man", tile: new Tile(3222, 3218, 0), bankTile: BANKS_2004.draynor.tile, food: false, hurt: 1, label: "Lumbridge Men" }
 ];
 
 // Open east-to-west Firemaking lanes right next to banks on both sides of White Wolf Mountain.
@@ -2777,7 +2798,7 @@ var CAKE_STALL = {
   op: "Steal from"
 };
 
-var isArdougneTarget = (target) => !!target?.tile && target.tile.x >= 2630 && target.tile.x <= 2680 && target.tile.z >= 3290 && target.tile.z <= 3330;
+var isArdougneTarget = (target) => !!target?.tile && target.tile.x >= 2570 && target.tile.x <= 2680 && target.tile.z >= 3285 && target.tile.z <= 3370;
 
 // Verified Falador West bank, Fountain, Taverley Crystal Chest & Gnome Stronghold Magic Trees (r289)
 var FALADOR_WEST_BANK = new Tile(2946, 3369, 0);
@@ -5500,6 +5521,7 @@ var RECIPES = [
   // Runecraft (2004 r289 requires Rune Mysteries; Cosmic also requires Lost City)
   r("runecraft", "Law runes", 54, 9.5, [[1436, 1]], { rate: 26000, altarKey: "law", reqQuest: "rune mysteries" }),
   r("runecraft", "Nature runes", 44, 9, [[1436, 1]], { rate: 25000, altarKey: "nature", reqQuest: "rune mysteries" }),
+  r("runecraft", "Chaos runes", 35, 8.5, [[1436, 1]], { rate: 20500, altarKey: "chaos", reqQuest: "rune mysteries" }),
   r("runecraft", "Cosmic runes", 27, 8, [[1436, 1]], { rate: 21500, altarKey: "cosmic", reqQuests: ["rune mysteries", "lost city"] }),
   r("runecraft", "Body runes", 20, 7.5, [[1436, 1]], { rate: 19500, altarKey: "body", reqQuest: "rune mysteries" }),
   r("runecraft", "Fire runes", 14, 7, [[1436, 1]], { rate: 23000, altarKey: "fire", reqQuest: "rune mysteries" }),
@@ -6208,6 +6230,11 @@ var SETTINGS = {
     type: "number", default: 25000, min: 0, max: 100000000, group: "Bot Mesh & Quartermaster",
     showIf: { key: "enableBotMesh", anyOf: ["true"] },
     label: "Quartermaster: minimum GP reserve kept when buying fleet gear & tools"
+  },
+  qmTreasuryTargetGp: {
+    type: "number", default: 0, min: 0, max: 100000000, group: "Bot Mesh & Quartermaster",
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Quartermaster: treasury GP target (0=off, e.g. 100000 dispatches Ardougne thieving earners when short)"
   },
   qmTradeOneByOne: {
     type: "boolean", default: false, group: "Bot Mesh & Quartermaster",
@@ -11111,8 +11138,11 @@ var navigationMethods = {
         return true;
       if (this.settings.bool("useTeleports", true) && this.hasJewelryFamily("glory"))
         return true;
-      // Captain Barnaby at Ardougne dock (West) and Port Sarim sailors (East) both sail to Karamja for 30gp without crossing WWM
-      if ((mountainSideOfTile(here) === "west" || mountainSideOfTile(here) === "east" || allowCross) && availCoins >= BRIMHAVEN_AGILITY.boatFare)
+      // Captain Barnaby at Ardougne dock (West) and Port Sarim sailors (East) both sail to Karamja for 30gp each way without crossing WWM
+      const roundTripFare = isQuestComplete(this.questMap?.get("shilo village"))
+        ? BRIMHAVEN_AGILITY.boatFare
+        : BRIMHAVEN_AGILITY.boatFare * 2;
+      if ((mountainSideOfTile(here) === "west" || mountainSideOfTile(here) === "east" || allowCross) && availCoins >= roundTripFare)
         return true;
       return false;
     }
@@ -13390,8 +13420,10 @@ var upkeepMethods = {
         await this.fleeStall();
         return "caught by a guard";
       }
-      if (invFull() || this.stallFoodCount() >= fillTo)
+      if (this.stallFoodCount() >= fillTo)
         return "stocked";
+      if (invFull())
+        return this.stallFoodCount() > 0 ? "stocked" : "full_junk";
       if (Game.tick() < this.stallLockoutUntil) {
         this.status = "waiting out the stall lockout";
         await Execution.delayTicks(2);
@@ -13450,7 +13482,18 @@ var upkeepMethods = {
   async fleeStall() {
     this.log("caught stealing - leaving the market until the guard drops us");
     await Traversal.walkTo(CAKE_STALL.flee, { radius: 1, timeoutMs: 15000 });
-    await Execution.delayUntil(() => !Game.inCombat(), 20000);
+    const deadline = Date.now() + 20000;
+    while (Game.inCombat() && Date.now() < deadline) {
+      if (Skills.hpFraction() <= 0.6) {
+        const food = this.heldFood?.();
+        if (food) {
+          await interactAny(food, ["Eat"]);
+          await Execution.delayTicks(2);
+          continue;
+        }
+      }
+      await Execution.delayTicks(1);
+    }
     this.stallLockoutUntil = Game.tick() + 10;
   },
 
@@ -16342,7 +16385,7 @@ var SKILL_MILESTONES = {
   magic: [7, 21, 25, 27, 31, 37, 43, 45, 49, 51, 55, 57, 58, 59, 66, 68],
   crafting: [10, 14, 20, 24, 27, 28, 31, 34, 40, 43, 50, 55, 57, 60, 63, 66, 68, 70, 71, 73, 75, 77, 79, 80, 82, 84],
   herblore: [3, 5, 12, 20, 22, 25, 34, 38, 40, 45, 48, 50, 54, 55, 63, 65, 66, 70, 72, 75, 78],
-  runecraft: [2, 5, 9, 14, 20, 27, 44, 54, 59],
+  runecraft: [2, 5, 9, 14, 20, 27, 35, 44, 54, 59],
   agility: [15, 20, 40, 52, 70],
   thieving: [5, 25, 40, 55]
 };
@@ -17849,18 +17892,22 @@ var skillPlannerMethods = {
         return { kind: "talisman_hunt", talismanId: natAltar.talismanId, altar: natAltar, spot: natSpot };
     }
 
-    // 3. Leveling altars to reach 44/54 RC: Fire (14+, fast w/ Ring of dueling) -> Body (20+) -> Earth (9+) -> Water (5+) -> Mind (2+) -> Air (1+)
+    if (rcLvl >= cosmicAltar.level && !hasTal(cosmicAltar.talismanId) && this.hasLostCity() && this.settings.bool("enableHubTrading", false))
+      this.extraWanted.set(cosmicAltar.talismanId, 1);
+
+    // 3. Leveling altars to reach 44/54 RC: Fire (14+, fast w/ Ring of dueling) -> Chaos (35+) -> Body (20+) -> Earth (9+) -> Water (5+) -> Mind (2+) -> Air (1+)
     if (!chosenAltar) {
       const hasDueling = this.settings.bool("useTeleports", true) && this.hasJewelryFamily("dueling");
+      const needCos = this.needsCosmicRestock(stockMap);
       const levelingOrder = hasDueling
-        ? ["cosmic", "fire", "body", "earth", "water", "mind", "air"]
-        : ["cosmic", "body", "fire", "earth", "water", "mind", "air"];
+        ? (needCos ? ["cosmic", "fire", "chaos", "body", "earth", "water", "mind", "air"] : ["fire", "cosmic", "chaos", "body", "earth", "water", "mind", "air"])
+        : (needCos ? ["cosmic", "chaos", "body", "fire", "earth", "water", "mind", "air"] : ["cosmic", "chaos", "body", "fire", "earth", "water", "mind", "air"]);
       for (const key of levelingOrder) {
         const a = RC_ALTARS[key];
-        if (rcLvl >= a.level && hasTal(a.talismanId) && this.canReachAltar(a)) {
-          chosenAltar = a;
-          break;
-        }
+        if (!a || rcLvl < a.level || !hasTal(a.talismanId) || !this.canReachAltar(a))
+          continue;
+        chosenAltar = a;
+        break;
       }
     }
 
@@ -17869,6 +17916,8 @@ var skillPlannerMethods = {
       const huntOrder = [];
       if (rcLvl >= 44 && this.canReachAltar(natAltar))
         huntOrder.push(natAltar);
+      if (rcLvl >= 35 && this.canReachAltar(RC_ALTARS.chaos))
+        huntOrder.push(RC_ALTARS.chaos);
       if (rcLvl >= 14 && this.canReachAltar(RC_ALTARS.fire))
         huntOrder.push(RC_ALTARS.fire);
       if (rcLvl >= 20 && this.canReachAltar(RC_ALTARS.body))
@@ -17892,8 +17941,13 @@ var skillPlannerMethods = {
       return null;
     }
 
-    // 5. We have a ready altar! If bank has < 26 Rune essence, mine more Rune essence first.
-    if (essence < 26) {
+    // 5. We have a ready altar! Mine more essence when below a full trip (except exact small remainders for Law/Cosmic caps).
+    let minEss = 26;
+    if (chosenAltar.key === "law" && lawLeft > 0)
+      minEss = Math.min(26, lawLeft);
+    else if (chosenAltar.key === "cosmic" && this.needsCosmicRestock(stockMap))
+      minEss = Math.min(26, Math.max(1, this.cosmicEssenceNeededToFloor()));
+    if (essence < minEss) {
       const teleporter = this.resolveEssenceTeleporter();
       if (teleporter)
         return { kind: "mine_essence", teleporter, altar: chosenAltar };
@@ -64017,11 +64071,17 @@ var runecraftMethods = {
       try { Game.setCombatStyle(this.resolveEffectiveMeleeStyle()); } catch (err) { this.recordError("runecraft:runTalismanHuntJob", err); }
     }
 
-    // Always prioritize picking up ANY talisman on the ground immediately!
-    const talLoot = GroundItems.query()
+    // Always prioritize the target talisman first so inventory never fills with unrelated talismans!
+    const targetTalLoot = GroundItems.query()
       .withinOf(spot.tile, spot.radius + 4)
-      .where((g) => g.id === talismanId || /talisman$/i.test(lcName(g.name)))
+      .where((g) => g.id === talismanId)
       .nearest();
+    const talLoot = targetTalLoot ?? (invFree() >= 2
+      ? GroundItems.query()
+          .withinOf(spot.tile, spot.radius + 4)
+          .where((g) => /talisman$/i.test(lcName(g.name)))
+          .nearest()
+      : null);
     if (talLoot) {
       if (invFull()) {
         const food = this.heldFood();
@@ -64179,7 +64239,6 @@ var runecraftMethods = {
     const unsafe = eq.filter((i) => i && !ALL_TELE_JEWELRY_IDS.has(i.id));
     if (!unsafe.length)
       return true;
-    await safeDepositAllExcept([]);
     await Bank.close();
     for (const item of unsafe) {
       try {
@@ -64187,6 +64246,9 @@ var runecraftMethods = {
       } catch (err) { rethrowStop(err); this.recordError("runecraft:stripCombatGearForEntrana", err); }
       await Execution.delayTicks(1);
     }
+    const stillUnsafe = Equipment.items().filter((i) => i && !ALL_TELE_JEWELRY_IDS.has(i.id));
+    if (stillUnsafe.length > 0)
+      return false;
     if (await this.openBankReady()) {
       await safeDepositAllExcept([]);
       return true;
@@ -64214,6 +64276,15 @@ var runecraftMethods = {
     const inAltar = !!(here && chebyshevDist(here, altar.altarTile) <= 35);
     const onEntrana = isEntranaTile(here);
     const inZanaris = isZanarisTile(here);
+    // Direct quest-gate guards (protects restored/stale runecraft jobs from bypassing quest prereqs).
+    if (!inAltar && !onEntrana && ((typeof this.hasRuneMysteries === "function" && !this.hasRuneMysteries()) || (altar.zanaris && typeof this.hasLostCity === "function" && !this.hasLostCity()))) {
+      this.log(`runecraft: missing quest prerequisite for ${altar.label} — resetting job`);
+      this.activeJob = null;
+      this.focus = null;
+      this.clearLockedTask?.();
+      this.needsReaudit = true;
+      return;
+    }
     const rcGoalHit = !inAltar && !onEntrana ? this.checkJobSkillGoal(job, "runecraft") : null;
     if (rcGoalHit) {
       this.completeSkillGoal(rcGoalHit, "runecraft");
@@ -64264,9 +64335,9 @@ var runecraftMethods = {
           }
         }
       }
-      // Fallback: exit altar via Portal (Cosmic altar portals sit 20 tiles out on N/S/E/W arms)
+      // Fallback: exit altar via Portal (Cosmic altar portals sit 20 tiles out on N/S/E/W arms; Chaos sits in a maze)
       this.status = `exiting ${altar.label} portal`;
-      const portal = Locs.query().name("Portal").within(28).nearest();
+      const portal = Locs.query().name("Portal").within(altar.key === "chaos" ? 32 : 28).nearest();
       if (portal) {
         await interactReachable(portal, ["Use", "Enter"], { bot: this, walkTimeoutMs: 6000 });
         await Execution.delayUntil(() => chebyshevDist(localTile(), altar.altarTile) > 40, 5000);
@@ -64289,6 +64360,11 @@ var runecraftMethods = {
           }
         }
         this.status = "taking Monk boat off Entrana";
+        if (typeof this.leaveEntranaIfNeeded === "function") {
+          if (!await this.leaveEntranaIfNeeded(altar.bankTile))
+            job.fails++;
+          return;
+        }
         if (!isWithinTile(altar.entranaDock, 8)) {
           await walkNear(altar.entranaDock, 3);
           return;
@@ -64299,6 +64375,7 @@ var runecraftMethods = {
           await Execution.delayUntil(() => !isEntranaTile(localTile()) || ChatDialog.isOpen(), 5000);
           if (ChatDialog.isOpen())
             await driveChatDialog(/yes|port sarim|leave/i, { maxSteps: 5, stopWhen: () => !isEntranaTile(localTile()) });
+          await this.disembarkShipIfNeeded?.();
         }
         return;
       }
@@ -64405,6 +64482,14 @@ var runecraftMethods = {
         if (!heldGlory || heldGlory.id === 1706) {
           if (invCoins() < 60 && bankCoins() >= 60)
             await safeWithdrawByName("Coins", 60);
+          else if (!heldGlory && invCoins() < 60) {
+            this.log(`runecraft: insufficient fare (${invCoins()}gp) for Karamja ${curAltar.label} — re-auditing`);
+            await this.closeBankAndSync();
+            this.activeJob = null;
+            this.focus = null;
+            this.needsReaudit = true;
+            return;
+          }
         }
       }
 
@@ -64474,6 +64559,7 @@ var runecraftMethods = {
       await Execution.delayUntil(() => isEntranaTile(localTile()) || ChatDialog.isOpen(), 5000);
       if (ChatDialog.isOpen())
         await driveChatDialog(/yes|entrana|okay/i, { maxSteps: 6, stopWhen: () => isEntranaTile(localTile()) });
+      await this.disembarkShipIfNeeded?.();
       if (!isEntranaTile(localTile()))
         job.fails++;
       return;
@@ -65895,19 +65981,23 @@ var thievingFiremakingMethods = {
   freeFoodStall() {
     if (Skills.level("thieving") < 5)
       return null;
-    if (this.canTravelTo(CAKE_STALL.stand))
+    const here = localTile();
+    if (this.canTravelTo(CAKE_STALL.stand) && (!here || planarDist(here, CAKE_STALL.stand) <= 240))
       return { kind: "cake", stand: CAKE_STALL.stand, ticksPerHp: 1.5, load: 110 };
-    return this.canTravelTo(TEA_STALL.stand) ? { kind: "tea", stand: TEA_STALL.stand, ticksPerHp: 5.5, load: 60 } : null;
+    return this.canTravelTo(TEA_STALL.stand) && (!here || planarDist(here, TEA_STALL.stand) <= 240)
+      ? { kind: "tea", stand: TEA_STALL.stand, ticksPerHp: 5.5, load: 60 }
+      : null;
   },
 
   // The pickpocket target that earns `neededGp` soonest from `near`, or null. Counts the walk, the chance of success,
   // the stuns, and what it takes to win back the hitpoints: own food, a food stall, or 100 ticks each by resting.
-  pickCoinTarget({ near = localTile(), neededGp = 1000, avoid = [] } = {}) {
+  pickCoinTarget({ near = localTile(), neededGp = 1000, avoid = [], preferArdougne = false } = {}) {
     const level = Skills.level("thieving");
     const hp = Skills.level("hitpoints") * Skills.hpFraction();
     const stall = this.freeFoodStall();
     const ownFood = this.foodCount() >= 3;
     let best = null;
+    let bestArd = null;
     for (const target of COIN_TARGETS) {
       if (level < target.level)
         continue;
@@ -65921,11 +66011,14 @@ var thievingFiremakingMethods = {
         const stallCost = stall ? stall.ticksPerHp + 2 * planarDist(spot.tile, stall.stand) / stall.load : 100;
         const perHp = Math.min(ownFood ? 2 : 100, stallCost);
         const ticks = planarDist(near, spot.tile) + tries * (chance * 4 + (1 - chance) * 13) + heal * perHp;
+        const cand = { npcs: target.npcs, tile: spot.tile, label: spot.label, gp: target.gp, level: target.level, hurt: target.hurt, ticks };
         if (!best || ticks < best.ticks)
-          best = { npcs: target.npcs, tile: spot.tile, label: spot.label, gp: target.gp, level: target.level, hurt: target.hurt, ticks };
+          best = cand;
+        if (preferArdougne && isArdougneTarget(spot) && (!bestArd || target.level > bestArd.level || (target.level === bestArd.level && ticks < bestArd.ticks)))
+          bestArd = cand;
       }
     }
-    return best;
+    return bestArd ?? best;
   },
 
   // Below this many hitpoints a failed try is no longer safe.
@@ -65957,10 +66050,12 @@ var thievingFiremakingMethods = {
       job.stocking = false;
     if (hp > floor && !job.resting && !job.stocking) // hitpoints come back on the way to a stall; get the food all the same
       return false;
-    if (!job.resting && this.foodCount() >= 3 && !job.bankFoodGone) {
+    // Prefer the free adjacent Baker's stall over leaving Ardougne to withdraw banked fish!
+    const preferCakeStall = stall?.kind === "cake" && isWithinTile(CAKE_STALL.stand, 40);
+    if (!preferCakeStall && !job.resting && this.foodCount() >= 3 && !job.bankFoodGone) {
       this.status = "fetching food for thieving";
       if (await this.goToOpenBank()) {
-        await safeDepositAllExcept([]);
+        await safeDepositAllExcept(["Coins"]);
         const { total } = await this.withdrawFood(14);
         job.bankFoodGone = total === 0; // what is there belongs to a quest
         await this.closeBankAndSync();
@@ -66027,14 +66122,14 @@ var thievingFiremakingMethods = {
   },
 
   // One try at the nearest target we can walk to. False when there is none.
-  async pickpocketOnce(npcs, tile) {
+  async pickpocketOnce(npcs, tile, opts = {}) {
     if (invFull()) {
       const cup = Inventory.items().find((i) => i.id === TEA_STALL.emptyCupId);
       if (cup) {
         await interactAny(cup, ["Drop"]);
         await Execution.delayTicks(1);
       } else if (await this.goToOpenBank()) {
-        await safeDepositAllExcept([]);
+        await safeDepositAllExcept(["Coins"]);
         await this.closeBankAndSync();
       }
       return true;
@@ -66043,7 +66138,12 @@ var thievingFiremakingMethods = {
       .where((x) => Reachability.canReach(x.tile(), { adjacentOk: true })).nearest();
     if (!npc) {
       const shut = Npcs.query().name(...npcs).action("Pickpocket").withinOf(tile, 22).nearest(); // behind a door or gate
-      return !!shut && await this.safeWalkNear(shut.tile(), 1, shut.name);
+      if (!shut)
+        return false;
+      const walked = await this.safeWalkNear(shut.tile(), 1, shut.name);
+      if (!walked && opts.job)
+        opts.job.walkFails = (opts.job.walkFails ?? 0) + 1;
+      return walked;
     }
     const xp = Skills.xp("thieving");
     const hp = Skills.hpFraction();
@@ -66113,8 +66213,9 @@ var thievingFiremakingMethods = {
       return;
     }
 
-    // 2. Eat, restock or rest
-    if (await this.recoverForThieving(job, 3))
+    // 2. Eat, restock or rest (using actual tier damage instead of hardcoded 3)
+    const hurt = target.hurt ?? (target.npc === "Hero" ? 4 : target.npc === "Knight of Ardougne" || target.npc === "Paladin" ? 3 : target.npc === "Warrior woman" || target.npc === "Guard" ? 2 : 1);
+    if (target.kind !== "cake_stall" && await this.recoverForThieving(job, hurt))
       return;
     if (this.qmBreakWanted()) { // every hit counts as a fight, so no new try until he has had his turn
       this.status = "no new try: the Quartermaster has something for me";
@@ -66128,16 +66229,28 @@ var thievingFiremakingMethods = {
         this.status = "banking Baker's stall food at Ardougne South bank";
         const prefBank = { name: "Ardougne South bank", tile: target.bankTile };
         if (await this.walkToNearestBank(prefBank) && await this.openBankReady()) {
-          await safeDepositAllExcept([]);
+          await safeDepositAllExcept(["Coins"]);
           await this.closeBankAndSync();
         }
         return;
       }
       const res = await this.stockFromStall(26);
-      if (res === "aborted" || res === "ran out of time")
+      if (res === "full_junk") {
+        const prefBank = { name: "Ardougne South bank", tile: target.bankTile };
+        if (await this.walkToNearestBank(prefBank) && await this.openBankReady()) {
+          await safeDepositAllExcept(["Coins"]);
+          await this.closeBankAndSync();
+        }
+      } else if (res === "aborted" || res === "ran out of time") {
         job.fails++;
-      else
+      } else if (res === "caught by a guard") {
+        job.stallCatches = (job.stallCatches ?? 0) + 1;
+        if (job.stallCatches >= 3)
+          job.fails++;
+      } else {
         job.fails = 0;
+        job.stallCatches = 0;
+      }
       return;
     }
 
@@ -66188,10 +66301,26 @@ var thievingFiremakingMethods = {
       return;
     }
 
-    // 5. Mode C: Pickpocketing (Men -> Warriors -> Guards -> Ardougne Knights 55-99)
-    if (isArdougneTarget(target) && Skills.level("thieving") >= 5 && this.heldFood() === null && this.stallFoodCount() < 3) {
+    // 5. Mode C: Pickpocketing (Men -> Warriors -> Guards -> Knights -> Paladins -> Heroes)
+    if (isArdougneTarget(target) && Skills.level("thieving") >= 5 && this.heldFood() === null && this.stallFoodCount() < 3 && Date.now() >= (job.stallShutUntil ?? 0)) {
       const res = await this.stockFromStall(14);
       this.log(`thieving Baker's stall stock-up: ${res} (${this.stallFoodCount()} food)`);
+      if (res === "full_junk") {
+        const prefBank = { name: "Ardougne South bank", tile: target.bankTile };
+        if (await this.walkToNearestBank(prefBank) && await this.openBankReady()) {
+          await safeDepositAllExcept(["Coins"]);
+          await this.closeBankAndSync();
+        }
+        return;
+      }
+      if (res === "caught by a guard" || res === "ran out of time" || res === "aborted") {
+        job.stallFails = (job.stallFails ?? 0) + 1;
+        job.stallShutUntil = Date.now() + (job.stallFails >= 3 ? 5 * 60000 : 15000);
+        if (job.stallFails >= 3)
+          job.fails++;
+      } else {
+        job.stallFails = 0;
+      }
       return;
     }
     if (target.food && !isArdougneTarget(target) && this.heldFood() === null) {
@@ -66221,7 +66350,7 @@ var thievingFiremakingMethods = {
     }
 
     this.status = `pickpocketing ${target.label} (lvl ${Skills.level("thieving")})`;
-    if (await this.pickpocketOnce([target.npc], target.tile)) {
+    if (await this.pickpocketOnce([target.npc], target.tile, { job })) {
       job.fails = 0;
       return;
     }
@@ -70434,31 +70563,43 @@ var shopAndToolsMethods = {
     return false;
   },
 
-  startEarnGoldJob(targetGp, reason) {
+  startEarnGoldJob(targetGp, reason, opts = {}) {
     this.mode = "earn_gold";
     this.jobTripsDone = 0;
 
-    const craftLvl = Skills.level("crafting");
-    const bsBuyer = this.settings.bool("enableHubTrading", false) && craftLvl >= 10 ? this.pickHubBuyerForItem(1777) : null;
-    if (bsBuyer) {
-      this.activeJob = {
-        type: "flax_sell",
-        targetGp,
-        itemId: 1777,
-        source: GATHER_SOURCES[1777]
-      };
-      this.log(`self-sufficiency: spinning Bow strings & selling to hub bots (e.g. ${bsBuyer.partner}) up to ${n(targetGp)}gp (${reason})`);
-      return;
+    if (!opts.forcePickpocket) {
+      const craftLvl = Skills.level("crafting");
+      const bsBuyer = this.settings.bool("enableHubTrading", false) && craftLvl >= 10 ? this.pickHubBuyerForItem(1777) : null;
+      if (bsBuyer) {
+        this.activeJob = {
+          type: "flax_sell",
+          targetGp,
+          itemId: 1777,
+          source: GATHER_SOURCES[1777]
+        };
+        this.log(`self-sufficiency: spinning Bow strings & selling to hub bots (e.g. ${bsBuyer.partner}) up to ${n(targetGp)}gp (${reason})`);
+        return;
+      }
     }
 
-    const target = this.pickCoinTarget({ neededGp: targetGp - this.coins });
+    const target = this.pickCoinTarget({ neededGp: Math.max(1, targetGp - this.coins), preferArdougne: !!opts.preferArdougne });
     if (!target) {
       // No re-audit here: it would throw away whatever job the planner starts instead, over and over.
       this.log(`cannot earn ${n(targetGp)}gp (${reason}): no pickpocket target within reach`);
       this.activeJob = null;
       return;
     }
-    this.activeJob = { type: "pickpocket", targetGp, reason, target, level: Skills.level("thieving"), gp: -1, gainAt: Date.now() };
+    this.activeJob = {
+      type: "pickpocket",
+      targetGp,
+      reason,
+      target,
+      level: Skills.level("thieving"),
+      gp: -1,
+      gainAt: Date.now(),
+      qmJob: !!opts.fundJob,
+      preferArdougne: !!opts.preferArdougne
+    };
     this.log(`self-sufficiency: earning GP up to ${n(targetGp)}gp (${reason}) via ${target.label}`);
   },
 
@@ -71362,6 +71503,15 @@ var shopAndToolsMethods = {
     // Never double-count inventory coins (this.coins already sums cachedBankOnly + inv + equip)
     const totalGp = (this.cachedBankOnly.get(COINS_ID) ?? 0) + invCoins();
     if (totalGp >= job.targetGp) {
+      // On QM treasury fund jobs, bank earned coins first so cachedBankOnly immediately exposes surplus for collection!
+      if (job.qmJob && invCoins() > 0) {
+        this.status = `banking ${n(invCoins())}gp for Quartermaster`;
+        if (await this.goToOpenBank()) {
+          await safeDepositAllExcept([]);
+          await this.closeBankAndSync();
+        }
+        return;
+      }
       this.log(`gold target reached (${n(totalGp)}gp >= ${n(job.targetGp)}gp); scanning inventory for next action`);
       this.goldShortfallTarget = 0;
       this.needsReaudit = true;
@@ -71384,7 +71534,7 @@ var shopAndToolsMethods = {
     if (stale)
       this.blockCoinSpot(job.target.label, job.walkFails >= 3 ? "cannot get there" : "nothing gained");
     if (stale || level !== job.level) {
-      const next = this.pickCoinTarget({ neededGp: job.targetGp - totalGp });
+      const next = this.pickCoinTarget({ neededGp: job.targetGp - totalGp, preferArdougne: !!job.preferArdougne });
       if (!next) {
         this.log(`no pickpocket target left for ${job.reason}`);
         this.activeJob = null;
@@ -71414,7 +71564,7 @@ var shopAndToolsMethods = {
       return;
     }
     this.status = `pickpocketing ${target.label} (${n(totalGp)}/${n(job.targetGp)}gp)`;
-    if (await this.pickpocketOnce(target.npcs, target.tile)) {
+    if (await this.pickpocketOnce(target.npcs, target.tile, { job })) {
       job.misses = invCoins() + (this.cachedBankOnly.get(COINS_ID) ?? 0) > totalGp || Date.now() < this.thieving.stunnedUntil ? 0 : (job.misses ?? 0) + 1;
       return;
     }
@@ -78272,7 +78422,11 @@ var meshQuartermasterMethods = {
     const forFreeBot = demand.totals.some((item) => freeWants.has(item.id) && actionable(item, true));
     const hasSomethingActionable = forFreeBot || (canShopForBusy && demand.totals.some((item) => actionable(item, false)));
     const stockUp = !hasSomethingActionable && this.shouldQmStockUp(budget, now);
-    if (!hasSomethingActionable && !stockUp)
+    const treasuryTarget = this.settings?.num?.("qmTreasuryTargetGp", 0) ?? 0;
+    const treasuryShort = treasuryTarget > 0 ? Math.max(0, treasuryTarget - bankGp) : 0;
+    const coinCollect = !hasSomethingActionable && !stockUp && treasuryShort > 0
+      && this.qmGivers(now).some((g) => (g.spare.get(COINS_ID) ?? 0) >= 1000);
+    if (!hasSomethingActionable && !stockUp && !coinCollect)
       return false;
 
     if (this.delegate)
@@ -78284,6 +78438,7 @@ var meshQuartermasterMethods = {
     this.mode = "mesh_quartermaster";
     this.qmSession = newQmSession(now, "audit_hub", null, this.fleetStock);
     this.qmSession.stockUp = stockUp;
+    this.qmSession.coinCollect = coinCollect;
     if (!forFreeBot)
       this.mesh.qmBusyShopAt = now;
     if (stockUp) {
@@ -78382,7 +78537,7 @@ var meshQuartermasterMethods = {
 
       // Shared wealth: coins a quest costs, or a new account's first coins and food
       const gift = [];
-      const giftMax = Math.max(15000, this.mesh.qmJobs?.[peer.peerId]?.buy ? this.mesh.qmJobs[peer.peerId].gp : 0); // or coins to shop with
+      const giftMax = Math.max(15000, this.mesh.qmJobs?.[peer.peerId]?.buy ? this.mesh.qmJobs[peer.peerId].gp : 0, this.settings?.num?.("qmTreasuryTargetGp", 0) ?? 0); // or coins to shop with / explicit treasury target
       if (cache?.coinNeed?.gp > 0 && this.qmSpareCoins() - this.settings.num("meshQuartermasterReserveGp", 25000) >= cache.coinNeed.gp)
         gift.push([COINS_ID, Math.min(giftMax, cache.coinNeed.gp)]);
       const giftItems = this.resupplyItems({ items: gift, food: cache?.coinNeed?.food ?? 0 }, giftMax);
@@ -78820,7 +78975,9 @@ var meshQuartermasterMethods = {
       }
       if (qm.stockUp)
         demand.totals = this.qmStockUpList(Math.max(0, this.coins - this.settings.num("meshQuartermasterReserveGp", 25000)), now);
-      if (demand.totals.length === 0) {
+      const treasuryTarget = this.settings?.num?.("qmTreasuryTargetGp", 0) ?? 0;
+      const treasuryShort = treasuryTarget > 0 ? Math.max(0, treasuryTarget - this.coins) : 0;
+      if (demand.totals.length === 0 && !(qm.coinCollect && treasuryShort > 0)) {
         await this.finishQuartermasterSession("no_peers_waiting");
         return;
       }
@@ -78849,11 +79006,17 @@ var meshQuartermasterMethods = {
           }
           return sum;
         }, 0);
-        qm.collectQueue = this.planQmCollects(short, qm.stockUp ? 0 : Math.max(0, Math.ceil(cost * 1.2) - budget), now);
+        const pendingCoinNeed = demand.peers.reduce((s, p) => s + (this.readPeerBankCache?.(p.peerId, now)?.coinNeed?.gp ?? 0), 0);
+        const coinsShort = qm.stockUp ? 0 : Math.max(0, Math.ceil(cost * 1.2) - budget, pendingCoinNeed > budget ? pendingCoinNeed - budget : 0, treasuryShort);
+        qm.collectQueue = this.planQmCollects(short, coinsShort, now);
         if (qm.collectQueue.length > 0) {
           qmTrace(this, "inbound_plan", () => ({peers:qm.collectQueue.map(c=>[c.peerId,c.items.map(([id,qty])=>[id,qty])])}));
           qm.phase = "distribute";
           this.log(`mesh qm: ${qm.collectQueue.map((c) => `${c.name} hands in ${c.items.map(([, qty, nm]) => `${n(qty)} x ${nm}`).join(", ")}`).join("; ")}`);
+          return;
+        }
+        if (qm.coinCollect && demand.totals.length === 0) {
+          await this.finishQuartermasterSession("no_peers_waiting");
           return;
         }
       }
@@ -80785,7 +80948,7 @@ var qmDeliveryMethods = {
   isClearOfFight(job) {
     if (this.isNearAnyBank(8))
       return true;
-    if (this.mode === "thieving")
+    if (this.mode === "thieving" || this.mode === "earn_gold")
       return !Npcs.query().where((npc) => npc.valid() && npc.targetsMe()).within(QM_CLEAR_TILES).nearest(); // the victims don't come after us
     const kind = lcName(job?.campKey === "chaosdruid" ? "Chaos druid" : PVM_CAMPS[job?.campKey]?.npc ?? job?.tier?.target ?? "");
     return !!job?.qmLeave && !Npcs.query().where((npc) => npc.valid() && (npc.targetsMe() || lcName(npc.name) === kind)).within(QM_CLEAR_TILES).nearest();
@@ -80793,7 +80956,7 @@ var qmDeliveryMethods = {
 
   // Out of the fight: the training is put aside for the delivery, or for the look into the bank that he asked for.
   breakForQuartermaster(now = Date.now()) {
-    if (!["combat", "pvm_camp", "thieving"].includes(this.mode) || this.momentReason() || Bank.isOpen() || !this.qmBreakWanted(now) || !this.isClearOfFight(this.activeJob))
+    if (!["combat", "pvm_camp", "thieving", "earn_gold"].includes(this.mode) || this.momentReason() || Bank.isOpen() || !this.qmBreakWanted(now) || !this.isClearOfFight(this.activeJob))
       return false;
     this.mesh.breakSince = 0;
     if (!this.mesh.auditOwed) {
@@ -81045,6 +81208,9 @@ var BOT_KEEP_COINS = 25000; // agreed: never leave a bot with less
 var KEEP_MATERIAL = 50;
 var COLLECT_MIN_COINS = 1000;
 var COIN_GIFT_MAX = 13000; // Dragon Slayer costs 12,090
+var FUND_MAX_BOTS = 3; // cap simultaneous treasury earners so the fleet keeps progressing
+var FUND_HYSTERESIS_GP = 20000;
+var FUND_PER_BOT_MIN_GP = 5000;
 var KIT_COINS = 1000;
 var KIT_FOOD = 10;
 var KIT_POOR_COINS = 500;
@@ -81134,8 +81300,13 @@ var qmProductionMethods = {
   },
 
   meshSurplusOf(id) {
-    if (id === COINS_ID)
-      return Math.max(0, (this.cachedBankOnly.get(COINS_ID) ?? 0) - BOT_KEEP_COINS - Math.max(0, this.goldShortfallTarget || 0) - (this.myBuyOrder?.()?.gp ?? 0));
+    if (id === COINS_ID) {
+      const inBank = this.cachedBankOnly.get(COINS_ID) ?? 0;
+      const job = this.mesh.qmJobItems?.get(COINS_ID);
+      if (job && inBank > job.own)
+        return inBank - job.own; // earned explicitly on a QM treasury fund job
+      return Math.max(0, inBank - BOT_KEEP_COINS - Math.max(0, this.goldShortfallTarget || 0) - (this.myBuyOrder?.()?.gp ?? 0));
+    }
     const name = lcName(this.idNames.get(id) ?? itemName(id));
     const inBank = this.cachedBankOnly.get(id) ?? 0;
     const job = this.mesh.qmJobItems?.get(id);
@@ -81185,8 +81356,9 @@ var qmProductionMethods = {
   meshCoinNeed() {
     const kit = this.needsStarterKit();
     const target = Math.min(COIN_GIFT_MAX, this.planQuestCoins()?.targetGp ?? 0);
+    const reqGp = Math.max(0, Number(this.coinRequestGp) || 0);
     const have = (this.cachedBankOnly.get(COINS_ID) ?? 0) + invCoins();
-    return { gp: Math.max(0, target - have, kit ? KIT_COINS - have : 0, this.buyCoinsMissing?.() ?? 0), food: kit && this.foodCount() < KIT_FOOD ? KIT_FOOD - this.foodCount() : 0 };
+    return { gp: Math.max(0, target - have, kit ? KIT_COINS - have : 0, this.buyCoinsMissing?.() ?? 0, reqGp > 0 ? reqGp - have : 0), food: kit && this.foodCount() < KIT_FOOD ? KIT_FOOD - this.foodCount() : 0 };
   },
 
   // ---- Handing back ----------------------------------------------------------------------------------
@@ -81473,8 +81645,60 @@ var qmProductionMethods = {
     if (!Object.values(jobs).some((j) => j.make))
       this.assignAmulets(jobs, amulets, fleet, givers, now);
     this.assignQmHunts(jobs, hunts, fleet, now);
+    this.assignFundJobs(jobs, workers, old, now);
     m.qmJobs = jobs;
     this.bookQmJobs(jobs, away);
+  },
+
+  // Treasury deficit with hysteresis: starts below `qmTreasuryTargetGp`, stops once `target + FUND_HYSTERESIS_GP` is banked.
+  // Excludes coins already queued for collection so targets don't inflate mid-handoff.
+  qmTreasuryDeficit() {
+    const target = Math.max(0, this.settings?.num?.("qmTreasuryTargetGp", 0) ?? 0);
+    if (target <= 0) {
+      this.mesh.qmFunding = false;
+      return 0;
+    }
+    const have = this.cachedBankOnly.get(COINS_ID) ?? 0;
+    const queued = (this.qmSession?.collectQueue ?? []).reduce((sum, c) => sum + (c.items ?? []).filter(([id]) => id === COINS_ID).reduce((s, [, q]) => s + q, 0), 0);
+    const effective = have + queued;
+    if (have < target)
+      this.mesh.qmFunding = true;
+    else if (have >= target + FUND_HYSTERESIS_GP)
+      this.mesh.qmFunding = false;
+    return this.mesh.qmFunding ? Math.max(0, target - effective) : 0;
+  },
+
+  // Assign capped Ardougne-first thieving jobs when the QM treasury is below `qmTreasuryTargetGp`.
+  assignFundJobs(jobs, workers, old, now) {
+    const deficit = this.qmTreasuryDeficit();
+    if (deficit <= 0)
+      return;
+    const activeFund = Object.values(jobs).filter((j) => j.fund).length;
+    const slots = Math.max(0, FUND_MAX_BOTS - activeFund);
+    if (slots <= 0)
+      return;
+    const peerWorkers = workers.filter((p) => p.peerId !== this.mesh.peerId && !jobs[p.peerId] && !p.jobNo?.includes(COINS_ID));
+    const thievOf = (p) => Number(p.skills?.thieving ?? p.thieving ?? 1);
+    peerWorkers.sort((a, b) => {
+      const sticky = (old[b.peerId]?.fund ? 1 : 0) - (old[a.peerId]?.fund ? 1 : 0);
+      if (sticky) return sticky;
+      const west = (b.side === "west" ? 1 : 0) - (a.side === "west" ? 1 : 0);
+      if (west) return west;
+      return thievOf(b) - thievOf(a);
+    });
+    const pick = peerWorkers.slice(0, slots);
+    if (!pick.length)
+      return;
+    const share = Math.max(FUND_PER_BOT_MIN_GP, Math.ceil(deficit / pick.length));
+    for (const p of pick) {
+      jobs[p.peerId] = {
+        id: COINS_ID,
+        qty: share,
+        since: old[p.peerId]?.fund ? old[p.peerId].since : now,
+        fund: true,
+        ardougne: p.side === "west"
+      };
+    }
   },
 
   // ---- Orders outlive a restart --------------------------------------------------------------------------
@@ -81667,6 +81891,25 @@ var qmProductionMethods = {
       if (state === "started")
         this.log(`job from the Quartermaster: buying ${n(this.activeJob.qty)} x ${itemName(id)} from ${this.activeJob.shop.npc}, he is not let in there`);
       return state === "started" || (!["waiting", "done"].includes(state) && refuse(state));
+    }
+    if (order.fund) {
+      const inBank = this.cachedBankOnly.get(COINS_ID) ?? 0;
+      const mine = this.mesh.qmJobItems ??= new Map();
+      if (!mine.has(COINS_ID))
+        mine.set(COINS_ID, { own: Math.max(0, inBank - this.meshSurplusOf(COINS_ID)) });
+      const own = mine.get(COINS_ID).own;
+      const earned = Math.max(0, inBank - own);
+      const remaining = Math.max(0, (order.qty ?? FUND_PER_BOT_MIN_GP) - earned);
+      if (remaining <= 0)
+        return false; // ready to hand in to QM
+      const since = this.mesh.myOrder?.fund ? this.mesh.myOrder.since : order.since ?? Date.now();
+      this.mesh.myOrder = { ...order, since };
+      this.startEarnGoldJob(own + Math.max(FUND_PER_BOT_MIN_GP, order.qty ?? 0), "QM treasury fund", {
+        forcePickpocket: true,
+        preferArdougne: !!order.ardougne,
+        fundJob: true
+      });
+      return !!this.activeJob;
     }
     if (!(this.mustAskQm?.(null) && (this.readyQuestNeeds?.has(id) || this.supplyAsks?.has(id))) && this.meshOwnNeed(id, lcName(this.idNames.get(id) ?? itemName(id))) === Infinity)
       return refuse("I use it up myself");

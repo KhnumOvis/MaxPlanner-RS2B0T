@@ -1,6 +1,6 @@
 // src/core/upkeep.js: Food, HP, coins and pack clean-up
 import { Bank, ChatDialog, Execution, Game, Inventory, Locs, Shop, Skills, Trade, Traversal } from "@rs2b0t/api";
-import { bankCoins, chebyshevDist, invCoins, invCountById, invFree, invFull, invUsed, isWithinTile, localTile, safeDepositAllExcept, safeWithdrawByName } from "./abiHelpers.js";
+import { bankCoins, chebyshevDist, interactAny, invCoins, invCountById, invFree, invFull, invUsed, isWithinTile, localTile, safeDepositAllExcept, safeWithdrawByName } from "./abiHelpers.js";
 import { COINS_ID, FOOD_PREF, FOOD_RANK, FOOD_SET, ITEM_NAMES, KEEP_NAME_RE, RAW_COOK_LEVEL, RAW_FOOD, RAW_SET, STALL_FOOD, TOOL_NAME_RE, TRAIN_TOOLS, noteOf, itemName, lcName } from "../data/items.js";
 import { QUEST_CATALOG } from "../data/quests.js";
 import { RECIPES } from "../data/recipes.js";
@@ -199,8 +199,10 @@ export const upkeepMethods = {
         await this.fleeStall();
         return "caught by a guard";
       }
-      if (invFull() || this.stallFoodCount() >= fillTo)
+      if (this.stallFoodCount() >= fillTo)
         return "stocked";
+      if (invFull())
+        return this.stallFoodCount() > 0 ? "stocked" : "full_junk";
       if (Game.tick() < this.stallLockoutUntil) {
         this.status = "waiting out the stall lockout";
         await Execution.delayTicks(2);
@@ -259,7 +261,18 @@ export const upkeepMethods = {
   async fleeStall() {
     this.log("caught stealing - leaving the market until the guard drops us");
     await Traversal.walkTo(CAKE_STALL.flee, { radius: 1, timeoutMs: 15000 });
-    await Execution.delayUntil(() => !Game.inCombat(), 20000);
+    const deadline = Date.now() + 20000;
+    while (Game.inCombat() && Date.now() < deadline) {
+      if (Skills.hpFraction() <= 0.6) {
+        const food = this.heldFood?.();
+        if (food) {
+          await interactAny(food, ["Eat"]);
+          await Execution.delayTicks(2);
+          continue;
+        }
+      }
+      await Execution.delayTicks(1);
+    }
     this.stallLockoutUntil = Game.tick() + 10;
   },
 
