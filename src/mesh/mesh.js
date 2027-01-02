@@ -752,12 +752,14 @@ export const meshMethods = {
       this.enqueueMeshPacket({
         v: MESH_PROTOCOL_VERSION,
         world: dir.world,
+        seq: dir.seq,
         type: "QM_PING",
         to: dir.to,
         from: dir.from,
         name: dir.name,
         at: dir.at ?? now,
         txId: dir.txId,
+        rev: dir.rev,
         items: dir.items,
         bankName: dir.bankName,
         bankTile: dir.bankTile,
@@ -910,8 +912,10 @@ export const meshMethods = {
         this.mesh.digests.delete(pid);
         // Never immediately drop active QM enRoutePeer or pending bank-sync peers on a single heartbeat TTL miss;
         // runQuartermasterJob() & runQuartermasterStandbyTick() manage explicit MultiBox grace windows cleanly!
-        if (this.qmSession?.pingPending?.peerId === pid && now >= this.qmSession.pingPending.expiresAt)
+        if (this.qmSession?.pingPending?.peerId === pid && now >= this.qmSession.pingPending.expiresAt) {
           this.qmSession.pingPending = null;
+          this.clearQmDirective?.();
+        }
       }
     }
     for (const [pid, dg] of this.mesh.digests) {
@@ -1022,9 +1026,14 @@ export const meshMethods = {
   enqueueMeshPacket(pkt) {
     if (!pkt || typeof pkt !== "object" || !this.isMeshEnabled())
       return;
-    // Drop already-processed duplicate packets BEFORE queueing or setting urgent flags (prevents stale outbox re-reads from looping!)
-    if (typeof pkt.seq === "number" && pkt.from && this.mesh.recentPacketIds.has(`${pkt.from}:${pkt.seq}`))
-      return;
+    // Drop already-processed or already-queued duplicate packets BEFORE queueing (stops 8s outbox polls from flooding inboundQueue!)
+    if (typeof pkt.seq === "number" && pkt.from) {
+      const pidKey = `${pkt.from}:${pkt.seq}`;
+      if (this.mesh.recentPacketIds.has(pidKey))
+        return;
+      if (Array.isArray(this.mesh.inboundQueue) && this.mesh.inboundQueue.some((q) => q?.from === pkt.from && q?.seq === pkt.seq))
+        return;
+    }
     if (!Array.isArray(this.mesh.inboundQueue))
       this.mesh.inboundQueue = [];
     // Answered at once, even in the middle of a long step: the Quartermaster only waits a few seconds.
@@ -1056,7 +1065,7 @@ export const meshMethods = {
         && this.canAcceptQmPreempt(pkt.txId) && this.isAuthorizedQuartermasterSender(pkt, now)) {
         this.mesh.qmPingUrgent = true;
       }
-    } else if (pkt.type === "QM_READY" && isLeader) {
+    } else if ((pkt.type === "QM_READY" || pkt.type === "TX_READY") && isLeader) {
       if (this.qmSession || (this.meshTransfer?.isQmBundle && this.meshTransfer.role === "donor"))
         this.mesh.qmReadyUrgent = true;
     } else if (pkt.type === "QM_SYNC_BANKS" && !isLeader && pkt.syncId) {
@@ -1152,6 +1161,13 @@ export const meshMethods = {
         if (this.mesh.inboundQueue.length > 0)
           await this.drainMeshInboundQueue();
       }
+    }
+
+    if (this.mesh.transport === "localStorage-bus" && now - (this.mesh.lastBusPollAt ?? 0) >= 1000) {
+      this.mesh.lastBusPollAt = now;
+      this.syncPeersFromMeshStorage(now);
+      if (this.mesh.inboundQueue.length > 0)
+        await this.drainMeshInboundQueue();
     }
 
     if (now - this.mesh.lastPruneAt >= 5000) {
@@ -1280,8 +1296,10 @@ export const meshMethods = {
         this.mesh.peers.delete(pkt.from);
         this.mesh.pendingSnapshots.delete(pkt.from);
         this.mesh.digests.delete(pkt.from);
-        if (this.qmSession?.pingPending?.peerId === pkt.from)
+        if (this.qmSession?.pingPending?.peerId === pkt.from) {
           this.qmSession.pingPending = null;
+          this.clearQmDirective?.();
+        }
         if (this.qmSession?.syncState?.pendingPeers?.has(pkt.from)) {
           this.qmSession.syncState.pendingPeers.delete(pkt.from);
           this.qmSession.syncState.donePeers.add(pkt.from);

@@ -46,34 +46,36 @@ const add = (inv, id, n, cap = 28) => { if (stacks(id)) { const e = inv.find((i)
 const del = (inv, id, n) => { let k = 0; for (let i = inv.length - 1; i >= 0 && k < n; i--) if (inv[i].id === id) { const d = Math.min(inv[i].count, n - k); inv[i].count -= d; k += d; if (!inv[i].count) inv.splice(i, 1); } return k; };
 const cnt = (inv, id) => inv.filter((i) => i.id === id).reduce((s, i) => s + i.count, 0);
 const other = (p) => P.find((q) => q !== p && q.name === p.tr.partner);
-const back = (p) => { for (const i of p.tr.offer.splice(0)) add(p.inv, i.id, i.count, 99); };
-function closeTrade(p) { const q = other(p); back(p); p.tr.gap = false; if (q) q.tr.gap = false; p.tr.screen = null; p.tr.partner = null; if (q && q.tr.partner === p.name) { q.tr.partner = null; back(q); q.tr.screen = null; q.mes.push("Other player declined trade."); } }
+const back = (p, lagMs = 0) => { const items = p.tr.offer.splice(0); if (lagMs > 0 && items.length) { (W.inFlight ??= []).push(...items); at(lagMs, () => { for (const i of items) { const k = W.inFlight.indexOf(i); if (k >= 0) W.inFlight.splice(k, 1); add(p.inv, i.id, i.count, 99); } }); return; } for (const i of items) add(p.inv, i.id, i.count, 99); };
+function closeTrade(p, backLagMs = 0) { const q = other(p); back(p, backLagMs); p.tr.gap = false; if (q) q.tr.gap = false; p.tr.screen = null; p.tr.partner = null; if (q && q.tr.partner === p.name) { q.tr.partner = null; back(q, backLagMs); q.tr.screen = null; q.mes.push("Other player declined trade."); } }
 const space = (from, to) => { let s = free(to); for (const i of from.tr.offer) if (!(stacks(i.id) && cnt(to.inv, i.id) > 0) && --s < 0) return false; return true; };
 const step = async (n = 1) => { await sleep(n * 600); };
 const netOk = () => me().online;
+const snapOffer = (p) => { if (!W.theirOfferLagMs) return; const h = (W.theirHist ??= new Map()); let arr = h.get(p.name); if (!arr) h.set(p.name, arr = []); arr.push({ t: clock, items: p.tr.offer.map(view) }); if (arr.length > 40) arr.shift(); };
+const laggedOffer = (q) => { const arr = W.theirHist?.get(q.name); if (!W.theirOfferLagMs || !arr?.length) return q.tr.offer.map(view); const cutoff = clock - W.theirOfferLagMs; let pick = arr[0]; for (const e of arr) { if (e.t <= cutoff) pick = e; else break; } return pick.items.map((x) => ({ ...x })); };
 const Trade = {
   onOfferScreen: () => me().tr.screen === "offer", onConfirmScreen: () => me().tr.screen === "confirm", active: () => !!me().tr.screen,
-  partner: () => (W.namelessConfirm && me().tr.screen === "confirm" ? null : me().tr.label), myOffer: () => me().tr.offer.map(view), theirOffer: () => { const q = other(me()); return q && q.tr.partner === me().name ? q.tr.offer.map(view) : []; },
-  request: async (nm) => { const p = me(), q = P.find((x) => x.name === nm && x.online); await step(); if (!q || !netOk() || cheb(p.t, q.t) > 14) return false; p.bankOpen = false;
+  partner: () => (W.namelessConfirm && me().tr.screen === "confirm" ? null : me().tr.label), myOffer: () => me().tr.offer.map(view), theirOffer: () => { const q = other(me()); if (!q || q.tr.partner !== me().name) return []; const rows = W.theirOfferLagMs ? laggedOffer(q) : q.tr.offer.map(view); if (W.theirOfferPlaceholders && rows.length) rows.push({ id: -1, count: 0, name: "Absolutely nothing!", ops: [], actions: () => [], interact: async () => false }); return rows; },
+  request: async (nm) => { const p = me(), q = P.find((x) => x.name === nm && x.online); await step(); if (W.tradeFault?.request?.(p, nm) === false) return false; if (!q || !netOk() || cheb(p.t, q.t) > 14) return false; p.bankOpen = false;
     if (q.tr.screen || q.bankOpen || q.dialog) { p.mes.push(nm + " is busy at the moment."); return true; }
     if (p.tr.screen) return true; p.tr.partner = nm;
-    if (q.tr.partner === p.name && p.tr.st === "received") { for (const [a, b] of [[p, q], [q, p]]) { a.tr.screen = "offer"; a.tr.label = "Trading With: " + b.name; a.tr.label = b.name; a.tr.st = "reset"; a.tr.offer = []; } W.opened++; } else q.tr.st = "received"; return true; },
-  offerAll: async (nm, pick) => { const p = me(); if (p.tr.screen !== "offer") return false; const it = p.inv.filter((i) => nameOf(i.id).toLowerCase() === nm.toLowerCase()).find(pick ?? (() => true)); if (!it) return false; await step(); return put(p, it.id, 1e9); },
-  offer: async (nm, n, pick) => { const p = me(); if (p.tr.screen !== "offer") return false; const it = p.inv.filter((i) => nameOf(i.id).toLowerCase() === nm.toLowerCase()).find(pick ?? (() => true)); if (!it) return false; await step(2); put(p, it.id, n); return Execution.delayUntil(() => Trade.myOffer().reduce((s, o) => s + o.count, 0) >= n, 4000); },
-  removeAll: async () => { const p = me(); await step(); back(p); touched(p); return true; },
-  accept: async () => { const p = me(); const scr = p.tr.screen; await step(); if (W.slowAccept?.(p, scr)) return false; if (!p.online || p.tr.screen !== scr || !scr) return true; const q = other(p);
+    if (q.tr.partner === p.name && p.tr.st === "received") { for (const [a, b] of [[p, q], [q, p]]) { a.tr.screen = "offer"; a.tr.label = "Trading With: " + b.name; a.tr.label = b.name; a.tr.st = "reset"; a.tr.offer = []; snapOffer(a); } W.opened++; } else q.tr.st = "received"; return true; },
+  offerAll: async (nm, pick) => { const p = me(); if (p.tr.screen !== "offer") return false; if (W.tradeFault?.offer?.(p, nm, 1e9) === false) return false; const it = p.inv.filter((i) => nameOf(i.id).toLowerCase() === nm.toLowerCase()).find(pick ?? (() => true)); if (!it) return false; await step(); return put(p, it.id, 1e9); },
+  offer: async (nm, n, pick) => { const p = me(); if (p.tr.screen !== "offer") return false; if (W.tradeFault?.offer?.(p, nm, n) === false) return false; const it = p.inv.filter((i) => nameOf(i.id).toLowerCase() === nm.toLowerCase()).find(pick ?? (() => true)); if (!it) return false; await step(2); put(p, it.id, n); return Execution.delayUntil(() => Trade.myOffer().reduce((s, o) => s + o.count, 0) >= n, 4000); },
+  removeAll: async () => { const p = me(); await step(); back(p); snapOffer(p); touched(p); return true; },
+  accept: async () => { const p = me(); const scr = p.tr.screen; const hang = W.tradeFault?.acceptHang?.(p, scr); if (hang) { await sleep(hang); return false; } await step(); if (W.slowAccept?.(p, scr)) return false; if (!p.online || p.tr.screen !== scr || !scr) return true; const q = other(p);
     if (scr === "offer") { p.tr.st = "accept"; if (q?.tr.st === "accept") { if (!space(p, q) || !space(q, p)) { W.noSpace++; closeTrade(p); return true; } for (const x of [p, q]) { x.tr.screen = null; x.tr.gap = true; x.tr.st = "none"; } // as in the real client: no window between the two screens
-      at(W.gapMs ?? 700 + (W.opened % 3) * 600, () => { if (p.online && q.online && p.tr.gap && q.tr.gap) for (const x of [p, q]) x.tr.screen = "confirm"; for (const x of [p, q]) x.tr.gap = false; }); } }
-    else { p.tr.st = "confirm"; W.onConfirm?.(p, q); if (p.tr.screen !== "confirm") return true; if (q?.tr.st === "confirm") { for (const [a, b] of [[p, q], [q, p]]) for (const i of a.tr.offer.splice(0)) { add(b.inv, i.id, i.count, 99); if (b.inv.length > 28) W.bad.push("overfull"); (W.moveTimes ??= []).push(clock-W.t0); W.moves.push([a.name, b.name, i.id, i.count]); } for (const x of [p, q]) { x.tr.screen = null; x.tr.partner = null; } } }
+      at(W.gapMs ?? 700 + (W.opened % 3) * 600, () => { if (p.online && q.online && p.tr.gap && q.tr.gap) for (const x of [p, q]) { x.tr.screen = "confirm"; x.tr.confirmAt = clock; } for (const x of [p, q]) x.tr.gap = false; }); } }
+    else { p.tr.st = "confirm"; W.onConfirm?.(p, q); if (p.tr.screen !== "confirm") return true; if (q?.tr.st === "confirm") { for (const [a, b] of [[p, q], [q, p]]) for (const i of a.tr.offer.splice(0)) { if (W.delayInvMs > 0) { (W.inFlight ??= []).push(i); at(W.delayInvMs, () => { const k = W.inFlight.indexOf(i); if (k >= 0) W.inFlight.splice(k, 1); add(b.inv, i.id, i.count, 99); if (b.inv.length > 28) W.bad.push("overfull"); }); } else { add(b.inv, i.id, i.count, 99); if (b.inv.length > 28) W.bad.push("overfull"); } (W.moveTimes ??= []).push(clock-W.t0); W.moves.push([a.name, b.name, i.id, i.count]); } for (const x of [p, q]) { x.tr.screen = null; x.tr.partner = null; } } }
     return true; },
   decline: async () => { await step(); if (me().tr.screen) closeTrade(me()); } };
 const touched = (p) => { p.tr.st = "reset"; const q = other(p); if (q) q.tr.st = "reset"; };
-const put = (p, id, n) => { if (!p.online || p.tr.screen !== "offer") return false; if (!tradeable(id)) { p.mes.push("You can't trade this item."); return true; } const k = Math.min(n, cnt(p.inv, id)); del(p.inv, id, k); add(p.tr.offer, id, k); touched(p); W.onOffer?.(p); return true; };
+const put = (p, id, n) => { if (!p.online || p.tr.screen !== "offer") return false; if (!tradeable(id)) { p.mes.push("You can't trade this item."); return true; } const k = Math.min(n, cnt(p.inv, id)); del(p.inv, id, k); add(p.tr.offer, id, k); snapOffer(p); touched(p); W.onOffer?.(p); return true; };
 const view = (i) => ({ id: i.id, count: i.count, name: nameOf(i.id), ops: [], actions: () => [], interact: async () => { await step(); return false; } });
 const nearBank = (p) => BANKS.some((b) => cheb(p.t, b.tile) <= 6) || cheb(p.t, HUB) <= 6 || cheb(p.t, p.home) <= 6;
-const Bank = { isOpen: () => me().bankOpen, items: () => [...me().bank].filter(([, n]) => n > 0).map(([id, n]) => ({ ...view({ id, count: n }) })), waitReady: async () => true, close: async () => { await step(); me().bankOpen = false; }, setNoteMode: async (b) => { me().note = b; return true; },
+const Bank = { isOpen: () => me().bankOpen, items: () => [...me().bank].filter(([, n]) => n > 0).map(([id, n]) => ({ ...view({ id, count: n }) })), waitReady: async () => (W.bankFault?.waitReady?.(me()) === false ? false : true), close: async () => { await step(); me().bankOpen = false; }, setNoteMode: async (b) => { if (W.bankFault?.setNoteMode?.(me(), b) === false) return false; me().note = b; return true; },
   depositAllMatching: async (f) => { const p = me(); await step(); if (!p.bankOpen) return; for (const i of [...p.inv]) if (f(view(i))) { const b = isNote(i.id) ? pack[base(i.id)] : i.id; p.bank.set(b, (p.bank.get(b) ?? 0) + i.count); p.inv.splice(p.inv.indexOf(i), 1); } },
-  withdrawXById: async (id, n) => { const p = me(); await step(2); if (!p.bankOpen) return false; const as = p.note && noteId(id) ? noteId(id) : id; const k = add(p.inv, as, Math.min(n, p.bank.get(id) ?? 0)); p.bank.set(id, (p.bank.get(id) ?? 0) - k); return true; }, withdrawById: async () => false };
+  withdrawXById: async (id, n) => { const p = me(); await step(2); if (!p.bankOpen) return false; const cap = W.bankFault?.withdrawShort?.(p, id, n); if (cap === false) return false; const want = typeof cap === "number" ? Math.min(n, cap) : n; const as = p.note && noteId(id) ? noteId(id) : id; const k = add(p.inv, as, Math.min(want, p.bank.get(id) ?? 0)); p.bank.set(id, (p.bank.get(id) ?? 0) - k); return true; }, withdrawById: async () => false };
 const Execution = { noteProgress() {}, delay: sleep, delayTicks: (n) => sleep(600 * n), delayUntil: async (f, ms) => { const end = clock + ms; while (!f()) { if (clock >= end) return false; await sleep(300); } return true; } };
 const pl = (q) => ({ name: q.name, index: P.indexOf(q), tile: () => q.t });
 const Players = { query: () => { let r = P.filter((q) => q !== me() && q.online); const o = { within: (d) => { r = r.filter((q) => cheb(q.t, me().t) <= d); return o; }, name: (n) => { r = r.filter((q) => q.name === n); return o; }, where: (f) => { r = r.filter((q) => f(pl(q))); return o; }, first: () => (r[0] ? pl(r[0]) : null), results: () => r.map(pl), nearest: () => (r[0] ? pl(r[0]) : null) }; return o; } };
@@ -84,18 +86,19 @@ globalThis.__rs2b0t = new Proxy({ apiVersion: 1, Tile, Execution, Trade, Bank, P
   Skills: { hpFraction: () => me().hp, level: () => me().level ?? 20, effective: () => 20, xp: () => 5000 },
   Inventory: { items: () => me().inv.map(view), countById: (id) => cnt(me().inv, id), free: () => free(me()), used: () => me().inv.length, isFull: () => free(me()) < 1, count: () => 0 },
   Equipment: { items: () => [], contains: () => false }, Shop: { isOpen: () => false }, ChatDialog: { isOpen: () => me().dialog, canContinue: () => false, continue: async () => {}, options: () => [], texts: () => [] },
-  depositAllExcept: (k) => (i) => !k.some((x) => x.toLowerCase() === i.name.toLowerCase()), withdrawOp: () => null, reader: { tradeConfirmReady: () => true, tradeConfirmOffers: () => (W.emptyConfirm ? { mine: [], theirs: [] } : { mine: Trade.myOffer(), theirs: Trade.theirOffer() }) },
+  depositAllExcept: (k) => (i) => !k.some((x) => x.toLowerCase() === i.name.toLowerCase()), withdrawOp: () => null, reader: { tradeConfirmReady: () => (!W.confirmReadyDelayMs || clock - (me().tr.confirmAt ?? 0) >= W.confirmReadyDelayMs), tradeConfirmOffers: () => { if (W.emptyConfirm) return { mine: [], theirs: [] }; const fmt = (xs) => (W.confirmTextOnly ? xs.map((x) => ({ name: `${x.name} x${x.count}`, count: x.count })) : xs); return { mine: fmt(Trade.myOffer()), theirs: fmt(Trade.theirOffer()) }; } },
   Traversal: { walkResilient: async (d, o) => { for (let i = 0; i < 60 && cheb(me().t, d) > (o?.radius ?? 1); i++) { me().t = { x: me().t.x + Math.sign(d.x - me().t.x), z: me().t.z + Math.sign(d.z - me().t.z) }; await step(); } return true; } },
   Quests: { points: () => me()?.qp ?? 0, isComplete: () => false }, SettingsStore: { onChange: () => () => {} }, LoopingBot: class { constructor() { this.status = ""; } log(m) { me().logs.push(m); } }, defineBot: (x) => x, events: { on() { return () => {}; } }, ENT_NPC_IDS: [], WHIRLPOOL_IDS: [], GAS_ROCK_IDS: [], BANK_LOCATIONS: [], PICKAXES: [], AXES: [] },
   { get: (t, k) => t[k] ?? (typeof k === "string" ? (...a) => { seen.add(k); return null; } : undefined), has: () => true });
 const store = new Map(); globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k), key: (i) => [...store.keys()][i] ?? null, get length() { return store.size; } };
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
-globalThis.BroadcastChannel = class { constructor(n) { this.n = n; this.p = me(); chans.push(this); } postMessage(m) { const from = this.p, d = structuredClone(m); W.pk[d.type] = (W.pk[d.type] ?? 0) + 1; for (const c of chans) if (c !== this && c.n === this.n) { if (R() < loss || W.drop?.(d, c.p)) continue; at(20, () => als.run(c.p, () => c.onmessage?.({ data: structuredClone(d) }))); } void from; } close() { chans = chans.filter((c) => c !== this); } };
+globalThis.rs2b0t = { get world() { return me()?.world ?? 0; } };
+globalThis.BroadcastChannel = class { constructor(n) { if (W.noBroadcast) throw new Error("disabled"); this.n = n; this.p = me(); chans.push(this); } postMessage(m) { const from = this.p, d = structuredClone(m); W.pk[d.type] = (W.pk[d.type] ?? 0) + 1; for (const c of chans) if (c !== this && c.n === this.n) { if (R() < loss || W.drop?.(d, c.p)) continue; const j = W.busJitter; const sendOnce = () => { const delay = j ? j.min + Math.floor(R() * (j.max - j.min + 1)) : 20; at(delay, () => als.run(c.p, () => c.onmessage?.({ data: structuredClone(d) }))); }; sendOnce(); if (j && R() < (j.dup ?? 0)) sendOnce(); } void from; } close() { chans = chans.filter((c) => c !== this); } };
 
 let W; const { BANKS_2004_LIST: BANKS } = await import(SRC + "data/world.js"); const sideOf = (t) => (t.x > 2760 && t.x < 2960 && t.z < 3240 && t.z > 2890 ? "karamja" : t.x < 2850 ? "west" : "east"); const factory = (await import(SRC + "MaxPlanner.js")).MaxPlanner;
 const mk = (name, o = {}) => ({ name, t: { x: o.x ?? 2745, z: 3480 }, home: { x: o.x ?? 2745, z: 3480 }, inv: (o.inv ?? []).map((i) => ({ ...i })), bank: new Map(Object.entries(o.bank ?? {}).map(([k, v]) => [+k, v])), wants: o.wants ?? {}, tr: { partner: null, st: "none", offer: [], screen: null, label: "" }, online: true, combat: false, hp: 1, mes: [], logs: [], bankOpen: false, work: 0, dialog: false, ...o.extra });
 function boot(p) {
-  als.run(p, () => { const b = new factory(); p.bot = b; const set = { enableBotMesh: true, quartermasterName: "Boss", ...W.set };
+  als.run(p, () => { const b = new factory(); p.bot = b; const set = { enableBotMesh: true, quartermasterName: "Boss", ...W.set, ...(p.set ?? {}) };
     b.settings = { bool: (k, d) => (typeof set[k] === "boolean" ? set[k] : d), num: (k, d) => (k === "fleetSize" ? set.fleetSize ?? 0 : d), str: (k, d) => set[k] ?? d, list: (k, d) => d ?? [] };
     b.log = (m) => { p.logs.push(`${Math.round((clock - W.t0) / 1000)}s ${m}`); if (V) console.log(`${String(Math.round((clock - W.t0) / 1000)).padStart(5)} ${p.name}: ${m}`); };
     b.recordError = (k, e) => { W.bad.push(`${p.name} ${k}: ${e.message}`); }; b.getMyName = () => p.name; b.isSkillDisabled = () => true; b.canRunBankSorterForQmSync = () => false; at(1, () => als.run(p, () => { for (const f of p.setup ?? []) f(b); }));
@@ -112,7 +115,7 @@ async function life(p) { const b = p.bot; while (p.run) { try { if (!p.online) {
       if (b.meshTransfer) await b.runMeshTransferJob(); else if (b.mesh.pendingBankSync) await b.runMeshBankSyncJob(); else if (b.qmSession) await b.runQuartermasterJob(); else if (b.resupply && await b.runResupplyWait()) { p.waited = (p.waited ?? 0) + 1; } else { if (b.tryStartQmJob?.() || b.activeJob?.qmJob) { p.jobs = (p.jobs ?? 0) + 1; const j = b.activeJob; await step(40); if (j?.qmJob && b.activeJob === j) { if (!p.lazy) { p.bank.set(j.id, (p.bank.get(j.id) ?? 0) + j.qty); W.injected = 1; } await b.openBankReady(); await b.closeBankAndSync(); b.activeJob = null; } continue; } if (p.idle && await p.idle(b, p)) continue;  if (Trade.active()) await Trade.decline(); if (!b.hasAuditedBankOnce && nearBank(p)) { await b.openBankReady(); await b.closeBankAndSync(); } p.work++; await step(p.longWork ?? 2); } } catch (e) { W.bad.push(`${p.name} THROW ${e.stack.split("\n").slice(0, 3).join(" | ")}`); await step(5); } await sleep(50); } }
 async function sim(name, setup, ms, check) {
   if (only && !name.includes(only)) return; heap.length = 0; store.clear(); chans = []; loss = 0; P = []; W = { opened: 0, noSpace: 0, moves: [], bad: [], pk: {}, set: {}, t0: clock }; R = mulberry(+(process.env.SEED ?? 7));
-  setup(); const start = new Map(); const tot = () => { const m = new Map(); for (const p of P) { for (const [id, n] of p.bank) m.set(id, (m.get(id) ?? 0) + n); for (const i of [...p.inv, ...p.tr.offer]) { const id = isNote(i.id) ? pack[base(i.id)] : i.id; m.set(id, (m.get(id) ?? 0) + i.count); } } return m; }; for (const [k, v] of tot()) start.set(k, v);
+  setup(); const start = new Map(); const tot = () => { const m = new Map(); for (const p of P) { for (const [id, n] of p.bank) m.set(id, (m.get(id) ?? 0) + n); for (const i of [...p.inv, ...p.tr.offer]) { const id = isNote(i.id) ? pack[base(i.id)] : i.id; m.set(id, (m.get(id) ?? 0) + i.count); } } for (const i of W.inFlight ?? []) { const id = isNote(i.id) ? pack[base(i.id)] : i.id; m.set(id, (m.get(id) ?? 0) + i.count); } return m; }; for (const [k, v] of tot()) start.set(k, v);
   P.forEach((p, i) => { boot(p); p.run = true; at(i * 100, () => als.run(p, () => { life(p); })); });
   const end = clock + ms; let guard = 0; while (heap.length && clock < end && guard++ < 3e6) { heap.sort((a, b) => a.t - b.t || a.s - b.s); const e = heap.shift(); clock = Math.max(clock, e.t); e.fn(); await realTick(); W.every?.((clock - W.t0) / 1000); }
   P.forEach((p) => { p.run = false; }); const now = tot(); const lost = [...new Set([...start.keys(), ...now.keys()])].filter((k) => (start.get(k) ?? 0) !== (now.get(k) ?? 0)); const extra = W.injected ?? 0;
@@ -338,6 +341,97 @@ if (process.env.MP_PHASE_A) {
   await sim("D/boat: he can't cross and one bank on his side is held: they meet at another one there", () => { W.longBoat = W.fares = 1; P = [over(boss(), 0, { x: 2700, z: 3300 }), sailor(500)]; P[0].noBoat = 1; P[0].setup = [(b) => b.noteMeetingFailed("Alice", { x: 2726, z: 3492 }, true)]; }, 60 * MIN, () => all(P[1]) || (P[1].stranded ? "stranded" : doneAtS(P[1]) > 900 ? `took ${doneAtS(P[1])}s` : ""));
   await sim("D/boat: he can't cross and the bot has the fare for one way only: it stays at work", () => { W.longBoat = W.fares = 1; P = [over(boss(), 0, { x: 2700, z: 3300 }), sailor(100)]; P[0].noBoat = 1; }, 40 * MIN, () => (P[1].crossed || P[1].stranded ? "the bot sailed" : P[1].work < 300 ? `the bot only worked ${P[1].work}` : ""));
   await sim("D/both usual banks closed to the bot: he does not go on for ever", () => { P = [boss(), put(A(), 2612, 3100), D()]; W.wall = (p, d) => p.name === "Alice"; }, 60 * MIN, () => all(P[2]) || (pinged().length > 8 ? `${pinged().length} calls` : P[0].work < 300 ? `Boss only worked ${P[0].work}` : ""));
+}
+// Fault-injection scenarios: async inventory/offer lag, confirm combat after openLedger,
+// degraded transport, client Trade/Bank API glitches, and multi-world QM isolation.
+if (process.env.MP_PHASE_A) {
+  await sim("F/delayed inventory arrival after confirm", () => {
+    W.realState = true; W.delayInvMs = 3000; P = [boss(), A({ bank: { 995: 100 } })];
+  }, 25 * MIN, () => {
+    const open = P.flatMap((p) => p.bot.readLedger().open.map((r) => `${p.name}:${r.state}`));
+    return all(P[1]) || (W.moves.length !== 2 ? `${W.moves.length} moves` : "") || (open.length ? "open " + open : "");
+  });
+  await sim("F/donor items return late on confirm cancel", () => {
+    W.realState = true; P = [boss(), A({ bank: { 995: 100 } })]; let n = 0;
+    W.onConfirm = (p) => { if (n++ < 1) closeTrade(p, 2400); };
+  }, 15 * MIN, () => {
+    const falseDone = P[0].logs.some((l) => /COMPLETE \[donor\]/.test(l));
+    const flagged = P[0].logs.some((l) => /inventory_mismatch_after_confirm/.test(l));
+    const uncertain = P[0].bot.readLedger().open.some((r) => r.state === "uncertain");
+    if (falseDone) return "false donor completion";
+    if (!flagged) return "missed inventory_mismatch_after_confirm";
+    if (!uncertain && !all(P[1])) return "neither flagged uncertain nor delivered";
+    if (W.moves.length !== 0 && all(P[1])) return "unexpected partial move";
+    return W.opened === 1 ? "" : `expected 1 cautious trade, opened ${W.opened}`;
+  });
+  await sim("F/theirOffer lag with partial snapshot and placeholders", () => {
+    W.theirOfferLagMs = 1800; W.theirOfferPlaceholders = true; P = [boss(), A()];
+  }, 20 * MIN, () => all(P[1]) || (W.moves.length !== 2 ? `${W.moves.length} moves` : ""));
+  await sim("F/confirm screen combat after openLedger, canceled", () => {
+    W.realState = true; P = [boss(), A({ bank: { 995: 100 } })]; let fired = 0;
+    W.onConfirm = (p) => {
+      if (!fired && P[0].bot.readLedger().open.some((r) => r.state === "confirming")) {
+        fired = 1; P[0].combat = true; closeTrade(p);
+        at(12000, () => { P[0].combat = false; });
+      }
+    };
+  }, 30 * MIN, () => {
+    const b = P[0].bot, open = P.flatMap((p) => p.bot.readLedger().open.map((r) => `${p.name}:${r.state}`));
+    return all(P[1]) || (open.length ? "open " + open : "") || (b.fleetStock.get(960) || b.fleetStock.get(590) ? "kept " + JSON.stringify([...b.fleetStock]) : "");
+  });
+  await sim("F/confirm screen combat after openLedger, executed", () => {
+    W.realState = true; P = [boss(), A({ bank: { 995: 100 } })]; let fired = 0;
+    W.onConfirm = () => {
+      if (!fired && P[0].bot.readLedger().open.some((r) => r.state === "confirming")) {
+        fired = 1; P[0].combat = true;
+        at(12000, () => { P[0].combat = false; });
+      }
+    };
+  }, 30 * MIN, () => {
+    const b = P[0].bot, open = P.flatMap((p) => p.bot.readLedger().open.map((r) => `${p.name}:${r.state}`));
+    return all(P[1]) || (W.moves.length !== 2 ? `${W.moves.length} moves` : "") || (open.length ? "open " + open : "") || (b.fleetStock.get(960) || b.fleetStock.get(590) ? "kept " + JSON.stringify([...b.fleetStock]) : "");
+  });
+  await sim("F/BroadcastChannel unavailable with localStorage fallback", () => {
+    W.noBroadcast = true; P = [boss(), A(), B()];
+  }, 30 * MIN, () => all(P[1], P[2]) || (P.some((p) => p.bot.mesh.transport !== "localStorage-bus") ? "did not fall back" : ""));
+  await sim("F/jittered, reordered and duplicated mesh packets", () => {
+    W.busJitter = { min: 20, max: 6000, dup: 0.25 }; P = [boss(), A(), B()];
+  }, 30 * MIN, () => all(P[1], P[2]) || (W.pk.QM_PING > 20 ? "ping storm " + W.pk.QM_PING : ""));
+  await sim("F/confirm screen not ready then text-only rows", () => {
+    W.confirmReadyDelayMs = 2400; W.confirmTextOnly = true; P = [boss(), A()];
+  }, 20 * MIN, () => all(P[1]) || (W.opened > 1 ? `opened ${W.opened} trades` : ""));
+  await sim("F/Trade API glitches: request false, offer false, accept hang", () => {
+    let req = 0, off = 0, acc = 0;
+    W.tradeFault = {
+      request: () => (req++ < 1 ? false : true),
+      offer: () => (off++ < 1 ? false : true),
+      acceptHang: (p, scr) => (scr === "offer" && p.name === "Boss" && acc++ < 1 ? 7000 : 0)
+    };
+    P = [boss(), A()];
+  }, 20 * MIN, () => all(P[1]) || (W.moves.length !== 2 ? `${W.moves.length} moves` : ""));
+  await sim("F/Bank glitches: waitReady false, setNoteMode fails, short withdraw", () => {
+    let wr = 0, wd = 0;
+    W.bankFault = {
+      waitReady: () => (wr++ < 1 ? false : true),
+      setNoteMode: () => false,
+      withdrawShort: (_, id, n) => (id === 960 && wd++ < 1 ? Math.max(1, n - 3) : n)
+    };
+    P = [boss(), A()];
+  }, 25 * MIN, () => all(P[1]));
+  await sim("F/multi-world isolation with competing QMs", () => {
+    const wOf = (nm) => (nm === "Boss" || nm === "Alice" ? 1 : 2);
+    P = [
+      boss({ extra: { world: 1, set: { quartermasterName: "Boss" } } }),
+      A({ extra: { world: 1, set: { quartermasterName: "Boss" } } }),
+      mk("Boss2", { x: 2729, bank: { 995: 20000, 960: 200, 590: 9, 1755: 9 }, extra: { world: 2, set: { quartermasterName: "Boss2" } } }),
+      mk("Bob", { x: 2650, wants: { 1755: 1, 960: 3 }, extra: { world: 2, set: { quartermasterName: "Boss2" } } })
+    ];
+    return void wOf;
+  }, 25 * MIN, () => {
+    const wOf = (nm) => (nm === "Boss" || nm === "Alice" ? 1 : 2);
+    const cross = W.moves.find(([a, b]) => wOf(a) !== wOf(b));
+    return (cross ? `cross-world trade ${cross.join("->")}` : "") || all(P[1], P[3]);
+  });
 }
 if(process.env.MP_PHASE_A_FLEET){
   let peak=0,oldest=0,bytes=0,first=0,summary;

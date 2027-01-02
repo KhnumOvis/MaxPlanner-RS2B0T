@@ -222,19 +222,33 @@ export const qmProductionMethods = {
   // The bot has its things in hand: take our side of the trade.
   startQmCollect(pkt, sameWorld) {
     const qm = this.qmSession;
-    const ep = qm?.enRoutePeer;
-    if (!sameWorld || !ep?.collect || ep.txId !== pkt.txId || ep.peerId !== pkt.from || !Array.isArray(pkt.items) || pkt.items.length === 0)
+    if (!sameWorld || !qm || !Array.isArray(pkt.items) || pkt.items.length === 0)
       return false;
-    qm.enRoutePeer = null;
-    qm.standbyJob = null;
+    // Fast-path promotion if TX_READY overtakes QM_ACCEPT (matches handleQmReady!).
+    const fromPing = !qm.enRoutePeer && qm.pingPending?.collect && qm.pingPending.txId === pkt.txId && qm.pingPending.peerId === pkt.from;
+    const ep = fromPing ? qm.pingPending : qm.enRoutePeer;
+    if (!ep?.collect || ep.txId !== pkt.txId || ep.peerId !== pkt.from)
+      return false;
     const asked = new Map(ep.items.map(([id, qty]) => [id, qty]));
     const bundle = pkt.items
-      .filter(([id]) => asked.has(id))
-      .map(([id, qty, nm]) => ({ id, qty, actualQty: qty, name: nm || itemName(id), itemIds: idsForItem(id), noted: false, preHeld: 0 }));
+      .filter((row) => Array.isArray(row) && asked.has(row[0]) && Number.isSafeInteger(row[1]) && row[1] > 0)
+      .map(([id, qty, nm]) => {
+        const clamped = Math.min(qty, asked.get(id));
+        return { id, qty: clamped, actualQty: clamped, name: nm || itemName(id), itemIds: idsForItem(id), noted: false, preHeld: 0 };
+      });
+    if (bundle.length === 0)
+      return false;
+    if (fromPing) {
+      qm.pingPending = null;
+      this.clearQmDirective?.();
+    } else {
+      qm.enRoutePeer = null;
+    }
+    qm.standbyJob = null;
     this.activeJob = { type: "mesh_transfer", txId: ep.txId };
     this.mode = "mesh_transfer";
     this.meshTransfer = {
-      txId: ep.txId, isQmBundle: true, collect: true, oneByOne: false, oneByOneMore: 0, role: "receiver", phase: "prep_bank", peerId: ep.peerId, peerName: ep.peerName,
+      txId: ep.txId, rev: ep.rev ?? pkt.rev ?? 0, isQmBundle: true, collect: true, oneByOne: false, oneByOneMore: 0, role: "receiver", phase: "prep_bank", peerId: ep.peerId, peerName: ep.peerName,
       itemId: bundle[0]?.id, itemName: `${bundle.length} item(s) handed in`, itemIds: bundle[0]?.itemIds ?? [], category: "tool",
       qty: bundle.reduce((s, b) => s + b.qty, 0), actualQty: bundle.reduce((s, b) => s + b.qty, 0), bundle, noted: false,
       bankName: ep.meet.name, bankTile: ep.meet.tile, peerReady: true, peerFreeSlots: 28, startedAt: Date.now(), arrivedAt: 0, lastRequestAt: 0, confirmed: false, preHeld: 0

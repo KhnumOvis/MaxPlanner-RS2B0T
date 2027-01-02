@@ -888,6 +888,8 @@ export const combatCannonMethods = {
     }
     if (this.meshTransfer) {
       const tx = this.meshTransfer;
+      if (tx.confirmed)
+        this.markLedgerUncertain?.(tx);
       if (tx.peerId)
         this.sendMeshPacket("TX_CANCEL", { to: tx.peerId, txId: tx.txId, reason: "player_died" });
       this.meshTransfer = null;
