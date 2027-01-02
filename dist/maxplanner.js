@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 2e40c3639601f995
+// source e45349f4270392a6
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -67924,16 +67924,26 @@ var gatheringEconomyMethods = {
     }
     const levelUpMet = !!(job?.levelUpFor && job?.levelUpSkill && job?.levelUpTarget && Skills.level(job.levelUpSkill) >= job.levelUpTarget);
     const stillNeeded = !job ? false : job.qmJob ? true : (job.coalResupply ? !coalTargetMet : (this.focus?.foodRun ? !foodRunMet : ((job.training || job.levelUpFor) ? !levelUpMet : (this.wantedMap.get(job.id) ?? 0) > 0)));
-    if (job?.isQuest) {
+    // The plan counts only when it is made, so the job itself has to see when it has what it was started for.
+    if (job?.isQuest || (job?.qty > 0 && !job.training)) {
       const held = invCountById(job.id);
       job.target ??= (this.cachedBankOnly.get(job.id) ?? 0) + held + job.qty;
       if ((this.cachedBankOnly.get(job.id) ?? 0) + held >= job.target) {
-        this.status = `banking ${itemName(job.id)} for a quest`;
+        this.status = `banking ${itemName(job.id)}${job.isQuest ? " for a quest" : ""}`;
         if (held > 0 && !await this.goToOpenBank())
           return;
         if (held > 0) {
           await safeDepositAllExcept([]);
           await this.closeBankAndSync();
+        }
+        // Still in the pack: the bank did not take it. Nothing more is gathered meanwhile, as the target is reached.
+        if (!job.isQuest && invCountById(job.id) > 0) {
+          job.bankFails = (job.bankFails ?? 0) + 1;
+          if (job.bankFails < 5) {
+            await Execution.delayTicks(4);
+            return;
+          }
+          this.log(`gathering: the bank did not take the ${itemName(job.id)} in ${job.bankFails} tries - going on with them in the pack`);
         }
         this.needsReaudit = true;
         this.activeJob = null;
