@@ -374,6 +374,8 @@ export const qmProductionMethods = {
   // ---- Jobs for free bots ----------------------------------------------------------------------------------
   // Free: nothing to do for a quest, now or next. Only these are asked to gather for others.
   isFreeForQmJob() {
+    if (this.forcedTask?.())
+      return false;
     if (this.qmBusyReason() || this.resupply || this.hasFareRequest() || !this.hasAuditedBankOnce)
       return false;
     if (["native_quest", "supply", "mesh_transfer"].includes(this.activeJob?.type) || this.delegate?.canonicalName === "AIOQuester")
@@ -605,6 +607,8 @@ export const qmProductionMethods = {
   },
 
   myQmJob() {
+    if (this.forcedTask?.())
+      return null;
     const m = this.mesh;
     const job = this.isActiveQuartermasterLeader() ? m.qmJobs?.[m.peerId] : this.onlineQuartermaster()?.qmJobs?.[m.peerId];
     return job && typeof job.id === "number" && job.qty > 0 && (m.qmJobNo?.get(job.id) ?? 0) < Date.now() ? job : null;

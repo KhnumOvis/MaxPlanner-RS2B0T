@@ -67,6 +67,22 @@ export var SETTINGS = {
     type: "boolean", default: true, group: "Skills & Combat",
     label: "Train skills & combat (runs uninterrupted to next milestone or +1 level when no milestone remains)"
   },
+  forceTask: {
+    type: "string", default: "normal", group: "Skills & Combat",
+    options: ["normal", "cut_oaks", "cut_willows", "cut_yews", "mine_essence", "mine_iron", "fly_fishing", "cage_fishing", "harpoon_fishing"],
+    optionLabels: {
+      normal: "Normal planning",
+      cut_oaks: "Cut Oaks",
+      cut_willows: "Cut Willows",
+      cut_yews: "Cut Yews",
+      mine_essence: "Mine Essence",
+      mine_iron: "Mine Iron",
+      fly_fishing: "Fly Fishing",
+      cage_fishing: "Cage Fishing",
+      harpoon_fishing: "Harpoon Fishing"
+    },
+    label: "Force Task: gather and bank only this, with the tools you own. Skip goes back to normal planning for the rest of the run"
+  },
   levelingRoute: {
     type: "string", default: "normal", group: "Skills & Combat",
     options: ["normal", "alternative"],
@@ -278,5 +294,21 @@ export var SETTINGS = {
     type: "number", default: 100, min: 0, max: 10000, group: "Bot Mesh & Quartermaster",
     showIf: { key: "qmShareSurplusFood", anyOf: ["true"] },
     label: "Minimum cooked food per type kept before sharing surplus"
+  },
+  qmEtaDisplay: {
+    type: "string", default: "off", group: "Bot Mesh & Quartermaster",
+    options: ["off", "log", "panel"],
+    optionLabels: { off: "Off", log: "Existing script log", panel: "Floating information panel" },
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Show incoming Peer ETA (on the Quartermaster's screen; an estimate)"
+  },
+  useTickMethods: {
+    type: "boolean", default: false, group: "Training Methods",
+    label: "Use 3-tick methods (woodcutting so far). Everything is banked unless dropping is on. Needs a Knife and one plain Logs in the pack or the bank"
+  },
+  dropItemsForXp: {
+    type: "boolean", default: false, group: "Training Methods",
+    showIf: { key: "useTickMethods", anyOf: ["true"] },
+    label: "Drop items for XP (only with 3-tick methods). What the plan, a quest or the Quartermaster wants is still banked"
   }
 };

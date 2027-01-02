@@ -1,5 +1,5 @@
-// MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 5fae2fcdf398301d
+// MaxPlanner v10.41.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
+// source 67f5e164bee301d0
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -6458,6 +6458,22 @@ var SETTINGS = {
     type: "boolean", default: true, group: "Skills & Combat",
     label: "Train skills & combat (runs uninterrupted to next milestone or +1 level when no milestone remains)"
   },
+  forceTask: {
+    type: "string", default: "normal", group: "Skills & Combat",
+    options: ["normal", "cut_oaks", "cut_willows", "cut_yews", "mine_essence", "mine_iron", "fly_fishing", "cage_fishing", "harpoon_fishing"],
+    optionLabels: {
+      normal: "Normal planning",
+      cut_oaks: "Cut Oaks",
+      cut_willows: "Cut Willows",
+      cut_yews: "Cut Yews",
+      mine_essence: "Mine Essence",
+      mine_iron: "Mine Iron",
+      fly_fishing: "Fly Fishing",
+      cage_fishing: "Cage Fishing",
+      harpoon_fishing: "Harpoon Fishing"
+    },
+    label: "Force Task: gather and bank only this, with the tools you own. Skip goes back to normal planning for the rest of the run"
+  },
   levelingRoute: {
     type: "string", default: "normal", group: "Skills & Combat",
     options: ["normal", "alternative"],
@@ -6669,6 +6685,22 @@ var SETTINGS = {
     type: "number", default: 100, min: 0, max: 10000, group: "Bot Mesh & Quartermaster",
     showIf: { key: "qmShareSurplusFood", anyOf: ["true"] },
     label: "Minimum cooked food per type kept before sharing surplus"
+  },
+  qmEtaDisplay: {
+    type: "string", default: "off", group: "Bot Mesh & Quartermaster",
+    options: ["off", "log", "panel"],
+    optionLabels: { off: "Off", log: "Existing script log", panel: "Floating information panel" },
+    showIf: { key: "enableBotMesh", anyOf: ["true"] },
+    label: "Show incoming Peer ETA (on the Quartermaster's screen; an estimate)"
+  },
+  useTickMethods: {
+    type: "boolean", default: false, group: "Training Methods",
+    label: "Use 3-tick methods (woodcutting so far). Everything is banked unless dropping is on. Needs a Knife and one plain Logs in the pack or the bank"
+  },
+  dropItemsForXp: {
+    type: "boolean", default: false, group: "Training Methods",
+    showIf: { key: "useTickMethods", anyOf: ["true"] },
+    label: "Drop items for XP (only with 3-tick methods). What the plan, a quest or the Quartermaster wants is still banked"
   }
 };
 
@@ -8669,6 +8701,11 @@ var meshMethods = {
     return this.mesh.world || 0;
   },
 
+  // The same world, but nothing is noted.
+  peekMeshWorld() {
+    return detectMeshWorld() || this.mesh.world || 0;
+  },
+
   currentMeshSpotKey() {
     const job = this.activeJob;
     const shared = this.sharedSiteKey();
@@ -8807,6 +8844,7 @@ var meshMethods = {
   },
 
   buildMeshPresence(now = Date.now()) {
+    const qmEta = this.qmEtaForPresence?.(now); // on the way to the Quartermaster (quartermaster/qmEta.js)
     const name = cleanUsername(this.getMyName());
     const tile = getTileCoords(localTile());
     const world = this.getMeshWorld();
@@ -8855,6 +8893,7 @@ var meshMethods = {
       waitsForQm: this.qmHold?.at ?? 0,
       tunnel: this.isMountainTunnelOpen(), // it may come through the dwarves' tunnel for a delivery
       partner: this.questPartnerAdsForPresence?.() ?? null, // two-bot quests (activities/quests/questPartner.js)
+      ...(qmEta ? { qmEta } : {}),
       at: now
     };
   },
@@ -9161,13 +9200,13 @@ var meshMethods = {
     return storeWrite(meshBankCacheStorageKey(this.mesh.channelName, this.mesh.peerId), payload);
   },
 
-  readPeerBankCache(peerId, now = Date.now()) {
+  readPeerBankCache(peerId, now = Date.now(), world = null) {
     if (!this.mesh.channelName || !peerId || peerId === this.mesh.peerId)
       return null;
     const entry = storeRead(meshBankCacheStorageKey(this.mesh.channelName, peerId));
     if (!entry || typeof entry.at !== "number" || now - entry.at > MESH_BANK_CACHE_TTL_MS)
       return null;
-    if (!isSameMeshWorld(entry.world, this.getMeshWorld()))
+    if (!isSameMeshWorld(entry.world, world ?? this.getMeshWorld()))
       return null;
     return entry;
   },
@@ -9434,10 +9473,10 @@ var meshMethods = {
     }
   },
 
-  meshActivePeers(now = Date.now(), sameWorldOnly = false) {
+  meshActivePeers(now = Date.now(), sameWorldOnly = false, world = null) {
     const out = [];
     const myNorm = normalizeName(this.getMyName());
-    const myWorld = sameWorldOnly ? this.getMeshWorld() : 0;
+    const myWorld = sameWorldOnly ? world ?? this.getMeshWorld() : 0;
     for (const peer of this.mesh.peers.values()) {
       if (!peer || peer.peerId === this.mesh.peerId)
         continue;
@@ -9452,8 +9491,8 @@ var meshMethods = {
     return out;
   },
 
-  meshSameWorldPeers(now = Date.now()) {
-    return this.meshActivePeers(now, true);
+  meshSameWorldPeers(now = Date.now(), world = null) {
+    return this.meshActivePeers(now, true, world);
   },
 
   // Eagerly claim a spot/shop/camp immediately on selection so peers see it before the next heartbeat!
@@ -9907,7 +9946,6 @@ var meshMethods = {
               tx.actualQty = tx.qty;
               tx.donorBundleSynced = true;
               tx.donorBundleSig = incomingSig;
-              tx.agreedBundleSig = "";
               tx.agreement = null;
               tx.acceptSucceededFor = "";
             }
@@ -14828,7 +14866,7 @@ var runtimeMethods = {
         qm.phase === "sync_banks" && qm.syncState
           ? `One-time fleet bank sync: ${qm.syncState.donePeers.size}/${qm.syncState.totalPeers} peers refreshed`
           : (qm.enRoutePeer
-            ? `Standby (${qm.standbyJob?.label ?? "ready"}) while ${qm.enRoutePeer.peerName} travels to Seers' Village bank`
+            ? `Standby (${qm.standbyJob?.label ?? "ready"}) while ${qm.enRoutePeer.peerName} travels to ${qm.enRoutePeer.meet?.name || "the meeting place"}`
             : (qm.pingPending
               ? `Pinging ${qm.pingPending.peerName} to Seers' Village bank`
               : "Bulk shopping by vendor -> West-first distribution at Seers' Village bank"))
@@ -14888,6 +14926,8 @@ var runtimeMethods = {
       return [`Open nearest usable bank (${this.activeBankInfo?.name ?? "auto"})`, "Read bank, stats and quest log"];
     if (this.needsReaudit || !this.reported)
       return ["Scan live inventory + cached bank", "Pick the next action immediately"];
+    if (j?.forcedTask)
+      return [j.why ? `Force Task waits: ${j.why}` : `Force Task at ${(j.source ?? j.teleporter).label}, trip ${(j.trips ?? this.jobTripsDone) + 1}`, "Skip goes back to normal planning"];
     const goalStr = this.formatJobGoalTag(j);
     if (this.mode === "tan" && j?.tan) {
       return [`Tan ${itemName(j.tan.rawId)} -> ${j.tan.label} at ${j.tanner.label}`, `Trip ${j.trips + 1} (until hides finished)`];
@@ -15050,6 +15090,8 @@ var giveUpMethods = {
     all.delete(key);
     if (place)
       this.avoidPlace(place, `${place.replace(/^at:[\d,]+$/, job.type.replaceAll("_", " "))}: ${why}`, now);
+    else if (key === FORCED_TASK_KEY)
+      this.restForcedTask(why, now);
     else {
       this.log(`${key.slice(key.indexOf(":") + 1).replaceAll("_", " ")}: ${why}, ${at.length} times - doing something else first`, "warn");
       this.markSkipped(key, now);
@@ -15151,6 +15193,7 @@ var activityRegistryMethods = {
     this.registerModeMeta("listen", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
     this.registerModeMeta("waiting", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
     this.registerModeMeta("done", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
+    this.registerModeMeta("forced_wait", { busy: true, watchdogWaiting: true, allowSustain: true, allowClean: false });
     this.registerModeMeta("trade", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
     this.registerModeMeta("sell_trade", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
     this.registerModeMeta("scan", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
@@ -15663,6 +15706,154 @@ class LogControls {
 }
 
 // ============================================================================
+// Module: src/core/forcedTasks.js
+// ============================================================================
+// src/core/forcedTasks.js: Force Task - one resource the player chose in the settings, gathered until Skip or the end of the run
+
+var FORCED_TASK_KEY = "activity:forced_task"; // for Skip, whatever the bot does for it at the moment
+var FORCED_RETRY_MS = 60000; // a level, gear or a way there may have come in meanwhile
+var FORCED_REST_MS = 600000;
+var FORCED_GEAR_TRIES = 3;
+
+// `ids`: what may be caught, the best first. The labels are in settings.js.
+var FORCED_TASKS = {
+  cut_oaks: { ids: [1521], skill: "woodcutting", tool: "axe" },
+  cut_willows: { ids: [1519], skill: "woodcutting", tool: "axe" },
+  cut_yews: { ids: [1515], skill: "woodcutting", tool: "axe" },
+  mine_essence: { essence: true, tool: "pickaxe" },
+  mine_iron: { ids: [440], skill: "mining", tool: "pickaxe" },
+  fly_fishing: { ids: [331, 335], skill: "fishing" },
+  cage_fishing: { ids: [377], skill: "fishing" },
+  harpoon_fishing: { ids: [383, 371, 359], skill: "fishing" }
+};
+
+var forcedTaskMethods = {
+  // The player's choice, or null for normal planning: also after Skip, and for a value that is not on the list.
+  forcedTask() {
+    const task = this.forcedTaskReleased ? "" : this.settings?.str?.("forceTask", "normal");
+    return Object.hasOwn(FORCED_TASKS, task) ? task : null;
+  },
+
+  // { job } to start now, or { wait } with what is missing. Nothing else is ever done in its place.
+  planForcedTask(task, now = Date.now()) {
+    const { ids, skill, tool, essence } = FORCED_TASKS[task];
+    const rest = this.forcedTaskRest;
+    if (rest?.task === task && now < rest.until)
+      return { wait: `${rest.why}, trying again later` };
+    const open = essence ? [] : ids.filter((id) => Skills.level(skill) >= GATHER_SOURCES[id].level);
+    if (!essence && !open.length) {
+      const first = ids.at(-1);
+      return { wait: `needs ${skill} ${GATHER_SOURCES[first].level} for ${itemName(first)}, you have ${Skills.level(skill)}` };
+    }
+    if (tool && !this.ownsToolFor(tool))
+      return { wait: `needs ${tool === "axe" ? "an axe" : "a pickaxe"} you can use, in the pack or in the bank` };
+    const missing = essence ? [] : (GATHER_SOURCES[open[0]].gear ?? []).filter((name) => !(invCount(name) > 0 || (this.bankStock.get(FISHING_GEAR_IDS[lcName(name)]) ?? 0) > 0));
+    if (missing.length)
+      return { wait: `needs ${missing.join(" and ")}, in the pack or in the bank` };
+    if (essence) {
+      if (!this.hasRuneMysteries())
+        return { wait: "needs the quest Rune Mysteries" };
+      const teleporter = this.resolveEssenceTeleporter();
+      return teleporter ? { job: { type: "mine_essence", teleporter, trips: 0, fails: 0 } } : { wait: "no way to the Rune essence mine right now" };
+    }
+    for (const id of open) {
+      const source = this.resolveGatherSource(id);
+      if (source)
+        return { job: { id, source, training: true } };
+    }
+    return { wait: "no place for it within reach right now" };
+  },
+
+  ownsToolFor(kind) {
+    const level = Skills.level(kind === "axe" ? "woodcutting" : "mining");
+    return !!(this.bestHeldToolTier(kind, level) ?? this.bestCachedBankToolTier(kind, level));
+  },
+
+  // Called by the planner each time it looks for a task, so the choice outlasts bank trips, levels and deliveries.
+  startForcedTask(task) {
+    const { job, wait } = this.planForcedTask(task);
+    this.lastActivityId = "forced_task";
+    this.jobTripsDone = 0;
+    if (!job) {
+      this.holdForcedTask(wait, task);
+      return;
+    }
+    this.mode = job.type ?? "gather";
+    this.activeJob = { ...job, forcedTask: task };
+    if (job.source)
+      this.meshClaimSpot(job.source.spotKey);
+    this.sayForcedTask(task, `at ${(job.source ?? job.teleporter).label}`);
+  },
+
+  // Nothing to be done for it now: the bot says why and looks again in a minute.
+  holdForcedTask(why, task = this.activeJob?.forcedTask) {
+    this.meshClaimNode?.(null);
+    this.mode = "forced_wait";
+    this.activeJob = { type: "forced_wait", forcedTask: task, why, until: Date.now() + FORCED_RETRY_MS };
+    this.sayForcedTask(task, `waiting - ${why}`);
+  },
+
+  sayForcedTask(task, text) {
+    this.status = `Force Task: ${SETTINGS.forceTask.optionLabels[task]}, ${text}`;
+    if (this.status !== this.forcedTaskSaid)
+      this.log(`${this.status}. Skip goes back to normal planning`);
+    this.forcedTaskSaid = this.status;
+  },
+
+  // The bank had no tool or gear after all. Nothing is bought, and nobody is asked for it.
+  async missForcedGear(job, what) {
+    job.toolFails = (job.toolFails ?? 0) + 1;
+    if (job.toolFails < FORCED_GEAR_TRIES)
+      await Execution.delayTicks(4);
+    else
+      this.holdForcedTask(`needs ${what}, in the pack or in the bank`);
+  },
+
+  // It kept failing. Another task would take a turn here, but the player wants this one.
+  restForcedTask(why, now = Date.now()) {
+    this.forcedTaskRest = { task: this.forcedTask(), until: now + FORCED_REST_MS, why };
+    this.log(`Force Task: ${why} - trying again in ${FORCED_REST_MS / 60000} min`, "warn");
+  },
+
+  releaseForcedTask() {
+    this.forcedTaskReleased = true;
+    this.log("Force Task is off until the script is started again - planning as usual");
+  },
+
+  // True when the turn was for it.
+  async stepForcedTask() {
+    const job = this.activeJob;
+    if (!job?.forcedTask)
+      return false;
+    const waiting = job.type === "forced_wait", changed = job.forcedTask !== this.forcedTask();
+    if ((waiting || changed) && isAltarPlaneTile(localTile())) {
+      await this.leaveByPortal("leaving the Rune essence mine");
+      return true;
+    }
+    if (changed) { // in the settings
+      this.waitForNewTask();
+      return true;
+    }
+    if (!waiting) {
+      await this.activityByMode.get(this.mode).tick();
+      return true;
+    }
+    if (Date.now() >= job.until) { // a new plan only when there is something to do: each one fills the log
+      const { job: ready, wait } = this.planForcedTask(job.forcedTask);
+      if (ready)
+        this.needsReaudit = true;
+      else
+        this.holdForcedTask(wait);
+    }
+    this.wd.at = Date.now();
+    this.wd.loop = null;
+    noteAlive();
+    await Execution.delayTicks(5);
+    return true;
+  }
+};
+
+// ============================================================================
 // Module: src/core/playerControls.js
 // ============================================================================
 // src/core/playerControls.js: What the player does with the buttons of the script log: pause, resume, skip, minimize
@@ -15796,6 +15987,8 @@ var playerControlMethods = {
       return `quest:${job.aioId}`;
     if (job?.qmJob)
       return `order:${this.mesh?.myOrder?.id ?? job.id}`;
+    if (job ? job.forcedTask : !this.delegate && this.forcedTask?.())
+      return FORCED_TASK_KEY;
     const id = this.lastActivityId || "";
     if (!job && !this.delegate)
       return this.mode === "listen" ? "activity:hub_listen" : "";
@@ -15804,10 +15997,10 @@ var playerControlMethods = {
     return `activity:${id}`;
   },
 
-  // The very piece of work behind that key: the next one may have the same key.
+  // The very piece of work behind that key: the next one may have the same key. A forced task stays the same one.
   skipTarget() {
     return this.qmSession ?? this.meshTransfer ?? this.mesh?.pendingBankSync ?? this.resupply ?? this.qmHold
-      ?? this.activeDeal ?? this.pendingOrder ?? this.activeJob ?? this.delegate ?? null;
+      ?? this.activeDeal ?? this.pendingOrder ?? (this.skipKey() === FORCED_TASK_KEY ? FORCED_TASK_KEY : this.activeJob ?? this.delegate ?? null);
   },
 
   requestSkip() {
@@ -15829,7 +16022,9 @@ var playerControlMethods = {
   // The task ended by itself before the skip got to it. Its successor is not touched.
   skipCameLate({ key }) {
     this.skipRequest = null;
-    if (!this.skipTarget() && /^(skill|activity):/.test(key) && !ERRANDS.includes(key)) {
+    if (key === FORCED_TASK_KEY)
+      this.releaseForcedTask();
+    else if (!this.skipTarget() && /^(skill|activity):/.test(key) && !ERRANDS.includes(key)) {
       this.markSkipped(key); // nothing new yet: at least not the same again
       this.skipChoosing = Date.now();
       this.needsReaudit = true;
@@ -15844,20 +16039,24 @@ var playerControlMethods = {
     this.skippedAt = now;
   },
 
+  async leaveByPortal(status) {
+    this.status = status;
+    const portal = Locs.query().name("Portal").within(28).nearest() ?? Npcs.query().name("Portal").within(28).nearest();
+    if (portal) {
+      await interactAny(portal, ["Use", "Exit", "Enter"]);
+      await Execution.delayUntil(() => !isAltarPlaneTile(localTile()), 6000);
+    } else {
+      await walkNear(localTile().x < 2300 ? new Tile(2162, 4833, 0) : new Tile(2911, 4832, 0), 3); // cosmic altar, essence mine
+      await Execution.delayTicks(1);
+    }
+  },
+
   // Where only the task itself knows the way out. Returns true while on the way.
   async leaveToSkip() {
     const here = localTile();
     const job = this.activeJob;
     if (isAltarPlaneTile(here)) {
-      this.status = "leaving through the portal to skip this task";
-      const portal = Locs.query().name("Portal").within(28).nearest() ?? Npcs.query().name("Portal").within(28).nearest();
-      if (portal) {
-        await interactAny(portal, ["Use", "Exit", "Enter"]);
-        await Execution.delayUntil(() => !isAltarPlaneTile(localTile()), 6000);
-      } else {
-        await walkNear(here.x < 2300 ? new Tile(2162, 4833, 0) : new Tile(2911, 4832, 0), 3); // cosmic altar, essence mine
-        await Execution.delayTicks(1);
-      }
+      await this.leaveByPortal("leaving through the portal to skip this task");
       return true;
     }
     if (job?.type === "agility" && isBrimhavenArenaTile(here)) {
@@ -15951,7 +16150,12 @@ var playerControlMethods = {
     const isQuest = key.startsWith("quest:");
     if (key) {
       this.log(`${why}: ${name}`);
-      this.markSkipped(key);
+      if (key !== FORCED_TASK_KEY)
+        this.markSkipped(key);
+      else if (this.skipRequest)
+        this.releaseForcedTask();
+      else
+        this.restForcedTask(why);
     }
     const own = (task) => task && (key === `activity:${task.activityId}` || key === `skill:${task.skill}`);
     if (own(this.suspendedTask))
@@ -16124,6 +16328,8 @@ var schedulerMethods = {
     if (await this.stepActiveWork())
       return;
     if (await this.stepAuditOrRefresh())
+      return;
+    if (await this.stepForcedTask?.())
       return;
     if (await this.stepIdleOrDone())
       return;
@@ -16435,6 +16641,492 @@ var schedulerMethods = {
 };
 
 // ============================================================================
+// Module: src/core/tickManipulation/clock.js
+// ============================================================================
+// src/core/tickManipulation/clock.js: When to send the next batch of a 3-tick cycle
+// The server takes a batch in some tick P and rolls for a log in P+2, so the next batch has to get there in P+3. The answer to
+// a batch comes back in the tick it was taken in. From the tick a batch was sent in to the tick of its answer is 1 + lag.
+var CYCLE = 3;
+var SAMPLES = 6;
+var MAX_LAG = 2;
+var NO_ANSWER_MS = 1800;
+var MAX_MISSES = 3; // batches in a row without an answer
+var MAX_REFUSALS = 3; // batches in a row the client did not take
+var MAX_UNCLEAR = 5; // batches in a row where the chat box can't tell whether there was one
+
+function gatherClock() {
+  const lags = [];
+  let sent = null, due = null, last = null, misses = 0, unclear = 0, refusals = 0;
+  let strayReply = false; // a batch for an earlier tree was given up on, its answer may still come
+
+  // The lag seen most often. Of two seen equally often, the one seen last.
+  const usualLag = () => {
+    let best = 0, votes = 0;
+    for (const lag of lags) {
+      const count = lags.filter((l) => l === lag).length;
+      if (count >= votes) {
+        best = lag;
+        votes = count;
+      }
+    }
+    return best;
+  };
+
+  return {
+    usualLag,
+    // Enough attempts went wrong in a row: chop the ordinary way for a while.
+    failed: () => misses >= MAX_MISSES || unclear >= MAX_UNCLEAR || refusals >= MAX_REFUSALS,
+    refusedTooOften: () => refusals >= MAX_REFUSALS,
+    // What the client did with the batch of this tick. One it refused was never sent, so no answer is due.
+    submitted(accepted) {
+      if (accepted) {
+        refusals = 0;
+        return;
+      }
+      refusals++;
+      strayReply = !!sent?.doubtful;
+      sent = null;
+    },
+    reset() {
+      sent = due = last = null;
+      misses = unclear = refusals = 0;
+      strayReply = false;
+    },
+    // A batch for the tree before is still out there. It is settled first, and says nothing about the new tree.
+    newTarget() {
+      if (sent)
+        sent.forOther = true;
+    },
+    // One look per server tick. f.answered: true, false, or null where the chat box can't tell.
+    step(f) {
+      if (last !== null && f.tick <= last)
+        return null;
+      const missedTicks = last !== null && f.tick > last + 1;
+      last = f.tick;
+      if (sent) {
+        const lag = f.tick - sent.tick - 1;
+        if (sent.forOther) {
+          if (lag <= MAX_LAG && !f.answered)
+            return null;
+          strayReply = !f.answered;
+          due = lag <= MAX_LAG ? sent.tick + CYCLE : null;
+        } else if (f.answered && sent.doubtful)
+          due = sent.tick + CYCLE; // whose answer it is can't be told: it proves nothing
+        else if (f.answered) {
+          misses = unclear = 0;
+          due = sent.tick + CYCLE; // answered, but there is no telling in which tick
+          if (!missedTicks && lag <= MAX_LAG) {
+            lags.push(lag);
+            if (lags.length > SAMPLES)
+              lags.shift();
+            due = Math.max(sent.tick + CYCLE - 1, f.tick + CYCLE - 1 - usualLag());
+          }
+        } else if (f.answered === null) {
+          due = sent.tick + CYCLE;
+          if (++unclear >= MAX_UNCLEAR) {
+            sent = due = null;
+            return { stop: "unclear answers" };
+          }
+        } else if (lag > MAX_LAG && f.ms - sent.ms >= NO_ANSWER_MS) {
+          sent = due = null;
+          misses++;
+          return { stop: "no answer" };
+        } else
+          return null;
+        sent = null;
+      }
+      if (due !== null && f.tick < due)
+        return null;
+      due = null;
+      sent = { tick: f.tick, ms: f.ms, doubtful: strayReply };
+      strayReply = false;
+      return { send: true };
+    }
+  };
+}
+
+// ============================================================================
+// Module: src/core/tickManipulation/clientPort.js
+// ============================================================================
+// src/core/tickManipulation/clientPort.js: The part of the client that 3-tick woodcutting needs
+// None of this is in the script API. It is there in the hosted client 259a05d and in the public source edf6543, both for
+// revision 289. The batch has the packet numbers of that revision built in, so any other one gets ordinary woodcutting.
+
+var REVISION = 289;
+var TICK_KNIFE_ID = 946;
+var TICK_LOG_ID = 1511;
+var MAKE_ARROW_SHAFTS = 8889; // "make 1" in the menu of plain logs, other logs have another menu
+var FLETCH_ANIM = 1248;
+var SWING = "You swing your axe at the tree."; // the server says it once for every click on a tree it takes
+var CHAT_LINES = 100;
+
+// How many of the lines in `now` (newest first) are not in `before`. null: every line is the same, so it can't be told.
+function countNewLines(before, now) {
+  if (now.length < CHAT_LINES)
+    return now.length >= before.length ? now.length - before.length : now.length;
+  if (now.every((line) => line === now[0]) && before.every((line) => line === now[0]))
+    return before.length < now.length ? now.length - before.length : null;
+  for (let n = 0; n < now.length; n++)
+    if (before.every((line, i) => i + n >= now.length || line === now[i + n]))
+      return n;
+  return now.length;
+}
+
+function createTickPort() {
+  const client = globalThis.rs2b0t;
+  const { actions, reader, host, runner } = client ?? {};
+  const needed = [actions?.woodcutBatchRaw, actions?.flushOut, host?.addTickListener,
+    reader?.selfAnim, reader?.chat, reader?.inventory, reader?.locs, reader?.locReachable, reader?.modals];
+  if (client?.protocol?.version !== REVISION || !runner || needed.some((f) => typeof f !== "function"))
+    return null;
+
+  const readChat = () => reader.chat(CHAT_LINES).map((line) => `${line.type}|${line.text}`);
+  let chat = [];
+
+  const readAnswer = () => {
+    const now = readChat();
+    const fresh = countNewLines(chat, now);
+    chat = now;
+    if (fresh === null)
+      return null;
+    return now.slice(0, fresh).includes(`0|${SWING}`) && reader.selfAnim() === FLETCH_ANIM;
+  };
+
+  // The same tree, still standing, and the bot right beside it.
+  const findTree = (tree) => {
+    const at = tree.tile();
+    const here = Game.tile();
+    const loc = reader.locs().find((l) => l.id === tree.id && l.tile.x === at.x && l.tile.z === at.z && l.ops.some((op) => op?.toLowerCase() === "chop down"));
+    if (!loc?.width || !here || here.level !== loc.tile.level)
+      return null;
+    const gap = (from, me) => Math.max(from - me, 0, me - (from + loc.width - 1));
+    const beside = gap(at.x, here.x) + gap(at.z, here.z) === 1 && reader.locReachable(at.x, at.z, loc.width);
+    return beside ? loc : null;
+  };
+
+  const look = (tree) => {
+    const items = reader.inventory();
+    const loc = findTree(tree);
+    const knife = items.find((i) => i.id === TICK_KNIFE_ID);
+    const log = items.find((i) => i.id === TICK_LOG_ID);
+    const free = runner.state === "running" && !runner.ctx?.watchdogHold // the client is not busy with a random event
+      && Game.ingame() && Game.sceneReady() && !Game.inCombat()
+      && !Bank.isOpen() && !Shop.isOpen() && !Trade.active() && !ChatDialog.isOpen() && reader.modals().main === -1;
+    return {
+      tick: Game.tick(), ms: performance.now(), answered: readAnswer(),
+      ready: !!(free && loc && knife && log && items.length < 28), loc, knife, log
+    };
+  };
+
+  return {
+    // Calls decide() once per server tick, until it says stop or the time is up. Nothing is sent after that, also when the
+    // script was paused or stopped meanwhile or no tick came at all.
+    async drive(tree, ms, decide) {
+      const until = performance.now() + ms;
+      let open = true, failure = null;
+      const unlisten = host.addTickListener(() => {
+        if (!open)
+          return;
+        try {
+          const seen = performance.now() < until ? look(tree) : null;
+          const order = seen && decide(seen);
+          if (!seen || order?.stop)
+            open = false;
+          if (seen && order?.send) {
+            actions.flushOut();
+            const accepted = !!actions.woodcutBatchRaw(seen.knife, seen.log, { id: seen.loc.id, x: seen.loc.tile.x, z: seen.loc.tile.z, ops: seen.loc.ops }, "Chop down", MAKE_ARROW_SHAFTS);
+            order.submitted(accepted); // not when it threw: then nobody knows
+            if (!accepted)
+              open = false;
+          }
+        } catch (err) {
+          failure = err;
+          open = false;
+        }
+      });
+      try {
+        await Execution.delayUntil(() => !open, ms);
+      } finally {
+        open = false;
+        unlisten();
+      }
+      if (failure)
+        throw failure;
+    }
+  };
+}
+
+// ============================================================================
+// Module: src/core/tickManipulation/timedChopping.js
+// ============================================================================
+// src/core/tickManipulation/timedChopping.js: 3-tick woodcutting for jobs that still need a lot of logs (off by default)
+
+var TURN_MS = 6000; // the main loop is never kept waiting longer than this
+var TURN_TICKS = 6; // after this many, the next batch is the last one of the turn
+var REST_MS = 600000;
+var MIN_DEFICIT = 50; // for fewer it isn't worth the two places in the pack
+
+var timedChoppingMethods = {
+  // The one switch for every 3-tick method. Anything but a clear yes is a no.
+  areTickMethodsAllowed() {
+    return this.settings.bool("useTickMethods", false) === true;
+  },
+
+  // Before the first plan is made: captureTickPlan needs to know whether there is anything to capture it for.
+  installTickPort() {
+    this.tickPort = null;
+    if (!this.areTickMethodsAllowed())
+      return;
+    this.tickPort = createTickPort();
+    this.log(this.tickPort ? "3-tick woodcutting is on" : "3-tick woodcutting: this client can't do it - chopping as usual");
+  },
+
+  // What the skills are short of, together with the stock that was counted for it. The shortage has that stock taken off
+  // already, so later only what came in since is taken off.
+  captureTickPlan(reports, stock) {
+    this.tickPlan = null;
+    if (!this.tickPort)
+      return;
+    const needs = new Map();
+    for (const row of reports)
+      for (const { id, qty } of row.need)
+        needs.set(id, (needs.get(id) ?? 0) + qty);
+    this.tickPlan = { reports, needs, stock: new Map(stock) };
+  },
+
+  // How many are still missing, or 0 when a quest, another bot or an old plan has a part in it.
+  tickDeficit(id) {
+    const plan = this.tickPlan;
+    const need = plan?.needs.get(id) ?? 0;
+    if (!plan || plan.reports !== this.reports || this.needsReaudit || !(need > 0) || need !== this.wantedMap.get(id)
+        || this.fleetStock?.get(id) || this.readyQuestNeeds?.get(id) || this.questWantedIds?.has(id))
+      return 0;
+    const gained = (this.cachedBankOnly.get(id) ?? 0) + invCountById(id) - (plan.stock.get(id) ?? 0);
+    return gained < 0 ? 0 : Math.max(0, need - gained);
+  },
+
+  // For the XP always, for the plan while it is short of enough.
+  wantsTimedChopping(job) {
+    if (!this.tickPort || !this.areTickMethodsAllowed() || job?.source?.kind !== "woodcutting" || job.isQuest || job.qmJob || this.pendingOrder)
+      return false;
+    return job.training === true || job.tickBulk === true && !job.levelUpFor && this.tickDeficit(job.id) >= MIN_DEFICIT;
+  },
+
+  // What stays in the pack at the bank. One plain log is enough, so a pile of them goes in and one comes back.
+  tickKitNames() {
+    return invCountById(TICK_LOG_ID) === 1 ? ["Knife", "Logs"] : ["Knife"];
+  },
+
+  // At the open bank. Only what nobody else has a claim on, and only if both are there.
+  async packTickKit() {
+    const missing = [TICK_KNIFE_ID, TICK_LOG_ID].filter((id) => invCountById(id) === 0);
+    if (!Bank.isOpen() || missing.some((id) => this.unreservedBankCount(id) < 1))
+      return;
+    for (const id of missing)
+      await safeWithdrawById(id, 1);
+  },
+
+  // 3-tick and dropping pause meanwhile. Everything else the bot does goes on as it does without them.
+  isTickPaused(tile = null) {
+    return Game.inCombat() || !!globalThis.rs2b0t?.runner?.ctx?.watchdogHold // the client is busy with a random event
+      || (!!tile && nearbyEntTiles(tile, 4).some((t) => chebyshevDist(t, tile) <= 1));
+  },
+
+  // After too many unclear answers the bot chops as usual for a while.
+  isTickResting() {
+    return Date.now() < (this.timedRun?.restUntil ?? 0);
+  },
+
+  // One turn at a tree. False: nothing was done, so the ordinary click is due. If something came up during the turn, the
+  // tree was chosen before it, so the next pass looks afresh. The same if sending failed: the batch may have gone out.
+  async timedChop(job, tree) {
+    if (!this.wantsTimedChopping(job))
+      return false;
+    const at = tree.tile();
+    const target = `${tree.id}:${at.x}:${at.z}`;
+    const run = this.timedRun ??= { clock: gatherClock(), target: "", restUntil: 0 };
+    run.at = at; // dropCatch asks for the tree of the last turn
+    if (this.isTickResting() || this.isTickPaused(at))
+      return false;
+    if (run.target !== target) {
+      run.target = target;
+      run.clock.newTarget();
+    }
+    const calledOff = () => this.activeJob !== job || !!this.skipRequest || this.isPausedByPlayer() || this.hasUrgentQmInterrupt() || this.isTickPaused(at);
+    let sent = 0, firstTick = null, handsOff = false, failed = false, unsure = false;
+    try {
+      await this.tickPort.drive(tree, TURN_MS, (seen) => {
+        handsOff = calledOff();
+        if (handsOff || !seen.ready || !this.wantsTimedChopping(job))
+          return { stop: true };
+        firstTick ??= seen.tick;
+        const order = run.clock.step(seen);
+        if (!order?.send)
+          return order;
+        unsure = true;
+        return {
+          send: true, stop: seen.tick - firstTick >= TURN_TICKS,
+          submitted: (accepted) => {
+            unsure = false;
+            run.clock.submitted(accepted);
+            if (accepted)
+              sent++;
+          }
+        };
+      });
+    } catch (err) {
+      rethrowStop(err);
+      this.recordError("timedChop", err);
+      failed = true;
+    }
+    if (failed || run.clock.failed()) {
+      const why = failed ? "it ran into an error" : run.clock.refusedTooOften() ? "the client refused it several times" : "no clear answers from the server";
+      run.restUntil = Date.now() + REST_MS;
+      run.clock.reset();
+      this.log(`3-tick woodcutting: ${why} - chopping as usual for 10 min`);
+    }
+    if (sent > 0)
+      this.noteGatherNode(job, tree, true); // it stood at the tree, so it stays with this one
+    return sent > 0 || unsure || handsOff || calledOff();
+  }
+};
+
+// ============================================================================
+// Module: src/activities/skills/dropCatch.js
+// ============================================================================
+// src/activities/skills/dropCatch.js: "Drop items for XP" - 3-tick training drops its catch instead of banking it (off by default)
+
+var MIN_DROPS = 10; // with fewer to drop, the pack holds too much else and belongs at the bank
+var DROPS_PER_TURN = 5; // then the main loop has its turn: it reads what the other bots and the Quartermaster sent
+var MAX_REFUSED = 3; // turns in a row in which none could be dropped
+var LOG_XP = { 1511: 25, 1521: 37.5, 1519: 67.5, 1517: 100, 1515: 175, 1513: 250 };
+
+var looseLogs = (id) => Inventory.items().filter((held) => held.id === id && !held.noted && (held.count ?? 1) === 1);
+
+var dropCatchMethods = {
+  // Only together with a 3-tick method, and only for the XP. Anything gathered for somebody goes to the bank.
+  dropsCatch(job) {
+    return this.settings.bool("dropItemsForXp", false) === true && job?.training === true && !this.isTickResting() && this.wantsTimedChopping(job);
+  },
+
+  // The plan, a quest, the Quartermaster or another bot wants it, or something that is made of it.
+  isCatchWanted(id) {
+    const uses = (item, depth = 0) => item === id || (depth < 6 && (SUPPLY_RECIPES[item]?.inputs ?? []).some(([part]) => uses(part, depth + 1)));
+    const m = this.mesh;
+    const asked = [...this.questWantedIds, m?.myOrder?.id, ...(m?.qmJobItems?.keys() ?? []), ...(this.meshTransfer?.bundle ?? []).map((b) => b.id)];
+    for (const stock of [this.wantedMap, this.readyQuestNeeds, this.questReserved, this.fleetStock])
+      asked.push(...[...stock].filter(([, qty]) => qty > 0).map(([item]) => item));
+    for (const qs of this.questStatuses)
+      if (qs.state !== "COMPLETE")
+        asked.push(...(qs.quest?.items ?? []).flatMap((item) => [item.id, ...(item.anyOf ?? [])]));
+    if (this.isMeshEnabled()) {
+      const world = this.peekMeshWorld();
+      const peers = this.meshSameWorldPeers(Date.now(), world);
+      for (const orders of [m.qmJobs, ...peers.map((p) => p.qmJobs), ...(m.inboundQueue ?? []).map((pkt) => pkt?.peer?.qmJobs)]) // his orders, read or not, whoever has them
+        asked.push(...Object.values(orders ?? {}).map((order) => order?.id));
+      for (const peer of peers) { // and what he makes orders of
+        const list = this.readPeerBankCache(peer.peerId, Date.now(), world);
+        asked.push(...[...(list?.readyQuestNeeds ?? []), ...(list?.next ?? [])].map(([item]) => item));
+      }
+    }
+    return asked.some((item) => uses(Number(item)));
+  },
+
+  // Before and after each turn of the job. All logs are its catch, however they were chopped, but for those it can't know
+  // to be: "kept" says how many. They were there when it began, or came in between two turns without XP for them.
+  startCatchTurn(job) {
+    if (!this.dropsCatch(job)) {
+      this.ownCatch = null;
+      return;
+    }
+    const held = invCountById(job.id);
+    let c = this.ownCatch;
+    // A new plan makes a new job of the same work, which changes nothing. With the bank read meanwhile, something else was done.
+    if (c?.job.id !== job.id || (c.job !== job && c.bank !== this.cachedBankOnly))
+      c = this.ownCatch = { kept: held, held, xp: Skills.xp("woodcutting"), chopped: 0, drops: 0, refused: 0, dropping: false };
+    c.job = job;
+    const more = held - c.held; // such as the log of the last click, or those chopped while the player had it paused
+    if (more > 0) {
+      const paid = Math.round((Skills.xp("woodcutting") - c.xp) / (LOG_XP[job.id] ?? Infinity));
+      const late = Math.min(more, Math.max(0, paid - c.chopped));
+      c.chopped += late;
+      c.kept += more - late;
+    }
+    c.drops = 0;
+    this.noteCatch(c, held);
+  },
+
+  endCatchTurn(job) {
+    const c = this.ownCatch;
+    if (c?.job !== job)
+      return;
+    const held = invCountById(job.id);
+    c.chopped += Math.max(0, held - c.held + c.drops);
+    this.noteCatch(c, held);
+  },
+
+  noteCatch(c, held) {
+    c.kept = Math.min(c.kept, held);
+    c.held = held;
+    c.bank = this.cachedBankOnly; // a new one each time the bank is read
+  },
+
+  // How many may be dropped, and how many are not its catch. One plain log always stays for the next batch.
+  catchInPack(job) {
+    const c = this.ownCatch, loose = looseLogs(job.id).length;
+    const kept = c?.job.id === job.id ? c.kept : loose;
+    return { kept, own: Math.max(0, loose - Math.max(kept, job.id === TICK_LOG_ID ? 1 : 0)) };
+  },
+
+  // From a full pack on, a few in each turn until only what has to stay is left. True: this turn was for dropping. False: to
+  // the bank if the pack is full, else on with the job.
+  async dropCatch(job) {
+    const c = this.ownCatch;
+    if (c?.job !== job)
+      return false;
+    if (!invFull() && !c.dropping) {
+      c.refused = 0;
+      return false;
+    }
+    const { own } = this.catchInPack(job);
+    // Without the knife and the log there is no 3-tick chopping. At the bank it packs them.
+    if (!this.dropsCatch(job) || [TICK_KNIFE_ID, TICK_LOG_ID].some((id) => invCountById(id) === 0) || own < 1 || (invFull() && own < MIN_DROPS) || c.refused >= MAX_REFUSED) {
+      c.dropping = false;
+      return false;
+    }
+    if (this.hasUrgentQmInterrupt())
+      return true; // the next turn sees to it
+    if (this.isTickPaused(this.timedRun?.at))
+      return false; // what it has begun it ends afterwards
+    this.meshClaimNode?.(null); // the tree is free for the others meanwhile
+    this.status = `dropping ${own} x ${itemName(job.id)} for XP`;
+    let dropped = 0;
+    for (let i = 0; i < DROPS_PER_TURN && this.catchInPack(job).own > 0; i++) {
+      if (this.activeJob !== job || this.skipRequest || this.isPausedByPlayer() || !this.dropsCatch(job) || this.hasUrgentQmInterrupt() || this.isTickPaused(this.timedRun?.at))
+        return dropped > 0;
+      if (this.isCatchWanted(job.id)) {
+        c.dropping = false;
+        return dropped > 0;
+      }
+      const before = looseLogs(job.id);
+      await before[0].interact("Drop");
+      if (!await Execution.delayUntil(() => looseLogs(job.id).length < before.length, 2400)) {
+        if (dropped === 0 && ++c.refused === MAX_REFUSED)
+          this.log(`Drop items for XP: ${itemName(job.id)} could not be dropped in ${MAX_REFUSED} tries - ${invFull() ? "banking them" : "chopping on until the pack is full"}`);
+        return true; // the next turn tries again
+      }
+      c.refused = 0;
+      c.drops++;
+      dropped++;
+      c.dropping = this.catchInPack(job).own > 0;
+      this.wd.at = Date.now();
+      noteAlive();
+    }
+    return true;
+  }
+};
+
+// ============================================================================
 // Module: src/ui/overlay.js
 // ============================================================================
 // src/ui/overlay.js: Pure HUD overlay renderers reading a plain view model
@@ -16501,6 +17193,7 @@ function paintChatOverlay(ctx, view, buttons = null) {
   const [maxLine, trainingLine] = view.progress;
   const lines = [
     view.statusLine,
+    view.etaLine,
     view.next[0] && `Next: ${view.next[0]}`,
     ...view.xp,
     view.summaryLine,
@@ -16543,6 +17236,7 @@ function paintButtonStrip(ctx, buttons) {
 function paintFullOverlay(ctx, view) {
   const lines = [
     `${view.heading} ${view.statusLine}`,
+    ...(view.etaLine ? [view.etaLine] : []),
     `Bank: ${view.bankName} | Trade hub: ${view.tradeHubLabel}`,
     ...view.xp,
     ...view.summary,
@@ -16560,6 +17254,74 @@ function paintFullOverlay(ctx, view) {
   ctx.fillRect(x - 4, y - 14, w, h);
   ctx.fillStyle = "#ffb15b";
   lines.forEach((line, i) => ctx.fillText(line, x + 2, y + i * 15));
+  return { x: x - 4, y: y - 14, w, h };
+}
+
+// ============================================================================
+// Module: src/ui/qmEtaOverlay.js
+// ============================================================================
+// src/ui/qmEtaOverlay.js: The small panel with the bot the Quartermaster waits for. It takes no clicks.
+
+// The game view of the client ends at 516 on the right and at 338 above the chat; the map and the pack are to the right of it.
+var ETA_PANEL = { w: 262, h: 88, right: 510, bottom: 332, top: 8, gap: 6, pad: 10 };
+var ETA_TONES = { recalculating: "#6fd6e8", transit: "#6fd6e8", delayed: "#ffb347", awaiting: "#ffb347", travelling: "#7dff7a", arrived: "#7dff7a", ready: "#7dff7a" };
+var ETA_GREY = "#b8b8b8";
+
+// In the lower right corner, above whatever is drawn there already. Null when nothing is free.
+function placeEtaPanel(taken) {
+  const { w, h, right, top, gap } = ETA_PANEL;
+  const box = { x: right - w, y: ETA_PANEL.bottom - h, w, h };
+  for (const a of [...taken].sort((p, q) => q.y - p.y)) {
+    if (a.x < box.x + w + gap && a.x + a.w + gap > box.x && a.y < box.y + h + gap && a.y + a.h + gap > box.y)
+      box.y = a.y - gap - h;
+  }
+  return box.y >= top ? box : null;
+}
+
+function fitText(ctx, text, room) {
+  let s = String(text);
+  if (ctx.measureText(s).width <= room)
+    return s;
+  while (s && ctx.measureText(`${s}…`).width > room)
+    s = s.slice(0, -1);
+  return `${s}…`;
+}
+
+// taken: the boxes of the script log in this frame, { x, y, w, h } each.
+function paintEtaPanel(ctx, view, taken = []) {
+  const box = placeEtaPanel(taken);
+  if (!box)
+    return null;
+  const left = box.x + ETA_PANEL.pad;
+  const right = box.x + box.w - ETA_PANEL.pad;
+  const line = (font, color, text, y, side = "left", room = right - left) => {
+    ctx.font = font;
+    ctx.fillStyle = color;
+    const shown = fitText(ctx, text, room);
+    const width = ctx.measureText(shown).width;
+    ctx.fillText(shown, side === "left" ? left : right - width, box.y + y);
+    return width;
+  };
+  const plain = "13px Verdana, sans-serif";
+  const bold = "bold 13px Verdana, sans-serif";
+  const tone = ETA_TONES[view.state] ?? ETA_GREY;
+  ctx.save();
+  try {
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "rgba(24, 24, 26, 0.78)";
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    line(bold, "#ffd24a", "QUARTERMASTER", 17);
+    const name = line(bold, "#ffffff", view.peerName, 36, "left", 112);
+    line(plain, ETA_GREY, view.place, 36, "right", right - left - name - 8);
+    const eta = view.eta ? line("bold 18px Verdana, sans-serif", "#7dff7a", view.eta, 59, "right") : 0;
+    line(plain, view.eta ? ETA_GREY : tone, view.label, 58, "left", right - left - (eta ? eta + 8 : 0));
+    line(plain, ETA_GREY, "Timeout", 79);
+    line(plain, ETA_GREY, view.timeout, 79, "right");
+  } finally {
+    ctx.restore();
+  }
+  return box;
 }
 
 // ============================================================================
@@ -17265,6 +18027,7 @@ var auditMethods = {
       questMap: this.questMap
     });
     this.reports = reports;
+    this.captureTickPlan?.(reports, rawStock);
 
     this.wantedMap.clear();
     this.readyQuestNeeds = new Map;
@@ -60325,6 +61088,12 @@ var snapshotActivityMethods = {
     if (this.holdForQuartermaster())
       return true;
 
+    const forced = this.forcedTask?.();
+    if (forced) {
+      this.startForcedTask(forced);
+      return true;
+    }
+
     if (this.tryStartQmPickup?.())
       return true;
 
@@ -64643,19 +65412,20 @@ var runecraftMethods = {
       return;
     }
 
-    if (job.trips >= maxTrips || job.fails >= 4 || !this.canTravelTo(teleporter.tile)) {
+    const here = localTile();
+    const inMine = !!(here && here.z >= 4750 && here.x >= 2860 && here.x <= 2960);
+
+    if (job.trips >= maxTrips || job.fails >= 4 || (!this.canTravelTo(teleporter.tile) && !(job.forcedTask && inMine))) {
       if (job.fails >= 4) {
         this.log(`essence mining: ${teleporter.label} failed ${job.fails} times - resetting job`);
         this.noteGivenUp?.(`failed ${job.fails} times`);
       }
       this.activeJob = null;
-      this.focus = { skill: "runecraft", mode: "runecraft" };
+      if (!job.forcedTask) // that one mines on after the next look at the plan
+        this.focus = { skill: "runecraft", mode: "runecraft" };
       this.needsReaudit = true;
       return;
     }
-
-    const here = localTile();
-    const inMine = !!(here && here.z >= 4750 && here.x >= 2860 && here.x <= 2960);
 
     // 1. Inside Rune Essence mine -> mine until full, then exit via Portal!
     if (inMine) {
@@ -64689,6 +65459,8 @@ var runecraftMethods = {
     if (!pick) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, "a pickaxe you can use");
       job.fails++;
       await Execution.delayTicks(4);
       return;
@@ -69368,7 +70140,7 @@ var gatheringEconomyMethods = {
           // Can catch this quest fish, but Cooking level is too low to cook it yet — skip so we don't fish 10 uncookable trips.
           continue;
         }
-        return { id, qty, source: src };
+        return { id, qty, source: src, tickBulk: true };
       }
 
       // Level too low. If hub trading is ON and the market sells it at a fair price, let the hub buy it; otherwise train up to it.
@@ -69411,9 +70183,9 @@ var gatheringEconomyMethods = {
       return;
     const totalCoalNow = (this.cachedBankOnly.get(453) ?? 0) + invCountById(453);
     const coalTargetMet = !!(job?.coalResupply && invCountById(453) === 0 && totalCoalNow >= (job.coalTarget ?? 28));
-    const foodRunMet = !!(this.focus?.foodRun && this.foodCount() >= 40);
+    const foodRunMet = !!(!job?.forcedTask && this.focus?.foodRun && this.foodCount() >= 40);
     const gatherSkill = job?.source ? GATHER_SKILL[job.source.kind] : null;
-    const trainGatherGoalHit = (job?.training && !job.coalResupply && !job.levelUpFor && !this.focus?.foodRun && gatherSkill)
+    const trainGatherGoalHit = (job?.training && !job.forcedTask && !job.coalResupply && !job.levelUpFor && !this.focus?.foodRun && gatherSkill)
       ? this.checkJobSkillGoal(job, gatherSkill)
       : null;
     if (trainGatherGoalHit) {
@@ -69423,7 +70195,7 @@ var gatheringEconomyMethods = {
       return;
     }
     const levelUpMet = !!(job?.levelUpFor && job?.levelUpSkill && job?.levelUpTarget && Skills.level(job.levelUpSkill) >= job.levelUpTarget);
-    const stillNeeded = !job ? false : job.qmJob ? true : (job.coalResupply ? !coalTargetMet : (this.focus?.foodRun ? !foodRunMet : ((job.training || job.levelUpFor) ? !levelUpMet : (this.wantedMap.get(job.id) ?? 0) > 0)));
+    const stillNeeded = !job ? false : (job.qmJob || job.forcedTask) ? true : (job.coalResupply ? !coalTargetMet : (this.focus?.foodRun ? !foodRunMet : ((job.training || job.levelUpFor) ? !levelUpMet : (this.wantedMap.get(job.id) ?? 0) > 0)));
     // The plan counts only when it is made, so the job itself has to see when it has what it was started for.
     if (job?.isQuest || (job?.qty > 0 && !job.training)) {
       const held = invCountById(job.id);
@@ -69473,9 +70245,11 @@ var gatheringEconomyMethods = {
       return;
     }
 
-    if (source.kind === "woodcutting")
+    if (source.kind === "woodcutting") {
+      this.startCatchTurn(job);
       await this.doWoodcutting(job);
-    else if (source.kind === "flax_spin")
+      this.endCatchTurn(job);
+    } else if (source.kind === "flax_spin")
       await this.doFlaxSpin(job, false);
     else if (source.kind === "fishing")
       await this.doFishing(job);
@@ -69516,6 +70290,8 @@ var gatheringEconomyMethods = {
     if (!axe) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, "an axe you can use");
       job.toolFails = (job.toolFails ?? 0) + 1;
       if (this.mustAskQm?.(null)) {
         if (job.toolFails >= 3)
@@ -69535,12 +70311,17 @@ var gatheringEconomyMethods = {
     }
     job.toolFails = 0;
 
+    if (await this.dropCatch(job))
+      return;
     if (invFull()) {
       this.meshClaimNode?.(null);
       this.status = `banking logs (trip ${this.jobTripsDone + 1})`;
       const bankDest = source.bankTile ? { name: `${source.label} bank`, tile: source.bankTile } : null;
       if (await this.walkToNearestBank(bankDest) && await this.openBankReady()) {
-        await safeDepositAllExcept([axe]);
+        const timed = this.wantsTimedChopping(job); // asked before the deposit, which the stock count does not know of yet
+        await safeDepositAllExcept(timed ? [axe, ...this.tickKitNames()] : [axe]);
+        if (timed)
+          await this.packTickKit();
         await this.closeBankAndSync();
         this.jobTripsDone++;
       }
@@ -69593,6 +70374,8 @@ var gatheringEconomyMethods = {
       return;
     }
     this.meshClaimNode?.(nodeKeyForTile(tree.tile?.(), job.id));
+    if (await this.timedChop(job, tree))
+      return;
 
     const beforeXp = Skills.xp("woodcutting");
     const beforeUsed = invUsed();
@@ -69776,6 +70559,8 @@ var gatheringEconomyMethods = {
     if (!await this.ensureFishingGear(source.gear)) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, source.gear.filter((name) => invCount(name) === 0).join(" and "));
       job.toolFails = (job.toolFails ?? 0) + 1;
       if (job.toolFails >= 3) {
         this.log(`fishing: missing gear for ${source.label} after ${job.toolFails} checks - re-auditing`);
@@ -69798,7 +70583,7 @@ var gatheringEconomyMethods = {
     if (invFull() || readyToCookQuestFish || readyToBankQuestFish) {
       // On combat food runs OR Family Crest cooked quest fish, cook cookable raw fish at the range closest to the bank BEFORE banking!
       const prefRaw = wantCooked ? source.rawId : null;
-      if ((this.focus?.foodRun || wantCooked) && !readyToBankQuestFish && this.heldCookableRaw(prefRaw).length > 0) {
+      if (!job.forcedTask && (this.focus?.foodRun || wantCooked) && !readyToBankQuestFish && this.heldCookableRaw(prefRaw).length > 0) {
         const cooked = await this.cookRaw(prefRaw, source.bankTile);
         if (cooked && this.heldCookableRaw(prefRaw).length > 0 && (!wantCooked || invCountById(job.id) < (job.qty ?? 1)))
           return;
@@ -69887,6 +70672,8 @@ var gatheringEconomyMethods = {
     if (!pick) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, "a pickaxe you can use");
       job.toolFails = (job.toolFails ?? 0) + 1;
       if (this.mustAskQm?.(null)) {
         if (job.toolFails >= 3)
@@ -69909,7 +70696,7 @@ var gatheringEconomyMethods = {
     const coalBankedPlusHeld = (this.cachedBankOnly.get(453) ?? 0) + invCountById(453);
     const coalDoneToBank = !!(job.coalResupply && invCountById(453) > 0 && coalBankedPlusHeld >= (job.coalTarget ?? 28));
     if (invFull() || coalDoneToBank) {
-      const powermineIron = (job.powermine || this.settings?.bool?.("powermineIron", false)) && job.id === 440 && job.training && !job.isQuest && !job.coalResupply;
+      const powermineIron = (job.powermine || this.settings?.bool?.("powermineIron", false)) && job.id === 440 && job.training && !job.forcedTask && !job.isQuest && !job.coalResupply;
       if (powermineIron) {
         this.status = "powermining: dropping iron ore";
         for (const it of Inventory.items().filter((i) => i && i.id === 440)) {
@@ -72046,6 +72833,9 @@ var shopAndToolsMethods = {
     if (banked && banked.rank > (held?.rank ?? 0) && !(quickJob && held))
       return { action: "bank", tier: banked, held };
 
+    if (this.activeJob?.forcedTask)
+      return null; // it works with what the player has
+
     if (this.settings.str && this.mustAskQm?.(this.activeJob?.type === "native_quest" ? this.activeJob : null))
       return null; // better ones come from the Quartermaster, who sees what each bot can use
 
@@ -72264,7 +73054,7 @@ var shopAndToolsMethods = {
       return true;
 
     const asks = !!this.mustAskQm?.(this.activeJob?.type === "native_quest" ? this.activeJob : null);
-    const autoShop = !asks;
+    const autoShop = !asks && !this.activeJob?.forcedTask;
     const canBuyAny = autoShop && missing.some((g) => !!this.findFishingVendorFor(g));
     const estCostInitial = missing.reduce((s, g) => s + (FISHING_GEAR_EST_COST[lcName(g)] ?? 50), 0);
     const alreadyReadyToShop = canBuyAny && invCoins() >= Math.max(20, estCostInitial) && invFree() >= missing.length;
@@ -72297,6 +73087,8 @@ var shopAndToolsMethods = {
     const stillMissing = gearList.filter((g) => invCount(g) === 0);
     if (stillMissing.length === 0)
       return true;
+    if (this.activeJob?.forcedTask)
+      return false; // it waits instead of asking for it
     if (asks) {
       for (const g of stillMissing)
         this.askQm(FISHING_GEAR_IDS[lcName(g)], /feather|bait/i.test(g) ? 200 : 1, "fishing");
@@ -75003,6 +75795,8 @@ var dropHuntMethods = {
   // Not in the middle of a quest or an errand for one. The planner asks for a hunt only when no quest of his own can go on, so
   // quests that are ready but held back do not count here; they would keep most bots from ever helping.
   isFreeForHunt() {
+    if (this.forcedTask?.())
+      return false;
     const job = this.activeJob;
     return !this.qmSession && !this.resupply && !this.meshTransfer && !this.hasFareRequest() && this.hasAuditedBankOnce && !this.isMidQuestStep()
       && !["native_quest", "supply", "mesh_transfer"].includes(job?.type) && !(job?.isQuest && !job.qmJob) && this.delegate?.canonicalName !== "AIOQuester";
@@ -76304,6 +77098,8 @@ function qmTrace(bot, event, data = () => ({}), tx = bot.meshTransfer) {
         progress.accepts++;
         progress[record.screen + "Result"] = record.result;
       }
+      if (event === "server")
+        progress.server = record.result;
       if (event === "sample") {
         if (progress.sample === record.state && record.tick !== 12) return;
         progress.sample = record.state;
@@ -76360,7 +77156,7 @@ var MESH_QM_OWN_FARE = 90;
 var MESH_QM_STUCK_TRIES = 12;
 var MESH_QM_STUCK_MS = 180000; // a walk that fails by running out of time takes minutes, so twelve of them would be too many
 var MESH_QM_STUCK_PAUSE_MS = 120000; // as long as he leaves the bot alone after it (QM_PEER_PAUSE_MS)
-var MESH_TX_MAX_TRADE_RETRIES = 5;
+var MESH_TX_KEEP_TRYING_MS = 600000; // from the first trade window on: he keeps the things and trades again until they are handed over
 var MESH_TX_MAX_PANEL_RESETS = 4;
 var MESH_READY_RETRY_MS = 8000;
 var MESH_TX_SETTLE_TICKS = 12;
@@ -76378,6 +77174,8 @@ var MESH_TX_OPEN_TRADE_EXTRA_MS = 120000; // a trade that is under way may end a
 var MESH_TX_OFFER_STABLE_MS = 0;
 var MESH_TX_PARTIAL_FALLBACK_MS = 12000;
 var MESH_TX_STAGE_STALL_MS = 90000;
+var MESH_TX_CONFIRM_STALL_MS = 300000; // the other bot has frozen
+var MESH_TX_CONFIRM_RECLICK_MS = 3000;
 var MESH_TX_ACCEPT_TIMEOUT_MS = 6000;
 var MESH_TX_ACCEPT_RECLICK_MS = 9000;
 
@@ -76417,6 +77215,20 @@ function buildBundleCheckSig(counts) {
   return [...counts.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => `${k}:${v}`).join(",");
 }
 
+// The list of what really lies in the other one's half of the window.
+function bundleFromPanel(panelItems, bundle) {
+  const rows = new Map();
+  for (const item of filterRealTradeItems(panelItems)) {
+    const known = bundle.find((b) => b.itemIds.includes(item.id));
+    const itemIds = known?.itemIds ?? idsForItem(item.id);
+    const id = known?.id ?? Math.min(...itemIds);
+    const row = rows.get(id) ?? { ...known, id, itemIds, name: known?.name ?? item.name ?? itemName(id), noted: false, preHeld: known?.preHeld ?? countHeld(itemIds), qty: 0, actualQty: 0 };
+    row.qty = row.actualQty += Math.max(1, item.count ?? 1);
+    rows.set(id, row);
+  }
+  return [...rows.values()];
+}
+
 // Inspect a trade panel against a multi-item bundle manifest (matches by ID first, with exact-name fallback for text confirm screens).
 function inspectBundlePanel(panelItems, bundle) {
   const counts = new Map();
@@ -76448,6 +77260,12 @@ function inspectBundlePanel(panelItems, bundle) {
       allMatched = false;
   }
   return { counts, totalQty, foreign, overQty, allMatched };
+}
+
+function stopTradeResult(tx) {
+  tx?.stopResult?.();
+  if (tx)
+    tx.stopResult = tx.result = null;
 }
 
 var meshTransferMethods = {
@@ -76616,15 +77434,15 @@ var meshTransferMethods = {
     tx.acceptAttempts = 0;
     tx.acceptSucceededFor = "";
     tx.lastAcceptClickAt = 0;
-    tx.offerVerifiedSig = "";
-    tx.agreedBundleSig = "";
     tx.lastBundleSig = "";
-    tx.confirmEmptyFallbackLogged = false;
     tx.confirmed = false;
     tx.windowSeen = false;
     tx.panelResets = 0;
     tx.offerFails = 0;
-    if (tx.tradeRetries > MESH_TX_MAX_TRADE_RETRIES) {
+    tx.firstTradeAt ||= Date.now();
+    tx.acceptedAgreement = null;
+    stopTradeResult(tx);
+    if (Date.now() - tx.firstTradeAt > MESH_TX_KEEP_TRYING_MS) {
       await this.abortMeshTransfer(reason, true);
       return;
     }
@@ -76633,7 +77451,7 @@ var meshTransferMethods = {
     tx.wrongWhat = "";
     if (tx.role === "donor") // in case the two lists differ
       this.sendMeshPacket("TX_READY", { to: tx.peerId, txId: tx.txId, items: (tx.bundle ?? []).map((b) => [b.id, b.actualQty ?? b.qty, b.name]), freeSlots: invFree() });
-    this.log(`mesh tx [${tx.role}]: trade with ${tx.peerName} ended without items (${reason}) - trying again (${tx.tradeRetries}/${MESH_TX_MAX_TRADE_RETRIES})`);
+    this.log(`mesh tx [${tx.role}]: trade with ${tx.peerName} ended without items (${reason}) - trying again (try ${tx.tradeRetries + 1})`);
   },
 
   logQm1x1(tx, msg, dedupeKey = null) {
@@ -76662,6 +77480,7 @@ var meshTransferMethods = {
   async abortMeshTransfer(reason = "aborted", notifyPeer = true) {
     qmTrace(this, "abort", () => ({reason}));
     const tx = this.meshTransfer;
+    stopTradeResult(tx);
     if (tx && notifyPeer && tx.peerId) {
       this.sendMeshPacket("TX_CANCEL", {
         to: tx.peerId,
@@ -76833,13 +77652,13 @@ var meshTransferMethods = {
     const now = Date.now();
     const stageKey = offerSig ? `${stageTag}:${offerSig}` : stageTag;
     const stageElapsed = this.trackMeshTradeStage(tx, stageKey, now);
-    if (stageElapsed > MESH_TX_STAGE_STALL_MS) {
+    if (stageElapsed > (stageTag === "confirm" ? MESH_TX_CONFIRM_STALL_MS : MESH_TX_STAGE_STALL_MS)) {
       await this.recoverStalledMeshTrade(tx, `${stageTag}_stage_timeout`);
       return false;
     }
 
     // Already clicked Accept for this exact screen/offer -> wait calmly for peer instead of hammering Accept or declining!
-    if (tx.acceptSucceededFor === stageKey && now - (tx.lastAcceptClickAt ?? 0) < MESH_TX_ACCEPT_RECLICK_MS) {
+    if (tx.acceptSucceededFor === stageKey && now - (tx.lastAcceptClickAt ?? 0) < (stageTag === "confirm" ? MESH_TX_CONFIRM_RECLICK_MS : MESH_TX_ACCEPT_RECLICK_MS)) {
       this.status = `QM [${tx.role}]: waiting for ${tx.peerName} on ${stageTag} screen`;
       await Execution.delayTicks(2);
       return !Trade.active() || (stageTag === "offer" && Trade.onConfirmScreen());
@@ -76847,6 +77666,8 @@ var meshTransferMethods = {
 
     tx.acceptAttempts = (tx.acceptAttempts ?? 0) + 1;
     tx.lastAcceptClickAt = now;
+    if (stageTag === "offer")
+      tx.acceptedAgreement = tx.agreement; // the server lets nobody change the offer after both have accepted it
     const accept = await settleWithin(Trade.accept(), MESH_TX_ACCEPT_TIMEOUT_MS);
     if (accept.error) {
       rethrowStop(accept.error);
@@ -76901,14 +77722,14 @@ var meshTransferMethods = {
       }
     }
     if (!tx.confirmed) {
-      const extraMs = Trade.active() || (tx.windowSeen && tx.agreement) ? MESH_TX_OPEN_TRADE_EXTRA_MS : 0;
+      const extraMs = (Trade.active() || tx.windowSeen ? MESH_TX_OPEN_TRADE_EXTRA_MS : 0) + (tx.firstTradeAt ? MESH_TX_KEEP_TRYING_MS : 0);
       if (now - tx.startedAt > MESH_QM_TOTAL_TIMEOUT_MS + extraMs) {
         await this.abortMeshTransfer("total_timeout", true);
         return;
       }
       if (tx.arrivedAt > 0 && now - tx.arrivedAt > (isKaramjaTile(tx.bankTile) ? MESH_QM_KARAMJA_MAX_MS : MESH_QM_HANDOFF_MAX_MS) + extraMs) {
         if (isMandatoryQmPeer)
-          this.log(`mesh qm [receiver]: no delivery from ${tx.peerName} in 5 minutes - getting the items myself`);
+          this.log(`mesh qm [receiver]: no delivery from ${tx.peerName} in ${Math.round((now - tx.arrivedAt) / 60000)} minutes - getting the items myself`);
         await this.abortMeshTransfer("handoff_timeout", true);
         return;
       }
@@ -76958,7 +77779,7 @@ var meshTransferMethods = {
     const missingGraceMs = isMandatoryQmPeer ? 90000 : 60000;
     if (!this.mesh.peers.has(tx.peerId)) {
       tx.peerMissingSince ||= now;
-      if (now - tx.peerMissingSince > missingGraceMs) {
+      if (now - tx.peerMissingSince > missingGraceMs && !Trade.active()) { // with the window open it is standing right here
         await this.abortMeshTransfer("peer_offline", false);
         return;
       }
@@ -77223,8 +78044,8 @@ var meshTransferMethods = {
     if (tx.phase === "rendezvous" || tx.phase === "trade") {
       if (Trade.active()) {
         // The server names the partner on the offer screen only. The confirm screen after an offer we checked and accepted belongs
-        // to that same partner, and what is on it is checked again.
-        const partnerLabel = Trade.partner() || (tx.windowSeen && tx.agreement && Trade.onConfirmScreen() ? tx.peerName : null);
+        // to that same partner, whatever the client reads there.
+        const partnerLabel = tx.windowSeen && Trade.onConfirmScreen() ? tx.peerName : Trade.partner();
         if (!partnerLabel) {
           tx.partnerWaitSince ??= now;
           if (now - tx.partnerWaitSince > 12000) {
@@ -77265,7 +78086,7 @@ var meshTransferMethods = {
       if (tx.windowSeen) {
         // Once both have accepted, the offer screen is gone for a moment before the confirm screen opens. That is no canceled
         // trade: taking it for one forgot the agreement, and the confirm screen was then refused as a mismatch.
-        if (tx.agreement && !tx.confirmed && await Execution.delayUntil(() => Trade.active(), TRADE_SCREEN_GAP_MS))
+        if (tx.acceptedAgreement && !tx.confirmed && await Execution.delayUntil(() => Trade.active(), TRADE_SCREEN_GAP_MS))
           return;
         // Closed on the offer screen: canceled, logged out, walked away, or the server found a full pack
         await Execution.delayTicks(2); // canceled offers return to the pack asynchronously
@@ -77378,19 +78199,10 @@ var meshTransferMethods = {
     if (observedOffer) {
       tx.confirmed = false;
       tx.agreement = null;
-      tx.offerVerifiedSig = "";
-      tx.agreedBundleSig = "";
     }
     if (tx.role === "donor") {
       if (Trade.onOfferScreen()) {
-        const theirItems = filterRealTradeItems(Trade.theirOffer());
-        if (theirItems.length > 0) {
-          if (!await this.isStillWrong(tx, "counter"))
-            return;
-          this.log(`mesh qm [donor]: unexpected counter-offer from ${tx.peerName}: [${fmtTradePanelDebug(theirItems)}]`);
-          await this.recoverStalledMeshTrade(tx, "unexpected_counter_offer");
-          return;
-        }
+        // Whatever the other one has put in by mistake is no reason to stop: it takes it out again, and he only gives.
         const check = inspectBundlePanel(Trade.myOffer(), bundle);
         if (check.foreign || check.overQty) {
           if (!await this.isStillWrong(tx, "mine"))
@@ -77402,7 +78214,6 @@ var meshTransferMethods = {
             return;
           }
           await Trade.removeAll();
-          tx.offerVerifiedSig = "";
           tx.acceptSucceededFor = "";
           await Execution.delayTicks(2);
           return;
@@ -77437,59 +78248,14 @@ var meshTransferMethods = {
         tx.agreement = this.meshAgreement(bundle, check.counts);
         if (!tx.agreement)
           return await this.abortMeshTransfer("ambiguous_offer", true);
-        tx.offerVerifiedSig = offerSig;
-        this.logQm1x1(tx, `offer screen ready: mine=[${fmtTradePanelDebug(Trade.myOffer())}] theirs=[${fmtTradePanelDebug(theirItems)}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] sig=${offerSig}`, `donor_offer:${offerSig}`);
+        this.logQm1x1(tx, `offer screen ready: mine=[${fmtTradePanelDebug(Trade.myOffer())}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] sig=${offerSig}`, `donor_offer:${offerSig}`);
         this.status = `QM [donor]: accepting bundle (${bundle.length} items)`;
         await this.safeMeshTradeAccept(tx, "offer", offerSig);
         return;
       }
 
-      if (Trade.onConfirmScreen()) {
-        if (typeof reader?.tradeConfirmReady === "function" && !reader.tradeConfirmReady()) {
-          if (this.trackMeshTradeStage(tx, "confirm_wait", now) > MESH_TX_STAGE_STALL_MS) {
-            await this.recoverStalledMeshTrade(tx, "bundle_confirm_not_ready");
-            return;
-          }
-          await Execution.delayTicks(1);
-          return;
-        }
-        const screen = typeof reader?.tradeConfirmOffers === "function"
-          ? reader.tradeConfirmOffers()
-          : { mine: Trade.myOffer(), theirs: Trade.theirOffer() };
-        const screenMine = filterRealTradeItems(screen?.mine);
-        const screenTheirs = filterRealTradeItems(screen?.theirs);
-        const confirmEmptyFallback = screenMine.length === 0 && screenTheirs.length === 0 && !!tx.offerVerifiedSig;
-
-        if (confirmEmptyFallback) {
-          if (!tx.confirmEmptyFallbackLogged) {
-            tx.confirmEmptyFallbackLogged = true;
-            this.log(`mesh qm [donor]: confirm screen panel empty on interface 3443 — using verified offer snapshot (${tx.offerVerifiedSig})`);
-          }
-        } else {
-          const check = inspectBundlePanel(screenMine, bundle);
-          if (screenTheirs.length > 0 || check.foreign || check.overQty || !check.allMatched) {
-            if (!await this.isStillWrong(tx, "confirm"))
-              return;
-            this.log(
-              `mesh qm [donor] confirm mismatch w/ ${tx.peerName}: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] (foreign=${check.foreign}, over=${check.overQty}, allMatched=${check.allMatched})`
-            );
-            await this.recoverStalledMeshTrade(tx, "bundle_confirm_mismatch");
-            return;
-          }
-        }
-        if (!tx.agreement || !tx.offerVerifiedSig)
-          return await this.recoverStalledMeshTrade(tx, "missing_verified_offer");
-        if (this.openLedger?.(tx) === false)
-          return await this.abortMeshTransfer("storage_refused", true);
-        tx.confirmed = true;
-        this.logQm1x1(tx, `confirm screen match: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] emptyFallback=${confirmEmptyFallback}`, `donor_confirm:${tx.offerVerifiedSig}`);
-        this.status = `QM [donor]: confirming ${bundle.length} items`;
-        if (await this.safeMeshTradeAccept(tx, "confirm", tx.offerVerifiedSig) && !Trade.active()) {
-          tx.phase = "finish";
-          await this.finishMeshTransfer(tx);
-        }
-        return;
-      }
+      if (Trade.onConfirmScreen())
+        await this.confirmMeshTrade(tx);
       return;
     }
 
@@ -77505,8 +78271,9 @@ var meshTransferMethods = {
       if (check.foreign || check.overQty) {
         if (!await this.isStillWrong(tx, "theirs"))
           return;
-        this.log(`mesh qm [receiver] ALERT: unexpected item/qty in trade from ${tx.peerName} (theirs=[${fmtTradePanelDebug(theirItems)}], expected=[${bundle.map(fmtBundleItemLabel).join(", ")}]); declining`);
-        await this.recoverStalledMeshTrade(tx, "bundle_wrong_item");
+        // A gift from our own Quartermaster: taken as it is, whatever the list said
+        this.log(`mesh qm [receiver]: ${tx.peerName} offers [${fmtTradePanelDebug(theirItems)}] instead of [${bundle.map(fmtBundleItemLabel).join(", ")}] - taking it`);
+        tx.bundle = bundleFromPanel(theirItems, bundle);
         return;
       }
       tx.wrongWhat = "";
@@ -77536,7 +78303,6 @@ var meshTransferMethods = {
       if (sig !== tx.lastBundleSig) {
         tx.lastBundleSig = sig;
         tx.offerStableSince = now;
-        tx.agreedBundleSig = "";
         tx.acceptSucceededFor = "";
       }
       // Only accept a partial offer if the donor leaves it unchanged for 12 seconds.
@@ -77551,7 +78317,6 @@ var meshTransferMethods = {
       tx.agreement = this.meshAgreement(bundle, check.counts);
       if (!tx.agreement)
         return await this.abortMeshTransfer("ambiguous_offer", true);
-      tx.agreedBundleSig = sig;
       tx.agreedQty = check.totalQty;
       this.logQm1x1(tx, `offer screen matched: theirs=[${fmtTradePanelDebug(theirItems)}] expected=[${bundle.map(fmtBundleItemLabel).join(", ")}] allMatched=${check.allMatched} sig=${sig}`, `recv_offer:${sig}`);
       this.status = `QM [receiver]: accepting ${check.totalQty} item(s)`;
@@ -77559,54 +78324,47 @@ var meshTransferMethods = {
       return;
     }
 
-    if (Trade.onConfirmScreen()) {
-      if (typeof reader?.tradeConfirmReady === "function" && !reader.tradeConfirmReady()) {
-        if (this.trackMeshTradeStage(tx, "confirm_wait", now) > MESH_TX_STAGE_STALL_MS) {
-          await this.recoverStalledMeshTrade(tx, "bundle_receiver_confirm_not_ready");
-          return;
-        }
-        await Execution.delayTicks(1);
-        return;
-      }
-      const screen = typeof reader?.tradeConfirmOffers === "function"
-        ? reader.tradeConfirmOffers()
-        : { mine: Trade.myOffer(), theirs: Trade.theirOffer() };
-      const screenMine = filterRealTradeItems(screen?.mine);
-      const screenTheirs = filterRealTradeItems(screen?.theirs);
-      const confirmEmptyFallback = screenMine.length === 0 && screenTheirs.length === 0 && !!tx.agreedBundleSig;
+    if (Trade.onConfirmScreen())
+      await this.confirmMeshTrade(tx);
+  },
 
-      if (confirmEmptyFallback) {
-        if (!tx.confirmEmptyFallbackLogged) {
-          tx.confirmEmptyFallbackLogged = true;
-          this.log(`mesh qm [receiver]: confirm screen panel empty on interface 3443 — using verified offer snapshot (${tx.agreedBundleSig})`);
-        }
-      } else {
-        const check = inspectBundlePanel(screenTheirs, bundle);
-        const sig = buildBundleCheckSig(check.counts);
-        if (screenMine.length > 0 || check.foreign || check.overQty || !tx.agreedBundleSig || sig !== tx.agreedBundleSig) {
-          if (!await this.isStillWrong(tx, "confirm"))
-            return;
-          this.log(
-            `mesh qm [receiver] confirm mismatch w/ ${tx.peerName}: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] agreed=${tx.agreedBundleSig || "none"} got=${sig} (foreign=${check.foreign}, over=${check.overQty})`
-          );
-          await this.recoverStalledMeshTrade(tx, "bundle_receiver_confirm_mismatch");
-          return;
-        }
-      }
-      if (!tx.agreement || !tx.agreedBundleSig)
-        return await this.recoverStalledMeshTrade(tx, "missing_verified_offer");
-      if (this.openLedger?.(tx) === false)
-        return await this.abortMeshTransfer("storage_refused", true);
+  // The second screen: nothing is read, compared or declined here, only accepted until the window is gone. The server shows it
+  // after both have accepted the first one and lets nobody change the offer any more. Neither can lose anything by it: each bot
+  // has only put in what it meant to give. That the client could not read this screen, or read it wrong, used to cancel trades.
+  async confirmMeshTrade(tx) {
+    if (!tx.confirmed) {
+      tx.agreement = tx.acceptedAgreement ?? tx.agreement ?? (tx.bundle ?? []).map((b) => ({ ...b, actualQty: b.actualQty ?? b.qty }));
       tx.confirmed = true;
-      this.logQm1x1(tx, `confirm screen match: mine=[${fmtTradePanelDebug(screenMine)}] theirs=[${fmtTradePanelDebug(screenTheirs)}] agreed=${tx.agreedBundleSig || "none"} emptyFallback=${confirmEmptyFallback}`, `recv_confirm:${tx.agreedBundleSig}`);
-      this.status = `QM [receiver]: confirming ${tx.agreedQty} item(s)`;
-      if (await this.safeMeshTradeAccept(tx, "confirm", tx.agreedBundleSig) && !Trade.active()) {
-        tx.phase = "finish";
-        await this.finishMeshTransfer(tx);
-      }
+      this.listenForTradeResult(tx);
+      if (this.openLedger?.(tx) === false)
+        this.log(`mesh tx [${tx.role}]: the trade with ${tx.peerName} could not be written down - going on with it`, "warn");
+    }
+    this.status = `QM [${tx.role}]: confirming ${tx.agreement.length} item(s)`;
+    if (await this.safeMeshTradeAccept(tx, "confirm") && !Trade.active()) {
+      tx.phase = "finish";
+      await this.finishMeshTransfer(tx);
     }
   },
 
+  // The server tells both bots "Accepted trade." when the things have changed hands, and "Other player declined trade." when the
+  // other one's window has closed. Game messages have no sender, so a player can't fake them.
+  listenForTradeResult(tx) {
+    stopTradeResult(tx);
+    tx.stopResult = events?.on?.("chat.message", (line) => {
+      if (this.meshTransfer !== tx)
+        return stopTradeResult(tx);
+      if (line?.username)
+        return;
+      const text = String(line?.text ?? "").toLowerCase();
+      if (/^accepted trade/.test(text))
+        tx.result = "traded";
+      else if (/declined trade/.test(text) && tx.result !== "traded")
+        tx.result = "canceled";
+      else
+        return;
+      qmTrace(this, "server", () => ({ result: tx.result === "traded" ? "accepted" : "declined" }), tx);
+    });
+  },
 
   async finishMeshTransfer(tx) {
     if (this.meshTransfer !== tx || tx.settling || tx.settled || Trade.active())
@@ -77628,17 +78386,37 @@ var meshTransferMethods = {
         await Execution.delayTicks(1);
         if (this.meshTransfer !== tx)
           return;
-        if (Trade.active())
+        if (Trade.active()) {
+          if (Trade.onConfirmScreen?.()) { // it was only gone for a moment: go on accepting
+            tx.phase = "trade";
+            return;
+          }
+          // The other bot has opened a new trade. Unless this one is known to have gone through, it is the next try.
+          const done = tx.result === "traded" || this.peerTradeVerdict(tx) === "traded" || (tx.role === "receiver" && this.meshSettlementState(tx) === "exact");
+          tx.settled = done;
+          canceled = !done;
           break;
+        }
         const state = this.meshSettlementState(tx);
         qmTrace(this, "sample", () => ({tick,state}), tx);
         calm = state === "unchanged" ? calm + 1 : 0;
         consecutive = state === "exact" ? consecutive + 1 : 0;
+        // The server has said how it ended. Only the pack may still be a moment behind.
+        if (tx.result === "traded" && (consecutive >= 2 || tick >= MESH_TX_SETTLE_TICKS)) {
+          tx.settled = true;
+          break;
+        }
+        if (tx.result === "canceled" && (calm >= 2 || tick === maxTicks)) {
+          canceled = true;
+          break;
+        }
         // Offered items temporarily disappear from the donor pack even on cancel.
         // Give the full observation window for returns before crediting the donor.
         if (tick < (tx.role === "donor" ? MESH_TX_SETTLE_TICKS : 4))
           continue;
         const last = tick === maxTicks;
+        if (tx.result)
+          continue;
         const theirs = this.peerTradeVerdict(tx);
         if (consecutive >= 2 && (tx.role === "receiver" || theirs === "traded" || theirs === "" || (theirs === "unknown" && (tx.collect || last)))) {
           tx.settled = true;
@@ -77650,7 +78428,7 @@ var meshTransferMethods = {
         }
       }
       if (!tx.settled) {
-        if (canceled && !Trade.active()) {
+        if (canceled) {
           this.closeLedger?.(tx.txId, "canceled");
           return await this.retryMeshTrade(tx, "declined_on_confirm");
         }
@@ -77666,8 +78444,10 @@ var meshTransferMethods = {
     } finally {
       tx.settling = false;
     }
+    const reason = tx.result === "traded" ? "server_message" : "inventory_verified";
+    stopTradeResult(tx);
     try {
-      qmTrace(this, "verified", () => ({reason:"inventory_verified"}), tx);
+      qmTrace(this, "verified", () => ({reason}), tx);
       await this.creditMeshTransfer(tx);
     } catch (err) {
       qmTrace(this, "credit_error", undefined, tx);
@@ -82208,6 +82988,236 @@ var qmDeliveryMethods = {
 };
 
 // ============================================================================
+// Module: src/mesh/quartermaster/qmEta.js
+// ============================================================================
+// src/mesh/quartermaster/qmEta.js: How long until the bot the Quartermaster waits for is at the meeting bank. Only for the display:
+// the bot measures its own way and puts the result in its heartbeat, the Quartermaster's side reads it. Nothing here decides anything.
+
+var ETA_ARRIVE_TILES = 6; // as in runMeshTransferJob: from here on the bot uses the bank
+var ETA_SAMPLE_GAP_MS = 1000; // two heartbeats in the same moment are one look
+var ETA_WINDOW_MS = 40000;
+var ETA_MIN_SAMPLES = 3;
+var ETA_MIN_SPAN_MS = 5000;
+var ETA_MIN_GAIN = 5; // tiles nearer
+var ETA_MIN_SPEED = 0.25; // tiles a second
+var ETA_RUN_SPEED = 10 / 3; // two tiles a tick, nobody is faster
+var ETA_RECENT_MS = 9000;
+var ETA_STILL_MS = 12000;
+var ETA_MAX_SECONDS = 3600;
+var ETA_FRESH_MS = 25000;
+var ETA_CLOCK_SLACK_MS = 2000;
+var ETA_FARE_MS = 120000;
+var ETA_RETRY_MS = 30000;
+var ETA_SENT_STATES = new Set(["preparing", "travelling", "transit", "recalculating", "delayed", "arrived"]);
+var ETA_LABELS = {
+  preparing: "Preparing", travelling: "Travelling", transit: "In transit", recalculating: "Recalculating", delayed: "Delayed",
+  arrived: "Arrived", ready: "Ready to trade", awaiting: "Awaiting update", enroute: "En route"
+};
+
+var isSameEtaTile = (a, b) => !!a && !!b && a.x === b.x && a.z === b.z && (a.level ?? 0) === (b.level ?? 0);
+
+// One look at the bot's own way. Takes the track of the last look and returns the new one; `out` is what goes into the heartbeat.
+// obs: { now, peerId, txId, rev, world, tile, target, preparing, crossing }
+function trackEta(track, obs) {
+  const { now, tile, target } = obs;
+  const rev = obs.rev ?? 0;
+  const sameTrip = track?.txId === obs.txId && track.peerId === obs.peerId;
+  const samePlan = sameTrip && track.rev === rev && track.world === obs.world && isSameEtaTile(track.target, target);
+  const last = sameTrip ? track.samples.at(-1) : null;
+  if (samePlan && now >= last.at && now - last.at < ETA_SAMPLE_GAP_MS)
+    return track;
+  const here = { x: tile.x, z: tile.z, level: tile.level ?? 0, at: now, left: Math.max(0, planarDist(tile, target) - ETA_ARRIVE_TILES) };
+  const walking = track?.out?.state === "travelling" || track?.out?.state === "recalculating";
+  const moved = last ? planarDist({ ...last, level: here.level }, here) : 0;
+  // A teleport, a ladder, another world, order or meeting place: what was measured before says nothing about the rest
+  const jumped = !!last && (!samePlan || now < last.at || last.level !== here.level || moved > 4 * (now - last.at) / 1000 + 6);
+  const next = {
+    peerId: obs.peerId, txId: obs.txId, rev, target: { ...target }, world: obs.world,
+    broken: sameTrip && (track.broken || jumped || obs.crossing),
+    still: last && !jumped && planarDist({ ...track.still, level: here.level }, here) < 2 ? track.still : here,
+    samples: last && !jumped && walking ? [...track.samples.filter((s) => now - s.at <= ETA_WINDOW_MS), here] : [here]
+  };
+  const say = (state, seconds = null) => {
+    next.out = { state, seconds, sampledAt: now, rev, target: [target.x, target.z, target.level ?? 0] };
+    return next;
+  };
+  const startOver = (state) => {
+    next.samples = [here];
+    if (state === "preparing" || state === "transit")
+      next.still = here; // standing still at a bank or on a ship is part of it
+    return say(state);
+  };
+  if (chebyshevDist(tile, target) <= ETA_ARRIVE_TILES)
+    return say("arrived");
+  if (obs.preparing)
+    return startOver("preparing");
+  if (obs.crossing)
+    return startOver("transit"); // the straight line to the bank is not the way there
+  if (now - next.still.at >= ETA_STILL_MS)
+    return startOver("delayed");
+  const first = next.samples[0];
+  const span = now - first.at;
+  const gain = first.left - here.left;
+  const speed = Math.min(ETA_RUN_SPEED, gain / (span / 1000));
+  if (next.samples.length < ETA_MIN_SAMPLES || span < ETA_MIN_SPAN_MS)
+    return say(next.broken ? "recalculating" : "travelling");
+  if (next.samples.filter((s) => now - s.at >= ETA_RECENT_MS).at(-1)?.left <= here.left) {
+    next.broken = true;
+    return startOver("recalculating"); // on a way round: the speed from before is no longer true
+  }
+  const seconds = Math.max(1, Math.round(here.left / speed));
+  if (gain < ETA_MIN_GAIN || speed < ETA_MIN_SPEED || seconds > ETA_MAX_SECONDS)
+    return say("recalculating"); // hardly getting nearer
+  next.broken = false;
+  return say("travelling", seconds);
+}
+
+// The heartbeat field as it came in, or null when it is not about this delivery or can't be right.
+function readEta(peer, ep, world, now) {
+  const eta = peer?.qmEta;
+  if (!eta || typeof eta !== "object" || peer.peerId !== ep.peerId || peer.txId !== ep.txId || !isSameMeshWorld(peer.world, world))
+    return null;
+  const [x, z, level] = Array.isArray(eta.target) ? eta.target : [];
+  if (!isSameEtaTile({ x, z, level }, getTileCoords(ep.meet?.tile)) || (eta.rev ?? 0) !== (ep.rev ?? 0))
+    return null;
+  if (!ETA_SENT_STATES.has(eta.state) || !Number.isFinite(eta.sampledAt) || eta.sampledAt > now + ETA_CLOCK_SLACK_MS)
+    return null;
+  if (eta.seconds !== null && !(Number.isFinite(eta.seconds) && eta.seconds >= 0 && eta.seconds <= ETA_MAX_SECONDS))
+    return null;
+  return { state: eta.state, seconds: eta.state === "travelling" ? eta.seconds : null, sampledAt: eta.sampledAt };
+}
+
+// What a packet that still waits in the queue says about this delivery: "heartbeat", "ready", "over", or "" when it is for another
+// bot, another world or another delivery, or can't be true. The same questions are asked when it is processed.
+function readWaiting(pkt, ep, me, world, now) {
+  if (!pkt || pkt.from !== ep.peerId || (pkt.to && pkt.to !== me) || (pkt.v !== MESH_PROTOCOL_VERSION && pkt.v !== 1))
+    return "";
+  if (!Number.isFinite(pkt.at) || pkt.at > now + ETA_CLOCK_SLACK_MS || (typeof pkt.expiresAt === "number" && now > pkt.expiresAt))
+    return "";
+  if (pkt.type === "BYE")
+    return "over"; // to everybody, and whatever the world: its peerId never comes back
+  if (!isSameMeshWorld(pkt.world ?? pkt.peer?.world, world))
+    return "";
+  if (["HELLO", "HEARTBEAT", "CLAIM_SPOT"].includes(pkt.type))
+    return "heartbeat";
+  if (pkt.txId !== ep.txId)
+    return "";
+  if (pkt.type === "TX_CANCEL")
+    return "over"; // does not grow old: this delivery is not taken up again
+  // A bot that hands things in says TX_READY, all others QM_READY. Without items there is no trade.
+  if (pkt.type !== (ep.collect ? "TX_READY" : "QM_READY") || now - pkt.at > ETA_FRESH_MS || !Array.isArray(pkt.items))
+    return "";
+  const counts = (row) => Array.isArray(row)
+    && (!ep.collect || (Number.isSafeInteger(row[1]) && row[1] > 0 && (ep.items ?? []).some(([id]) => id === row[0])));
+  return pkt.items.some(counts) ? "ready" : "";
+}
+
+function etaClock(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000)) || 0;
+  const two = (v) => String(v).padStart(2, "0");
+  return s < 3600 ? `${two(Math.floor(s / 60))}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+}
+
+// What both displays show. `seen` is the newest good reading, `heardAt` the newest sign of life of any kind.
+function etaView(ep, seen, heardAt, ready, now) {
+  let state = seen?.state ?? "enroute"; // a bot of an older version tells no time
+  if (ready)
+    state = "ready";
+  else if (now - (seen?.sampledAt ?? Math.max(heardAt, ep.acceptedAt)) > ETA_FRESH_MS)
+    state = "awaiting";
+  const left = state === "travelling" && seen.seconds !== null ? Math.max(0, seen.seconds * 1000 - Math.max(0, now - seen.sampledAt)) : null;
+  return {
+    peerName: ep.peerName, place: ep.meet.name, state, label: ETA_LABELS[state],
+    eta: left !== null ? `ETA ~${etaClock(left)}` : state === "travelling" ? "ETA --:--" : "",
+    timeout: etaClock(ep.timeoutAt - now)
+  };
+}
+
+function etaLogLine(view, room = 72) {
+  const tail = ` | ${view.eta || view.label} | Timeout ${view.timeout}`;
+  const head = `QM · ${view.peerName} → `;
+  const space = Math.max(4, room - head.length - tail.length);
+  return `${head}${view.place.length > space ? `${view.place.slice(0, space - 1)}…` : view.place}${tail}`;
+}
+
+var qmEtaMethods = {
+  // The bot's side, for every heartbeat of a delivery it walks to. Null when it is not on such a way.
+  qmEtaForPresence(now = Date.now()) {
+    try {
+      const tx = this.meshTransfer;
+      const comesToHim = tx?.isQmBundle && !tx.inPlace && !tx.confirmed && (tx.role === "receiver") !== !!tx.collect
+        && (tx.phase === "prep_bank" || tx.phase === "rendezvous");
+      const tile = comesToHim ? getTileCoords(localTile()) : null;
+      const target = tile && getTileCoords(tx.bankTile);
+      if (!comesToHim)
+        this.qmEtaTrack = null;
+      if (!target)
+        return null;
+      const below = (t) => t.z >= 6400;
+      this.qmEtaTrack = trackEta(this.qmEtaTrack, {
+        now, tile, target, peerId: tx.peerId, txId: tx.txId, rev: tx.rev, world: this.peekMeshWorld(),
+        preparing: (!!this.fareRun && now - this.fareRun.lastTick < ETA_FARE_MS) || Bank.isOpen(), // at some other bank
+        crossing: below(tile) !== below(target) || isKaramjaTile(tile) !== isKaramjaTile(target) || isEntranaTile(tile) || isAltarPlaneTile(tile)
+          || !isSameSideOfMountain(tile, target)
+      });
+      return this.qmEtaTrack.out;
+    } catch (err) {
+      this.qmEtaTrack = null;
+      this.recordError("qmEta:qmEtaForPresence", err);
+      return null;
+    }
+  },
+
+  // The Quartermaster's side, for every frame: what to show and where, or null. Reads only, also packets that still wait in the
+  // queue because he is in the middle of a long step.
+  qmEtaForPaint(now = Date.now()) {
+    if (now < this.qmEtaRetryAt)
+      return null;
+    try {
+      const where = this.settings.str("qmEtaDisplay", "off");
+      const qm = this.qmSession;
+      const ep = qm?.phase === "standby" ? qm.enRoutePeer : null;
+      if ((where !== "log" && where !== "panel") || !ep?.meet || ep.meet.inPlace || this.meshTransfer) {
+        this.qmEtaSeen = null;
+        return null;
+      }
+      const world = this.peekMeshWorld();
+      const waiting = (this.mesh.inboundQueue ?? []).map((pkt) => ({ pkt, says: readWaiting(pkt, ep, this.mesh.peerId, world, now) }));
+      if (waiting.some((w) => w.says === "over")) {
+        this.qmEtaSeen = null;
+        return null;
+      }
+      const meet = getTileCoords(ep.meet.tile);
+      const trip = [ep.peerId, ep.txId, ep.rev ?? 0, world, meet?.x, meet?.z, meet?.level].join("|");
+      if (this.qmEtaSeen?.trip !== trip)
+        this.qmEtaSeen = { trip, best: null, heardAt: 0 }; // what was read for another world, order or place is not shown any more
+      const seen = this.qmEtaSeen;
+      for (const peer of [this.mesh.peers.get(ep.peerId), ...waiting.filter((w) => w.says === "heartbeat").map((w) => w.pkt.peer)]) {
+        if (peer?.peerId !== ep.peerId || peer.txId !== ep.txId || !isSameMeshWorld(peer.world, world))
+          continue;
+        if (peer.at <= now + ETA_CLOCK_SLACK_MS)
+          seen.heardAt = Math.max(seen.heardAt, peer.at);
+        const eta = readEta(peer, ep, world, now);
+        if (eta && eta.sampledAt > (seen.best?.sampledAt ?? 0))
+          seen.best = eta;
+      }
+      if (where === "panel" && Bank.isOpen())
+        return null; // the panel would lie on the bank window; the readings above are kept for afterwards
+      return { where, ...etaView(ep, seen.best, seen.heardAt, waiting.some((w) => w.says === "ready"), now) };
+    } catch (err) {
+      this.noteQmEtaError(err, now);
+      return null;
+    }
+  },
+
+  // A display that fails is left out for a while, so that it does not fill the log with every frame.
+  noteQmEtaError(err, now = Date.now()) {
+    this.qmEtaRetryAt = now + ETA_RETRY_MS;
+    this.recordError("qmEta:display", err);
+  }
+};
+
+// ============================================================================
 // Module: src/mesh/quartermaster/qmProduction.js
 // ============================================================================
 // src/mesh/quartermaster/qmProduction.js: what the fleet can spare, what the Quartermaster stocks up, and who makes it
@@ -82573,6 +83583,8 @@ var qmProductionMethods = {
   // ---- Jobs for free bots ----------------------------------------------------------------------------------
   // Free: nothing to do for a quest, now or next. Only these are asked to gather for others.
   isFreeForQmJob() {
+    if (this.forcedTask?.())
+      return false;
     if (this.qmBusyReason() || this.resupply || this.hasFareRequest() || !this.hasAuditedBankOnce)
       return false;
     if (["native_quest", "supply", "mesh_transfer"].includes(this.activeJob?.type) || this.delegate?.canonicalName === "AIOQuester")
@@ -82804,6 +83816,8 @@ var qmProductionMethods = {
   },
 
   myQmJob() {
+    if (this.forcedTask?.())
+      return null;
     const m = this.mesh;
     const job = this.isActiveQuartermasterLeader() ? m.qmJobs?.[m.peerId] : this.onlineQuartermaster()?.qmJobs?.[m.peerId];
     return job && typeof job.id === "number" && job.qty > 0 && (m.qmJobNo?.get(job.id) ?? 0) < Date.now() ? job : null;
@@ -83393,7 +84407,7 @@ var nativeQuestMethods = {
 // src/MaxPlanner.js: Core bot class and main loop
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
-var MAXPLANNER_VERSION = "10.40.0";
+var MAXPLANNER_VERSION = "10.41.0";
 var CHAT_CLEAR_MS = 1200; // two game ticks: between two pages of a dialogue the chat box is empty for a moment
 
 class MaxPlanner extends LoopingBot {
@@ -83429,6 +84443,9 @@ class MaxPlanner extends LoopingBot {
   skippedAt = 0;
   skipChoosing = 0; // since when the bot looks for a new task after a skip
   otherTask = null; // worked on since the last skip
+  forcedTaskReleased = false; // Force Task (core/forcedTasks.js) ends with Skip, until the next start
+  forcedTaskRest = null;
+  forcedTaskSaid = "";
   sealedQuest = null; // skipped where only the quest leads out
   cannonLeft = null; // the bot can't get its cannon back: { why, tile } for the player
 
@@ -83626,6 +84643,9 @@ class MaxPlanner extends LoopingBot {
   navTelemetry = { spellTeleports: 0, jewelryTeleports: 0, shortcutsUsed: 0, failedTeleports: 0, tilesSaved: 0, lastSpellTeleport: null, lastShortcut: null };
   meshTransfer = null;
   qmSession = null;
+  qmEtaTrack = null; // the bot's own way to the Quartermaster, for the display on his side (mesh/quartermaster/qmEta.js)
+  qmEtaSeen = null; // Quartermaster: the newest reading of the bot he waits for
+  qmEtaRetryAt = 0;
   resupply = null; // waiting on the spot for the Quartermaster: { aioId, since, items, food }
   karamjaFare = { hired: false, packed: 0, crateFull: false, crateFails: 0, treeIdx: 0, treeMisses: 0, loggedTreeDiag: false };
 
@@ -83644,6 +84664,7 @@ class MaxPlanner extends LoopingBot {
     await Execution.delayUntil(() => Game.ingame(), 0);
     this.initActivityRegistry();
     this.installLogControls();
+    this.installTickPort();
     if (this.isHubTradeEnabled())
       this.seedConfiguredVendors();
     this.on("chat.message", (e) => this.hear(e.type, e.username, e.text));
@@ -83757,6 +84778,7 @@ class MaxPlanner extends LoopingBot {
     haltWalk();
     this.sampleXp();
     this.keepLoggedIn();
+    const eta = this.qmEtaForPaint();
     const where = this.lastActivityId && this.lastActivityId !== this.mode ? `/${this.lastActivityId}` : "";
     const view = {
       heading: `MaxPlanner v${MAXPLANNER_VERSION}`,
@@ -83773,13 +84795,19 @@ class MaxPlanner extends LoopingBot {
         ? `Chat scanned: ${this.chatScannedCount} | Ready queue: ${this.readyCallouts.length} | Skipped: ${this.vendorDoesNotSell.size}`
         : "Hub trading: OFF (enable enableHubTrading in settings to trade at Seers')"
     };
+    if (eta?.where === "log") {
+      view.etaLine = etaLogLine(eta);
+      if (this.mode === "mesh_quartermaster")
+        view.next = view.next.slice(0, 1); // the second says who he waits for, as the new line does: nothing else is pushed out
+    }
+    let taken = null; // what the log covers in this frame
     try {
       const buttons = this.logButtonState();
       const onTop = this.settings.str("overlayPosition", "chat") === "top";
       const talking = this.isChatBusy();
       let drawn = null;
       if (onTop) {
-        paintFullOverlay(ctx, view);
+        taken = [paintFullOverlay(ctx, view)];
         if (buttons && (!talking || buttons.paused))
           drawn = paintButtonStrip(ctx, buttons);
       } else if (buttons && (this.logMinimized || (talking && buttons.paused)))
@@ -83787,13 +84815,20 @@ class MaxPlanner extends LoopingBot {
       else if (!talking)
         drawn = paintChatOverlay(ctx, view, buttons);
       this.logControls?.publish(drawn?.areas ?? [], drawn?.buttons ?? []);
+      taken = [...(taken ?? []), ...(drawn?.areas ?? [])];
     } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
+    if (eta?.where === "panel" && taken) {
+      try {
+        paintEtaPanel(ctx, eta, taken);
+      } catch (err) { this.noteQmEtaError(err); }
+    }
   }
 }
 
 Object.assign(
   MaxPlanner.prototype,
   schedulerMethods,
+  forcedTaskMethods,
   playerControlMethods,
   delegateMethods,
   pvmDelegateMethods,
@@ -83822,6 +84857,8 @@ Object.assign(
   combatCannonMethods,
   fightKitMethods,
   gatheringEconomyMethods,
+  timedChoppingMethods,
+  dropCatchMethods,
   questSupplyMethods,
   questTrainingMethods,
   sharedSiteMethods,
@@ -83840,6 +84877,7 @@ Object.assign(
   meshTransferMethods,
   meshQuartermasterMethods,
   qmDeliveryMethods,
+  qmEtaMethods,
   qmProductionMethods,
   nativeQuestMethods
 );
@@ -83850,7 +84888,7 @@ Object.assign(
 var MaxPlanner_default = defineBot({
   name: "MaxPlanner",
   description:
-    "MaxPlanner v10.40.0 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
+    "MaxPlanner v10.41.0 for rev289 — native quest progression, self-sufficient training and Quartermaster deliveries.",
   category: "General",
   settingsSchema: SETTINGS,
   create: () => new MaxPlanner()

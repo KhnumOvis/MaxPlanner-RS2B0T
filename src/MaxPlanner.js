@@ -3,6 +3,8 @@ import { Bank, ChatDialog, Execution, Game, LoopingBot, Shop } from "@rs2b0t/api
 import { getTileCoords, haltWalk, invCoins, invUsed, localTile } from "./core/abiHelpers.js";
 import { schedulerMethods } from "./core/scheduler.js";
 import { paintButtonStrip, paintChatOverlay, paintFullOverlay, paintMinimized } from "./ui/overlay.js";
+import { paintEtaPanel } from "./ui/qmEtaOverlay.js";
+import { forcedTaskMethods } from "./core/forcedTasks.js";
 import { playerControlMethods } from "./core/playerControls.js";
 import { meshMethods } from "./mesh/mesh.js";
 import { cleanUsername } from "./core/chatParsers.js";
@@ -33,6 +35,8 @@ import { thievingFiremakingMethods } from "./activities/skills/thievingFiremakin
 import { fightKitMethods } from "./activities/combat/fightKit.js";
 import { combatCannonMethods } from "./activities/combat/combatCannon.js";
 import { gatheringEconomyMethods } from "./activities/skills/gatheringEconomy.js";
+import { timedChoppingMethods } from "./core/tickManipulation/timedChopping.js";
+import { dropCatchMethods } from "./activities/skills/dropCatch.js";
 import { questSupplyMethods } from "./activities/quests/questSupplies.js";
 import { questTrainingMethods } from "./activities/quests/questTraining.js";
 import { sharedSiteMethods } from "./mesh/sharedSites.js";
@@ -51,13 +55,14 @@ import { pvmCampMethods } from "./activities/combat/pvmCamps.js";
 import { exposeQmTrace, qmTraceExport, qmTrace } from "./mesh/quartermaster/qmTrace.js";
 import { meshTransferMethods } from "./mesh/meshTransfer.js";
 import { qmDeliveryMethods } from "./mesh/quartermaster/qmDelivery.js";
+import { etaLogLine, qmEtaMethods } from "./mesh/quartermaster/qmEta.js";
 import { qmProductionMethods } from "./mesh/quartermaster/qmProduction.js";
 import { meshQuartermasterMethods } from "./mesh/quartermaster/meshQuartermaster.js";
 import { nativeQuestMethods } from "./activities/quests/nativeQuests.js";
 import { listNativeQuestIds } from "./quests/registry.js";
 
 // Shown on the overlay and in the log, so an outdated copy is easy to spot.
-const MAXPLANNER_VERSION = "10.40.0";
+const MAXPLANNER_VERSION = "10.41.0";
 const CHAT_CLEAR_MS = 1200; // two game ticks: between two pages of a dialogue the chat box is empty for a moment
 
 export class MaxPlanner extends LoopingBot {
@@ -93,6 +98,9 @@ export class MaxPlanner extends LoopingBot {
   skippedAt = 0;
   skipChoosing = 0; // since when the bot looks for a new task after a skip
   otherTask = null; // worked on since the last skip
+  forcedTaskReleased = false; // Force Task (core/forcedTasks.js) ends with Skip, until the next start
+  forcedTaskRest = null;
+  forcedTaskSaid = "";
   sealedQuest = null; // skipped where only the quest leads out
   cannonLeft = null; // the bot can't get its cannon back: { why, tile } for the player
 
@@ -290,6 +298,9 @@ export class MaxPlanner extends LoopingBot {
   navTelemetry = { spellTeleports: 0, jewelryTeleports: 0, shortcutsUsed: 0, failedTeleports: 0, tilesSaved: 0, lastSpellTeleport: null, lastShortcut: null };
   meshTransfer = null;
   qmSession = null;
+  qmEtaTrack = null; // the bot's own way to the Quartermaster, for the display on his side (mesh/quartermaster/qmEta.js)
+  qmEtaSeen = null; // Quartermaster: the newest reading of the bot he waits for
+  qmEtaRetryAt = 0;
   resupply = null; // waiting on the spot for the Quartermaster: { aioId, since, items, food }
   karamjaFare = { hired: false, packed: 0, crateFull: false, crateFails: 0, treeIdx: 0, treeMisses: 0, loggedTreeDiag: false };
 
@@ -308,6 +319,7 @@ export class MaxPlanner extends LoopingBot {
     await Execution.delayUntil(() => Game.ingame(), 0);
     this.initActivityRegistry();
     this.installLogControls();
+    this.installTickPort();
     if (this.isHubTradeEnabled())
       this.seedConfiguredVendors();
     this.on("chat.message", (e) => this.hear(e.type, e.username, e.text));
@@ -421,6 +433,7 @@ export class MaxPlanner extends LoopingBot {
     haltWalk();
     this.sampleXp();
     this.keepLoggedIn();
+    const eta = this.qmEtaForPaint();
     const where = this.lastActivityId && this.lastActivityId !== this.mode ? `/${this.lastActivityId}` : "";
     const view = {
       heading: `MaxPlanner v${MAXPLANNER_VERSION}`,
@@ -437,13 +450,19 @@ export class MaxPlanner extends LoopingBot {
         ? `Chat scanned: ${this.chatScannedCount} | Ready queue: ${this.readyCallouts.length} | Skipped: ${this.vendorDoesNotSell.size}`
         : "Hub trading: OFF (enable enableHubTrading in settings to trade at Seers')"
     };
+    if (eta?.where === "log") {
+      view.etaLine = etaLogLine(eta);
+      if (this.mode === "mesh_quartermaster")
+        view.next = view.next.slice(0, 1); // the second says who he waits for, as the new line does: nothing else is pushed out
+    }
+    let taken = null; // what the log covers in this frame
     try {
       const buttons = this.logButtonState();
       const onTop = this.settings.str("overlayPosition", "chat") === "top";
       const talking = this.isChatBusy();
       let drawn = null;
       if (onTop) {
-        paintFullOverlay(ctx, view);
+        taken = [paintFullOverlay(ctx, view)];
         if (buttons && (!talking || buttons.paused))
           drawn = paintButtonStrip(ctx, buttons);
       } else if (buttons && (this.logMinimized || (talking && buttons.paused)))
@@ -451,13 +470,20 @@ export class MaxPlanner extends LoopingBot {
       else if (!talking)
         drawn = paintChatOverlay(ctx, view, buttons);
       this.logControls?.publish(drawn?.areas ?? [], drawn?.buttons ?? []);
+      taken = [...(taken ?? []), ...(drawn?.areas ?? [])];
     } catch (err) { this.recordError("MaxPlanner:onPaint", err); }
+    if (eta?.where === "panel" && taken) {
+      try {
+        paintEtaPanel(ctx, eta, taken);
+      } catch (err) { this.noteQmEtaError(err); }
+    }
   }
 }
 
 Object.assign(
   MaxPlanner.prototype,
   schedulerMethods,
+  forcedTaskMethods,
   playerControlMethods,
   delegateMethods,
   pvmDelegateMethods,
@@ -486,6 +512,8 @@ Object.assign(
   combatCannonMethods,
   fightKitMethods,
   gatheringEconomyMethods,
+  timedChoppingMethods,
+  dropCatchMethods,
   questSupplyMethods,
   questTrainingMethods,
   sharedSiteMethods,
@@ -504,6 +532,7 @@ Object.assign(
   meshTransferMethods,
   meshQuartermasterMethods,
   qmDeliveryMethods,
+  qmEtaMethods,
   qmProductionMethods,
   nativeQuestMethods
 );

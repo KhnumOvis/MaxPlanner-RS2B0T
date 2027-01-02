@@ -62,6 +62,7 @@ export function paintChatOverlay(ctx, view, buttons = null) {
   const [maxLine, trainingLine] = view.progress;
   const lines = [
     view.statusLine,
+    view.etaLine,
     view.next[0] && `Next: ${view.next[0]}`,
     ...view.xp,
     view.summaryLine,
@@ -104,6 +105,7 @@ export function paintButtonStrip(ctx, buttons) {
 export function paintFullOverlay(ctx, view) {
   const lines = [
     `${view.heading} ${view.statusLine}`,
+    ...(view.etaLine ? [view.etaLine] : []),
     `Bank: ${view.bankName} | Trade hub: ${view.tradeHubLabel}`,
     ...view.xp,
     ...view.summary,
@@ -121,4 +123,5 @@ export function paintFullOverlay(ctx, view) {
   ctx.fillRect(x - 4, y - 14, w, h);
   ctx.fillStyle = "#ffb15b";
   lines.forEach((line, i) => ctx.fillText(line, x + 2, y + i * 15));
+  return { x: x - 4, y: y - 14, w, h };
 }
