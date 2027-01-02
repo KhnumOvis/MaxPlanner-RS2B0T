@@ -2,10 +2,13 @@
 import { cleanUsername, normalizeName } from "../../core/chatParsers.js";
 import { COINS_ID } from "../../data/items.js";
 
+const QM_GONE_MS = 600000; // away for this long while another Quartermaster is here: that one is followed
+
 export const qmElectionMethods = {
   // Single-leader QM election: if quartermasterName is set, only that account qualifies;
   // if blank and multiple MultiBox tabs share meshRole="quartermaster", elects ONE deterministic leader (active QM -> highest GP -> peerId)
   // while every other tab automatically serves as a peer and obeys QM_SYNC_BANKS & QM_PING!
+  // Our own Quartermaster, by the settings or the first one met, keeps his place until he has been gone for ten minutes.
   meshElectQuartermaster(now = Date.now()) {
     if (!this.isMeshEnabled())
       return null;
@@ -27,8 +30,7 @@ export const qmElectionMethods = {
     }
 
     for (const p of swPeers) {
-      const peerMatchesCfg = cfgQm ? (p.normName === cfgQm) : (p.meshRole === "quartermaster");
-      if (!peerMatchesCfg || !p.qmEnabled)
+      if ((p.meshRole !== "quartermaster" && !(cfgQm && p.normName === cfgQm)) || !p.qmEnabled)
         continue;
       const peerCache = this.readPeerBankCache(p.peerId, now);
       const peerBankGp = typeof peerCache?.bankCoins === "number"
@@ -45,26 +47,42 @@ export const qmElectionMethods = {
       });
     }
 
-    // Without a name in the settings: the one this bot has always had, and nobody else while he is away.
-    const mine = cfgQm ? "" : this.assignedQm;
-    if (mine) {
-      const him = designated.find((d) => d.normName === mine) ?? null;
-      if (!him && designated.length && now - (this.mesh.otherQmLogAt ?? 0) > 600000) {
-        this.mesh.otherQmLogAt = now;
-        this.log(`${designated[0].name} also has the role of Quartermaster, but ${mine} is mine. Set the Quartermaster name in the settings to change that`, "warn");
-      }
-      return him;
-    }
-    if (!designated.length)
-      return null;
     // Prefer an already-active QM session first, then highest bank GP, then deterministic peerId tie-break
     designated.sort((a, b) =>
       (Number(b.qmActive) - Number(a.qmActive))
       || (b.bankCoins - a.bankCoins)
       || String(a.peerId).localeCompare(String(b.peerId))
     );
-    this.noteAssignedQm?.(designated[0].name === designated[0].peerId ? "" : designated[0].name);
-    return designated[0];
+    const mine = cfgQm || this.assignedQm;
+    const him = mine ? designated.find((d) => d.normName === mine) : designated[0];
+    if (him) {
+      this.mesh.qmGoneSince = 0;
+      this.mesh.standInQm = "";
+      if (!mine)
+        this.noteAssignedQm?.(him.name === him.peerId ? "" : him.name);
+      return him;
+    }
+    if (!mine)
+      return null;
+    this.mesh.qmGoneSince ||= now;
+    const other = designated.find((d) => d.normName && d.name !== d.peerId);
+    if (!other || this.stateUnread)
+      return null;
+    if (now - this.mesh.qmGoneSince < QM_GONE_MS) {
+      if (now - (this.mesh.otherQmLogAt ?? 0) > QM_GONE_MS) {
+        this.mesh.otherQmLogAt = now;
+        this.log(`${other.name} is a Quartermaster too, but mine is ${mine}. If he does not show up within ${QM_GONE_MS / 60000} minutes, I follow ${other.name}`, "warn");
+      }
+      return null;
+    }
+    if (!cfgQm) {
+      this.assignedQm = "";
+      this.noteAssignedQm?.(other.name);
+    } else if (this.mesh.standInQm !== other.normName) {
+      this.mesh.standInQm = other.normName;
+      this.log(`the Quartermaster "${cfgQm}" from the settings is not here - following ${other.name} until he is. Check the name in the settings`, "warn");
+    }
+    return other;
   },
 
   isPeerEligibleForQm(peer) {

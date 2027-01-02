@@ -587,7 +587,7 @@ export const meshMethods = {
     const isCriticalQmPkt = type === "QM_SYNC_BANKS" || type === "QM_AUDIT_DONE"
       || type === "QM_PING" || type === "QM_ACCEPT" || type === "QM_DECLINE" || type === "QM_READY"
       || type === "QM_ASK_FREE" || type === "QM_FREE"
-      || type === "TX_READY" || type === "TX_DONE" || type === "TX_CANCEL";
+      || type === "TX_READY" || type === "TX_DONE" || type === "TX_CANCEL" || type === "TX_COUNTED";
     let sentBc = false;
     if (this.mesh.bc) {
       try {
@@ -1421,6 +1421,16 @@ export const meshMethods = {
         }
         return;
       }
+      case "TX_ASK": {
+        const tx = this.meshTransfer;
+        if (tx?.isQmBundle && sameWorld && tx.txId === pkt.txId && tx.peerId === pkt.from)
+          tx.askedAt = Math.max(tx.askedAt ?? 0, pkt.at ?? now);
+        return;
+      }
+      case "TX_COUNTED":
+        if (sameWorld && pkt.txId)
+          (this.mesh.countedTx ??= new Map()).set(pkt.from, pkt.txId);
+        return;
       case "TX_DONE":
         return;
       case "TX_CANCEL": {

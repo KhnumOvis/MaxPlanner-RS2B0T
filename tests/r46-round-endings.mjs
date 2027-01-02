@@ -37,9 +37,13 @@ test("a fight of less than a minute does not end the round, and the bot on its w
 });
 test("a fight that goes on ends it, and he takes a break before the next round", async () => {
   const b = boss(coming()), from = clock; combat = true;
-  await run(b, 5 * MIN); assert.equal(b.ended, "combat_interrupt"); assert.ok(clock - from < 70 * SEC);
+  await run(b, 5 * MIN); assert.equal(b.ended, "combat_interrupt"); assert.ok(clock - from > 170 * SEC && clock - from < 190 * SEC); // a bot is on its way: three minutes
   assert.equal(b.sent[0][0], "TX_CANCEL"); assert.ok(b.mesh.qmRestUntil > clock);
   assert.equal(await b.meshMaybeStartQuartermaster(clock), false);
+});
+test("with nobody on the way one minute of fighting is enough", async () => {
+  const b = boss(coming()), from = clock; b.isQmServing = no; combat = true;
+  await run(b, 5 * MIN); assert.equal(b.ended, "combat_interrupt"); assert.ok(clock - from < 70 * SEC);
 });
 test("short fights with a pause between them do not add up", async () => {
   const b = boss(coming()); b.qmSession.enRoutePeer.timeoutAt += 10 * MIN;

@@ -109,8 +109,8 @@ export const supplyPolicyMethods = {
   },
 
   // ---- Which Quartermaster -------------------------------------------------------------------------------
-  // Without a name in the settings a bot stays with the first one it met. Another account with the same role never
-  // takes over while he is away; to change him, type the new name into the settings.
+  // Without a name in the settings a bot stays with the first one it met. Another account with the same role takes over
+  // only when he has been gone for ten minutes (election.js). With a name in the settings it stands in until he is back.
   assignedQmName() {
     return this.getConfiguredQuartermasterName() || this.assignedQm || "";
   },

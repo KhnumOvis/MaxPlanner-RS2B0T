@@ -117,6 +117,7 @@ export const tradeLedgerMethods = {
     }
     book.open = book.open.filter((r) => r.txId !== tx.txId);
     book.open.push(rec);
+    book.done = book.done.filter((r) => r.txId !== tx.txId); // an earlier try of the same delivery says nothing about this one
     if (this.writeLedger())
       return true;
     book.open = book.open.filter((r) => r.txId !== tx.txId);

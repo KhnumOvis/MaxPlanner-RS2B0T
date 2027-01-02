@@ -72,7 +72,7 @@ export const qmGearDemandMethods = {
           if (slot !== "amulet" && e.tier <= 1)
             return false; // Skip Bronze starter items
           if (slot === "amulet" && e.tier > 4)
-            return false; // Target Amulet of power (tier 4); owned Glory (tier 5) already satisfies ownsGearSlotOrHigher!
+            return false; // Target Amulet of power (tier 4); owned Glory (tier 5) is better already
           return this.qmCanWearEntry(e, levels, quests);
         });
         if (!list.length)
