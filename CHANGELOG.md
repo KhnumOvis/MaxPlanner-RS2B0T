@@ -1,5 +1,31 @@
 # Changelog
 
+## 10.41.0 · Test build
+
+**Update every bot:** the Quartermaster and the other bots now talk to each other during a trade, so the whole fleet has to be on the same version.
+
+### Quartermaster trades
+
+- The second trade screen is only accepted. Nothing on it is read, compared or declined any more: that is what canceled trades and sent the items back to the bank.
+- Whether a trade went through is decided by the game's own message "Accepted trade.", not by counting the pack.
+- When something from outside closes the window, he keeps the items and trades again, for up to ten minutes, before he banks them.
+- Bots take whatever their Quartermaster offers, as long as it fits.
+- Only the Quartermaster asks for the trade and the other bot answers once. Both asking at the same time used to close the window.
+- Level-up boxes, short fights, low health and lag no longer end a delivery.
+- After every trade both bots bank, count and share the new list before the next delivery.
+- A bot that buys something for him is not paid twice.
+- New setting: a coin target for his treasury that the other bots help to fill. Off by default.
+
+### Getting around
+
+- Bots open the right door, notice that it is open, and try the walk once more when a shut door stopped it.
+- New ways in and out of 41 places the client can't plan a walk to, and out of the arena pit and the Games Room.
+- A place that keeps failing is left alone for a while and the bot does something else. A quest that gets stuck that way is stopped.
+
+### Training
+
+- Runecrafting at the Chaos altar, and more reliable thieving in Ardougne.
+
 ## 10.40.0 · Test build
 
 **Update every bot:** the bots now check who sends the Quartermaster's orders, so the whole fleet has to be on the same version.
