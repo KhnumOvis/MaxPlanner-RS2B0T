@@ -9,7 +9,7 @@ import { isQuestComplete, isQuestNotStarted } from "../data/quests.js";
 import { SHOP_PATH_QUESTS } from "../services/unlockPath.js";
 import { SKILLS, evaluateQuests } from "../planner/engine.js";
 
-var MESH_PROTOCOL_VERSION = 2;
+export var MESH_PROTOCOL_VERSION = 2;
 var MESH_HEARTBEAT_MS = 5000;
 var MESH_PEER_TTL_MS = 45000;
 var MESH_BACKGROUND_BEAT_MS = 9000;
@@ -77,7 +77,7 @@ function detectMeshWorld() {
   return 0;
 }
 
-function isSameMeshWorld(worldA, worldB) {
+export function isSameMeshWorld(worldA, worldB) {
   const a = Number(worldA) || 0;
   const b = Number(worldB) || 0;
   return a === 0 || b === 0 || a === b;
@@ -319,6 +319,7 @@ export const meshMethods = {
   },
 
   buildMeshPresence(now = Date.now()) {
+    const qmEta = this.qmEtaForPresence?.(now); // on the way to the Quartermaster (quartermaster/qmEta.js)
     const name = cleanUsername(this.getMyName());
     const tile = getTileCoords(localTile());
     const world = this.getMeshWorld();
@@ -367,6 +368,7 @@ export const meshMethods = {
       waitsForQm: this.qmHold?.at ?? 0,
       tunnel: this.isMountainTunnelOpen(), // it may come through the dwarves' tunnel for a delivery
       partner: this.questPartnerAdsForPresence?.() ?? null, // two-bot quests (activities/quests/questPartner.js)
+      ...(qmEta ? { qmEta } : {}),
       at: now
     };
   },
