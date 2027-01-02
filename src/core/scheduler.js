@@ -37,6 +37,8 @@ export const schedulerMethods = {
       return;
     if (await this.stepAuditOrRefresh())
       return;
+    if (await this.stepForcedTask?.())
+      return;
     if (await this.stepIdleOrDone())
       return;
     if (await this.stepHubOrderDispatch())

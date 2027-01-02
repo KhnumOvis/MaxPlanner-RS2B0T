@@ -6,6 +6,7 @@ import {
 import { questProtect } from "../quests/helpers.js";
 import { getNativeQuest } from "../quests/registry.js";
 import { LogControls } from "../ui/logControls.js";
+import { FORCED_TASK_KEY } from "./forcedTasks.js";
 
 const SKIP_LEAVE_MS = 120000; // for the way out of an arena, then the task is dropped where the bot stands
 const REAL_WORK_MS = 60000; // a task that ends sooner than this never really started
@@ -136,6 +137,8 @@ export const playerControlMethods = {
       return `quest:${job.aioId}`;
     if (job?.qmJob)
       return `order:${this.mesh?.myOrder?.id ?? job.id}`;
+    if (job ? job.forcedTask : !this.delegate && this.forcedTask?.())
+      return FORCED_TASK_KEY;
     const id = this.lastActivityId || "";
     if (!job && !this.delegate)
       return this.mode === "listen" ? "activity:hub_listen" : "";
@@ -144,10 +147,10 @@ export const playerControlMethods = {
     return `activity:${id}`;
   },
 
-  // The very piece of work behind that key: the next one may have the same key.
+  // The very piece of work behind that key: the next one may have the same key. A forced task stays the same one.
   skipTarget() {
     return this.qmSession ?? this.meshTransfer ?? this.mesh?.pendingBankSync ?? this.resupply ?? this.qmHold
-      ?? this.activeDeal ?? this.pendingOrder ?? this.activeJob ?? this.delegate ?? null;
+      ?? this.activeDeal ?? this.pendingOrder ?? (this.skipKey() === FORCED_TASK_KEY ? FORCED_TASK_KEY : this.activeJob ?? this.delegate ?? null);
   },
 
   requestSkip() {
@@ -169,7 +172,9 @@ export const playerControlMethods = {
   // The task ended by itself before the skip got to it. Its successor is not touched.
   skipCameLate({ key }) {
     this.skipRequest = null;
-    if (!this.skipTarget() && /^(skill|activity):/.test(key) && !ERRANDS.includes(key)) {
+    if (key === FORCED_TASK_KEY)
+      this.releaseForcedTask();
+    else if (!this.skipTarget() && /^(skill|activity):/.test(key) && !ERRANDS.includes(key)) {
       this.markSkipped(key); // nothing new yet: at least not the same again
       this.skipChoosing = Date.now();
       this.needsReaudit = true;
@@ -184,20 +189,24 @@ export const playerControlMethods = {
     this.skippedAt = now;
   },
 
+  async leaveByPortal(status) {
+    this.status = status;
+    const portal = Locs.query().name("Portal").within(28).nearest() ?? Npcs.query().name("Portal").within(28).nearest();
+    if (portal) {
+      await interactAny(portal, ["Use", "Exit", "Enter"]);
+      await Execution.delayUntil(() => !isAltarPlaneTile(localTile()), 6000);
+    } else {
+      await walkNear(localTile().x < 2300 ? new Tile(2162, 4833, 0) : new Tile(2911, 4832, 0), 3); // cosmic altar, essence mine
+      await Execution.delayTicks(1);
+    }
+  },
+
   // Where only the task itself knows the way out. Returns true while on the way.
   async leaveToSkip() {
     const here = localTile();
     const job = this.activeJob;
     if (isAltarPlaneTile(here)) {
-      this.status = "leaving through the portal to skip this task";
-      const portal = Locs.query().name("Portal").within(28).nearest() ?? Npcs.query().name("Portal").within(28).nearest();
-      if (portal) {
-        await interactAny(portal, ["Use", "Exit", "Enter"]);
-        await Execution.delayUntil(() => !isAltarPlaneTile(localTile()), 6000);
-      } else {
-        await walkNear(here.x < 2300 ? new Tile(2162, 4833, 0) : new Tile(2911, 4832, 0), 3); // cosmic altar, essence mine
-        await Execution.delayTicks(1);
-      }
+      await this.leaveByPortal("leaving through the portal to skip this task");
       return true;
     }
     if (job?.type === "agility" && isBrimhavenArenaTile(here)) {
@@ -291,7 +300,12 @@ export const playerControlMethods = {
     const isQuest = key.startsWith("quest:");
     if (key) {
       this.log(`${why}: ${name}`);
-      this.markSkipped(key);
+      if (key !== FORCED_TASK_KEY)
+        this.markSkipped(key);
+      else if (this.skipRequest)
+        this.releaseForcedTask();
+      else
+        this.restForcedTask(why);
     }
     const own = (task) => task && (key === `activity:${task.activityId}` || key === `skill:${task.skill}`);
     if (own(this.suspendedTask))

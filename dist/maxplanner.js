@@ -1,5 +1,5 @@
 // MaxPlanner v10.40.0 — single-file bundle built from src/ by scripts/build-bundle.mjs
-// source 8c6a1c6fc3716e61
+// source fca82722732fecf5
 // packages/rs2b0t-api/index.js (used symbols only)
 var SUPPORTED_API_VERSION = 1;
 
@@ -6048,6 +6048,22 @@ var SETTINGS = {
   autoTrain: {
     type: "boolean", default: true, group: "Skills & Combat",
     label: "Train skills & combat (runs uninterrupted to next milestone or +1 level when no milestone remains)"
+  },
+  forceTask: {
+    type: "string", default: "normal", group: "Skills & Combat",
+    options: ["normal", "cut_oaks", "cut_willows", "cut_yews", "mine_essence", "mine_iron", "fly_fishing", "cage_fishing", "harpoon_fishing"],
+    optionLabels: {
+      normal: "Normal planning",
+      cut_oaks: "Cut Oaks",
+      cut_willows: "Cut Willows",
+      cut_yews: "Cut Yews",
+      mine_essence: "Mine Essence",
+      mine_iron: "Mine Iron",
+      fly_fishing: "Fly Fishing",
+      cage_fishing: "Cage Fishing",
+      harpoon_fishing: "Harpoon Fishing"
+    },
+    label: "Force Task: gather and bank only this, with the tools you own. Skip goes back to normal planning for the rest of the run"
   },
   levelingRoute: {
     type: "string", default: "normal", group: "Skills & Combat",
@@ -14393,6 +14409,8 @@ var runtimeMethods = {
       return [`Open nearest usable bank (${this.activeBankInfo?.name ?? "auto"})`, "Read bank, stats and quest log"];
     if (this.needsReaudit || !this.reported)
       return ["Scan live inventory + cached bank", "Pick the next action immediately"];
+    if (j?.forcedTask)
+      return [j.why ? `Force Task waits: ${j.why}` : `Force Task at ${(j.source ?? j.teleporter).label}, trip ${(j.trips ?? this.jobTripsDone) + 1}`, "Skip goes back to normal planning"];
     const goalStr = this.formatJobGoalTag(j);
     if (this.mode === "tan" && j?.tan) {
       return [`Tan ${itemName(j.tan.rawId)} -> ${j.tan.label} at ${j.tanner.label}`, `Trip ${j.trips + 1} (until hides finished)`];
@@ -14555,6 +14573,8 @@ var giveUpMethods = {
     all.delete(key);
     if (place)
       this.avoidPlace(place, `${place.replace(/^at:[\d,]+$/, job.type.replaceAll("_", " "))}: ${why}`, now);
+    else if (key === FORCED_TASK_KEY)
+      this.restForcedTask(why, now);
     else {
       this.log(`${key.slice(key.indexOf(":") + 1).replaceAll("_", " ")}: ${why}, ${at.length} times - doing something else first`, "warn");
       this.markSkipped(key, now);
@@ -14656,6 +14676,7 @@ var activityRegistryMethods = {
     this.registerModeMeta("listen", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
     this.registerModeMeta("waiting", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
     this.registerModeMeta("done", { busy: false, watchdogWaiting: true, allowSustain: true, allowClean: true });
+    this.registerModeMeta("forced_wait", { busy: true, watchdogWaiting: true, allowSustain: true, allowClean: false });
     this.registerModeMeta("trade", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
     this.registerModeMeta("sell_trade", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
     this.registerModeMeta("scan", { busy: false, watchdogWaiting: true, allowSustain: false, allowClean: false });
@@ -15168,6 +15189,154 @@ class LogControls {
 }
 
 // ============================================================================
+// Module: src/core/forcedTasks.js
+// ============================================================================
+// src/core/forcedTasks.js: Force Task - one resource the player chose in the settings, gathered until Skip or the end of the run
+
+var FORCED_TASK_KEY = "activity:forced_task"; // for Skip, whatever the bot does for it at the moment
+var FORCED_RETRY_MS = 60000; // a level, gear or a way there may have come in meanwhile
+var FORCED_REST_MS = 600000;
+var FORCED_GEAR_TRIES = 3;
+
+// `ids`: what may be caught, the best first. The labels are in settings.js.
+var FORCED_TASKS = {
+  cut_oaks: { ids: [1521], skill: "woodcutting", tool: "axe" },
+  cut_willows: { ids: [1519], skill: "woodcutting", tool: "axe" },
+  cut_yews: { ids: [1515], skill: "woodcutting", tool: "axe" },
+  mine_essence: { essence: true, tool: "pickaxe" },
+  mine_iron: { ids: [440], skill: "mining", tool: "pickaxe" },
+  fly_fishing: { ids: [331, 335], skill: "fishing" },
+  cage_fishing: { ids: [377], skill: "fishing" },
+  harpoon_fishing: { ids: [383, 371, 359], skill: "fishing" }
+};
+
+var forcedTaskMethods = {
+  // The player's choice, or null for normal planning: also after Skip, and for a value that is not on the list.
+  forcedTask() {
+    const task = this.forcedTaskReleased ? "" : this.settings?.str?.("forceTask", "normal");
+    return Object.hasOwn(FORCED_TASKS, task) ? task : null;
+  },
+
+  // { job } to start now, or { wait } with what is missing. Nothing else is ever done in its place.
+  planForcedTask(task, now = Date.now()) {
+    const { ids, skill, tool, essence } = FORCED_TASKS[task];
+    const rest = this.forcedTaskRest;
+    if (rest?.task === task && now < rest.until)
+      return { wait: `${rest.why}, trying again later` };
+    const open = essence ? [] : ids.filter((id) => Skills.level(skill) >= GATHER_SOURCES[id].level);
+    if (!essence && !open.length) {
+      const first = ids.at(-1);
+      return { wait: `needs ${skill} ${GATHER_SOURCES[first].level} for ${itemName(first)}, you have ${Skills.level(skill)}` };
+    }
+    if (tool && !this.ownsToolFor(tool))
+      return { wait: `needs ${tool === "axe" ? "an axe" : "a pickaxe"} you can use, in the pack or in the bank` };
+    const missing = essence ? [] : (GATHER_SOURCES[open[0]].gear ?? []).filter((name) => !(invCount(name) > 0 || (this.bankStock.get(FISHING_GEAR_IDS[lcName(name)]) ?? 0) > 0));
+    if (missing.length)
+      return { wait: `needs ${missing.join(" and ")}, in the pack or in the bank` };
+    if (essence) {
+      if (!this.hasRuneMysteries())
+        return { wait: "needs the quest Rune Mysteries" };
+      const teleporter = this.resolveEssenceTeleporter();
+      return teleporter ? { job: { type: "mine_essence", teleporter, trips: 0, fails: 0 } } : { wait: "no way to the Rune essence mine right now" };
+    }
+    for (const id of open) {
+      const source = this.resolveGatherSource(id);
+      if (source)
+        return { job: { id, source, training: true } };
+    }
+    return { wait: "no place for it within reach right now" };
+  },
+
+  ownsToolFor(kind) {
+    const level = Skills.level(kind === "axe" ? "woodcutting" : "mining");
+    return !!(this.bestHeldToolTier(kind, level) ?? this.bestCachedBankToolTier(kind, level));
+  },
+
+  // Called by the planner each time it looks for a task, so the choice outlasts bank trips, levels and deliveries.
+  startForcedTask(task) {
+    const { job, wait } = this.planForcedTask(task);
+    this.lastActivityId = "forced_task";
+    this.jobTripsDone = 0;
+    if (!job) {
+      this.holdForcedTask(wait, task);
+      return;
+    }
+    this.mode = job.type ?? "gather";
+    this.activeJob = { ...job, forcedTask: task };
+    if (job.source)
+      this.meshClaimSpot(job.source.spotKey);
+    this.sayForcedTask(task, `at ${(job.source ?? job.teleporter).label}`);
+  },
+
+  // Nothing to be done for it now: the bot says why and looks again in a minute.
+  holdForcedTask(why, task = this.activeJob?.forcedTask) {
+    this.meshClaimNode?.(null);
+    this.mode = "forced_wait";
+    this.activeJob = { type: "forced_wait", forcedTask: task, why, until: Date.now() + FORCED_RETRY_MS };
+    this.sayForcedTask(task, `waiting - ${why}`);
+  },
+
+  sayForcedTask(task, text) {
+    this.status = `Force Task: ${SETTINGS.forceTask.optionLabels[task]}, ${text}`;
+    if (this.status !== this.forcedTaskSaid)
+      this.log(`${this.status}. Skip goes back to normal planning`);
+    this.forcedTaskSaid = this.status;
+  },
+
+  // The bank had no tool or gear after all. Nothing is bought, and nobody is asked for it.
+  async missForcedGear(job, what) {
+    job.toolFails = (job.toolFails ?? 0) + 1;
+    if (job.toolFails < FORCED_GEAR_TRIES)
+      await Execution.delayTicks(4);
+    else
+      this.holdForcedTask(`needs ${what}, in the pack or in the bank`);
+  },
+
+  // It kept failing. Another task would take a turn here, but the player wants this one.
+  restForcedTask(why, now = Date.now()) {
+    this.forcedTaskRest = { task: this.forcedTask(), until: now + FORCED_REST_MS, why };
+    this.log(`Force Task: ${why} - trying again in ${FORCED_REST_MS / 60000} min`, "warn");
+  },
+
+  releaseForcedTask() {
+    this.forcedTaskReleased = true;
+    this.log("Force Task is off until the script is started again - planning as usual");
+  },
+
+  // True when the turn was for it.
+  async stepForcedTask() {
+    const job = this.activeJob;
+    if (!job?.forcedTask)
+      return false;
+    const waiting = job.type === "forced_wait", changed = job.forcedTask !== this.forcedTask();
+    if ((waiting || changed) && isAltarPlaneTile(localTile())) {
+      await this.leaveByPortal("leaving the Rune essence mine");
+      return true;
+    }
+    if (changed) { // in the settings
+      this.waitForNewTask();
+      return true;
+    }
+    if (!waiting) {
+      await this.activityByMode.get(this.mode).tick();
+      return true;
+    }
+    if (Date.now() >= job.until) { // a new plan only when there is something to do: each one fills the log
+      const { job: ready, wait } = this.planForcedTask(job.forcedTask);
+      if (ready)
+        this.needsReaudit = true;
+      else
+        this.holdForcedTask(wait);
+    }
+    this.wd.at = Date.now();
+    this.wd.loop = null;
+    noteAlive();
+    await Execution.delayTicks(5);
+    return true;
+  }
+};
+
+// ============================================================================
 // Module: src/core/playerControls.js
 // ============================================================================
 // src/core/playerControls.js: What the player does with the buttons of the script log: pause, resume, skip, minimize
@@ -15301,6 +15470,8 @@ var playerControlMethods = {
       return `quest:${job.aioId}`;
     if (job?.qmJob)
       return `order:${this.mesh?.myOrder?.id ?? job.id}`;
+    if (job ? job.forcedTask : !this.delegate && this.forcedTask?.())
+      return FORCED_TASK_KEY;
     const id = this.lastActivityId || "";
     if (!job && !this.delegate)
       return this.mode === "listen" ? "activity:hub_listen" : "";
@@ -15309,10 +15480,10 @@ var playerControlMethods = {
     return `activity:${id}`;
   },
 
-  // The very piece of work behind that key: the next one may have the same key.
+  // The very piece of work behind that key: the next one may have the same key. A forced task stays the same one.
   skipTarget() {
     return this.qmSession ?? this.meshTransfer ?? this.mesh?.pendingBankSync ?? this.resupply ?? this.qmHold
-      ?? this.activeDeal ?? this.pendingOrder ?? this.activeJob ?? this.delegate ?? null;
+      ?? this.activeDeal ?? this.pendingOrder ?? (this.skipKey() === FORCED_TASK_KEY ? FORCED_TASK_KEY : this.activeJob ?? this.delegate ?? null);
   },
 
   requestSkip() {
@@ -15334,7 +15505,9 @@ var playerControlMethods = {
   // The task ended by itself before the skip got to it. Its successor is not touched.
   skipCameLate({ key }) {
     this.skipRequest = null;
-    if (!this.skipTarget() && /^(skill|activity):/.test(key) && !ERRANDS.includes(key)) {
+    if (key === FORCED_TASK_KEY)
+      this.releaseForcedTask();
+    else if (!this.skipTarget() && /^(skill|activity):/.test(key) && !ERRANDS.includes(key)) {
       this.markSkipped(key); // nothing new yet: at least not the same again
       this.skipChoosing = Date.now();
       this.needsReaudit = true;
@@ -15349,20 +15522,24 @@ var playerControlMethods = {
     this.skippedAt = now;
   },
 
+  async leaveByPortal(status) {
+    this.status = status;
+    const portal = Locs.query().name("Portal").within(28).nearest() ?? Npcs.query().name("Portal").within(28).nearest();
+    if (portal) {
+      await interactAny(portal, ["Use", "Exit", "Enter"]);
+      await Execution.delayUntil(() => !isAltarPlaneTile(localTile()), 6000);
+    } else {
+      await walkNear(localTile().x < 2300 ? new Tile(2162, 4833, 0) : new Tile(2911, 4832, 0), 3); // cosmic altar, essence mine
+      await Execution.delayTicks(1);
+    }
+  },
+
   // Where only the task itself knows the way out. Returns true while on the way.
   async leaveToSkip() {
     const here = localTile();
     const job = this.activeJob;
     if (isAltarPlaneTile(here)) {
-      this.status = "leaving through the portal to skip this task";
-      const portal = Locs.query().name("Portal").within(28).nearest() ?? Npcs.query().name("Portal").within(28).nearest();
-      if (portal) {
-        await interactAny(portal, ["Use", "Exit", "Enter"]);
-        await Execution.delayUntil(() => !isAltarPlaneTile(localTile()), 6000);
-      } else {
-        await walkNear(here.x < 2300 ? new Tile(2162, 4833, 0) : new Tile(2911, 4832, 0), 3); // cosmic altar, essence mine
-        await Execution.delayTicks(1);
-      }
+      await this.leaveByPortal("leaving through the portal to skip this task");
       return true;
     }
     if (job?.type === "agility" && isBrimhavenArenaTile(here)) {
@@ -15456,7 +15633,12 @@ var playerControlMethods = {
     const isQuest = key.startsWith("quest:");
     if (key) {
       this.log(`${why}: ${name}`);
-      this.markSkipped(key);
+      if (key !== FORCED_TASK_KEY)
+        this.markSkipped(key);
+      else if (this.skipRequest)
+        this.releaseForcedTask();
+      else
+        this.restForcedTask(why);
     }
     const own = (task) => task && (key === `activity:${task.activityId}` || key === `skill:${task.skill}`);
     if (own(this.suspendedTask))
@@ -15629,6 +15811,8 @@ var schedulerMethods = {
     if (await this.stepActiveWork())
       return;
     if (await this.stepAuditOrRefresh())
+      return;
+    if (await this.stepForcedTask?.())
       return;
     if (await this.stepIdleOrDone())
       return;
@@ -59840,6 +60024,12 @@ var snapshotActivityMethods = {
     if (this.holdForQuartermaster())
       return true;
 
+    const forced = this.forcedTask?.();
+    if (forced) {
+      this.startForcedTask(forced);
+      return true;
+    }
+
     if (this.tryStartQmPickup?.())
       return true;
 
@@ -64148,19 +64338,20 @@ var runecraftMethods = {
       return;
     }
 
-    if (job.trips >= maxTrips || job.fails >= 4 || !this.canTravelTo(teleporter.tile)) {
+    const here = localTile();
+    const inMine = !!(here && here.z >= 4750 && here.x >= 2860 && here.x <= 2960);
+
+    if (job.trips >= maxTrips || job.fails >= 4 || (!this.canTravelTo(teleporter.tile) && !(job.forcedTask && inMine))) {
       if (job.fails >= 4) {
         this.log(`essence mining: ${teleporter.label} failed ${job.fails} times - resetting job`);
         this.noteGivenUp?.(`failed ${job.fails} times`);
       }
       this.activeJob = null;
-      this.focus = { skill: "runecraft", mode: "runecraft" };
+      if (!job.forcedTask) // that one mines on after the next look at the plan
+        this.focus = { skill: "runecraft", mode: "runecraft" };
       this.needsReaudit = true;
       return;
     }
-
-    const here = localTile();
-    const inMine = !!(here && here.z >= 4750 && here.x >= 2860 && here.x <= 2960);
 
     // 1. Inside Rune Essence mine -> mine until full, then exit via Portal!
     if (inMine) {
@@ -64194,6 +64385,8 @@ var runecraftMethods = {
     if (!pick) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, "a pickaxe you can use");
       job.fails++;
       await Execution.delayTicks(4);
       return;
@@ -68592,9 +68785,9 @@ var gatheringEconomyMethods = {
       return;
     const totalCoalNow = (this.cachedBankOnly.get(453) ?? 0) + invCountById(453);
     const coalTargetMet = !!(job?.coalResupply && invCountById(453) === 0 && totalCoalNow >= (job.coalTarget ?? 28));
-    const foodRunMet = !!(this.focus?.foodRun && this.foodCount() >= 40);
+    const foodRunMet = !!(!job?.forcedTask && this.focus?.foodRun && this.foodCount() >= 40);
     const gatherSkill = job?.source ? GATHER_SKILL[job.source.kind] : null;
-    const trainGatherGoalHit = (job?.training && !job.coalResupply && !job.levelUpFor && !this.focus?.foodRun && gatherSkill)
+    const trainGatherGoalHit = (job?.training && !job.forcedTask && !job.coalResupply && !job.levelUpFor && !this.focus?.foodRun && gatherSkill)
       ? this.checkJobSkillGoal(job, gatherSkill)
       : null;
     if (trainGatherGoalHit) {
@@ -68604,7 +68797,7 @@ var gatheringEconomyMethods = {
       return;
     }
     const levelUpMet = !!(job?.levelUpFor && job?.levelUpSkill && job?.levelUpTarget && Skills.level(job.levelUpSkill) >= job.levelUpTarget);
-    const stillNeeded = !job ? false : job.qmJob ? true : (job.coalResupply ? !coalTargetMet : (this.focus?.foodRun ? !foodRunMet : ((job.training || job.levelUpFor) ? !levelUpMet : (this.wantedMap.get(job.id) ?? 0) > 0)));
+    const stillNeeded = !job ? false : (job.qmJob || job.forcedTask) ? true : (job.coalResupply ? !coalTargetMet : (this.focus?.foodRun ? !foodRunMet : ((job.training || job.levelUpFor) ? !levelUpMet : (this.wantedMap.get(job.id) ?? 0) > 0)));
     // The plan counts only when it is made, so the job itself has to see when it has what it was started for.
     if (job?.isQuest || (job?.qty > 0 && !job.training)) {
       const held = invCountById(job.id);
@@ -68697,6 +68890,8 @@ var gatheringEconomyMethods = {
     if (!axe) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, "an axe you can use");
       job.toolFails = (job.toolFails ?? 0) + 1;
       if (this.mustAskQm?.(null)) {
         if (job.toolFails >= 3)
@@ -68957,6 +69152,8 @@ var gatheringEconomyMethods = {
     if (!await this.ensureFishingGear(source.gear)) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, source.gear.filter((name) => invCount(name) === 0).join(" and "));
       job.toolFails = (job.toolFails ?? 0) + 1;
       if (job.toolFails >= 3) {
         this.log(`fishing: missing gear for ${source.label} after ${job.toolFails} checks - re-auditing`);
@@ -68979,7 +69176,7 @@ var gatheringEconomyMethods = {
     if (invFull() || readyToCookQuestFish || readyToBankQuestFish) {
       // On combat food runs OR Family Crest cooked quest fish, cook cookable raw fish at the range closest to the bank BEFORE banking!
       const prefRaw = wantCooked ? source.rawId : null;
-      if ((this.focus?.foodRun || wantCooked) && !readyToBankQuestFish && this.heldCookableRaw(prefRaw).length > 0) {
+      if (!job.forcedTask && (this.focus?.foodRun || wantCooked) && !readyToBankQuestFish && this.heldCookableRaw(prefRaw).length > 0) {
         const cooked = await this.cookRaw(prefRaw, source.bankTile);
         if (cooked && this.heldCookableRaw(prefRaw).length > 0 && (!wantCooked || invCountById(job.id) < (job.qty ?? 1)))
           return;
@@ -69068,6 +69265,8 @@ var gatheringEconomyMethods = {
     if (!pick) {
       if (this.mode === "earn_gold" || this.needsReaudit || this.toolTransitActive)
         return;
+      if (job.forcedTask)
+        return this.missForcedGear(job, "a pickaxe you can use");
       job.toolFails = (job.toolFails ?? 0) + 1;
       if (this.mustAskQm?.(null)) {
         if (job.toolFails >= 3)
@@ -69090,7 +69289,7 @@ var gatheringEconomyMethods = {
     const coalBankedPlusHeld = (this.cachedBankOnly.get(453) ?? 0) + invCountById(453);
     const coalDoneToBank = !!(job.coalResupply && invCountById(453) > 0 && coalBankedPlusHeld >= (job.coalTarget ?? 28));
     if (invFull() || coalDoneToBank) {
-      const powermineIron = (job.powermine || this.settings?.bool?.("powermineIron", false)) && job.id === 440 && job.training && !job.isQuest && !job.coalResupply;
+      const powermineIron = (job.powermine || this.settings?.bool?.("powermineIron", false)) && job.id === 440 && job.training && !job.forcedTask && !job.isQuest && !job.coalResupply;
       if (powermineIron) {
         this.status = "powermining: dropping iron ore";
         for (const it of Inventory.items().filter((i) => i && i.id === 440)) {
@@ -71186,6 +71385,9 @@ var shopAndToolsMethods = {
     if (banked && banked.rank > (held?.rank ?? 0) && !(quickJob && held))
       return { action: "bank", tier: banked, held };
 
+    if (this.activeJob?.forcedTask)
+      return null; // it works with what the player has
+
     if (this.settings.str && this.mustAskQm?.(this.activeJob?.type === "native_quest" ? this.activeJob : null))
       return null; // better ones come from the Quartermaster, who sees what each bot can use
 
@@ -71404,7 +71606,7 @@ var shopAndToolsMethods = {
       return true;
 
     const asks = !!this.mustAskQm?.(this.activeJob?.type === "native_quest" ? this.activeJob : null);
-    const autoShop = !asks;
+    const autoShop = !asks && !this.activeJob?.forcedTask;
     const canBuyAny = autoShop && missing.some((g) => !!this.findFishingVendorFor(g));
     const estCostInitial = missing.reduce((s, g) => s + (FISHING_GEAR_EST_COST[lcName(g)] ?? 50), 0);
     const alreadyReadyToShop = canBuyAny && invCoins() >= Math.max(20, estCostInitial) && invFree() >= missing.length;
@@ -71437,6 +71639,8 @@ var shopAndToolsMethods = {
     const stillMissing = gearList.filter((g) => invCount(g) === 0);
     if (stillMissing.length === 0)
       return true;
+    if (this.activeJob?.forcedTask)
+      return false; // it waits instead of asking for it
     if (asks) {
       for (const g of stillMissing)
         this.askQm(FISHING_GEAR_IDS[lcName(g)], /feather|bait/i.test(g) ? 200 : 1, "fishing");
@@ -74112,6 +74316,8 @@ var dropHuntMethods = {
   // Not in the middle of a quest or an errand for one. The planner asks for a hunt only when no quest of his own can go on, so
   // quests that are ready but held back do not count here; they would keep most bots from ever helping.
   isFreeForHunt() {
+    if (this.forcedTask?.())
+      return false;
     const job = this.activeJob;
     return !this.qmSession && !this.resupply && !this.meshTransfer && !this.hasFareRequest() && this.hasAuditedBankOnce && !this.isMidQuestStep()
       && !["native_quest", "supply", "mesh_transfer"].includes(job?.type) && !(job?.isQuest && !job.qmJob) && this.delegate?.canonicalName !== "AIOQuester";
@@ -81606,6 +81812,8 @@ var qmProductionMethods = {
   // ---- Jobs for free bots ----------------------------------------------------------------------------------
   // Free: nothing to do for a quest, now or next. Only these are asked to gather for others.
   isFreeForQmJob() {
+    if (this.forcedTask?.())
+      return false;
     if (this.qmBusyReason() || this.resupply || this.hasFareRequest() || !this.hasAuditedBankOnce)
       return false;
     if (["native_quest", "supply", "mesh_transfer"].includes(this.activeJob?.type) || this.delegate?.canonicalName === "AIOQuester")
@@ -81837,6 +82045,8 @@ var qmProductionMethods = {
   },
 
   myQmJob() {
+    if (this.forcedTask?.())
+      return null;
     const m = this.mesh;
     const job = this.isActiveQuartermasterLeader() ? m.qmJobs?.[m.peerId] : this.onlineQuartermaster()?.qmJobs?.[m.peerId];
     return job && typeof job.id === "number" && job.qty > 0 && (m.qmJobNo?.get(job.id) ?? 0) < Date.now() ? job : null;
@@ -82462,6 +82672,9 @@ class MaxPlanner extends LoopingBot {
   skippedAt = 0;
   skipChoosing = 0; // since when the bot looks for a new task after a skip
   otherTask = null; // worked on since the last skip
+  forcedTaskReleased = false; // Force Task (core/forcedTasks.js) ends with Skip, until the next start
+  forcedTaskRest = null;
+  forcedTaskSaid = "";
   sealedQuest = null; // skipped where only the quest leads out
   cannonLeft = null; // the bot can't get its cannon back: { why, tile } for the player
 
@@ -82827,6 +83040,7 @@ class MaxPlanner extends LoopingBot {
 Object.assign(
   MaxPlanner.prototype,
   schedulerMethods,
+  forcedTaskMethods,
   playerControlMethods,
   delegateMethods,
   pvmDelegateMethods,

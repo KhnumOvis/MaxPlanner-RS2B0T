@@ -772,6 +772,9 @@ export const shopAndToolsMethods = {
     if (banked && banked.rank > (held?.rank ?? 0) && !(quickJob && held))
       return { action: "bank", tier: banked, held };
 
+    if (this.activeJob?.forcedTask)
+      return null; // it works with what the player has
+
     if (this.settings.str && this.mustAskQm?.(this.activeJob?.type === "native_quest" ? this.activeJob : null))
       return null; // better ones come from the Quartermaster, who sees what each bot can use
 
@@ -990,7 +993,7 @@ export const shopAndToolsMethods = {
       return true;
 
     const asks = !!this.mustAskQm?.(this.activeJob?.type === "native_quest" ? this.activeJob : null);
-    const autoShop = !asks;
+    const autoShop = !asks && !this.activeJob?.forcedTask;
     const canBuyAny = autoShop && missing.some((g) => !!this.findFishingVendorFor(g));
     const estCostInitial = missing.reduce((s, g) => s + (FISHING_GEAR_EST_COST[lcName(g)] ?? 50), 0);
     const alreadyReadyToShop = canBuyAny && invCoins() >= Math.max(20, estCostInitial) && invFree() >= missing.length;
@@ -1023,6 +1026,8 @@ export const shopAndToolsMethods = {
     const stillMissing = gearList.filter((g) => invCount(g) === 0);
     if (stillMissing.length === 0)
       return true;
+    if (this.activeJob?.forcedTask)
+      return false; // it waits instead of asking for it
     if (asks) {
       for (const g of stillMissing)
         this.askQm(FISHING_GEAR_IDS[lcName(g)], /feather|bait/i.test(g) ? 200 : 1, "fishing");
