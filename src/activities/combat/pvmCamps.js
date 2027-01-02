@@ -278,7 +278,7 @@ export const pvmCampMethods = {
     return new Set(arr.map(lcName));
   },
 
-  async pvmCampExitWaterfall() {
+  async pvmCampExitWaterfall(job = null) {
     const fg = PVM_CAMPS.firegiant;
     const leg = waterfallLegFor(localTile());
     if (leg !== "InDungeon" && leg !== "AtLedge")
@@ -304,7 +304,7 @@ export const pvmCampMethods = {
     if (waterfallLegFor(localTile()) === "InDungeon") {
       if (!isWithinTile(fg.exitDoor, 4)) {
         this.status = "walking to Waterfall Dungeon exit door";
-        await this.safeWalkNear(fg.exitDoor, 2, "Waterfall exit door");
+        await this.jobWalk(job, fg.exitDoor, 4, "Waterfall exit door");
         return false;
       }
       const door = Locs.query().name("Door").withinOf(fg.exitDoor, 5).nearest();
@@ -313,6 +313,7 @@ export const pvmCampMethods = {
         await door.interact("Open");
         await Execution.delayUntil(() => waterfallLegFor(localTile()) === "AtLedge", 5000);
       }
+      this.jobTried?.(job, "the Waterfall exit door", waterfallLegFor(localTile()) !== "InDungeon");
       return false;
     }
 
@@ -327,7 +328,7 @@ export const pvmCampMethods = {
         await barrel.interact("Get in");
         await Execution.delayUntil(() => waterfallLegFor(localTile()) === "WashedOut", 12000);
       }
-      return waterfallLegFor(localTile()) !== "AtLedge";
+      return this.jobTried(job, "the Waterfall barrel", waterfallLegFor(localTile()) !== "AtLedge");
     }
     return true;
   },
@@ -370,7 +371,7 @@ export const pvmCampMethods = {
     if (leg === "PastRock") {
       if (!isWithinTile(fg.treeStand, 0)) {
         this.status = "walking to Waterfall dead tree";
-        await this.safeWalkNear(fg.treeStand, 0, "Waterfall dead tree");
+        await this.jobWalk(job, fg.treeStand, 0, "Waterfall dead tree");
         return false;
       }
       const tree = Locs.query().name("Dead tree").within(8).nearest();
@@ -379,9 +380,9 @@ export const pvmCampMethods = {
         this.status = "roping down Waterfall dead tree";
         await rope.useOn(tree);
         await Execution.delayUntil(() => waterfallLegFor(localTile()) === "AtLedge", 12000);
-      } else {
-        noteFail();
       }
+      if (waterfallLegFor(localTile()) === "PastRock")
+        noteFail();
       return false;
     }
 
@@ -389,7 +390,7 @@ export const pvmCampMethods = {
       const here = getTileCoords(localTile());
       if (!here || here.x !== fg.ropeThrowStand.x || here.z !== fg.ropeThrowStand.z) {
         this.status = "stepping to Waterfall rope-throw stand";
-        await this.safeWalkNear(fg.ropeThrowStand, 0, "Waterfall rope stand");
+        await this.jobWalk(job, fg.ropeThrowStand, 0, "Waterfall rope stand");
         return false;
       }
       const rock = Locs.query().name("Rock").within(12).nearest();
@@ -398,9 +399,9 @@ export const pvmCampMethods = {
         this.status = "roping across Waterfall rock";
         await rope.useOn(rock);
         await Execution.delayUntil(() => waterfallLegFor(localTile()) === "PastRock", 12000);
-      } else {
-        noteFail();
       }
+      if (waterfallLegFor(localTile()) === "AtLanding")
+        noteFail();
       return false;
     }
 
@@ -410,9 +411,9 @@ export const pvmCampMethods = {
         this.status = "boarding Waterfall log raft";
         await raft.interact("Board");
         await Execution.delayUntil(() => waterfallLegFor(localTile()) === "AtLanding", 12000);
-      } else {
-        noteFail();
       }
+      if (waterfallLegFor(localTile()) === "AtRaft")
+        noteFail();
       return false;
     }
 
@@ -422,13 +423,13 @@ export const pvmCampMethods = {
     return false;
   },
 
-  async pvmCampExitChaosTower() {
+  async pvmCampExitChaosTower(job = null) {
     if (!inChaosTowerBounds(localTile()))
       return true;
     const insideDoorStand = new Tile(2564, 3356, 0);
     if (!isWithinTile(insideDoorStand, 2)) {
       this.status = "walking to Chaos Druid Tower door (exit)";
-      await this.safeWalkNear(insideDoorStand, 1, "Chaos Druid Tower door");
+      await this.jobWalk(job, insideDoorStand, 2, "Chaos Druid Tower door");
       return false;
     }
     const door = Locs.query().name("Door").withinOf(insideDoorStand, 3).nearest();
@@ -437,17 +438,17 @@ export const pvmCampMethods = {
       await door.interact("Open") || await door.interact("Pick Lock");
       await Execution.delayUntil(() => !inChaosTowerBounds(localTile()), 4500);
     }
-    return !inChaosTowerBounds(localTile());
+    return this.jobTried(job, "the Chaos Druid Tower door", !inChaosTowerBounds(localTile()));
   },
 
-  async pvmCampExitYanilleWarrior() {
+  async pvmCampExitYanilleWarrior(job = null) {
     const zone = yanilleZoneFor(localTile());
     if (zone !== "warrior")
       return true;
     const sp = PVM_CAMPS.chaosdruid.spots["Yanille Dungeon"];
     if (!isWithinTile(sp.ledgeSouth, 1)) {
       this.status = "walking to Yanille Balancing ledge (exit)";
-      await this.safeWalkNear(sp.ledgeSouth, 0, "Yanille Balancing ledge south");
+      await this.jobWalk(job, sp.ledgeSouth, 1, "Yanille Balancing ledge south");
       return false;
     }
     const ledge = Locs.query().name("Balancing ledge").within(5).nearest();
@@ -456,18 +457,18 @@ export const pvmCampMethods = {
       await ledge.interact("Walk-across");
       await Execution.delayUntil(() => yanilleZoneFor(localTile()) !== "warrior", 10000);
     }
-    return yanilleZoneFor(localTile()) !== "warrior";
+    return this.jobTried(job, "the Yanille Balancing ledge", yanilleZoneFor(localTile()) !== "warrior");
   },
 
   async pvmCampEnsureSafeExit(job) {
     if (job.campKey.startsWith("brim"))
-      return await this.leaveCampDungeonIfNeeded();
+      return this.jobTried(job, "the way out of Brimhaven Dungeon", await this.leaveCampDungeonIfNeeded());
     if (job.campKey === "firegiant")
-      return await this.pvmCampExitWaterfall();
+      return await this.pvmCampExitWaterfall(job);
     if (job.campKey === "chaosdruid" && job.subSpot === "Chaos Druid Tower")
-      return await this.pvmCampExitChaosTower();
+      return await this.pvmCampExitChaosTower(job);
     if (job.campKey === "chaosdruid" && job.subSpot === "Yanille Dungeon")
-      return await this.pvmCampExitYanilleWarrior();
+      return await this.pvmCampExitYanilleWarrior(job);
     return true;
   },
 
@@ -579,6 +580,7 @@ export const pvmCampMethods = {
 
     if (job.fails >= 8) {
       this.log(`native PvM (${job.campKey}): repeated failures — resetting job`);
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       await this.pvmCampEnsureSafeExit(job);
       this.activeJob = null;
       this.clearLockedTask();
@@ -613,7 +615,7 @@ export const pvmCampMethods = {
           return;
         if (!isWithinTile(job.spotTile, 6)) {
           this.status = "walking to Waterfall Fire Giants room";
-          await this.safeWalkNear(job.spotTile, 2, "Fire Giants");
+          await this.jobWalk(job, job.spotTile, 6, "Fire Giants");
           return;
         }
         job.phase = "fight";
@@ -637,6 +639,7 @@ export const pvmCampMethods = {
             this.status = "picklocking Chaos Druid Tower door";
             await door.interact("Pick Lock") || await door.interact("Open");
             await Execution.delayTicks(3);
+            this.jobTried(job, "the Chaos Druid Tower lock", inChaosTowerBounds(localTile()));
             return;
           }
         }
@@ -656,7 +659,7 @@ export const pvmCampMethods = {
         }
         if (zone === "north") {
           if (!isWithinTile(sp.ledgeNorth, 1)) {
-            await this.safeWalkNear(sp.ledgeNorth, 0, "Yanille Balancing ledge");
+            await this.jobWalk(job, sp.ledgeNorth, 1, "Yanille Balancing ledge");
             return;
           }
           const ledge = Locs.query().name("Balancing ledge").within(5).nearest();
@@ -667,6 +670,7 @@ export const pvmCampMethods = {
               const z = yanilleZoneFor(localTile());
               return z === "warrior" || z === "pit";
             }, 10000);
+            this.jobTried(job, "the Yanille Balancing ledge", yanilleZoneFor(localTile()) !== "north");
             return;
           }
         }
@@ -697,7 +701,7 @@ export const pvmCampMethods = {
       const rc = PVM_CAMPS.rockcrab;
       this.status = "running south to reset Rock Crab aggro";
       if (!isWithinTile(rc.resetTile, 2)) {
-        await this.safeWalkNear(rc.resetTile, 1, "Rock Crab aggro reset");
+        await this.jobWalk(job, rc.resetTile, 2, "Rock Crab aggro reset");
         return;
       }
       if (Skills.hpFraction() < 0.75 && this.foodInPack() === 0) {
@@ -751,7 +755,7 @@ export const pvmCampMethods = {
     if (job.campKey === "chaosdruid" && job.subSpot === "Chaos Druid Tower") {
       const swarm = Npcs.query().where((npc) => npc && (npc.id === 411 || lcName(npc.name) === "swarm")).within(8).nearest();
       if (swarm) {
-        if (!await this.pvmCampExitChaosTower())
+        if (!await this.pvmCampExitChaosTower(job))
           return;
         const sp = PVM_CAMPS.chaosdruid.spots["Chaos Druid Tower"];
         this.status = "fleeing Swarm outside Chaos Druid Tower";

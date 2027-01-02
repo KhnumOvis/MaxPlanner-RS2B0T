@@ -177,8 +177,10 @@ export const runecraftMethods = {
     }
 
     if (job.trips >= maxTrips || job.fails >= 4 || !this.canTravelTo(teleporter.tile)) {
-      if (job.fails >= 4)
+      if (job.fails >= 4) {
         this.log(`essence mining: ${teleporter.label} failed ${job.fails} times - resetting job`);
+        this.noteGivenUp?.(`failed ${job.fails} times`);
+      }
       this.activeJob = null;
       this.focus = { skill: "runecraft", mode: "runecraft" };
       this.needsReaudit = true;
@@ -298,6 +300,7 @@ export const runecraftMethods = {
 
     if (job.fails >= 4) {
       this.log(`runecraft: ${altar.label} failed ${job.fails} times - resetting job`);
+      this.noteGivenUp?.(`failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();

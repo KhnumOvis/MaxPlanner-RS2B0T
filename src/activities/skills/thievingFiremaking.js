@@ -25,7 +25,7 @@ export const thievingFiremakingMethods = {
     const lvl = Skills.level("thieving");
     const here = localTile();
     const eligible = THIEVING_TRAINING_LADDER.filter((t) => {
-      if (lvl < t.level || !this.canTravelTo(t.tile))
+      if (lvl < t.level || !this.canTravelTo(t.tile) || this.isPlaceAvoided?.(this.tilePlaceKey?.(t.tile)))
         return false;
       if (t.food && !isArdougneTarget(t) && this.foodCount() < 8)
         return false;
@@ -242,6 +242,8 @@ export const thievingFiremakingMethods = {
     const bestNow = this.pickThievingTarget();
     if (Skills.xp("thieving") >= MAX_XP || job.fails >= 8 || !bestNow) {
       this.log(`thieving ended at lvl ${Skills.level("thieving")} (pickpockets=${this.thieving.pickpockets}, stalls=${this.thieving.stallSteals})`);
+      if (job.fails >= 8)
+        this.noteGivenUp?.(`${job.target.label} failed ${job.fails} times`);
       this.activeJob = null;
       this.focus = null;
       this.clearLockedTask();
